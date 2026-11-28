@@ -1,0 +1,391 @@
+# Windstorm Machine Dashboard · DNA Strand Master Plan
+
+**Plan version 0.1 · 2026-11-28 · The Windstorm**
+
+Every date in this plan and in PROMISES.json is the calendar day in New York (Eastern time).
+
+> See what your machine has, what is running on it, and what it costs you.
+
+This document is the blueprint for Windstorm Machine Dashboard. Everything that gets built is built from here. If
+you are an agent building a part of this, read **Part 0** first and follow it exactly. If you are a person, read
+**Part 1**. The plan is modeled on how life builds: one strand of instructions, each instruction (a codon) small
+enough to check, each one checked by a test that carries its number.
+
+Nothing in this plan is built yet. Every codon says the name its test will have, written plainly after "planned:"
+until the test exists, and in `code` form once it does (Part 0, rule 2).
+
+---
+
+## Contents
+
+- Part 0. Rules for builders
+- Part 1. The organism on one page
+- Part 2. Words used in this plan
+- Part 3. Invariants that are never broken
+- Part 4. Architecture
+- Part 5. The genes: G1 Look at this machine · G2 The collector and its snapshot · G3 Machine · G4 Heat ·
+  G5 Burning now · G6 Agents · G7 Fuel and money · G8 The terminal view · G9 The page · G10 Under the terminal ·
+  G11 Layout by talking · G12 Words to the person · G13 Setup, uninstall, self-update · G14 Tests, CI and the
+  promise gate
+- Part 6. Repository layout
+- Part 7. Platform contracts to check before coding
+- Part 8. Milestones and acceptance
+- Part 9. How we know it works
+- Part 10. Decisions already made, and why
+- Part 11. Open questions
+- Part 12. What already exists, and what this adds
+- Appendix A. Changing this plan
+
+---
+
+## Part 0. Rules for builders
+
+1. **The plan wins.** If the code and this plan disagree, the code is wrong. If the plan is wrong, change the plan
+   first (Appendix A), and only then the code.
+2. **Every claim has an ID** like `G3.4` (gene 3, codon 4) or `INV2`. Every codon gets at least one test whose name
+   carries the ID: `test_G3_4_...`. Until the test exists the plan writes its name plainly after "planned:"; the
+   change that adds the test writes it in `code` form. `tests/test_strand.py` refuses a test the plan names in
+   `code` form that does not exist, and a codon test the plan does not name.
+3. **Build genes in the order of Part 8.** A gene starts only when the genes it depends on pass.
+4. **Python 3.9 or newer, standard library only,** for the tool (3.9 is the python3 of Apple's developer tools, the
+   floor on a Mac). Tests use the standard `unittest`. The page is one HTML file with its script inline: no
+   download, no package, no build step. Optional helpers are used only when the person already has them (Part 10).
+5. **Never invent a field, command, flag or path** that is not in this plan. Need one: change the plan first.
+6. **Dumb tool, smart agent.** The tool reads and reports facts in plain lines and files; the agent, guided by the
+   skill, lays them out and explains them to the person. The tool never guesses on the person's behalf.
+7. **Never read, print, log or pass a secret.** The tool does not open login files, key folders, keychains,
+   another program's credentials, a process's environment or its command line.
+8. **Check Part 7 before writing the code that leans on it,** and write what was seen in `docs/CONTRACTS.md` with
+   the date, the version and the machine kind.
+9. **Do not grow the product.** It shows one machine: what it has, what runs on it, what it costs. It is not a
+   process manager, a virus scanner, a console for many machines or a tuning tool. Ideas go to Part 11 or `TODO.md`.
+
+---
+
+## Part 1. The organism on one page
+
+### The want
+
+Restated from what the person who asked for it said:
+
+1. A person points any AI agent at this skill. The agent looks at what THIS machine has and what runs on it, and
+   builds that person a dashboard of it: a few lines under the terminal, and a page in a browser tab they can keep
+   open on another screen. Nobody fits someone else's dashboard to their machine.
+2. Everything that can be measured is listed. The person decides what matters to them, not the tool.
+3. The key figures are bars, coloured green, yellow and red: context, the week's use, time to the next reset, the
+   plan, CPU, cores, GPU, memory, swap, disks. Temperatures matter most.
+4. Cost: since the first day, at API rates, per day and per month on average, the start date and the age.
+5. No blank spots: a row is shown only where this machine answered it.
+6. It works for any agent harness: where no reader for that harness exists, the page says so in words and still
+   shows the machine.
+7. The person changes it by telling their agent.
+8. People who install it find out what is burning their compute that they did not know about: programs with no
+   window, terminals nobody is looking at, servers left listening, jobs on a timer.
+
+### The shape
+
+One collector reads the machine and writes one snapshot file. Views only read that file: a terminal command, a
+page on this machine's own loopback address, and in Claude Code a band above the prompt and a docked pane drawn by
+the skill's mod. A profile written at setup says which rows this machine answers. A layout file says what the
+person wants first, hidden or in other units; the agent edits it when the person asks.
+
+### What it is not
+
+It ends nothing, restarts nothing, cleans nothing and changes no setting of the machine (INV1). It is not a virus
+scanner and never reads as one (INV6). It sends nothing anywhere (INV5).
+
+---
+
+## Part 2. Words used in this plan
+
+- **Read**: one question the collector asks the machine (a file, a program's answer). Every read has three answers:
+  a value, not present, could not be read (INV8).
+- **Row**: one thing a person sees, made of one or more reads.
+- **Panel**: a group of rows under one heading: Machine, Heat, Burning now, Agents, Fuel and money (Health and the
+  person's own panels come later).
+- **Snapshot**: the collector's one file: every row's answer and how old it is.
+- **Profile**: the list of rows THIS machine answers, written at setup and again on the person's word.
+- **Layout**: the person's order, hidden rows, sizes and units; the only file the agent edits.
+- **Program name**: what the system names a running program (on Linux `comm`, or the program file's name when
+  `comm` is cut at 15 bytes); never the command line.
+
+---
+
+## Part 3. Invariants that are never broken
+
+| ID | Invariant |
+|---|---|
+| INV1 | READ ONLY. No code ends, signals, restarts, renices or cleans a process, and changes no setting, file or service of the machine or of another program. No button or line of the page acts on the machine. The tool says in words what a person can ask their agent. |
+| INV2 | Program names, never command lines, environments or open files of a process. |
+| INV3 | Another account's processes are counted by program name; nothing else of them is read or shown. |
+| INV4 | A browser is its processes' CPU and memory. Tab titles, addresses and history are never read. |
+| INV5 | Nothing leaves the machine. The page listens on the loopback address only, on demand, and answers only requests that name the loopback address as their host. No network call is made by the tool. |
+| INV6 | A health or security row names the program whose answer it shows and quotes its words. No line says "safe", "clean", "protected", "no issues", "zombie", "rogue" or "malware" unless the system's own tool used that word. "Could not be read" is an answer of its own. |
+| INV7 | No account email is shown unless the person switches it on in the layout. |
+| INV8 | Three answers per read. An error is never an absence: "could not be read" is never shown as zero, empty, off or "none". |
+| INV9 | A view never collects. The views read the snapshot only, so a view that is cut off at any moment leaves nothing behind (the status line rule). |
+| INV10 | 0.1.0 holds no code that reads, writes or wraps Claude Code's `statusLine` setting (the maintainer's ruling of 2026-11-28: under the terminal is a mod). It comes back only if a later release wants a status line segment, and then only on the maintainer's ruling. |
+| INV11 | Standard library only. An optional helper is used only when already on the machine, by its own name on the PATH; nothing LGPL, GPL or MPL is bundled or required. |
+| INV12 | Running where you cannot see it is a list of facts with their numbers, never a verdict: a hidden program may be exactly what its owner wants. |
+| INV13 | The skill never writes Claude Code's own files: not the home's `.claude.json` (first-run choices, theme, a folder's trust), not its settings. Presetting first-run choices was a trial's tool on a lab account only and appears in no setup, no line given to a person or an agent. |
+
+---
+
+## Part 4. Architecture
+
+```
+          setup (once, and on the person's word)
+               |
+               v
+   +-----------------------+      profile.json: rows this machine answers,
+   |  look  (G1)           |----> and what could not be read and why
+   +-----------------------+
+               |
+   +-----------------------+      snapshot.json: every row's answer and age,
+   |  collect  (G2)        |----> written whole under another name, then renamed
+   |  run on demand by a   |
+   |  view, at most one at |
+   |  a time, never by the |
+   |  status line          |
+   +-----------------------+
+        ^           |
+        | ask       | read only
+   +----+-----+ +---+---------------+ +---------------------------+
+   | show (G8) | | page (G9)         | | mod: band + pane (G10)    |
+   | terminal  | | 127.0.0.1, on     | | Claude Code only; reads   |
+   | 1 line /  | | demand; one HTML  | | the snapshot on its own   |
+   | compact / | | file              | | timer; starts the         |
+   | full      | |                   | | collector when the        |
+   |           | |                   | | snapshot is old; writes   |
+   |           | |                   | | the session's usage       |
+   +-----------+ +-------------------+ +---------------------------+
+                     layout.json (G11): the person's order, hidden rows, units
+```
+
+- **Where things live.** One folder of the skill's own under the person's home (the system's data folder for the
+  person: `~/.local/share/windstorm-machine-dashboard` on Linux, `~/Library/Application Support/...` on a Mac),
+  holding profile, snapshot, layout and a bounded log. Setup records what it made; uninstall leaves the home as
+  setup found it.
+- **Slow reads are cached** with their age (a drive's temperature is a command to the drive: one reader, at most
+  every two minutes). The snapshot carries the age of every value; a value older than its limit is shown as old.
+- **Who runs the collector.** The view that needs a fresh snapshot starts one run of it: the page and the
+  terminal command wait at most a short bound (G2.5); the mod starts it by one fixed line and never waits (G10.2).
+  The collector's own lock and its freshness check keep it to one run per interval for the whole machine, however
+  many views and sessions ask (G2.4, G2.7). No timer, no service, no boot job in 0.1.0: a background job would be
+  a setup and uninstall object, and it is the maintainer's ruling.
+
+---
+
+## Part 5. The genes
+
+Panels 1 to 5 below hold the rows read on 2026-11-28 (the panel list sent to the maintainer and read by the
+maintainer that day).
+
+### G1 Look at this machine
+
+`look` asks every read once and writes the profile: the rows that answered, and for each read that did not, which of
+the two other answers and why. `look --unreadable` prints that second list.
+
+| Codon | Claim | Test |
+|---|---|---|
+| G1.1 | Every read returns exactly one of three answers: a value, not present (the file, the program or the device is not there), or could not be read (it is there and did not answer: refused, cut short, timed out, not the format), with the reason in words that carry no value the tool did not write. | `test_G1_1_every_read_has_three_answers` |
+| G1.2 | A missing file is "not present", never "could not be read"; a file that is there and cannot be opened, is empty where its format has no empty form, or is not the format, is "could not be read". | `test_G1_2_missing_is_not_unreadable` |
+| G1.3 | The profile lists each row with its answer at `look`; a view lays out only the rows whose answer was a value, so no box is ever empty. | planned: test_G1_3_only_rows_that_answered_are_laid_out |
+| G1.4 | `look --unreadable` prints every row that could not be read, with why, and every row not present, with what was looked for; it prints no command a person must type. | planned: test_G1_4_look_unreadable_lists_the_other_two_answers |
+| G1.5 | `look` changes nothing: it makes no folder and no file unless `setup` called it; run alone it prints and writes nothing to disk. | planned: test_G1_5_look_alone_writes_nothing |
+| G1.6 | Every read goes through one function that takes the machine's root as an argument, so a test hands the tool a planted machine and the real one is never read by a test. | `test_G1_6_every_read_takes_the_root_it_is_handed` |
+| G1.7 | A program the tool asks (an optional helper, the service manager) is run with the person's own environment and LC_ALL=C.UTF-8 with LANGUAGE taken out, for that call only; its answer is read from its standard output alone; a read that hangs on its words names the program and the version seen in the repo's list of phrases. | planned: test_G1_7_a_program_is_asked_in_one_language_and_read_from_stdout |
+
+### G2 The collector and its snapshot
+
+One run reads every row in the profile and writes the snapshot whole (another name, then a rename). Counters are
+read twice with a window of at least three seconds. A cut run leaves only a temporary file that the next run clears.
+
+| Codon | Claim | Test |
+|---|---|---|
+| G2.1 | The snapshot is written whole under a temporary name and then renamed; a run cut at any write leaves either the old snapshot or the new one, and a temporary file the next run clears. | `test_G2_1_a_cut_run_leaves_a_whole_snapshot` |
+| G2.2 | Every value in the snapshot carries the time it was read; a view shows a value older than its limit as old, with its age. | planned: test_G2_2_every_value_carries_its_age |
+| G2.3 | A rate (CPU busy, disk and network throughput) is a difference of two readings at least three seconds apart; with fewer it is "not yet", never a number. | planned: test_G2_3_a_rate_needs_a_window_of_three_seconds |
+| G2.4 | At most one collector runs at a time: a lock that names its process; a lock whose process is gone is taken over and said in the log. | planned: test_G2_4_one_collector_at_a_time |
+| G2.5 | A view that wants a fresh snapshot starts one collector run and waits at most two seconds; past that it shows the snapshot it has, with its age. | planned: test_G2_5_a_view_waits_at_most_two_seconds |
+| G2.7 | A run asked for while the snapshot is younger than the interval does nothing and says so in one word; with the lock (G2.4) the collector runs at most once per interval for the whole machine, however many sessions' mods ask. | planned: test_G2_7_a_fresh_snapshot_starts_no_run |
+| G2.6 | One run of the collector on the stock machine of Part 9 takes under one second of CPU and holds no core for more than a second. | planned: test_G2_6_one_run_costs_under_a_second_of_cpu |
+
+### G3 Machine · G4 Heat · G5 Burning now · G6 Agents · G7 Fuel and money
+
+One gene per panel, one codon per row of the panel list. Each row says its reads on Linux and on a Mac and is
+coloured against the part's own limit where the part reports one, and against named fixed bands otherwise. The
+panel list of 2026-11-28 is the base for panels 1 to 5 (the maintainer's reading of it that day). The codons:
+
+| Codon | Claim | Test |
+|---|---|---|
+| G4.4 | A read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes; every view shows the saved value with its age (row D10). | planned: test_G4_4_a_device_command_has_one_reader_and_a_two_minute_cache |
+| G5.1 | A program's name is the system's own short name, and the program file's name only where the short name was cut at its 15-byte limit (row D9). | planned: test_G5_1_a_program_is_named_by_its_short_name |
+| G3.1 | On Linux the split of performance and efficiency cores may answer "could not be read" in 0.1.0; it is never guessed from the core count. | planned: test_G3_1_no_core_split_is_guessed |
+| G4.5 | Mac temperatures come only from macmon, when the person already has it. The tool never reads Apple's private sensor interface and never installs a helper. Without macmon, Heat on a Mac shows the system's own thermal state and one line that names macmon as the person's own choice, saying "its own page says it needs no admin rights" until it is seen on a Mac (row D23). | planned: test_G4_5_a_mac_without_macmon_shows_the_thermal_state_and_one_line |
+| G5.2 | A job on a schedule shows its schedule and its program's name. A crontab entry, a service's start line and a launch job's arguments are command lines: read for the program's name and dropped at the read (row D24). | planned: test_G5_2_a_jobs_line_is_dropped_at_the_read |
+| G5.3 | A listening server shows its port, loopback or all interfaces, and its program's name for the person's own processes; another account's listening servers are a count (row D25). | planned: test_G5_3_another_accounts_server_is_a_count |
+| G6.1 | Where Windstorm Tardigrade is set up, panel 4's Claude Code rows come from the copy Tardigrade's own setup installed, at the path its README names (`~/.local/share/windstorm-tardigrade/tardigrade.py`), never from a plugin cache folder (Claude Code removes an old cache folder some time after an update, so that path is no contract). Where the plugin is there and its setup never ran, the tool's own read answers and says so. The copy is run as `python3 -I tardigrade.py census --json` and nothing else (never `--save`, never another command), at most once a minute, with a time limit. A slow or failed call is "could not be read", and the last good answer is shown with its age (row D26). | planned: test_G6_1_the_census_is_called_one_way_with_a_time_limit |
+| G6.2 | From the census the collector takes named fields only (name, status, window or not, start time, folder, and the counts) and drops the rest at the read: the account label, the carried environment's names and the login token's fingerprint never reach the snapshot, a log or a view (row D27). | planned: test_G6_2_a_planted_census_leaves_no_account_or_token_field_in_the_snapshot |
+| G6.3 | The census has no format number, so Tardigrade's version is read first; a missing field or an unknown shape is "could not be read", never a guess. Then the tool's own narrower read answers, and the panel says which one answered (row D28). | planned: test_G6_3_an_unknown_census_shape_falls_to_the_own_read_and_says_so |
+| G7.1 | From Claude Code's own account file the collector takes the plan's name and the first-start time and nothing else; the email in the same object never enters the snapshot unless the person switched it on (row D29, INV7). | planned: test_G7_1_a_planted_account_file_leaves_only_plan_and_start |
+| G7.2 | From a transcript the collector takes the usage numbers, the model's name and the time; no message text enters the index (row D30). | planned: test_G7_2_a_planted_transcripts_marked_text_is_not_in_the_index |
+| G7.3 | The tool never reads a login token, a key or a login file's secret. A figure that needs one (such as the Fable quota left) is said in words: "not readable without your login token; this tool does not read it" (row D31). | planned: test_G7_3_no_read_opens_a_secret_file |
+
+### G8 The terminal view
+
+`show` prints the panels in three sizes: one line, compact, full. A value that does not fit is dropped whole with
+"N more on the page"; nothing is cut in the middle of a word.
+
+### G9 The page
+
+`page` serves one HTML file and the snapshot on 127.0.0.1 and prints its link once. It stops when the person ends
+it. The page redraws from the snapshot every few seconds and lays out only the rows in the profile.
+
+| Codon | Claim | Test |
+|---|---|---|
+| G9.1 | The page is for the person only. "Loopback only" still lets every other account on the machine open the port, so the page's address carries a random key made at setup, and without it the server answers nothing. The snapshot is mode 600 and the state folder 700. The band's link carries the key; the key is never logged (row D32). | planned: test_G9_1_a_request_without_the_key_gets_nothing |
+
+### G10 Under the terminal (Claude Code)
+
+A mod: a band of one to three lines above the prompt and a pane docked beside the transcript, both drawn from the
+snapshot on the mod's own timer, with no turn and no model call (seen once on a stock machine, 2026-11-28, with the
+first-run choices preset: Part 7 C1). The mod is THIN: it reads one snapshot file and draws, and when that file
+is older than the interval it starts the skill's own collector by one fixed line (G10.2). The collector, in
+standard-library Python, feeds all three views (band and pane, page, terminal command) from that one snapshot.
+The mod also writes the current session's context, rate-limit windows and cost, as Claude Code hands them to a
+mod (C3), into the skill's own state folder, for the page.
+
+The timer: every 5 seconds by default; the person may slow it in the layout (never faster than 2 seconds). A
+state write redraws every site that read it (the mod API's types on 2.1.332 say so and do not say an equal value
+is skipped), so a tick first compares the snapshot's stamp with the one it holds and, when equal, writes nothing.
+Its cost was seen once: about 1.2% of one core at a 2 second timer (one run with the mod, one without).
+
+| Codon | Claim | Test |
+|---|---|---|
+| G10.1 | Until the mod has drawn once in a session, the skill says where to see the dashboard instead (the terminal command and the page's link); nothing of the skill leans on the band being there (row D11). | planned: test_G10_1_the_skill_names_the_other_views_until_the_band_has_drawn |
+| G10.2 | The mod starts no process but the skill's own collector, by one fixed line: its fixed path and fixed arguments, with nothing from the snapshot, the layout or the session in that line; only when the snapshot is older than the interval; and it never waits for it: the next tick draws what came. The mod API's types on 2.1.332 offer `$.process.run`, an argument vector run with no shell; the mod does not await it (row D12). | planned: test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line (reads the module's source and `claude plugin validate`'s list of what it calls) |
+| G10.3 | The mod makes no model call (row D13). | planned: test_G10_3_the_mod_calls_no_model |
+| G10.4 | The mod makes no network call (row D14). | planned: test_G10_4_the_mod_calls_no_network |
+| G10.5 | The mod writes nothing outside the skill's own state folder (row D15). | planned: test_G10_5_every_write_of_the_mod_is_under_the_state_folder |
+| G10.6 | The mod holds no collector logic: it reads the snapshot and draws; every figure it shows is in the snapshot or in `$.session.usage()` (row D16). | planned: test_G10_6_every_figure_the_mod_draws_comes_from_the_snapshot_or_the_session |
+| G10.7 | In a folder the person has not trusted, Claude Code loads no hooks module, so nothing of the mod draws (seen in the trial's debug log). The skill says that in one sentence and never answers or presets trust (row D17, INV13). | planned: test_G10_7_the_skill_says_trust_once_and_never_writes_it |
+| G10.8 | The dashboard claims nothing for print mode: there a mod's pane is registered and not placed (C2, row D18). | planned: test_G10_8_no_text_claims_print_mode |
+| G10.9 | The band and pane row reads "seen once, on a stock guest, unsigned, steered by preset first-run choices" until a real signed-in session shows them; 0.1.0's tag waits for ONE signed-in sighting of the band, the pane and the figures of `$.session.usage()` beside `/usage` on the same screen, a sitting the maintainer orders (row D19, `proof_owed`). | test_G14_2 reads `proof_owed`; the sighting itself is the maintainer's |
+| G10.11 | Every open session runs its own mod timer, so the cost of the timer is paid once per session: a person with twenty sessions open pays it twenty times. The README says so in plain words, with a figure measured before M2 closes: ten unsigned sessions on a stock guest, band on, the sum of their CPU over one minute at the default interval (row D33, `proof_owed`). | planned: the measured figure; the README line is checked by test_G10_11_the_readme_says_the_cost_is_per_session |
+| G10.10 | A tick whose snapshot stamp is unchanged writes no state, so it redraws nothing; the default interval is 5 s and the person may slow it (row D20). | planned: test_G10_10_an_unchanged_snapshot_writes_nothing |
+
+### G11 Layout by talking
+
+One layout file: order, hidden rows, the size under the terminal, Celsius or Fahrenheit, the email switch. The skill
+tells the agent which keys exist; the tool refuses a key it does not know, naming it.
+
+### G12 Words to the person
+
+What the person must hear is printed by the tool as one numbered block, short enough for the smallest model to
+paste whole, with the line before it saying to give it whole.
+
+### G13 Setup, uninstall, self-update
+
+`setup` makes the skill's folder, runs `look`, writes the profile and an empty layout, and says what it made.
+`uninstall` takes away what setup made, by its record, keeps what is the person's (the layout), and prints a census.
+`self-update` updates the skill itself.
+
+| Codon | Claim | Test |
+|---|---|---|
+| G13.1 | Setup's first act reads the Claude Code version. Below the floor it says the dashboard under the terminal needs that version or newer, that the page and the terminal command work without it, and sets up those two. The README names the oldest version SEEN to work: 2.1.332 today, nothing older; an older number from a page is a page's claim (row D21). | planned: test_G13_1_below_the_floor_setup_says_so_and_sets_up_the_other_two |
+
+### G14 Tests, CI and the promise gate
+
+PROMISES.json from the first commit; `tests/test_strand.py` counts only what the runner reports as passed; every
+test runs the tool in a temporary home of its own; CI on GitHub's standard runners.
+
+| Codon | Claim | Test |
+|---|---|---|
+| G14.1 | The gate counts only tests the runner collected and reported as passed: never a name found as text, a skipped test, a test after a return, under `if False:`, renamed out of collection, failing, or shadowed by a twin of its name. | `test_G14_1_the_gate_counts_only_tests_that_ran` |
+| G14.2 | One function decides: a row is proven only with a 'proven' line and nothing in 'proof_owed'; a 'filed' row must open with whose word it was and the date; an unbuilt filed row is due in no version; a built filed row's test must still pass. | `test_G14_2_the_gate_reads_filed_and_proof_owed_as_the_plan_says` |
+| G14.3 | Every test runs with a temporary home and loud stand-ins for the programs that answer for this account or this machine; a test that reaches the real home or such a program fails the run. | planned: test_G14_3_the_guard_catches_a_test_that_reaches_this_machine |
+
+---
+
+## Part 6. Repository layout
+
+```
+README.md                     what it is; until release-0.1.0, that nothing can be installed yet
+DNA-STRAND-MASTER-PLAN.md     this plan
+PROMISES.json                 every lesson as a gate
+CHANGELOG.md  LICENSE  NOTICE
+scripts/dashboard.py          the tool (look, collect, show, page, setup, uninstall, self-update)
+page/index.html               the page
+mod/                          the Claude Code mod (band and pane)
+skills/windstorm-machine-dashboard/SKILL.md
+tests/                        unittest; the strand gate; the home guard
+docs/CONTRACTS.md             what each platform was seen to answer
+```
+
+---
+
+## Part 7. Platform contracts to check before coding
+
+| ID | Contract | Seen |
+|---|---|---|
+| C1 | A plugin's mod draws a band above the prompt and a docked pane in the terminal, with no sign-in, and redraws them on its own `$.clock.every` timer with no turn. | Seen once, 2026-11-28, Claude Code 2.1.332 on a stock Ubuntu 24.04.5 virtual machine, STEERED: the first-run choices preset in the home's Claude Code file; without them the session stood at its text-style screen and the mod's start never ran. 37 ticks in 74 s; the mod added about 1.2% of one core over the same session without it (one run each). |
+| C2 | In print mode with no sign-in a mod's `session.start` runs and its pane is registered, not placed. | Seen once, the same run. |
+| C3 | `$.session.usage()` returns the CURRENT session's context fill, rate-limit windows (`five_hour`, `seven_day`) and cost, free in its plain form. Other sessions (panel 4) and money since the first day (panel 5) are the collector's own reads. | Read in the mod API's types on 2.1.332, not seen. Seen only at the signed-in sighting the maintainer orders (G10.9). |
+| C6 | Claude Code loads no hooks module in a folder whose trust is not accepted. | Seen once, 2026-11-28: the trial's debug line in the fresh session. |
+| C4 | The Linux reads of panels 1 to 5 answer as the panel list says on a stock machine. | Seen once, 2026-11-28, stock Ubuntu 24.04.5 virtual machine, by the read-only probe. |
+| C5 | The Mac reads of panels 1 to 5. | NOT seen. |
+
+---
+
+## Part 8. Milestones and acceptance
+
+- **M1 (0.1.0, first milestone):** G1, G2, G3, G4, G5 and G8 on Linux; the page (G9); seen on a stock Ubuntu guest.
+- **M2 (0.1.0):** G6 and G7 for Claude Code; G10; a Mac under a clean test account; the cold starts.
+- **0.2.0:** panel 6, Health. After that: more harness readers, Needs you, the person's own panels.
+
+## Part 9. How we know it works
+
+A stock machine first, then a lived-in one (a home with many settings, another status line, other plugins), then
+a Mac under a clean test account. A cold start: an agent given only the repository's address builds the dashboard
+on a machine it has not seen, and the person sees no blank spot.
+
+## Part 10. Decisions already made, and why
+
+- One dashboard made of panels; a panel appears only where the machine has something for it (the maintainer's
+  ruling of 2026-11-28).
+- Build, thin, and borrow ideas: each half exists elsewhere, nothing seen puts the machine and the agent in one
+  place laid out for the one machine (the look of 2026-11-28, Part 12).
+- Optional helpers, never required: `nvidia-smi`, `sensors`, fastfetch, macmon, each only when already there.
+- Under the terminal is a mod (band and docked pane), and 0.1.0 has no status line code at all: the maintainer's
+  ruling of 2026-11-28, on the trial's log (C1; INV10). The mod stays thin (G10.2 to G10.6).
+- The product never writes Claude Code's own files; a preset was a trial's tool (INV13).
+- Panel 4 and Tardigrade: its installed census, one way, named fields only, its version read first, our own read
+  behind it (G6.1 to G6.3; the maintainer's ruling of 2026-11-28). One census run on a busy machine took well under a
+  second.
+- Mac temperatures: macmon only, never Apple's private interface, never an installed helper (G4.5).
+- 0.1.0's tag waits for one signed-in sighting the maintainer orders (G10.9).
+
+## Part 11. Open questions
+
+- The cost per session (G10.11): whether a mod's timer can rest while nobody looks. What the types of 2.1.332
+  offer: the hooks module's `$.ui.panes()` says per pane whether it is placed and whether it is the one shown, so
+  the pane's part can rest when it is not shown; `isWindowFocused` reaches only a drawing module (a `Client`), and
+  reads true where the terminal does not report focus. Nothing in them tells the band that its terminal is not on
+  screen (a detached terminal session, a covered window). Not seen on a machine; the measured figure decides
+  whether resting is worth a drawing module.
+- The band in a signed-in session and the real figures of `$.session.usage()` (C3; the maintainer orders it once
+  the first build candidate exists). The screens between the first-run screen and the prompt are not needed for
+  the product: closed.
+
+## Part 12. What already exists, and what this adds
+
+Read 2026-11-28 (READMEs and docs, not run): Tokdash (MIT) has the agent half with a page; claude-dashboard (MIT)
+has the agent half under the terminal; Glances (LGPL-3.0) has the machine half with a page. None shows the machine
+and the agent in one place; none lays out only what this machine answers; the machine monitors show command lines
+and can end a process.
+
+## Appendix A. Changing this plan
+
+A change to a claim changes the plan first, with its version and date in the first line, and PROMISES.json in the
+same commit when a lesson is the cause.

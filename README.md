@@ -1,0 +1,31 @@
+# Windstorm Machine Dashboard
+
+**See what your machine has, what is running on it, and what it costs you.**
+
+**Status: not released. Nothing here can be installed yet.** The first release will be 0.1.0; until then this page
+has no install lines, and the plan below is all there is.
+
+## What it will be
+
+You point your AI agent at this repository. The agent looks at what your machine has and what is running on it,
+and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser tab you can
+keep open on another screen. Only what your machine answers is shown, so there are no empty boxes.
+
+- **Machine**: CPU with a map of every core, GPU, memory, swap, disks, network, battery, uptime.
+- **Heat**: every temperature your machine reports, coloured against that part's own limit; fans; throttling.
+- **Burning now**: what is using your CPU, GPU and memory, by program; and what runs where you cannot see it:
+  programs with no window, terminals nobody is looking at, servers listening, jobs on a timer.
+- **Agents**: every agent session on the machine, what it is doing, and whether you can see it.
+- **Fuel and money**: your plan, its limits and resets, and what your use would cost at API rates.
+
+It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
+their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.
+
+## How it is built
+
+[DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md) is the blueprint. [PROMISES.json](PROMISES.json) holds every
+lesson as a gate: a version is refused while a promise due in it is not built and tested.
+
+## License
+
+Apache-2.0. See [LICENSE](LICENSE).
