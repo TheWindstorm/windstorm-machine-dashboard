@@ -39,15 +39,15 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 The band runs inside every Claude Code session you have open, so its cost is paid once per open session. In plain
 words: the band costs an open session no more than the session costs sitting idle.
 
-- **CPU, each session:** with forty sessions open, about 0.13 point of one CPU core a session; an idle session cost
-  about 0.17 by itself. With ten sessions open, about 0.15 point a session.
-- **Memory, each session:** about 38 MiB more a session. About 31.5 MiB of that is what Claude Code takes for any
-  mod at all, even one that does nothing; about 7 MiB is this one's own.
+- **CPU, each session:** with forty sessions open, about 0.13% of one CPU core a session; an idle session cost
+  about 0.17% by itself. With ten sessions open, about 0.15% of one core a session.
+- **Memory, each session:** about 38 MiB more a session. On Claude Code 2.1.332, a mod that does nothing took about
+  31.5 MiB of that; about 7 MiB is this one's own.
 - **The collector, once for the whole machine:** the program that reads the machine runs for all your sessions
-  together. With forty sessions open it cost about 2 points of one core in all, started 15 to 17 times a minute
-  (many of those starts find a run already under way and end at once); with ten, about 0.75 point, started 6 times
-  a minute.
-- **The pane, while it is shown:** about 0.28 point of one core more a session (measured once, with ten sessions).
+  together. With forty sessions open it cost about 2% of one core in all, started 15 to 17 times a minute (many of
+  those starts find a run already under way and end at once); with ten, about 0.75% of one core, started 6 times a
+  minute.
+- **The pane, while it is shown:** about 0.28% of one core more a session (measured once, with ten sessions).
 
 How these were measured: a stock Ubuntu 24.04 virtual machine with 4 cores and 8 GB, Claude Code 2.1.332 with no
 account signed in, sessions at 120 columns; each figure over 5 minutes (the pane's over 1 minute), against the same
