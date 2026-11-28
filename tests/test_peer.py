@@ -227,6 +227,37 @@ class Server(unittest.TestCase):
         self.assertEqual(d.table_owner(root, 1001)(PEER_4, SERVER), d.PEER_UNREAD)  # past its own cap: still a cap
         self.assertGreaterEqual(kept, 16 << 20)
 
+    def test_G9_6_past_its_cap_of_connections_at_once_a_connection_gets_nothing_at_once(self):
+        import threading
+        hold = threading.Event()
+        self.addCleanup(hold.set)
+        started = []
+
+        def owner(peer, local):
+            if started:  # after the start's own check: every connection waits here until the test lets it go
+                hold.wait(10)
+            return d.PEER_OWN
+        s = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, owner_of=owner,
+                         say=self.said.append, platform="linux")
+        self.addCleanup(s.stop)
+        s.start()
+        started.append(1)
+        held = [socket.create_connection(("127.0.0.1", s.port), timeout=5) for _ in range(d.PAGE_AT_ONCE)]
+        self.addCleanup(lambda: [c.close() for c in held])
+        deadline = time.monotonic() + 5
+        while s.busy < d.PAGE_AT_ONCE and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertEqual(s.busy, d.PAGE_AT_ONCE)
+        t = time.monotonic()
+        self.assertEqual(get(s.port, f"/{s.key}/"), b"")  # past the cap: closed, no byte, without waiting
+        self.assertLess(time.monotonic() - t, 1.0)
+        hold.set()
+        deadline = time.monotonic() + 5
+        while s.busy and time.monotonic() < deadline:
+            time.sleep(0.02)
+        self.assertTrue(get(s.port, f"/{s.key}/").startswith(b"HTTP/1."))  # the cap frees as they end
+        self.assertEqual(d.PAGE_AT_ONCE, 32)
+
     def test_G9_5_on_a_mac_the_page_says_its_limit_when_it_starts(self):
         s = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, say=self.said.append,
                          platform="darwin")

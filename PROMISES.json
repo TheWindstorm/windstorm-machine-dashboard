@@ -761,6 +761,21 @@
       "moved_by_person": "",
       "filed": "",
       "proof_owed": "the cost of a run on the stock guest's own transcripts, and the transcript format seen on an unsigned session there (its lines carry no usage until a model answers: the numbers are owed to the signed-in sighting)"
+    },
+    {
+      "id": "D45",
+      "seen": "2026-11-28: with no cap on connections at once, another account on the machine could still make the page slow by opening many (the maintainer's read of the page's push; filed as a kind report, its build left to the lane).",
+      "promise": "The page serves a bounded number of connections at once; past it a connection is closed with no byte, at once.",
+      "codon": "G9.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G9_6_past_its_cap_of_connections_at_once_a_connection_gets_nothing_at_once",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

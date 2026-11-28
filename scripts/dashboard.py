@@ -2447,6 +2447,7 @@ PAGE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 REQUEST_LIMIT = 8192      # bytes: a longer request head is answered with nothing
 PAGE_BEAT_S = 5.0         # while it runs, the page's program renews page.json this often (G10.12)
+PAGE_AT_ONCE = 32         # connections served at once (G9.6); past it a connection is closed with no byte, at once
 REQUEST_WAIT_S = 2.0      # one deadline for the whole head: a head not arrived whole in this time gets nothing
 
 
@@ -2589,6 +2590,7 @@ class PageServer:
         self.say = say or (lambda line: None)
         self.refused = {PEER_OTHER: 0, PEER_UNREAD: 0}
         self.counting = threading.Lock()
+        self.busy = 0  # connections being served now (G9.6)
 
     def _refuse(self, kind):
         """G9.5: said once per kind on the program's own terminal, in fixed words; counted for the end of the run."""
@@ -2660,10 +2662,17 @@ class PageServer:
 
         class Handler(socketserver.BaseRequestHandler):
             def handle(self):
+                with outer.counting:  # G9.6: past the cap, closed with no byte, at once
+                    if outer.busy >= PAGE_AT_ONCE:
+                        return
+                    outer.busy += 1
                 try:
                     outer.handle(self.request)
                 except OSError:
                     pass
+                finally:
+                    with outer.counting:
+                        outer.busy -= 1
 
         class Server(socketserver.ThreadingTCPServer):
             daemon_threads = True
