@@ -417,8 +417,8 @@ class Strand(unittest.TestCase):
         self.assertRegex(wf, r"(?m)^\s*branches: \[main\]\s*$")
 
     def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
-        """A planted test that starts a program of this machine's (nvidia-smi), or lists the real home, fails its run;
-        the same file without that line is green."""
+        """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or opens the
+        machine's own tables (/proc, /sys), fails its run; the same file without that line is green."""
         import run_all
         head = ("import os, pwd, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport finish\n\n"
                 "class T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
@@ -427,7 +427,11 @@ class Strand(unittest.TestCase):
         bodies = (("        self.assertTrue(True)", 0),
                   ("        subprocess.run(['nvidia-smi'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)", 1),
                   ("        try:\n            os.listdir(pwd.getpwuid(os.getuid()).pw_dir)\n"
-                   "        except Exception:\n            pass", 1))
+                   "        except Exception:\n            pass", 1),
+                  # the machine's own tables: the hook refuses the open before it happens, so nothing real is read
+                  ("        try:\n            open('/proc/net/tcp').close()\n"
+                   "        except Exception:\n            pass", 1),
+                  ("        open('/proc/self/status').close()", 0))  # the interpreter's own entries stay allowed
         for body, want in bodies:
             with tempfile.TemporaryDirectory() as d:
                 with open(os.path.join(d, "test_reach.py"), "w", encoding="utf-8") as f:

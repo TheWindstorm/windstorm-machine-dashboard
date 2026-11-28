@@ -2225,18 +2225,114 @@ def _answer(conn, status, kind, body, extra=()):
     conn.sendall(("\r\n".join(head) + "\r\n\r\n").encode("ascii") + body)
 
 
+# ---------------------------------------------------------------- G9.5 Whose a connection is (Linux)
+
+TABLE_ROOT = "/"  # the page's program reads the system's own table of connections
+PEER_OWN, PEER_OTHER, PEER_UNREAD = "own", "other", "unread"
+SAID_OTHER = ("The page answered nothing to a connection from another account on this machine, with its key or without "
+              "it. If that was your own browser reaching the page through another account's program (a proxy, a "
+              "forward), it gets nothing here; the terminal view shows the same: dashboard.py show.")
+SAID_UNREAD = ("The page answered nothing to a connection whose account could not be read from the system's table of "
+               "connections. The terminal view shows the same: dashboard.py show.")
+SAID_COUNTS = ("Answered nothing this run: {other} connection(s) from another account, {unread} whose account could "
+               "not be read.")
+SAID_NOT_STARTED = ("The page did not start: this system does not show whose a connection on this machine is, so the "
+                    "page cannot be kept for you only. Nothing is listening. The terminal view shows the same: "
+                    "dashboard.py show.")
+SAID_MAC = ("On a Mac that other people also log in to, the page is not promised to be for you only; the terminal view "
+            "(dashboard.py show) shows the same.")
+
+
+class PageNotForYou(Exception):
+    """The start's own check could not read its own connection as the person's (G9.5)."""
+
+
+def _hex4(addr):
+    import socket
+    ip, port = addr
+    return "%08X:%04X" % (int.from_bytes(socket.inet_aton(ip), "little"), port)
+
+
+def _hex6_mapped(addr):
+    """An IPv4 address as the IPv6 table lists a dual-stack socket's: ::ffff:a.b.c.d, four words in host order."""
+    import socket
+    ip, port = addr
+    return "0000000000000000FFFF0000%08X:%04X" % (int.from_bytes(socket.inet_aton(ip), "little"), port)
+
+
+def peer_account(peer, local, me, tcp, tcp6):
+    """G9.5: whose the other end of a loopback connection is, in three answers: the person's own, another account's,
+    or could not be read (a table not read, no row, more than one row, a row that does not parse). `peer` and
+    `local` are as the server's accept names them; `tcp`, `tcp6` the tables' text (None: not read). A row of a closed
+    end carries account 0 (seen on kernel 6.8), so a row of account 0 counts only in the open state (01)."""
+    import re
+    if not tcp:
+        return PEER_UNREAD
+    found = []
+    for text, want in ((tcp, (_hex4(peer), _hex4(local))), (tcp6, (_hex6_mapped(peer), _hex6_mapped(local)))):
+        if text is None:
+            continue
+        lines = text.split("\n")
+        if not lines[0].split() or lines[0].split()[0] != "sl":
+            return PEER_UNREAD
+        for ln in lines[1:]:
+            f = ln.split()
+            if not f:
+                continue
+            if len(f) < 10 or not all(re.fullmatch(r"[0-9A-Fa-f]+:[0-9A-Fa-f]{4}", x) for x in f[1:3]) or \
+                    not re.fullmatch(r"[0-9A-Fa-f]{2}", f[3]) or not f[7].isdigit():
+                return PEER_UNREAD
+            if (f[1].upper(), f[2].upper()) == want:
+                found.append((f[3].upper(), int(f[7])))
+    found = [(st, uid) for st, uid in found if uid != 0 or st == "01"]
+    if len(found) != 1:
+        return PEER_UNREAD
+    return PEER_OWN if found[0][1] == me else PEER_OTHER
+
+
+def table_owner(root, me):
+    """The page's check on Linux: each connection read in the tables under root, at the moment it is accepted."""
+    def owner(peer, local):
+        tcp = read_text(root, "/proc/net/tcp")
+        tcp6 = read_text(root, "/proc/net/tcp6", empty_ok=True)
+        return peer_account(peer, local, me, tcp.value if tcp.kind == VALUE else None,
+                            tcp6.value if tcp6.kind == VALUE else None)
+    return owner
+
+
 class PageServer:
     """G9: serves the page and the snapshot on 127.0.0.1 under the key's path, and nothing else to anyone. A request
     without the key, for another path, with another method, or whose Host is not the loopback is answered with
     nothing: the connection is closed with no byte sent. No request is logged."""
 
-    def __init__(self, folder, port=None, root="/", path=None, interval=INTERVAL):
+    def __init__(self, folder, port=None, root="/", path=None, interval=INTERVAL, owner_of=None, say=None,
+                 platform=None):
+        import threading
         self.folder, self.root, self.path, self.interval = folder, root, path, interval
         self.want_port = page_port(folder) if port is None else port
         self.key = self.server = self.thread = self.beat = self.ending = None
+        self.platform = sys.platform if platform is None else platform
+        linux = self.platform.startswith("linux")
+        self.owner_of = owner_of if owner_of is not None else table_owner(TABLE_ROOT, os.getuid()) if linux else None
+        self.say = say or (lambda line: None)
+        self.refused = {PEER_OTHER: 0, PEER_UNREAD: 0}
+        self.counting = threading.Lock()
+
+    def _refuse(self, kind):
+        """G9.5: said once per kind on the program's own terminal, in fixed words; counted for the end of the run."""
+        with self.counting:
+            self.refused[kind] += 1
+            first = self.refused[kind] == 1
+        if first:
+            self.say(SAID_OTHER if kind == PEER_OTHER else SAID_UNREAD)
 
     def handle(self, conn):
         import hmac
+        if self.owner_of is not None:
+            kind = self.owner_of(tuple(conn.getpeername()[:2]), tuple(conn.getsockname()[:2]))
+            if kind != PEER_OWN:
+                self._refuse(kind if kind == PEER_OTHER else PEER_UNREAD)
+                return  # G9.5: no byte, with the key or without it
         deadline = time.monotonic() + REQUEST_WAIT_S  # one deadline for the whole head, not one per read
         data = b""
         try:
@@ -2312,6 +2408,12 @@ class PageServer:
             self.server = Server(("127.0.0.1", 0), Handler)  # the kept port is taken: a new one, said in the link
         self.address = self.server.server_address
         self.port = self.address[1]
+        if self.owner_of is not None and self._own_check() != PEER_OWN:
+            self.server.server_close()
+            self.server = None
+            raise PageNotForYou()
+        if self.platform == "darwin":
+            self.say(SAID_MAC)
         self.key = secrets.token_urlsafe(32)
         self.url = f"http://127.0.0.1:{self.port}/{self.key}/"
         self._beat()
@@ -2328,6 +2430,26 @@ class PageServer:
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         return self
+
+    def _own_check(self):
+        """G9.5: before any link, one connection to its own port from itself, taken from the queue by this program
+        (so the server never meets it) and read as the person's own, or the page does not start."""
+        import socket
+        c = None
+        try:
+            c = socket.create_connection(("127.0.0.1", self.port), timeout=2)
+            self.server.socket.settimeout(2)
+            a, peer = self.server.socket.accept()
+            try:
+                return self.owner_of(tuple(peer[:2]), tuple(a.getsockname()[:2]))
+            finally:
+                a.close()
+        except OSError:
+            return PEER_UNREAD
+        finally:
+            self.server.socket.settimeout(None)
+            if c is not None:
+                c.close()
 
     def _beat(self):
         write_whole(os.path.join(self.folder, "page.json"),
@@ -2349,6 +2471,11 @@ class PageServer:
                 write_whole(os.path.join(self.folder, "page.json"), json.dumps({"port": self.port}))
             except OSError:
                 pass  # the key it held is good for no later start in any case
+        with self.counting:
+            other, unread = self.refused[PEER_OTHER], self.refused[PEER_UNREAD]
+            self.refused = {PEER_OTHER: 0, PEER_UNREAD: 0}
+        if other or unread:
+            self.say(SAID_COUNTS.format(other=other, unread=unread))
 
 
 def main(argv):
@@ -2366,7 +2493,7 @@ def main(argv):
     if argv[1:2] == ["page"]:
         import signal
         try:
-            server = PageServer(state_folder())
+            server = PageServer(state_folder(), say=lambda line: print(line, flush=True))
         except NotOurs:
             print("refused: the state folder is not yours, or whose it is could not be read; nothing was written")
             return 1
@@ -2377,6 +2504,9 @@ def main(argv):
             server.thread.join()
         except KeyboardInterrupt:
             pass
+        except PageNotForYou:
+            print(SAID_NOT_STARTED, flush=True)
+            return 1
         finally:
             server.stop()
         return 0

@@ -17,6 +17,16 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import dashboard as d  # noqa: E402
 
 T0 = 1_800_000_000.0
+CHILD_PAGE = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
+              "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); sys.exit(d.main(['dashboard.py', 'page']))")
+
+
+def OWN(peer, local):
+    """G9.1 to G9.4 are about the key: every connection here stands in as the person's own (G9.5's tests hold the
+    check itself; no test reads this machine's own table of connections)."""
+    return d.PEER_OWN
+
+
 HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "js", "page_harness.js")
 
 
@@ -47,7 +57,7 @@ class Key(unittest.TestCase):
             json.dump(self.snap, f)
         os.chmod(os.path.join(self.folder, "snapshot.json"), 0o600)
         self.root = tempfile.mkdtemp()
-        self.server = d.PageServer(self.folder, port=0, root=self.root, path="", interval=3600)
+        self.server = d.PageServer(self.folder, port=0, root=self.root, path="", interval=3600, owner_of=OWN)
         self.server.start()
         self.port, self.key = self.server.port, self.server.key
 
@@ -92,7 +102,7 @@ class Key(unittest.TestCase):
             self.assertEqual(json.load(f)["key"], self.key)  # the current key, kept so the band can show the link
         other = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(other, mode=0o700)
-        o = d.PageServer(other, port=0).start()
+        o = d.PageServer(other, port=0, owner_of=OWN).start()
         try:
             self.assertNotEqual(o.key, self.key)
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(other, "page.json")).st_mode), 0o600)  # 600 from its first write
@@ -111,7 +121,7 @@ class Key(unittest.TestCase):
         self.server.stop()
         with open(os.path.join(self.folder, "page.json")) as f:
             self.assertNotIn(first, f.read())  # a page that ended keeps no key
-        self.server = d.PageServer(self.folder, port=port, root=self.root, path="", interval=3600).start()
+        self.server = d.PageServer(self.folder, port=port, root=self.root, path="", interval=3600, owner_of=OWN).start()
         self.assertEqual(self.server.port, port)  # the port may stay; the key may not
         self.assertNotEqual(self.server.key, first)
         self.assertGreaterEqual(len(self.server.key), 43)
@@ -159,7 +169,7 @@ class Key(unittest.TestCase):
         d.PAGE_BEAT_S, beat = 0.2, d.PAGE_BEAT_S
         self.addCleanup(setattr, d, "PAGE_BEAT_S", beat)
         self.server.stop()
-        self.server = d.PageServer(self.folder, port=0, root=self.root, path="", interval=3600).start()
+        self.server = d.PageServer(self.folder, port=0, root=self.root, path="", interval=3600, owner_of=OWN).start()
         with open(kept) as f:
             first = json.load(f)
         self.assertEqual((first["key"], first["port"]), (self.server.key, self.server.port))
@@ -200,7 +210,7 @@ class Key(unittest.TestCase):
         import select
         import subprocess
         script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "dashboard.py")
-        p = subprocess.Popen([sys.executable, "-I", script, "page"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+        p = subprocess.Popen([sys.executable, "-I", "-c", CHILD_PAGE, os.path.dirname(script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
                              stdin=subprocess.DEVNULL)  # a pipe, as nohup's file: not a terminal, so not line-buffered
         try:
             ready, _, _ = select.select([p.stdout], [], [], 5.0)

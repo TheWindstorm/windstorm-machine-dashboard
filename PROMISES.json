@@ -645,7 +645,7 @@
     {
       "id": "D40",
       "seen": "2026-11-28: a link kept in page.json would outlive its program, and a tab or a band could show it after the program ended (the maintainer's ruling on the page's key).",
-      "promise": "The band shows the page's link only while the page's program runs and renews its stamp; a link whose program is gone is never shown, and a link too wide for the band is left out whole.",
+      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at once after an ordered end, and within 15 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
       "codon": "G10.12",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -697,6 +697,32 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D43",
+      "seen": "2026-11-28: a second account that had come by the page's key was answered, seen once on a stock Linux machine with a stand-in for the browser.",
+      "promise": "On Linux, the page answers only a connection whose other end belongs to the person's own account, read from the system's table of connections; another account's connection gets nothing, with the key or without it. On a Mac that other people also log in to, the page is not promised to be for the person only; the page's program and the README say so, and the terminal view shows the same.",
+      "codon": "G9.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G9_5_three_answers_the_persons_own_another_accounts_could_not_be_read",
+        "test_G9_5_a_dual_stack_client_is_found_in_the_ipv6_table",
+        "test_G9_5_a_closed_end_carries_account_0_and_is_never_the_person",
+        "test_G9_5_the_tables_are_read_from_the_root_they_are_handed",
+        "test_G9_5_another_accounts_connection_gets_nothing_with_the_key_or_without_it",
+        "test_G9_5_a_refusal_is_said_on_the_pages_terminal_once_per_kind_with_a_count",
+        "test_G9_5_a_start_whose_own_check_fails_stops_and_says_the_next_step",
+        "test_G9_5_on_a_mac_the_page_says_its_limit_when_it_starts",
+        "test_G9_5_on_linux_the_default_check_is_the_table_of_connections"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "one whole run on the built head on a stock guest: the person's own request gets the page, a second account with the right key gets nothing, the start check passes, the cost of one read measured with a few thousand connections; and the README's Mac sentence"
     }
   ],
   "declined": []

@@ -186,6 +186,19 @@ def _in_home(p):
     return p
 
 
+def _in_machine(p):
+    """The machine's own tables (/proc, /sys): a test hands the tool a planted root instead. This process's own
+    entries (/proc/self, /proc/<own pid>) are the interpreter's, not the machine's."""
+    if isinstance(p, bytes):
+        p = os.fsdecode(p)
+    if not isinstance(p, str) or not p.startswith(("/proc", "/sys")):
+        return None
+    if p.startswith(("/proc/self/", "/proc/thread-self/")) or p in ("/proc/self", "/proc/thread-self") or \
+            p.startswith(f"/proc/{os.getpid()}/"):
+        return None
+    return p if p in ("/proc", "/sys") or p.startswith(("/proc/", "/sys/")) else None
+
+
 def _name(first):
     if isinstance(first, (list, tuple)):
         first = first[0] if first else ""
@@ -246,6 +259,10 @@ def _hook(event, args):
             p = _in_home(args[0]) if args else None
             if p:
                 what = f"{event} in this account's real home: {p}"
+            else:
+                p = _in_machine(args[0]) if args else None
+                if p:
+                    what = f"{event} of this machine's own tables: {p}"
     except Exception as e:  # the guard's own fault is counted too, never read as "nothing reached"
         what = f"the guard could not read {event}: {e!r}"
     finally:

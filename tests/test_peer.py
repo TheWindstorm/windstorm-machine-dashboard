@@ -1,0 +1,198 @@
+"""G9.5: on Linux the page answers only a connection whose other end belongs to the person's own account, read from
+the system's table of connections; another account's connection gets nothing, with the key or without it.
+
+The table lines below are copied from a stock Ubuntu 24.04.5 guest, kernel 6.8.0-147-generic, 2026-11-28: a server
+of account 1001 on 127.0.0.1 port 0x8ADB, its clients on ports 0xCB1E (a dual-stack IPv6 socket that connected to
+the IPv4 loopback) and 0xCB20 (an IPv4 socket, then closed while the server's end stayed open)."""
+import json
+import os
+import socket
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+import dashboard as d  # noqa: E402
+
+HEAD = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode"
+LISTEN = "   1: 0100007F:8ADB 00000000:0000 0A 00000000:00000000 00:00000000 00000000  1001        0 9075 1 0000000000000000 100 0 0 10 0"
+SERVER_END_6 = "   4: 0100007F:8ADB 0100007F:CB1E 01 00000000:00000000 00:00000000 00000000  1001        0 9079 1 0000000000000000 20 0 0 10 -1"
+CLIENT_6 = "   1: 0000000000000000FFFF00000100007F:CB1E 0000000000000000FFFF00000100007F:8ADB 01 00000000:00000000 00:00000000 00000000  1001        0 9078 2 0000000000000000 20 0 0 10 -1"
+SERVER_END_4 = "   4: 0100007F:8ADB 0100007F:CB20 01 00000000:00000000 00:00000000 00000000  1001        0 9081 1 0000000000000000 20 0 0 10 -1"
+CLIENT_4 = "   8: 0100007F:CB20 0100007F:8ADB 01 00000000:00000000 00:00000000 00000000  1001        0 9080 2 0000000000000000 20 0 0 10 -1"
+CLIENT_4_CLOSED = "   8: 0100007F:CB20 0100007F:8ADB 05 00000000:00000000 03:00001752 00000000     0        0 0 3 0000000000000000"
+CLIENT_4_TIME_WAIT = "   7: 0100007F:CB20 0100007F:8ADB 06 00000000:00000000 03:00001751 00000000     0        0 0 3 0000000000000000"
+SERVER = ("127.0.0.1", 0x8ADB)
+PEER_6, PEER_4 = ("127.0.0.1", 0xCB1E), ("127.0.0.1", 0xCB20)  # as the server's accept names them
+
+
+def table(*lines):
+    return "\n".join((HEAD,) + lines) + "\n"
+
+
+def other(line, uid):
+    """The same line with another account number in the uid column (the eighth field)."""
+    f = line.split()
+    return line.replace(f"  {f[7]}  ", f"  {uid}  ", 1)
+
+
+class Account(unittest.TestCase):
+    def test_G9_5_three_answers_the_persons_own_another_accounts_could_not_be_read(self):
+        own = d.peer_account(PEER_4, SERVER, 1001, table(LISTEN, SERVER_END_4, CLIENT_4), table())
+        self.assertEqual(own, d.PEER_OWN)
+        theirs = d.peer_account(PEER_4, SERVER, 1001, table(LISTEN, SERVER_END_4, other(CLIENT_4, 1002)), table())
+        self.assertEqual(theirs, d.PEER_OTHER)
+        for tcp, tcp6, why in ((None, table(), "the table could not be read"),
+                               (table(LISTEN, SERVER_END_4), table(), "no row for the other end"),
+                               (table(LISTEN, CLIENT_4, CLIENT_4), table(), "more than one row"),
+                               (table(LISTEN, CLIENT_4, "   9: 0100007F:CB20 garbage"), table(), "a row that does not parse"),
+                               (table(LISTEN, CLIENT_4.replace(" 1001 ", " 10x1 ")), table(), "an account that is not a number"),
+                               ("", table(), "an empty table")):
+            self.assertEqual(d.peer_account(PEER_4, SERVER, 1001, tcp, tcp6), d.PEER_UNREAD, why)
+
+    def test_G9_5_a_dual_stack_client_is_found_in_the_ipv6_table(self):
+        tcp, tcp6 = table(LISTEN, SERVER_END_6), table(CLIENT_6)
+        self.assertEqual(d.peer_account(PEER_6, SERVER, 1001, tcp, tcp6), d.PEER_OWN)
+        self.assertEqual(d.peer_account(PEER_6, SERVER, 1001, tcp, table(other(CLIENT_6, 1002))), d.PEER_OTHER)
+        self.assertEqual(d.peer_account(PEER_6, SERVER, 1001, tcp, None), d.PEER_UNREAD)  # no IPv6 table: not found
+        both = table(LISTEN, SERVER_END_6, "   9: 0100007F:CB1E 0100007F:8ADB 01 00000000:00000000 00:00000000 "
+                     "00000000  1001        0 9099 2 0000000000000000 20 0 0 10 -1")
+        self.assertEqual(d.peer_account(PEER_6, SERVER, 1001, both, tcp6), d.PEER_UNREAD)  # one row in each: two rows
+
+    def test_G9_5_a_closed_end_carries_account_0_and_is_never_the_person(self):
+        for closed in (CLIENT_4_CLOSED, CLIENT_4_TIME_WAIT):
+            self.assertEqual(d.peer_account(PEER_4, SERVER, 1001, table(LISTEN, SERVER_END_4, closed), table()),
+                             d.PEER_UNREAD)
+            self.assertEqual(d.peer_account(PEER_4, SERVER, 0, table(LISTEN, SERVER_END_4, closed), table()),
+                             d.PEER_UNREAD)  # the tool run as account 0: a row counts only in the open state
+        root_open = other(CLIENT_4, 0)
+        self.assertEqual(d.peer_account(PEER_4, SERVER, 0, table(LISTEN, root_open), table()), d.PEER_OWN)
+        self.assertEqual(d.peer_account(PEER_4, SERVER, 1001, table(LISTEN, root_open), table()), d.PEER_OTHER)
+
+    def test_G9_5_the_tables_are_read_from_the_root_they_are_handed(self):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "proc/net"))
+        with open(os.path.join(root, "proc/net/tcp"), "w") as f:
+            f.write(table(LISTEN, SERVER_END_6))
+        with open(os.path.join(root, "proc/net/tcp6"), "w") as f:
+            f.write(table(CLIENT_6))
+        self.assertEqual(d.table_owner(root, 1001)(PEER_6, SERVER), d.PEER_OWN)
+        self.assertEqual(d.table_owner(root, 1002)(PEER_6, SERVER), d.PEER_OTHER)
+        os.remove(os.path.join(root, "proc/net/tcp6"))
+        self.assertEqual(d.table_owner(root, 1001)(PEER_6, SERVER), d.PEER_UNREAD)
+        self.assertEqual(d.table_owner(root, 1001)(PEER_4, SERVER), d.PEER_UNREAD)
+
+
+def get(port, path):
+    """Every byte the server sent before it closed. A refused connection is closed unread, so the kernel may reset it
+    while the request is still going out: that too is nothing answered."""
+    out = b""
+    with socket.create_connection(("127.0.0.1", port), timeout=5) as s:
+        try:
+            s.sendall(f"GET {path} HTTP/1.1\r\nHost: 127.0.0.1:{port}\r\nConnection: close\r\n\r\n".encode())
+            s.shutdown(socket.SHUT_WR)
+            while True:
+                chunk = s.recv(65536)
+                if not chunk:
+                    return out
+                out += chunk
+        except (ConnectionResetError, BrokenPipeError, OSError) as e:
+            if out:
+                raise AssertionError(f"reset after {len(out)} bytes") from e
+            return out
+
+
+class Server(unittest.TestCase):
+    def setUp(self):
+        self.folder = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(self.folder, mode=0o700)
+        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            json.dump({"tool": d.NAME, "format": d.FORMAT, "at": time.time(), "panels": {}}, f)
+        self.said, self.answer = [], {"kind": d.PEER_OWN}
+        self.asked = []
+
+        def owner(peer, local):
+            self.asked.append((peer, local))
+            return self.answer["kind"]
+        self.owner = owner
+
+    def server(self, **kw):
+        s = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, owner_of=self.owner,
+                         say=self.said.append, platform="linux", **kw)
+        self.addCleanup(s.stop)
+        return s
+
+    def test_G9_5_another_accounts_connection_gets_nothing_with_the_key_or_without_it(self):
+        s = self.server().start()
+        self.assertEqual(self.asked[0][1][1], s.port)  # the start's own check, before any link
+        self.assertTrue(get(s.port, f"/{s.key}/").startswith(b"HTTP/1."))
+        for kind in (d.PEER_OTHER, d.PEER_UNREAD):
+            self.answer["kind"] = kind
+            for path in (f"/{s.key}/", f"/{s.key}/snapshot.json", "/"):
+                self.assertEqual(get(s.port, path), b"", (kind, path))
+        self.answer["kind"] = d.PEER_OWN
+        self.assertTrue(get(s.port, f"/{s.key}/snapshot.json").startswith(b"HTTP/1."))
+        for peer, local in self.asked:
+            self.assertEqual(local, ("127.0.0.1", s.port))
+
+    def test_G9_5_a_refusal_is_said_on_the_pages_terminal_once_per_kind_with_a_count(self):
+        s = self.server().start()
+        del self.said[:]
+        self.answer["kind"] = d.PEER_OTHER
+        for _ in range(3):
+            get(s.port, f"/{s.key}/")
+        self.answer["kind"] = d.PEER_UNREAD
+        for _ in range(2):
+            get(s.port, "/")
+        time.sleep(0.2)
+        s.stop()
+        self.assertEqual(self.said[:2], [d.SAID_OTHER, d.SAID_UNREAD])
+        self.assertEqual(self.said[2:], [d.SAID_COUNTS.format(other=3, unread=2)])
+        text = "\n".join(self.said)
+        self.assertNotIn(s.key, text)
+        self.assertNotIn("127.0.0.1", text)
+        for m in (d.SAID_OTHER, d.SAID_UNREAD):
+            self.assertNotRegex(m, r"[0-9]")  # no account number, no address, no port: fixed words
+        self.assertIn("proxy", d.SAID_OTHER)
+        self.assertIn("terminal view", d.SAID_OTHER)
+
+    def test_G9_5_a_start_whose_own_check_fails_stops_and_says_the_next_step(self):
+        for kind in (d.PEER_UNREAD, d.PEER_OTHER):
+            self.answer["kind"] = kind
+            s = self.server()
+            with self.assertRaises(d.PageNotForYou):
+                s.start()
+            self.assertIsNone(s.server)
+            port = s.port
+            with self.assertRaises(OSError):
+                socket.create_connection(("127.0.0.1", port), timeout=2).close()  # nothing stays listening
+            self.assertFalse(os.path.exists(os.path.join(self.folder, "page.json")) and
+                             "key" in json.load(open(os.path.join(self.folder, "page.json"))))
+        self.assertIn("terminal view", d.SAID_NOT_STARTED)
+
+    def test_G9_5_on_a_mac_the_page_says_its_limit_when_it_starts(self):
+        s = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, say=self.said.append,
+                         platform="darwin")
+        self.addCleanup(s.stop)
+        s.start()
+        self.assertEqual(self.said, [d.SAID_MAC])
+        self.assertIn("not promised to be for you only", d.SAID_MAC)
+        self.assertIn("terminal view", d.SAID_MAC)
+
+    def test_G9_5_on_linux_the_default_check_is_the_table_of_connections(self):
+        s = d.PageServer(self.folder, port=0, platform="linux")
+        self.assertEqual(s.owner_of.__qualname__, d.table_owner(d.TABLE_ROOT, os.getuid()).__qualname__)
+        self.assertEqual(d.TABLE_ROOT, "/")
+
+
+def tearDownModule():
+    machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
+if __name__ == "__main__":
+    import finish
+    finish.main()
