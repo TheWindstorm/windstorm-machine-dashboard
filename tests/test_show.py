@@ -183,6 +183,13 @@ class Show(unittest.TestCase):
         self.assertIn("/proc/meminfo: permission refused", full)
         self.assertNotIn("CPU 0%", "\n".join(draw(snap, "line")))
         self.assertIn("CPU busy could not be read", "\n".join(draw(snap, "line", 200)))
+        none = planted(burning__listening=row({"mine": [], "others": 2}),
+                       burning__jobs=row({"mine": [], "system": [], "others": 0}))
+        for size in ("compact", "full"):
+            lines = draw(none, size, 160)
+            at = [i for i, ln in enumerate(lines) if ln.startswith("Listening ")]
+            self.assertTrue(at and "2 of other accounts" in " ".join(lines[at[0]:at[0] + 2]), (size, lines))
+            self.assertTrue(any(ln.startswith("Jobs ") for ln in lines), (size, lines))
         for text in (compact, full):
             self.assertNotIn("Power", text)  # not present: not laid out
             self.assertNotIn("Battery", text)

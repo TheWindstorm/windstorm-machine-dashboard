@@ -121,6 +121,23 @@ class Key(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json")) as f:
             self.assertEqual(json.load(f)["panels"]["machine"]["uptime"]["value"], 7200.0)
 
+    def test_G9_2_page_prints_its_link_once_at_once_even_into_a_file(self):
+        import select
+        import subprocess
+        script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "dashboard.py")
+        p = subprocess.Popen([sys.executable, "-I", script, "page"], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                             stdin=subprocess.DEVNULL)  # a pipe, as nohup's file: not a terminal, so not line-buffered
+        try:
+            ready, _, _ = select.select([p.stdout], [], [], 5.0)
+            self.assertTrue(ready, "no link within 5 s")
+            first = p.stdout.readline().decode()
+            self.assertRegex(first, r"^The page: http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]{43,}/ ")
+        finally:
+            p.terminate()
+            p.wait(timeout=10)
+            p.stdout.close()
+            p.stderr.close()
+
     def test_G9_3_the_page_draws_text_only_and_loads_nothing_from_elsewhere(self):
         page = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)
         head, body = page[0].lower(), page[1].decode()

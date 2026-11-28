@@ -1635,8 +1635,11 @@ class _Drawing:
         head = f"{label:<10}" if label else " " * 10
         self.lines.append(fit(head, items, self.width, tail))
 
-    def each(self, label, items):
-        """Full size: one item per line under its label."""
+    def each(self, label, items, none=""):
+        """Full size: one item per line under its label; with no item, the label and `none`, so what follows it is
+        never read as another section's."""
+        if not items and none:
+            items = [none]
         for i, item in enumerate(items):
             self.add(label if i == 0 else "", [item])
 
@@ -1822,7 +1825,7 @@ def _burning(b, dr, size, now):
         if full:
             dr.each("Listening", [f"{r['port']} {r['scope']} " + (clean(r["program"]) if r.get("program")
                                                                    else clean(r.get("why", "")))
-                                  for r in mine])
+                                  for r in mine], none="none of yours")
             if lis["value"].get("others"):
                 dr.add("", [f"{lis['value']['others']} of other accounts"])
         else:
@@ -1844,7 +1847,7 @@ def _burning(b, dr, size, now):
                              for j in v.get("mine", [])] +
                     [f"{clean(j.get('schedule') or 'schedule not read')} "
                      f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, the system's)"
-                     for j in v.get("system", [])])
+                     for j in v.get("system", [])], none="none of yours or the system's")
             if v.get("others"):
                 dr.add("", [f"{v['others']} of other accounts"])
             if isinstance(v.get("crontab_at"), (int, float)):
@@ -2099,7 +2102,7 @@ def main(argv):
         except NotOurs:
             print("refused: the state folder is not yours, or whose it is could not be read; nothing was written")
             return 1
-        print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)")
+        print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)
         try:
             server.thread.join()
         except KeyboardInterrupt:
