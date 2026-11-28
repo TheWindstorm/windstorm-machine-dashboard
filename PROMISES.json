@@ -767,7 +767,8 @@
         "test_G7_4_an_index_that_does_not_parse_counts_everything_again",
         "test_G7_4_an_index_there_that_could_not_be_read_counts_nothing_and_writes_nothing",
         "test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer",
-        "test_G7_4_the_ids_removed_with_a_lost_index_are_only_the_tools_own_files_in_a_real_folder"
+        "test_G7_4_the_ids_removed_with_a_lost_index_are_only_the_tools_own_files_in_a_real_folder",
+        "test_G7_4_a_usage_ids_that_is_a_link_is_never_written_through_and_the_count_starts_over"
       ],
       "proven": "",
       "issue": null,

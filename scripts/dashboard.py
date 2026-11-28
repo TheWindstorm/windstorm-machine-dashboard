@@ -1932,7 +1932,8 @@ def read_usage(root, uid, state, now, running=()):
         saved = json.loads(raw) if raw is not None else None
     except ValueError:
         saved = None
-    if not isinstance(saved, dict):
+    # a usage-ids that is a link is never written through: it goes, and the count starts over as for a lost index
+    if not isinstance(saved, dict) or os.path.islink(os.path.join(state, "usage-ids")):
         saved = {}
         # only the tool's own names (16 hex characters), only regular files, only in a real folder: a usage-ids that
         # is a link is taken away as a link, never walked, so what it points at stays whole

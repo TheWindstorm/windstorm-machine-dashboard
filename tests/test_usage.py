@@ -480,6 +480,22 @@ class Usage(Planted):
         self.read(now=T0 + 1200)
         self.assertTrue(os.path.exists(kept))
 
+    def test_G7_4_a_usage_ids_that_is_a_link_is_never_written_through_and_the_count_starts_over(self):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1"), assistant(T0 + 1, out=5, mid="m2")])
+        self.read()
+        ids = os.path.join(self.state, "usage-ids")
+        for n in os.listdir(ids):
+            os.remove(os.path.join(ids, n))
+        os.rmdir(ids)
+        elsewhere = tempfile.mkdtemp()
+        os.symlink(elsewhere, ids)
+        self.transcript("-p", "sid-1", [assistant(T0 + 2, out=1, mid="m3")], append=True)
+        v = self.read(now=T0 + 600).value
+        self.assertEqual(os.listdir(elsewhere), [])  # nothing written where the link pointed
+        self.assertFalse(os.path.islink(ids))
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 16)  # counted again from the start, once
+
     def test_G7_4_an_index_there_that_could_not_be_read_counts_nothing_and_writes_nothing(self):
         self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1")])
         self.read()
