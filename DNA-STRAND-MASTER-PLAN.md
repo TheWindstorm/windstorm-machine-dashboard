@@ -198,18 +198,19 @@ the two other answers and why. `look --unreadable` prints that second list.
 
 ### G2 The collector and its snapshot
 
-One run reads every row in the profile and writes the snapshot whole (another name, then a rename). Counters are
-read twice with a window of at least three seconds. A cut run leaves only a temporary file that the next run clears.
+One run reads every row in the profile and writes the snapshot whole (another name, then a rename). A rate is the
+difference between this run's counters and those an earlier run kept, at least three seconds older. A cut run leaves only a temporary file that the next run clears.
 
 | Codon | Claim | Test |
 |---|---|---|
 | G2.1 | The snapshot is written whole under a temporary name and then renamed; a run cut at any write leaves either the old snapshot or the new one, and a temporary file the next run clears. | `test_G2_1_a_cut_run_leaves_a_whole_snapshot` |
-| G2.2 | Every value in the snapshot carries the time it was read; a view shows a value older than its limit as old, with its age. | planned: test_G2_2_every_value_carries_its_age |
-| G2.3 | A rate (CPU busy, disk and network throughput) is a difference of two readings at least three seconds apart; with fewer it is "not yet", never a number. | planned: test_G2_3_a_rate_needs_a_window_of_three_seconds |
-| G2.4 | At most one collector runs at a time: a lock that names its process; a lock whose process is gone is taken over and said in the log. | planned: test_G2_4_one_collector_at_a_time |
+| G2.2 | Every value in the snapshot carries the time it was read, and the snapshot its format number; a view shows a value older than its limit as old, with its age. | `test_G2_2_every_value_carries_its_age` |
+| G2.3 | A rate (CPU busy, disk and network throughput) is a difference of two readings at least three seconds apart, kept by the collector from run to run; with one reading, or two too close, it could not be read and says why, never a number. Readings kept more than ten minutes make no rate. | `test_G2_3_a_rate_needs_a_window_of_three_seconds`, `test_G2_3_the_collector_keeps_counters_across_runs_for_a_window_of_three_seconds` |
+| G2.4 | At most one collector runs at a time: the system's own file lock (`flock`), which the kernel frees when a run ends however it ends, so a lock is never left stale; the lock file names the running process, and a run that finds a number there from a run that ended early says so in the log. | `test_G2_4_one_collector_at_a_time` |
 | G2.5 | A view that wants a fresh snapshot starts one collector run and waits at most two seconds; past that it shows the snapshot it has, with its age. | planned: test_G2_5_a_view_waits_at_most_two_seconds |
-| G2.7 | A run asked for while the snapshot is younger than the interval does nothing and says so in one word; with the lock (G2.4) the collector runs at most once per interval for the whole machine, however many sessions' mods ask. | planned: test_G2_7_a_fresh_snapshot_starts_no_run |
-| G2.6 | One run of the collector on the stock machine of Part 9 takes under one second of CPU and holds no core for more than a second. | planned: test_G2_6_one_run_costs_under_a_second_of_cpu |
+| G2.7 | A run asked for while the snapshot is younger than the interval does nothing and says so in one word; with the lock (G2.4) the collector runs at most once per interval for the whole machine, however many sessions' mods ask. A snapshot from the future (a clock set back) is not fresh. | `test_G2_7_a_fresh_snapshot_starts_no_run` |
+| G2.8 | The state folder is mode 700, made so again on every run, and every file in it is written 600: the snapshot, the kept counters, the lock and the log (with G9.1). | `test_G2_8_the_state_folder_is_700_and_its_files_600` |
+| G2.6 | One run of the collector on the stock machine of Part 9 takes under one second of CPU and holds no core for more than a second. Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (4 vCPU): about 0.03 s of CPU per run, the reads 0.002 s. | planned: test_G2_6_one_run_costs_under_a_second_of_cpu |
 
 ### G3 Machine · G4 Heat · G5 Burning now · G6 Agents · G7 Fuel and money
 
@@ -221,7 +222,14 @@ panel list of 2026-11-28 is the base for panels 1 to 5 (the maintainer's reading
 |---|---|---|
 | G4.4 | A read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes; every view shows the saved value with its age (row D10). | planned: test_G4_4_a_device_command_has_one_reader_and_a_two_minute_cache |
 | G5.1 | A program's name is the system's own short name, and the program file's name only where the short name was cut at its 15-byte limit (row D9). | planned: test_G5_1_a_program_is_named_by_its_short_name |
-| G3.1 | On Linux the split of performance and efficiency cores may answer "could not be read" in 0.1.0; it is never guessed from the core count. | planned: test_G3_1_no_core_split_is_guessed |
+| G3.1 | On Linux the split of performance and efficiency cores may answer "could not be read" in 0.1.0; it is never guessed from the core count. | `test_G3_1_no_core_split_is_guessed` |
+| G3.2 | The machine says what it is: system, kernel, maker, model, a kind from the SMBIOS chassis number (never guessed where there is none), and whether it runs under a hypervisor by the CPU's own flag. No serial number or id of the machine is read. Uptime in seconds. | `test_G3_2_the_machine_says_what_it_is_and_never_its_serial`, `test_G3_2_a_virtual_machine_says_so_from_the_cpus_own_flag` |
+| G3.3 | The CPU names each model once and counts the logical CPUs the system lists. | `test_G3_3_the_cpu_names_its_model_once_and_counts_logical_cpus` |
+| G3.4 | CPU busy, total and per core, comes from two readings the collector keeps from run to run, so no read sleeps; with one reading, or counters that went backwards, it could not be read, never zero. Load is the system's three averages. | `test_G3_4_busy_needs_two_readings_and_never_shows_a_made_up_zero`, `test_G3_4_load_is_three_numbers` |
+| G3.5 | Memory and swap in bytes, used being total less what the kernel calls available; pressure is the kernel's own 10 second figure, not present where the kernel has none. | `test_G3_5_memory_and_swap_in_bytes`, `test_G3_5_pressure_is_not_present_where_the_kernel_has_none` |
+| G3.6 | Each real file system once, by its own name (escapes undone), sized; a mount the system will not measure could not be read, never empty. Drives say whether they spin; a virtual machine's drive says virtual. Disk rates need two readings and leave out what went backwards. | `test_G3_6_each_real_file_system_once_with_its_own_name`, `test_G3_6_drives_say_spinning_or_not_and_a_virtual_drive_says_virtual`, `test_G3_6_disk_rates_need_two_readings_and_skip_what_went_backwards` |
+| G3.7 | The links a person would call theirs (not loopback, bridges, containers' or virtual machines' links): state, speed where reported, Wi-Fi or not; the Wi-Fi network's name is never read. Rates as for disks. | `test_G3_7_links_a_person_would_call_theirs_and_never_the_wifi_name`, `test_G3_7_link_rates` |
+| G3.8 | Power: the machine's own batteries (not a mouse's), percent, charging, health as full charge of design, cycles; mains on or off. A desktop with neither has no power row. | `test_G3_8_a_desktop_with_no_battery_has_no_power_row`, `test_G3_8_a_laptops_battery_and_not_a_mouses` |
 | G4.5 | Mac temperatures come only from macmon, when the person already has it. The tool never reads Apple's private sensor interface and never installs a helper. Without macmon, Heat on a Mac shows the system's own thermal state and one line that names macmon as the person's own choice, saying "its own page says it needs no admin rights" until it is seen on a Mac (row D23). | planned: test_G4_5_a_mac_without_macmon_shows_the_thermal_state_and_one_line |
 | G5.2 | A job on a schedule shows its schedule and its program's name. A crontab entry, a service's start line and a launch job's arguments are command lines: read for the program's name and dropped at the read (row D24). | planned: test_G5_2_a_jobs_line_is_dropped_at_the_read |
 | G5.3 | A listening server shows its port, loopback or all interfaces, and its program's name for the person's own processes; another account's listening servers are a count (row D25). | planned: test_G5_3_another_accounts_server_is_a_count |
@@ -302,8 +310,11 @@ test runs the tool in a temporary home of its own; CI on GitHub's standard runne
 
 | Codon | Claim | Test |
 |---|---|---|
-| G14.1 | The gate counts only tests the runner collected and reported as passed: never a name found as text, a skipped test, a test after a return, under `if False:`, renamed out of collection, failing, or shadowed by a twin of its name. | `test_G14_1_the_gate_counts_only_tests_that_ran` |
+| G14.1 | The gate counts only tests the runner collected and reported as passed, from the runner's own result: never a name found as text or printed in the runner's form, a skipped test, a test after a return, under `if False:`, renamed out of collection, failing, or shadowed by a twin of its name. | `test_G14_1_the_gate_counts_only_tests_that_ran` |
 | G14.2 | One function decides: a row is proven only with a 'proven' line and nothing in 'proof_owed'; a 'filed' row must open with whose word it was and the date; an unbuilt filed row is due in no version; a built filed row's test must still pass. | `test_G14_2_the_gate_reads_filed_and_proof_owed_as_the_plan_says` |
+| G14.4 | Green is decided outside the test processes: `tests/run_all.py` runs every test file in a process of its own, and a file is green only with exit 0 AND the finish line its own result wrote after its last test. A test that ends the process early (`os._exit(0)`) is refused, whatever it printed. | `test_G14_4_a_run_that_ends_early_is_never_green` |
+| G14.5 | No test skips or ends whatever the machine: an unconditional skip mark, a `skipIf` or `skipUnless` whose condition names nothing of the machine, a return or `skipTest` first or under an `if` that names nothing of the machine, are refused. Only a skip on a condition of the machine is "not run here", and it is never a pass. | `test_G14_5_no_test_skips_or_returns_whatever_the_machine` |
+| G14.6 | CI runs `tests/run_all.py` on every pull request and every push to main, on GitHub's standard runners on a named image (`ubuntu-24.04`, never "latest", never self-hosted), on every Python the plan names (3.9 and the newest, 3.13). | `test_G14_6_ci_runs_every_file_on_a_named_image_and_every_python` |
 | G14.3 | Every test runs with a temporary home and loud stand-ins for the programs that answer for this account or this machine; a test that reaches the real home or such a program fails the run. | planned: test_G14_3_the_guard_catches_a_test_that_reaches_this_machine |
 
 ---
@@ -374,6 +385,9 @@ on a machine it has not seen, and the person sees no blank spot.
   reads true where the terminal does not report focus. Nothing in them tells the band that its terminal is not on
   screen (a detached terminal session, a covered window). Not seen on a machine; the measured figure decides
   whether resting is worth a drawing module.
+- The mod starting the collector (G10.2) leans on `$.process.run` as the types of 2.1.332 describe it: read, not
+  seen. The mod trial of M2 owes the sighting on a stock guest: the collector really starts; no question is put
+  to the person for it; a call that fails or times out, not awaited, leaves the band drawing the snapshot it has.
 - The band in a signed-in session and the real figures of `$.session.usage()` (C3; the maintainer orders it once
   the first build candidate exists). The screens between the first-run screen and the prompt are not needed for
   the product: closed.

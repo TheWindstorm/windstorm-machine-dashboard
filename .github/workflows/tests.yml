@@ -1,0 +1,27 @@
+name: tests
+# A commit's checks run once: on pull requests, and on pushes to main.
+on:
+  pull_request:
+  push:
+    branches: [main]
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+# This repository is public: its jobs run on GitHub's standard runners only, on a named image, never "latest" and
+# never a self-hosted runner (tests/test_strand.py, G14.6, reads every runs-on line).
+jobs:
+  test:
+    runs-on: ubuntu-24.04
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.9", "3.13"]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - name: Every test file in a process of its own; green only from each file's own finish line (G14.4)
+        run: python -I tests/run_all.py

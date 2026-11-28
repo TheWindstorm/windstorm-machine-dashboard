@@ -114,6 +114,53 @@ def defined_twice(path: str) -> list:
     return sorted(k for k, c in seen.items() if c > 1)
 
 
+def _names_nothing(node) -> bool:
+    """An expression that names nothing of the machine (no name, attribute or call in it): a constant in disguise."""
+    return not any(isinstance(n, (ast.Name, ast.Attribute, ast.Call)) for n in ast.walk(node))
+
+
+def _call_name(node) -> str:
+    f = node.func if isinstance(node, ast.Call) else node
+    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
+
+
+def _skips(stmts) -> bool:
+    for st in stmts:
+        if isinstance(st, ast.Return):
+            return True
+        if isinstance(st, ast.Expr) and isinstance(st.value, ast.Call) and _call_name(st.value) == "skipTest":
+            return True
+        if isinstance(st, ast.Raise) and st.exc is not None and _call_name(st.exc) == "SkipTest":
+            return True
+    return False
+
+
+def disguised_skips(path: str) -> list:
+    """G14.5: tests that skip or end whatever the machine: an unconditional skip mark, a skipIf or skipUnless whose
+    condition names nothing of the machine, a return or a skipTest as the first thing the test does (after its
+    docstring), or under an if whose condition names nothing of the machine. Only a skip on a condition of the
+    machine (the wrong system, a program not found) is "not run here"; these are refused, whatever their reason."""
+    out = []
+    for fn in ast.walk(ast.parse(fread(path))):
+        if not (isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name.startswith("test")):
+            continue
+        for dec in fn.decorator_list:
+            name = _call_name(dec)
+            if name == "skip" or (name in ("skipIf", "skipUnless") and isinstance(dec, ast.Call) and dec.args
+                                  and _names_nothing(dec.args[0])):
+                out.append(f"{fn.name}: a skip mark that holds whatever the machine")
+        body = fn.body[1:] if (fn.body and isinstance(fn.body[0], ast.Expr)
+                               and isinstance(fn.body[0].value, ast.Constant)
+                               and isinstance(fn.body[0].value.value, str)) else fn.body
+        first = body[0] if body else None
+        if first is not None and _skips([first]):
+            out.append(f"{fn.name}: it returns or skips before its first line")
+        for st in body:
+            if isinstance(st, ast.If) and _names_nothing(st.test) and (_skips(st.body) or _skips(st.orelse)):
+                out.append(f"{fn.name}: a return or skip under an if that names nothing of the machine")
+    return sorted(set(out))
+
+
 _RAN = None
 
 
@@ -250,7 +297,7 @@ class Strand(unittest.TestCase):
         marked skipped (listed as not run here), one that fails, one whose text sits in a string. A test shadowed by
         a later twin of the same name is counted by name, so the twice-defined check refuses it instead."""
         probe = (
-            "import unittest\n\n"
+            "import sys\nimport unittest\n\n"
             "class T(unittest.TestCase):\n"
             "    def test_probe_reached(self):\n"
             "        self.assertTrue(True)\n\n"
@@ -272,6 +319,26 @@ class Strand(unittest.TestCase):
             "        self.fail('the real body')\n\n"
             "    def test_probe_shadowed(self):\n"
             "        pass\n\n"
+            "    def test_probe_prints_a_pass(self):\n"
+            "        import sys\n"
+            "        print('test_probe_ghost (test_probe.T.test_probe_ghost) ... ok', file=sys.stderr)\n\n"
+            "    @unittest.skipIf(True, 'a reason that sounds good')\n"
+            "    def test_probe_skip_if_true(self):\n"
+            "        pass\n\n"
+            "    @unittest.skipIf(1 == 2 or 3 > 1, 'another')\n"
+            "    def test_probe_skip_if_a_sum(self):\n"
+            "        pass\n\n"
+            "    @unittest.skipIf(sys.platform != 'planted-os', 'an honest skip: the wrong system')\n"
+            "    def test_probe_skip_honest(self):\n"
+            "        pass\n\n"
+            "    def test_probe_returns_first(self):\n"
+            "        \"a docstring first\"\n"
+            "        return\n"
+            "        self.fail('never')\n\n"
+            "    def test_probe_skiptest_under_if(self):\n"
+            "        if 1 == 1:\n"
+            "            self.skipTest('any reason')\n"
+            "        self.fail('never')\n\n"
             "_OLD = '''\n"
             "    def test_probe_in_a_string(self):\n"
             "        pass\n"
@@ -282,10 +349,50 @@ class Strand(unittest.TestCase):
             before = len(NOT_RUN_HERE)
             ran = tests_that_ran(d)
             twice = defined_twice(os.path.join(d, "test_probe.py"))
-        self.assertEqual(ran, {"test_probe_reached", "test_probe_shadowed"})
+            disguised = disguised_skips(os.path.join(d, "test_probe.py"))
+        # counted by the runner: the real one, the shadowed twin (refused by the twice check), the printer (it is a
+        # real test; the line it prints is not), and the early return (refused by the disguised-skip check)
+        self.assertEqual(ran, {"test_probe_reached", "test_probe_shadowed", "test_probe_prints_a_pass",
+                               "test_probe_returns_first"})
+        self.assertNotIn("test_probe_ghost", ran)
         self.assertEqual(twice, ["test_probe_shadowed"])
+        self.assertEqual([x.split(":")[0] for x in disguised],
+                         ["test_probe_returns_first", "test_probe_skip_if_a_sum", "test_probe_skip_if_true",
+                          "test_probe_skipped", "test_probe_skiptest_under_if"])
         self.assertTrue(any("test_probe_skipped (a planted skip)" in x for x in NOT_RUN_HERE[before:]), NOT_RUN_HERE)
         del NOT_RUN_HERE[before:]
+
+    def test_G14_5_no_test_skips_or_returns_whatever_the_machine(self):
+        for name in sorted(os.listdir(TESTS)):
+            if name.startswith("test_") and name.endswith(".py"):
+                self.assertEqual(disguised_skips(os.path.join(TESTS, name)), [], name)
+
+    def test_G14_4_a_run_that_ends_early_is_never_green(self):
+        """A test that calls os._exit(0) ends its process with exit 0 and no summary: run_all refuses it, and says
+        green for a file only from the finish line the file's own result wrote."""
+        import run_all
+        clean = ("import sys, unittest\nsys.path.insert(0, %r)\nimport finish\n\n"
+                 "class T(unittest.TestCase):\n    def test_fine(self):\n        self.assertTrue(True)\n\n"
+                 "if __name__ == '__main__':\n    finish.main()\n") % TESTS
+        early = clean.replace("self.assertTrue(True)", "print('Ran 1 test\\n\\nOK')\n        import os; os._exit(0)")
+        for files, want in (({"test_a.py": clean}, 0), ({"test_a.py": clean, "test_b.py": early}, 1), ({}, 1)):
+            with tempfile.TemporaryDirectory() as d:
+                for n, text in files.items():
+                    with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                        f.write(text)
+                with open(os.devnull, "w") as dn:
+                    self.assertEqual(run_all.run_all(d, out=dn), want, sorted(files))
+
+    def test_G14_6_ci_runs_every_file_on_a_named_image_and_every_python(self):
+        wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
+        runs_on = re.findall(r"^\s*runs-on:\s*(.+?)\s*$", wf, re.M)
+        self.assertTrue(runs_on, "no job in the workflow")
+        for image in runs_on:
+            self.assertRegex(image, r"^(ubuntu-\d\d\.\d\d|macos-\d+)$", "a named standard image only")
+        self.assertIn('python: ["3.9", "3.13"]', wf)
+        self.assertRegex(wf, r"(?m)^\s*run: python -I tests/run_all\.py\s*$")
+        self.assertRegex(wf, r"(?m)^\s*pull_request:\s*$")
+        self.assertRegex(wf, r"(?m)^\s*branches: \[main\]\s*$")
 
     def test_no_test_file_defines_one_name_twice(self):
         for name in sorted(os.listdir(TESTS)):
@@ -308,4 +415,5 @@ def tearDownModule():
 
 
 if __name__ == "__main__":
-    unittest.main()
+    import finish
+    finish.main()

@@ -78,5 +78,23 @@ class Snapshot(unittest.TestCase):
         self.assertEqual(sorted(os.listdir(folder)), [".snapshot.json.mine.tmp", "notes.tmp", "snapshot.json"])
 
 
+class Rates(unittest.TestCase):
+    def test_G2_3_a_rate_needs_a_window_of_three_seconds(self):
+        before = d.Answer(d.VALUE, {"eth0": (0, 0)})
+        now = d.Answer(d.VALUE, {"eth0": (3000, 300)})
+        everything = lambda name: True  # noqa: E731
+        for seconds, kind in ((None, d.UNREADABLE), (0, d.UNREADABLE), (2.9, d.UNREADABLE), (3, d.VALUE)):
+            self.assertEqual(d._rates(before, now, seconds, everything).kind, kind, seconds)
+        self.assertEqual(d._rates(before, now, 3, everything).value, {"eth0": [1000, 100]})
+        one = d._rates(None, now, 3, everything)
+        self.assertEqual((one.kind, one.value), (d.UNREADABLE, None))  # never a number, never zero
+        self.assertIn("one reading", one.why)
+
+
+def tearDownModule():
+    machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
 if __name__ == "__main__":
-    unittest.main()
+    import finish
+    finish.main()

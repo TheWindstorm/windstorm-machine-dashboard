@@ -9,6 +9,11 @@ import os
 import sys
 import time
 
+try:
+    import fcntl  # Linux and macOS; the tool runs on nothing else
+except ImportError:  # pragma: no cover
+    fcntl = None
+
 sys.dont_write_bytecode = True
 
 VERSION = "0.0.0"
@@ -99,11 +104,515 @@ def clear_litter(path):
     return n
 
 
+# ---------------------------------------------------------------- G3 Machine (Linux)
+# Each read takes the machine's root (G1.6) and returns one Answer (G1.1). A rate needs two readings: the collector
+# hands in the counters it kept from its last run, so no read ever sleeps (G3.4). Values are raw numbers (bytes,
+# seconds, percent); the views format them.
+
+def list_dir(root, path):
+    """Names in a folder under root, sorted; None when the folder is not there; raises PermissionError through."""
+    try:
+        return sorted(os.listdir(os.path.join(root, path.lstrip("/"))))
+    except (FileNotFoundError, NotADirectoryError):
+        return None
+
+
+def _first_line(root, path):
+    a = read_text(root, path)
+    return a.value.strip().split("\n")[0].strip() if a.kind == VALUE else None
+
+
+# The chassis numbers of the SMBIOS standard (DMTF DSP0134, 7.4.1) that name a kind a person would say.
+_CHASSIS = {"3": "desktop", "4": "desktop", "5": "desktop", "6": "desktop", "7": "desktop", "13": "desktop",
+            "15": "desktop", "16": "desktop", "24": "desktop", "35": "desktop", "36": "desktop",
+            "8": "laptop", "9": "laptop", "10": "laptop", "14": "laptop", "31": "laptop", "32": "laptop",
+            "11": "handheld", "30": "tablet", "17": "server", "23": "server", "28": "server", "29": "server"}
+
+
+def read_identity(root):
+    """G3.2: what the machine is. Never the serial number, the board's serial or any id of the machine."""
+    a = read_text(root, "/etc/os-release")
+    if a.kind == NOT_PRESENT:
+        a = read_text(root, "/usr/lib/os-release")
+    if a.kind != VALUE:
+        return a
+    rel = {}
+    for line in a.value.split("\n"):
+        k, eq, v = line.partition("=")
+        if eq:
+            rel[k.strip()] = v.strip().strip('"').strip("'")
+    system = rel.get("PRETTY_NAME") or " ".join(x for x in (rel.get("NAME"), rel.get("VERSION")) if x)
+    if not system:
+        return Answer(UNREADABLE, why="/etc/os-release: no name in it")
+    cpuinfo = read_text(root, "/proc/cpuinfo")
+    flags = ""
+    if cpuinfo.kind == VALUE:
+        for line in cpuinfo.value.split("\n"):
+            if line.startswith("flags"):
+                flags = line
+                break
+    kind = _CHASSIS.get(_first_line(root, "/sys/class/dmi/id/chassis_type") or "")
+    return Answer(VALUE, {
+        "system": system,
+        "kernel": _first_line(root, "/proc/sys/kernel/osrelease"),
+        "maker": _first_line(root, "/sys/class/dmi/id/sys_vendor"),
+        "model": _first_line(root, "/sys/class/dmi/id/product_name"),
+        "kind": kind,
+        "virtual": (" hypervisor" in f" {flags.partition(':')[2]} ") if flags else None,
+    })
+
+
+def read_uptime(root):
+    """G3.2: seconds since the machine started."""
+    a = read_text(root, "/proc/uptime")
+    if a.kind != VALUE:
+        return a
+    try:
+        return Answer(VALUE, float(a.value.split()[0]))
+    except (IndexError, ValueError):
+        return Answer(UNREADABLE, why="/proc/uptime: not a number")
+
+
+def read_cpu(root):
+    """G3.3: the CPU's model names and how many logical CPUs the system counts. The split of performance and
+    efficiency cores is not guessed (G3.1)."""
+    a = read_text(root, "/proc/cpuinfo")
+    if a.kind != VALUE:
+        return a
+    names, logical = [], 0
+    for line in a.value.split("\n"):
+        k, _, v = line.partition(":")
+        k, v = k.strip(), v.strip()
+        if k == "processor":
+            logical += 1
+        elif k in ("model name", "Model", "Hardware") and v and v not in names:
+            names.append(v)
+    if not logical:
+        return Answer(UNREADABLE, why="/proc/cpuinfo: no processor lines")
+    return Answer(VALUE, {"models": names, "logical": logical})
+
+
+def cpu_counters(root):
+    """The /proc/stat counters the busy figure is made of: {"cpu": (total, idle), "cpu0": ...}."""
+    a = read_text(root, "/proc/stat")
+    if a.kind != VALUE:
+        return a
+    out = {}
+    for line in a.value.split("\n"):
+        f = line.split()
+        if f and f[0].startswith("cpu") and (f[0] == "cpu" or f[0][3:].isdigit()):
+            try:
+                v = [int(x) for x in f[1:9]]
+            except ValueError:
+                return Answer(UNREADABLE, why="/proc/stat: a counter is not a number")
+            if len(v) < 4:
+                return Answer(UNREADABLE, why="/proc/stat: too few counters")
+            out[f[0]] = (sum(v), v[3] + (v[4] if len(v) > 4 else 0))  # idle and iowait are not busy
+    if "cpu" not in out:
+        return Answer(UNREADABLE, why="/proc/stat: no cpu line")
+    return Answer(VALUE, out)
+
+
+def cpu_busy(before, now):
+    """G3.4: percent busy, total and per core, from two readings of cpu_counters. With one reading only, or counters
+    that went backwards (a restart between them), it could not be read: never a zero."""
+    if now.kind != VALUE:
+        return now
+    if before is None or before.kind != VALUE:
+        return Answer(UNREADABLE, why="one reading so far: busy needs two, the next run has it")
+
+    def pct(k):
+        if k not in before.value:
+            return None
+        dt = now.value[k][0] - before.value[k][0]
+        di = now.value[k][1] - before.value[k][1]
+        if dt <= 0 or di < 0 or di > dt:
+            return None
+        return round(100.0 * (dt - di) / dt, 1)
+    total = pct("cpu")
+    if total is None:
+        return Answer(UNREADABLE, why="/proc/stat: the counters did not move forward between the two readings")
+    cores = sorted((k for k in now.value if k != "cpu"), key=lambda k: int(k[3:]))
+    return Answer(VALUE, {"total": total, "cores": [pct(k) for k in cores]})
+
+
+def read_load(root):
+    """G3.4: the load averages over 1, 5 and 15 minutes."""
+    a = read_text(root, "/proc/loadavg")
+    if a.kind != VALUE:
+        return a
+    try:
+        return Answer(VALUE, [float(x) for x in a.value.split()[:3]])
+    except ValueError:
+        return Answer(UNREADABLE, why="/proc/loadavg: not numbers")
+
+
+def read_memory(root):
+    """G3.5: memory and swap in bytes. Used memory is total minus what the kernel says is available."""
+    a = read_text(root, "/proc/meminfo")
+    if a.kind != VALUE:
+        return a
+    m = {}
+    for line in a.value.split("\n"):
+        k, _, v = line.partition(":")
+        f = v.split()
+        if f and f[0].isdigit():
+            m[k.strip()] = int(f[0]) * (1024 if f[1:2] == ["kB"] else 1)
+    if "MemTotal" not in m or "MemAvailable" not in m:
+        return Answer(UNREADABLE, why="/proc/meminfo: no MemTotal or MemAvailable line")
+    out = {"total": m["MemTotal"], "used": max(0, m["MemTotal"] - m["MemAvailable"])}
+    if "SwapTotal" in m and "SwapFree" in m:
+        out["swap_total"], out["swap_used"] = m["SwapTotal"], max(0, m["SwapTotal"] - m["SwapFree"])
+    return Answer(VALUE, out)
+
+
+def read_pressure(root):
+    """G3.5: the share of the last 10 seconds some task waited for CPU, memory or I/O (kernel PSI)."""
+    out, seen = {}, False
+    for k in ("cpu", "memory", "io"):
+        a = read_text(root, f"/proc/pressure/{k}")
+        if a.kind == NOT_PRESENT:
+            continue
+        seen = True
+        if a.kind != VALUE:
+            return a
+        for word in a.value.split("\n")[0].split():
+            if word.startswith("avg10="):
+                try:
+                    out[k] = float(word[6:])
+                except ValueError:
+                    return Answer(UNREADABLE, why=f"/proc/pressure/{k}: not a number")
+    if not seen:
+        return Answer(NOT_PRESENT, why="no /proc/pressure (the kernel does not report it)")
+    return Answer(VALUE, out) if out else Answer(UNREADABLE, why="/proc/pressure: no avg10 figure")
+
+
+# File systems that hold no person's files: kernel views, memory, images and stacked layers.
+_NOT_A_DISK = frozenset(("proc", "sysfs", "tmpfs", "devtmpfs", "cgroup", "cgroup2", "squashfs", "overlay", "devpts",
+                         "securityfs", "pstore", "bpf", "debugfs", "tracefs", "mqueue", "hugetlbfs", "configfs",
+                         "fusectl", "efivarfs", "autofs", "ramfs", "nsfs", "binfmt_misc", "rpc_pipefs", "selinuxfs",
+                         "fuse.portal", "fuse.gvfsd-fuse", "fuse.snapfuse", "fuse.lxcfs", "nfsd", "devfs"))
+
+
+def _unescape_mount(s):
+    """/proc/mounts writes a space as \\040, a tab as \\011, a newline as \\012 and a backslash as \\134."""
+    out, i = [], 0
+    while i < len(s):
+        if s[i] == "\\" and s[i + 1:i + 4].isdigit() and len(s[i + 1:i + 4]) == 3:
+            out.append(chr(int(s[i + 1:i + 4], 8)))
+            i += 4
+        else:
+            out.append(s[i])
+            i += 1
+    return "".join(out)
+
+
+def read_filesystems(root):
+    """G3.6: each real file system once (the first place it is mounted), with its size and free space in bytes.
+    A mount the system refuses to measure is listed as could not be read, never as empty."""
+    a = read_text(root, "/proc/mounts")
+    if a.kind != VALUE:
+        return a
+    seen, out = set(), []
+    for line in a.value.split("\n"):
+        f = line.split()
+        if len(f) < 3 or f[2] in _NOT_A_DISK or f[0] in seen:
+            continue
+        seen.add(f[0])
+        where = _unescape_mount(f[1])
+        row = {"mount": where, "type": f[2]}
+        try:
+            s = os.statvfs(os.path.join(root, where.lstrip("/")))
+        except OSError:
+            row["answer"] = UNREADABLE
+        else:
+            if not s.f_blocks:
+                continue
+            row.update(answer=VALUE, size=s.f_blocks * s.f_frsize, free=s.f_bavail * s.f_frsize)
+        out.append(row)
+    if not out:
+        return Answer(NOT_PRESENT, why="no file system that holds files")
+    return Answer(VALUE, out)
+
+
+def read_drives(root):
+    """G3.6: the drives the system sees, with the maker's model name and whether it spins. A drive of a virtual
+    machine says so where the system names its maker as one (it reads as spinning there)."""
+    names = list_dir(root, "/sys/block")
+    if names is None:
+        return Answer(NOT_PRESENT, why="no /sys/block")
+    out = []
+    for n in names:
+        if n.startswith(("loop", "ram", "zram", "dm-", "sr", "md", "nbd", "fd")):
+            continue
+        model = _first_line(root, f"/sys/block/{n}/device/model")
+        vendor = _first_line(root, f"/sys/block/{n}/device/vendor")
+        rot = _first_line(root, f"/sys/block/{n}/queue/rotational")
+        virtual = any(v and v.upper().startswith(("QEMU", "VBOX", "VMWARE", "VIRTUAL", "MSFT"))
+                      for v in (model, vendor)) or n.startswith("vd")
+        out.append({"name": n, "model": model, "virtual": virtual,
+                    "spins": None if virtual or rot not in ("0", "1") else rot == "1"})
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="no drives in /sys/block")
+
+
+def disk_counters(root):
+    """Sectors read and written per drive (/proc/diskstats; a sector there is always 512 bytes)."""
+    a = read_text(root, "/proc/diskstats")
+    if a.kind != VALUE:
+        return a
+    out = {}
+    for line in a.value.split("\n"):
+        f = line.split()
+        if len(f) >= 10 and f[3].isdigit() and f[7].isdigit() and f[9].isdigit():
+            out[f[2]] = (int(f[5]) * 512, int(f[9]) * 512)
+    return Answer(VALUE, out)
+
+
+MIN_WINDOW = 3.0  # seconds between the two readings of a rate (G2.3)
+
+
+def _rates(before, now, seconds, keep):
+    """Per-name bytes per second from two counter readings `seconds` apart (at least MIN_WINDOW, G2.3); a name whose
+    counters went backwards is left out of the rate (None), never shown as zero."""
+    if now.kind != VALUE:
+        return now
+    if before is None or before.kind != VALUE or seconds is None:
+        return Answer(UNREADABLE, why="one reading so far: a rate needs two, the next run has it")
+    if seconds < MIN_WINDOW:
+        return Answer(UNREADABLE, why=f"the two readings are {seconds:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
+    out = {}
+    for name in now.value:
+        if not keep(name):
+            continue
+        if name not in before.value:
+            out[name] = None
+            continue
+        d = [n - b for n, b in zip(now.value[name], before.value[name])]
+        out[name] = None if min(d) < 0 else [round(x / seconds) for x in d]
+    return Answer(VALUE, out)
+
+
+def disk_rates(before, now, seconds, drives):
+    """G3.6: read and write bytes per second for each drive the drives row lists."""
+    keep = {d["name"] for d in drives.value} if drives.kind == VALUE else set()
+    return _rates(before, now, seconds, keep.__contains__)
+
+
+_NOT_A_LINK = ("lo", "br-", "veth", "docker", "virbr", "tap", "vnet", "tun", "cni", "flannel", "kube", "lxc", "nbd")
+
+
+def read_links(root):
+    """G3.7: the network links a person would call theirs: up or down, speed in Mb/s where the link reports it,
+    and whether it is Wi-Fi. The Wi-Fi network's name is never read (it is location data)."""
+    names = list_dir(root, "/sys/class/net")
+    if names is None:
+        return Answer(NOT_PRESENT, why="no /sys/class/net")
+    out = []
+    for n in names:
+        if n == "lo" or n.startswith(_NOT_A_LINK[1:]):
+            continue
+        base = f"/sys/class/net/{n}"
+        speed = _first_line(root, f"{base}/speed")
+        try:
+            speed = int(speed) if speed is not None and int(speed) > 0 else None
+        except ValueError:
+            speed = None
+        out.append({"name": n, "state": _first_line(root, f"{base}/operstate"), "speed_mbps": speed,
+                    "wifi": list_dir(root, f"{base}/wireless") is not None})
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="only the loopback link")
+
+
+def net_counters(root):
+    """Bytes received and sent per link (/proc/net/dev)."""
+    a = read_text(root, "/proc/net/dev")
+    if a.kind != VALUE:
+        return a
+    out = {}
+    for line in a.value.split("\n"):
+        name, colon, rest = line.partition(":")
+        f = rest.split()
+        if colon and len(f) >= 9 and f[0].isdigit() and f[8].isdigit():
+            out[name.strip()] = (int(f[0]), int(f[8]))
+    return Answer(VALUE, out)
+
+
+def net_rates(before, now, seconds, links):
+    """G3.7: received and sent bytes per second for each link the links row lists."""
+    keep = {x["name"] for x in links.value} if links.kind == VALUE else set()
+    return _rates(before, now, seconds, keep.__contains__)
+
+
+def read_power(root):
+    """G3.8: batteries (percent, charging or not, health as full charge of design, cycles) and whether mains
+    power is on. A desktop with neither has nothing here: not present."""
+    names = list_dir(root, "/sys/class/power_supply")
+    if names is None:
+        return Answer(NOT_PRESENT, why="no /sys/class/power_supply")
+    batteries, mains = [], None
+    for n in names:
+        base = f"/sys/class/power_supply/{n}"
+        kind = _first_line(root, f"{base}/type")
+        if kind == "Battery" and _first_line(root, f"{base}/scope") != "Device":  # a mouse's battery is not the machine's
+            def num(k):
+                v = _first_line(root, f"{base}/{k}")
+                return int(v) if v is not None and v.lstrip("-").isdigit() else None
+            full = num("energy_full") or num("charge_full")
+            design = num("energy_full_design") or num("charge_full_design")
+            batteries.append({"name": n, "percent": num("capacity"), "status": _first_line(root, f"{base}/status"),
+                              "health": round(100.0 * full / design, 1) if full and design else None,
+                              "cycles": num("cycle_count") or None})
+        elif kind == "Mains":
+            on = _first_line(root, f"{base}/online")
+            mains = (on == "1") if on in ("0", "1") else mains
+    if not batteries and mains is None:
+        return Answer(NOT_PRESENT, why="no battery and no mains entry")
+    return Answer(VALUE, {"batteries": batteries, "mains": mains})
+
+
+# ---------------------------------------------------------------- G2 The collector and its snapshot
+
+NAME = "windstorm-machine-dashboard"
+FORMAT = 1               # the snapshot's format number; a reader refuses one it does not know
+INTERVAL = 5.0           # seconds: a snapshot younger than this is fresh (G2.7)
+MAX_WINDOW = 600.0       # seconds: kept counters older than this make no rate; the next run starts a new window
+LOG_LIMIT = 256 * 1024   # bytes: the log is cut to its newer half past this
+
+
+def state_folder():
+    """The skill's own folder under the person's home: the system's data folder for the person."""
+    if sys.platform == "darwin":
+        return os.path.join(os.path.expanduser("~"), "Library", "Application Support", NAME)
+    base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
+    return os.path.join(base, NAME)
+
+
+def own_folder(folder):
+    """Make the state folder if it is not there, mode 700, and say 700 again where it is ours (G2.8)."""
+    os.makedirs(folder, mode=0o700, exist_ok=True)
+    if os.stat(folder).st_uid == os.getuid():
+        os.chmod(folder, 0o700)
+
+
+def _narrow(fd):
+    """A file of ours that was there before keeps its mode on open: say 600 again where it is ours (G2.8)."""
+    try:
+        if os.fstat(fd).st_uid == os.getuid():
+            os.fchmod(fd, 0o600)
+    except OSError:
+        pass
+
+
+def log(folder, line):
+    """One line of the tool's own words in a bounded log. Never a command line, a value of a secret, or a key."""
+    path = os.path.join(folder, "collector.log")
+    stamp = time.strftime("%Y-%m-%dT%H:%M:%SZ", time.gmtime())
+    try:
+        if os.path.exists(path) and os.path.getsize(path) > LOG_LIMIT:
+            with open(path, encoding="utf-8", errors="replace") as f:
+                keep = f.read()[-LOG_LIMIT // 2:]
+            write_whole(path, keep[keep.find("\n") + 1:])
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        _narrow(fd)
+        with os.fdopen(fd, "a", encoding="utf-8") as f:
+            f.write(f"{stamp} {line}\n")
+    except OSError:
+        pass  # a log that cannot be written never stops the reads
+
+
+def read_json(path):
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.load(f)
+    except (OSError, ValueError):
+        return None
+
+
+def _kept(saved, key):
+    """Counters a run kept, back as an Answer of tuples; anything else is no reading."""
+    v = (saved or {}).get(key)
+    if not isinstance(v, dict):
+        return None
+    try:
+        return Answer(VALUE, {k: tuple(int(x) for x in pair) for k, pair in v.items()})
+    except (TypeError, ValueError):
+        return None
+
+
+def collect_machine(root, saved, now):
+    """G3 rows and the counters to keep for the next run's rates (G2.3)."""
+    rows = {"identity": read_identity(root), "uptime": read_uptime(root), "cpu": read_cpu(root),
+            "load": read_load(root), "memory": read_memory(root), "pressure": read_pressure(root),
+            "filesystems": read_filesystems(root), "drives": read_drives(root), "links": read_links(root),
+            "power": read_power(root)}
+    counters = {"cpu": cpu_counters(root), "disk": disk_counters(root), "net": net_counters(root)}
+    then = (saved or {}).get("at")
+    window = (now - then) if isinstance(then, (int, float)) else None
+    old = window is not None and window > MAX_WINDOW
+    before = {k: (None if old else _kept(saved, k)) for k in counters}
+    win = None if old else window
+    rows["cpu_busy"] = cpu_busy(before["cpu"], counters["cpu"]) if win is None or win >= MIN_WINDOW else \
+        Answer(UNREADABLE, why=f"the two readings are {win:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
+    rows["disk_rates"] = disk_rates(before["disk"], counters["disk"], win, rows["drives"])
+    rows["net_rates"] = net_rates(before["net"], counters["net"], win, rows["links"])
+    if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
+        keep = saved  # too close: keep the older readings, so the next run has a window of at least MIN_WINDOW
+    else:
+        keep = {"at": now}
+        keep.update({k: {n: list(p) for n, p in a.value.items()} for k, a in counters.items() if a.kind == VALUE})
+    return rows, keep, win
+
+
+def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False):
+    """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
+    written whole. Returns one word: "fresh", "busy" or "written"."""
+    folder = folder or state_folder()
+    own_folder(folder)
+    snap_path = os.path.join(folder, "snapshot.json")
+    now = time.time() if now is None else now
+    old = read_json(snap_path)
+    if not force and isinstance(old, dict) and isinstance(old.get("at"), (int, float)) and \
+            0 <= now - old["at"] < interval:
+        return "fresh"
+    lock_path = os.path.join(folder, "collector.lock")
+    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    _narrow(fd)
+    try:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except OSError:
+            return "busy"
+        last = os.read(fd, 64).decode("ascii", "replace").strip()
+        if last:  # a run that ended without clearing the lock file: the kernel freed its lock when it ended
+            log(folder, f"the run before (process {last[:12]}) ended before it finished; this run goes on")
+        os.lseek(fd, 0, os.SEEK_SET)
+        os.ftruncate(fd, 0)
+        os.write(fd, str(os.getpid()).encode())
+        clear_litter(snap_path)
+        counters_path = os.path.join(folder, "counters.json")
+        clear_litter(counters_path)
+        started = time.monotonic()
+        rows, keep, window = collect_machine(root, read_json(counters_path), now)
+        snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,
+                "panels": {"machine": {k: a.as_dict() for k, a in rows.items()}}}
+        for k in ("cpu_busy", "disk_rates", "net_rates"):
+            snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
+        snap["took_s"] = round(time.monotonic() - started, 3)
+        write_whole(counters_path, json.dumps(keep))
+        write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
+        os.ftruncate(fd, 0)
+        return "written"
+    finally:
+        os.close(fd)
+
+
 def main(argv):
     if argv[1:2] == ["--version"]:
-        print(f"windstorm-machine-dashboard {VERSION}")
+        print(f"{NAME} {VERSION}")
         return 0
-    print("windstorm-machine-dashboard: not built yet; see DNA-STRAND-MASTER-PLAN.md")
+    if argv[1:2] == ["collect"]:
+        print(collect(force="--now" in argv[2:]))
+        return 0
+    print(f"{NAME}: the commands are --version and collect; the rest is not built yet (see DNA-STRAND-MASTER-PLAN.md)")
     return 2
 
 
