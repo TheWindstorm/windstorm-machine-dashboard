@@ -6,6 +6,8 @@ This file is being built gene by gene; see DNA-STRAND-MASTER-PLAN.md.
 """
 import json
 import os
+import shutil
+import subprocess
 import sys
 import time
 
@@ -469,6 +471,151 @@ def read_power(root):
     return Answer(VALUE, {"batteries": batteries, "mains": mains})
 
 
+# ---------------------------------------------------------------- Helpers the person already has (INV11)
+
+HELPER_TIMEOUT_S = 3.0
+
+
+def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S):
+    """Run an optional helper by its own name on the PATH, with fixed arguments and a time limit: an Answer whose
+    value is its standard output. Not on the PATH: not present. A refusal or no answer in time: could not be read,
+    with the helper's own first line. Nothing of ours goes into its arguments but the fixed ones."""
+    exe = shutil.which(name, path=path)
+    if not exe:
+        return Answer(NOT_PRESENT, why=f"no {name} on this machine")
+    env = dict(os.environ, LC_ALL="C")
+    env.pop("LANGUAGE", None)
+    try:
+        r = subprocess.run([exe] + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE, timeout=timeout)
+    except subprocess.TimeoutExpired:
+        return Answer(UNREADABLE, why=f"{name} did not answer in {timeout:g} s")
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"{name} could not be started ({e.errno})")
+    out = r.stdout.decode("utf-8", "replace")
+    if r.returncode != 0:
+        said = (out.strip() or r.stderr.decode("utf-8", "replace").strip()).split("\n")[0][:160]
+        return Answer(UNREADABLE, why=f"{name} exit {r.returncode}: {said}" if said else f"{name} exit {r.returncode}")
+    return Answer(VALUE, out)
+
+
+# ---------------------------------------------------------------- G3.9 GPUs
+
+NVIDIA_FIELDS = ("index", "name", "utilization.gpu", "memory.used", "memory.total", "temperature.gpu", "power.draw",
+                 "fan.speed", "clocks.sm", "clocks.max.sm")
+NVIDIA_LIMITS = {"GPU Shutdown Temp": "shutdown_c", "GPU Slowdown Temp": "slowdown_c",
+                 "GPU Max Operating Temp": "max_operating_c", "GPU T.Limit Temp": "tlimit_c",
+                 "GPU Shutdown T.Limit Temp": "shutdown_tlimit_c", "GPU Slowdown T.Limit Temp": "slowdown_tlimit_c",
+                 "GPU Max Operating T.Limit Temp": "max_operating_tlimit_c"}
+_VENDORS = {"0x10de": "NVIDIA", "0x1002": "AMD", "0x8086": "Intel"}
+
+
+def _field(v):
+    v = v.strip()
+    if not v or v.startswith("[") or v in ("N/A", "Unknown Error"):
+        return None
+    try:
+        return float(v)
+    except ValueError:
+        return v
+
+
+def nvidia_limits(text):
+    """The temperature limits `nvidia-smi -q -d TEMPERATURE` names, per GPU in its order, in ITS OWN terms: absolute
+    degrees where the driver gives them, or its T.Limit figures (a newer driver's form), never converted by us."""
+    gpus, cur = [], None
+    for line in text.split("\n"):
+        if line.startswith("GPU ") and ":" in line[4:] and not line.strip().endswith(":"):
+            cur = {}
+            gpus.append(cur)
+            continue
+        k, colon, v = line.partition(" : ")
+        key = k.strip()
+        if cur is not None and colon and key in NVIDIA_LIMITS:
+            f = v.strip()
+            if f.endswith(" C"):
+                try:
+                    cur[NVIDIA_LIMITS[key]] = float(f[:-2])
+                except ValueError:
+                    pass
+    return gpus
+
+
+def read_gpus(root, state=None, now=None, path=None):
+    """G3.9: each GPU's busy share, memory, temperature with its own limits, power, fan and clock. NVIDIA's from
+    nvidia-smi, the driver's own tool, when it is on the PATH; AMD's and Intel's from the kernel's own files. The
+    row names the source that answered. The limits do not change while the machine runs: asked at most hourly."""
+    gpus, why = [], []
+    smi = helper("nvidia-smi", ["--query-gpu=" + ",".join(NVIDIA_FIELDS), "--format=csv,noheader,nounits"], path)
+    if smi.kind == UNREADABLE:
+        why.append(smi.why)
+    elif smi.kind == VALUE:
+        limits = None
+        cache = os.path.join(state, "gpu-limits.json") if state else None
+        saved = read_json(cache) if cache else None
+        if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None \
+                and 0 <= now - saved["at"] < 3600 and isinstance(saved.get("gpus"), list):
+            limits = saved["gpus"]
+        else:
+            q = helper("nvidia-smi", ["-q", "-d", "TEMPERATURE"], path)
+            limits = nvidia_limits(q.value) if q.kind == VALUE else []
+            if cache and q.kind == VALUE and now is not None:
+                write_whole(cache, json.dumps({"at": now, "gpus": limits}))
+        for line in smi.value.strip().split("\n"):
+            f = [x.strip() for x in line.split(",")]
+            if len(f) != len(NVIDIA_FIELDS):
+                why.append("nvidia-smi: a line not of the asked shape")
+                continue
+            v = dict(zip(NVIDIA_FIELDS, (_field(x) for x in f)))
+            i = int(v["index"]) if isinstance(v["index"], float) else len(gpus)
+            g = {"source": "nvidia-smi", "vendor": "NVIDIA", "name": f[1], "busy": v["utilization.gpu"],
+                 "vram_used": v["memory.used"] * 2**20 if isinstance(v["memory.used"], float) else None,
+                 "vram_total": v["memory.total"] * 2**20 if isinstance(v["memory.total"], float) else None,
+                 "temp_c": v["temperature.gpu"], "power_w": v["power.draw"], "fan": v["fan.speed"],
+                 "clock_mhz": v["clocks.sm"], "clock_max_mhz": v["clocks.max.sm"]}
+            g.update(limits[i] if i < len(limits) else {})
+            gpus.append(g)
+    cards = list_dir(root, "/sys/class/drm") or []
+    for c in cards:
+        if not (c.startswith("card") and c[4:].isdigit()):
+            continue
+        dev = f"/sys/class/drm/{c}/device"
+        vendor = _VENDORS.get((_first_line(root, dev + "/vendor") or "").lower())
+        if vendor is None or (vendor == "NVIDIA" and smi.kind == VALUE):
+            continue
+        busy = _num_file(root, dev + "/gpu_busy_percent")
+        used = _num_file(root, dev + "/mem_info_vram_used")
+        total = _num_file(root, dev + "/mem_info_vram_total")
+        if busy[0] == NOT_PRESENT and total[0] == NOT_PRESENT:
+            if vendor == "NVIDIA":
+                why.append("an NVIDIA GPU, and no nvidia-smi to read it")
+            gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": None, "vram_used": None,
+                         "vram_total": None})
+            continue
+        gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": busy[1], "vram_used": used[1],
+                     "vram_total": total[1]})
+    if gpus:
+        return Answer(VALUE, gpus, why="; ".join(why))
+    if why:
+        return Answer(UNREADABLE, why="; ".join(why))
+    return Answer(NOT_PRESENT, why="no GPU the kernel or nvidia-smi names")
+
+
+def gpu_band(g):
+    """G4.3 for a GPU: against ITS OWN limits as its tool names them, absolute or in T.Limit terms (a T.Limit falls
+    as the GPU warms). None where it names neither."""
+    if g.get("tlimit_c") is not None and g.get("max_operating_tlimit_c") is not None:
+        t, top = g["tlimit_c"], g["max_operating_tlimit_c"]
+        if g.get("shutdown_tlimit_c") is not None and t <= g["shutdown_tlimit_c"]:
+            return "critical", "its own"
+        if t <= top:
+            return "hot", "its own"
+        return ("warm" if t <= top + 10 else "ok"), "its own"
+    if g.get("temp_c") is not None and (g.get("max_operating_c") or g.get("slowdown_c") or g.get("shutdown_c")):
+        return heat_band(g["temp_c"], g.get("max_operating_c") or g.get("slowdown_c"), g.get("shutdown_c"))
+    return None, None
+
+
 # ---------------------------------------------------------------- G4 Heat (Linux)
 
 DRIVE_CHIPS = ("nvme", "drivetemp")   # reading these is a command to the drive (G4.4)
@@ -721,12 +868,13 @@ def _kept(saved, key):
         return None
 
 
-def collect_machine(root, saved, now):
+def collect_machine(root, saved, now, state=None, path=None):
     """G3 rows and the counters to keep for the next run's rates (G2.3)."""
     rows = {"identity": read_identity(root), "uptime": read_uptime(root), "cpu": read_cpu(root),
             "load": read_load(root), "memory": read_memory(root), "pressure": read_pressure(root),
             "filesystems": read_filesystems(root), "drives": read_drives(root), "links": read_links(root),
             "power": read_power(root)}
+    rows["gpus"] = read_gpus(root, state, now, path)
     counters = {"cpu": cpu_counters(root), "disk": disk_counters(root), "net": net_counters(root),
                 "throttle": throttle_counters(root)}
     then = (saved or {}).get("at")
@@ -747,9 +895,10 @@ def collect_machine(root, saved, now):
     return rows, keep, win
 
 
-def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False):
+def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None):
     """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
-    written whole. Returns one word: "fresh", "busy" or "written"."""
+    written whole. Returns one word: "fresh", "busy" or "written". `path` is where helpers are looked for: the
+    person's PATH when None; a test hands its own folder, or "" for none."""
     folder = folder or state_folder()
     own_folder(folder)
     snap_path = os.path.join(folder, "snapshot.json")
@@ -776,7 +925,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False):
         counters_path = os.path.join(folder, "counters.json")
         clear_litter(counters_path)
         started = time.monotonic()
-        rows, keep, window = collect_machine(root, read_json(counters_path), now)
+        rows, keep, window = collect_machine(root, read_json(counters_path), now, folder, path)
         heat = {"temperatures": read_temperatures(root), "drives": read_drive_temperatures(root, folder, now),
                 "zones": read_zones(root), "fans": read_fans(root), "throttling": rows.pop("throttling")}
         snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,

@@ -134,7 +134,7 @@ class Throttling(Planted):
     def test_G4_7_the_collector_puts_heat_in_its_own_panel(self):
         self.chip(0, "coretemp", {"temp1_input": "40000"})
         self.put("/proc/uptime", "1.0 1.0\n")
-        d.collect(self.root, self.state, now=T0)
+        d.collect(self.root, self.state, path="", now=T0)
         with open(os.path.join(self.state, "snapshot.json")) as f:
             heat = json.load(f)["panels"]["heat"]
         self.assertEqual(sorted(heat), ["drives", "fans", "temperatures", "throttling", "zones"])

@@ -394,6 +394,57 @@ class Strand(unittest.TestCase):
         self.assertRegex(wf, r"(?m)^\s*pull_request:\s*$")
         self.assertRegex(wf, r"(?m)^\s*branches: \[main\]\s*$")
 
+    def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
+        """A planted test that starts a program of this machine's (nvidia-smi), or lists the real home, fails its run;
+        the same file without that line is green."""
+        import run_all
+        head = ("import os, pwd, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport finish\n\n"
+                "class T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
+        tail = ("\n\ndef tearDownModule():\n    machine_guard.check()\n\n"
+                "if __name__ == '__main__':\n    finish.main()\n")
+        bodies = (("        self.assertTrue(True)", 0),
+                  ("        subprocess.run(['nvidia-smi'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)", 1),
+                  ("        try:\n            os.listdir(pwd.getpwuid(os.getuid()).pw_dir)\n"
+                   "        except Exception:\n            pass", 1))
+        for body, want in bodies:
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "test_reach.py"), "w", encoding="utf-8") as f:
+                    f.write(head + body + tail)
+                with open(os.devnull, "w") as dn:
+                    self.assertEqual(run_all.run_all(d, out=dn), want, body)
+
+    def test_G14_3_every_program_the_tool_starts_is_on_a_guard_list(self):
+        """Every program the tool can start is named in the source, and the guard holds each one to FORBIDDEN (a
+        loud stand-in in tests) or LEFT_OFF (with a reason). A process started from anywhere but helper() with an
+        argument list that is not written out in the source is refused."""
+        names, loose = set(), []
+        scripts = os.path.join(ROOT, "scripts")
+        for fname in sorted(os.listdir(scripts)):
+            if not fname.endswith(".py"):
+                continue
+            tree = ast.parse(fread(os.path.join(scripts, fname)))
+            for fn in ast.walk(tree):
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                for node in ast.walk(fn):
+                    if not isinstance(node, ast.Call):
+                        continue
+                    called = _call_name(node)
+                    if called == "helper" and node.args and isinstance(node.args[0], ast.Constant):
+                        names.add(node.args[0].value)
+                    elif called in ("run", "Popen", "call", "check_call", "check_output", "system", "execv",
+                                    "execvp", "spawnv") and isinstance(node.func, ast.Attribute) and \
+                            getattr(node.func.value, "id", "") in ("subprocess", "os"):
+                        first = node.args[0] if node.args else None
+                        if isinstance(first, (ast.List, ast.Tuple)) and first.elts and isinstance(first.elts[0], ast.Constant):
+                            names.add(first.elts[0].value)
+                        elif fn.name != "helper":
+                            loose.append(f"{fname}:{node.lineno} in {fn.name}")
+        self.assertIn("nvidia-smi", names)
+        self.assertEqual(sorted(names - set(machine_guard.FORBIDDEN) - set(machine_guard.LEFT_OFF)), [],
+                         "a program the tool starts that the guard does not hold")
+        self.assertEqual(loose, [], "a process started outside helper() from a list not written in the source")
+
     def test_no_test_file_defines_one_name_twice(self):
         for name in sorted(os.listdir(TESTS)):
             if name.startswith("test_") and name.endswith(".py"):

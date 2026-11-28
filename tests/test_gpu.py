@@ -1,0 +1,127 @@
+"""G3.9: GPUs, from nvidia-smi (a stand-in of the test's own, never this machine's) and from the kernel's files."""
+import os
+import stat
+import sys
+import tempfile
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+import dashboard as d  # noqa: E402
+
+T0 = 1_800_000_000.0
+QUERY = "0, Planted GPU 90, 14, 2986, 32607, 42, 65.58, 30, 1582, 3105\n1, Planted GPU 10, 0, 5, 8192, 35, [N/A], [N/A], 210, 1800\n"
+LIMITS = """==============NVSMI LOG==============
+
+Attached GPUs                                          : 2
+GPU 00000000:02:00.0
+    Temperature
+        GPU Current Temp                               : 42 C
+        GPU T.Limit Temp                               : 48 C
+        GPU Shutdown T.Limit Temp                      : -5 C
+        GPU Slowdown T.Limit Temp                      : -2 C
+        GPU Max Operating T.Limit Temp                 : 0 C
+        GPU Target Temperature                         : N/A
+
+GPU 00000000:03:00.0
+    Temperature
+        GPU Current Temp                               : 35 C
+        GPU Shutdown Temp                              : 96 C
+        GPU Slowdown Temp                              : 93 C
+        GPU Max Operating Temp                         : 87 C
+"""
+
+
+class Gpus(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.state = tempfile.mkdtemp()
+        self.bin = tempfile.mkdtemp()
+        self.calls = os.path.join(self.bin, "calls.log")
+
+    def stand_in(self, body):
+        """An nvidia-smi of the test's own, in the test's own folder: it logs its arguments and answers as told."""
+        for name, text in (("query.txt", QUERY), ("limits.txt", LIMITS)):
+            with open(os.path.join(self.bin, name), "w") as f:
+                f.write(text)
+        p = os.path.join(self.bin, "nvidia-smi")
+        with open(p, "w") as f:
+            f.write(f'#!/bin/sh\necho "$1" >> "{self.calls}"\n{body}\n')
+        os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+
+    def put(self, path, text):
+        full = os.path.join(self.root, path.lstrip("/"))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, "w") as f:
+            f.write(text)
+
+    def ncalls(self, first):
+        if not os.path.exists(self.calls):
+            return 0
+        with open(self.calls) as f:
+            return sum(1 for line in f if line.strip() == first)
+
+    def test_G3_9_nvidia_gpus_from_the_drivers_own_tool_with_their_own_limits(self):
+        self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
+        a = d.read_gpus(self.root, self.state, T0, path=self.bin)
+        self.assertEqual(a.kind, d.VALUE)
+        g0, g1 = a.value
+        self.assertEqual((g0["source"], g0["name"], g0["busy"], g0["temp_c"], g0["power_w"]),
+                         ("nvidia-smi", "Planted GPU 90", 14.0, 42.0, 65.58))
+        self.assertEqual((g0["vram_used"], g0["vram_total"]), (2986 * 2**20, 32607 * 2**20))
+        self.assertEqual((g0["tlimit_c"], g0["max_operating_tlimit_c"], g0["shutdown_tlimit_c"]), (48.0, 0.0, -5.0))
+        self.assertNotIn("shutdown_c", g0)  # a newer driver's T.Limit figures are never turned into degrees
+        self.assertEqual((g1["power_w"], g1["fan"], g1["shutdown_c"], g1["max_operating_c"]), (None, None, 96.0, 87.0))
+        self.assertEqual(d.gpu_band(g0), ("ok", "its own"))
+        self.assertEqual(d.gpu_band(g1), ("ok", "its own"))
+        self.assertEqual(d.gpu_band(dict(g0, tlimit_c=6.0)), ("warm", "its own"))
+        self.assertEqual(d.gpu_band(dict(g0, tlimit_c=-1.0)), ("hot", "its own"))
+        self.assertEqual(d.gpu_band(dict(g0, tlimit_c=-5.0)), ("critical", "its own"))
+        self.assertEqual(d.gpu_band(dict(g1, temp_c=90.0)), ("hot", "its own"))
+        self.assertEqual(d.gpu_band({"temp_c": 90.0}), (None, None))  # no limit named: no band of ours on a GPU
+
+    def test_G3_9_the_limits_are_asked_at_most_hourly(self):
+        self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
+        for t in (T0, T0 + 60, T0 + 3599):
+            d.read_gpus(self.root, self.state, t, path=self.bin)
+        self.assertEqual(self.ncalls("-q"), 1)
+        d.read_gpus(self.root, self.state, T0 + 3600, path=self.bin)
+        self.assertEqual(self.ncalls("-q"), 2)
+
+    def test_G3_9_a_failing_tool_is_could_not_be_read_in_its_own_words(self):
+        self.stand_in('echo "Failed to initialize NVML: Driver/library version mismatch"; exit 9')
+        a = d.read_gpus(self.root, self.state, T0, path=self.bin)
+        self.assertEqual(a.kind, d.UNREADABLE)
+        self.assertEqual(a.why, "nvidia-smi exit 9: Failed to initialize NVML: Driver/library version mismatch")
+        self.put("/sys/class/drm/card0/device/vendor", "0x10de\n")  # the kernel still sees the card
+        b = d.read_gpus(self.root, self.state, T0, path=self.bin)
+        self.assertEqual((b.kind, b.value[0]["vendor"], b.value[0]["busy"]), (d.VALUE, "NVIDIA", None))
+        self.assertIn("version mismatch", b.why)
+
+    def test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit(self):
+        self.stand_in("sleep 5")
+        a = d.helper("nvidia-smi", ["-q"], path=self.bin, timeout=0.5)
+        self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
+
+    def test_G3_9_amd_and_intel_gpus_from_the_kernels_own_files(self):
+        for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
+                     ("mem_info_vram_total", "8589934592")):
+            self.put(f"/sys/class/drm/card1/device/{k}", v + "\n")
+        self.put("/sys/class/drm/card1-DP-1/status", "connected\n")  # a connector, not a card
+        self.put("/sys/class/drm/card1-DP-1/device/vendor", "0x1002\n")
+        self.put("/sys/class/drm/card0/device/vendor", "0x1af4\n")  # a virtual display adapter: not a GPU we name
+        a = d.read_gpus(self.root, self.state, T0, path=self.bin)  # no nvidia-smi in this folder
+        self.assertEqual(a.value, [{"source": "kernel", "vendor": "AMD", "card": "card1", "busy": 37.0,
+                                    "vram_used": 1073741824.0, "vram_total": 8589934592.0}])
+        self.assertEqual(d.read_gpus(tempfile.mkdtemp(), self.state, T0, path=self.bin).kind, d.NOT_PRESENT)
+
+
+def tearDownModule():
+    machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
+if __name__ == "__main__":
+    import finish
+    finish.main()
