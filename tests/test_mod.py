@@ -35,7 +35,9 @@ ALLOWED = {
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
     "process.run": "the collector, by one fixed line (G10.2)",
     "clock.every": "the mod's own timer",
-    "ui.open": "the pane",
+    "ui.open": "the pane, only when the person asks by the command (D)",
+    "ui.close": "the pane, when the person types the command again (D)",
+    "command.register": "the one command, /machine-dashboard, that opens and closes the pane (D)",
     "ui.resolve": "the elements to draw with",
 }
 
@@ -113,8 +115,30 @@ class Mod(unittest.TestCase):
         self.assertEqual(d.INTERVAL, 5.0)
 
     def test_G10_3_the_mod_calls_no_model(self):
-        for bad in ("$.model", "$.agent", "$.tool", "$.command", "prompt.", "model.call"):
+        for bad in ("$.model", "$.agent", "$.tool", "prompt.", "model.call", "context:"):
             self.assertNotIn(bad, self.code, bad)
+        # this one command only: registered once, its answer for the person alone, nothing else of $.command
+        self.assertEqual(re.findall(r"\$\.command\.([a-zA-Z]+)", self.code), ["register"])
+        self.assertIn("isTextDisplayOnly: true", self.code)
+
+    def test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing(self):
+        self.assertEqual(self.code.count("$.command.register("), 1)
+        self.assertEqual(self.code.count("on('command.run'"), 1)
+        self.assertIn("on('command.run', { command: COMMAND }, async $ => ({ text: await paneCommand($), "
+                      "isTextDisplayOnly: true }))", self.code)
+        self.assertIn("const COMMAND = 'machine-dashboard'", self.code)
+        body = self.code[self.code.index("async function paneCommand("):self.code.index("export const register")]
+        self.assertEqual(sorted(set(re.findall(r"\$\.([a-zA-Z]+\.[a-zA-Z]+)", body))), ["ui.close", "ui.open", "ui.panes"])
+        for bad in ("start(", "$.process", "$.fs", "update(", "tick("):
+            self.assertNotIn(bad, body, bad)
+        self.assertEqual(self.code.count("$.ui.open("), 1)  # the pane is never opened at a session's start
+        self.assertEqual(self.code.count("$.ui.open("), body.count("$.ui.open("))
+        for said in ("Machine Dashboard pane open; /${COMMAND} closes it.",
+                     "Machine Dashboard pane could not be placed${opened.reason ? `: ${opened.reason}` : ''}.",
+                     "Machine Dashboard pane: whether it is open could not be read.",
+                     "Machine Dashboard pane: whether it opened could not be read."):
+            self.assertIn(said, body)
+        self.assertNotIn("ctrl", body.lower())  # the person's keys may differ: the line names only the command
 
     def test_G10_4_the_mod_calls_no_network(self):
         for bad in ("$.http", "fetch(", "WebSocket", "XMLHttpRequest", "socketPath", "https://", "import("):
@@ -157,9 +181,9 @@ class Mod(unittest.TestCase):
         self.assertLess(body.index("await update($, band"), body.index("if (placed) {"))
         self.assertIn("views.line as Row[]", body)
         self.assertIn("views.compact as Row[]", body)
-        self.assertIn("`as of ${settledAge(age)} ago, old`", body)  # the age in settled minutes, and only when old
+        self.assertIn("`last read ${settledAge(age)} ago`", body)  # the age in settled minutes, and only when old
         self.assertIn("ours && age > OLD_AFTER_S ?", body)
-        self.assertIn("const OLD_AFTER_S = 3 * (EVERY_MS / 1000)", self.code)  # three looks, not three intervals
+        self.assertIn("const OLD_AFTER_S = 4 * (EVERY_MS / 1000)", self.code)  # four looks, not intervals
         self.assertNotIn("humanTime", self.code)
 
     def test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so(self):
@@ -214,7 +238,7 @@ class Mod(unittest.TestCase):
 
 def _plain_js(ts):
     """The mod's fit block as plain JavaScript: its few type marks taken out."""
-    ts = re.sub(r":\s*(\[string, number\]\[\]|Item\[\]|string|number|boolean)(?=[\s,)=;{])", "", ts)
+    ts = re.sub(r":\s*(\[string, number\]\[\]|Item\[\]|string\[\]|string|number|boolean)(?=[\s,)=;{])", "", ts)
     return ts
 
 
@@ -242,6 +266,45 @@ class Cost(unittest.TestCase):
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's fit")
+class Whole(unittest.TestCase):
+    def test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width(self):
+        """C: what the band asks a person to type arrives whole, the items giving way; never cut, at any width; and the
+        band is fitted to the cells the engine gives it (its column less the five of its [-] mark), less one."""
+        text = source()
+        block = text[text.index("// fit:start"):text.index("// fit:end")]
+        listed = re.search(r"^const STUCK_FORMS = \[(.*)\]$", text, re.M).group(1)
+        self.assertTrue(listed.startswith("STUCK_SAID, "), listed)
+        forms = [stuck_said(text)] + re.findall(r"'([^']*)'", listed)
+        self.assertEqual(len(forms), 3)
+        js = os.path.join(tempfile.mkdtemp(), "whole.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(_plain_js(block) + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
+                    "process.stdout.write(JSON.stringify(a.cases.map(c => fitWhole(c[0], c[1], c[2], a.forms, 0))));\n")
+        items = [["up 2h 3m", 8], ["CPU 12%", 7], ["load 0.42", 9], ["memory 40%", 10], ["/ 71%", 5], ["agents 10", 9]]
+        cases = [[h, its, w] for h in ("", "Machine   ") for its in (items, [["Machine Dashboard", 17]], [])
+                 for w in range(10, 161)]
+        arg = os.path.join(os.path.dirname(js), "cases.json")
+        with open(arg, "w", encoding="utf-8") as f:
+            json.dump({"cases": cases, "forms": forms}, f)
+        run = subprocess.run(["node", js, arg], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        for (h, its, w), line in zip(cases, json.loads(run.stdout)):
+            self.assertLessEqual(len(line), w, (w, line))
+            whole = [t for t in forms if t in line]
+            if w >= len(h) + len(forms[-1]):
+                self.assertTrue(whole, (w, line))  # room for the shortest form: a form is there, whole
+            question = re.search(r'"[^"]+"', forms[0]).group(0)
+            self.assertTrue('"' not in line or question in line, (w, line))  # the question whole or not at all
+            if w >= len(h) + len(forms[0]):
+                self.assertIn(forms[0], line, (w, line))  # the items gave way to the whole words
+        self.assertIn("e.props.bodyColumns - FIT_MARGIN", text)
+        self.assertIn("(e.viewport?.columns ?? 80) - 5 - FIT_MARGIN", text)
+        self.assertIn("(e.props.bodyColumns ?? PANE_WIDTH) - FIT_MARGIN", text)
+        self.assertIn("const FIT_MARGIN = 1", text)
+        self.assertNotIn("Math.max(10, e.viewport?.columns ?? 80)", text)
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's fit")
 class Fit(unittest.TestCase):
     def test_G10_6_the_mods_fit_draws_what_the_terminal_command_draws(self):
         text = source()
@@ -254,7 +317,7 @@ class Fit(unittest.TestCase):
         lists = [["Machine Dashboard"], ["up 2h 3m", "CPU 12%", "load 0.42", "memory 40%", "/ 71%", "hottest 54 C warm"],
                  ["日本語のプロセス 3", "école 1", "plain words here", "x"], ["one-very-long-item-that-will-not-fit-anywhere-narrow"],
                  [], ["", "a", ""]]
-        tails = ["", "as of 3 s ago", "as of 2m 5s ago, old"]
+        tails = ["", "last read 3 s ago", "last read 2m 5s ago", "last read under a minute ago"]
         cases, want = [], []
         for h in heads:
             for items in lists:

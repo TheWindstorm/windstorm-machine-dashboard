@@ -18,13 +18,17 @@ const PANE = NAME
 const EVERY_MS = 10000 // one look every 10 s, at the band and at a placed pane; never faster than SLOWEST_FIRST_MS
 const SLOWEST_FIRST_MS = 2000
 const INTERVAL_S = 5 // as the collector's own: rows younger than this are fresh
-const OLD_AFTER_S = 3 * (EVERY_MS / 1000) // rows are said old after three looks with no newer rows: 30 s
+const OLD_AFTER_S = 4 * (EVERY_MS / 1000) // the rows are said old after four looks with no newer rows: 40 s
 const RETRY_FIRST_S = 5 // G10.15: after a failed start the next waits 5 s times 2 for each failure in a row,
 const RETRY_MOST_S = 300 // never more than 5 minutes
 const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, so nothing is written there
 const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
+// shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
+const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating']
+const FIT_MARGIN = 1 // cells kept free inside what the engine gives: its marks are the engine's and may change
+const COMMAND = 'machine-dashboard' // D: the one command the mod registers: it opens and closes the pane
 const PAGE_BEAT_S = 5 // the page's program renews page.json this often while it runs (G10.12)
 const PANE_WIDTH = 48 // the pane's rows are fitted to its body, this wide when the engine has not said
 
@@ -85,6 +89,16 @@ function fit(head: string, items: Item[], width: number, tail: string, more: num
   }
   return wordsFit(head.trim(), width)
 }
+
+// G10.15: words that must arrive whole (the not-updating question): the longest form that fits whole, the items
+// giving way to it; never a cut form. With none whole, the row without them.
+function fitWhole(head: string, items: Item[], width: number, forms: string[], more: number): string {
+  for (const t of forms) {
+    const line = fit(head, items, width, t, more)
+    if (!t || line.includes(t)) return line
+  }
+  return fit(head, items, width, '', more)
+}
 // fit:end
 
 // G10.14: the age in settled minutes, so a band whose rows are old changes its words once a minute, not each tick
@@ -102,9 +116,14 @@ async function readJson($: EngineInterface, path: string): Promise<any> {
   }
 }
 
+function forms(said: string): string[] {
+  return said === STUCK_SAID ? STUCK_FORMS : [said]
+}
+
 function lines(v: Shown, width: number): string[] {
-  if (v.rows === null) return [fit('', [['Machine Dashboard', 17]], width, v.said, 0)]
-  const out = v.rows.map(r => fit(r.head, r.items, width, r.age ? v.old : '', r.more ?? 0)).filter(l => l.trim() !== '')
+  if (v.rows === null) return [fitWhole('', [['Machine Dashboard', 17]], width, forms(v.said), 0)]
+  const out = v.rows.map(r => fitWhole(r.head, r.items, width, r.age ? forms(v.old) : [''], r.more ?? 0))
+    .filter(l => l.trim() !== '')
   if (v.link && v.link.length <= width) out.push(v.link) // a link is shown whole or not at all
   return out
 }
@@ -210,7 +229,7 @@ async function tick($: EngineInterface): Promise<void> {
   const views = ours && rows.views ? rows.views : null
   const common = {
     said: stuckNow ? STUCK_SAID : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
-    old: stuckNow ? STUCK_SAID : ours && age > OLD_AFTER_S ? `as of ${settledAge(age)} ago, old` : '',
+    old: stuckNow ? STUCK_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
   const nextBand: Shown = { rows: views ? (views.line as Row[]) : null, ...common }
@@ -229,19 +248,50 @@ async function tick($: EngineInterface): Promise<void> {
   }
 }
 
+// D: the pane opens only when the person asks, by this one command; typed again, it closes the pane. The answer is
+// one line for the person alone: no model call, no network, no write, nothing started.
+async function paneCommand($: EngineInterface): Promise<string> {
+  let placed: boolean
+  try {
+    placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
+  } catch {
+    return 'Machine Dashboard pane: whether it is open could not be read.'
+  }
+  if (placed) {
+    try {
+      await $.ui.close({ id: PANE })
+      return `Machine Dashboard pane closed; /${COMMAND} opens it again.`
+    } catch {
+      return 'Machine Dashboard pane: it could not be closed.'
+    }
+  }
+  try {
+    const opened = await $.ui.open({ id: PANE, title: 'Machine Dashboard' })
+    return opened.isPlaced ? `Machine Dashboard pane open; /${COMMAND} closes it.`
+      : `Machine Dashboard pane could not be placed${opened.reason ? `: ${opened.reason}` : ''}.`
+  } catch {
+    return 'Machine Dashboard pane: whether it opened could not be read.'
+  }
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     void tick($).catch(() => undefined)
     $.clock.every(Math.max(SLOWEST_FIRST_MS, EVERY_MS), async () => { await tick($).catch(() => undefined) })
-    void $.ui.open({ id: PANE, title: 'Machine Dashboard' })
+    void $.command.register({ name: COMMAND, description: 'Open or close the Machine Dashboard pane' })
+      .catch(() => undefined)
     return next(e)
   })
+
+  on('command.run', { command: COMMAND }, async $ => ({ text: await paneCommand($), isTextDisplayOnly: true }))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const v = await read($, band)
     if (v === null) return next(e)
     const { Box, Text } = $.ui.resolve(e)
-    const width = Math.max(10, e.viewport?.columns ?? 80)
+    // C: the cells the engine gives the band (its column less the five of its [-] mark), less a margin of one
+    const width = Math.max(10, typeof e.props?.bodyColumns === 'number' ? e.props.bodyColumns - FIT_MARGIN
+      : (e.viewport?.columns ?? 80) - 5 - FIT_MARGIN)
     return (
       <Box flexDirection="column">
         {lines(v, width).map((l, i) => <Text key={String(i)} wrap="truncate-end">{l}</Text>)}
@@ -252,7 +302,7 @@ export const register: Register = on => {
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const v = await read($, pane)
     const { Box, Text } = $.ui.resolve(e)
-    const width = Math.max(10, e.props.bodyColumns ?? PANE_WIDTH)
+    const width = Math.max(10, (e.props.bodyColumns ?? PANE_WIDTH) - FIT_MARGIN)
     const shown = v === null ? ['Machine Dashboard', 'reading…'] : lines(v, width)
     return (
       <Box flexDirection="column">

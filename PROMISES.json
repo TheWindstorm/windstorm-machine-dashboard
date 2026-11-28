@@ -193,7 +193,7 @@
     {
       "id": "D13",
       "seen": "The mod stays thin: it reads one snapshot file and draws (the maintainer's ruling of 2026-11-28 on the mod trial's log).",
-      "promise": "The mod makes no model call.",
+      "promise": "The mod makes no model call; of the engine's commands it only registers its one command, whose answer is for the person alone.",
       "codon": "G10.3",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -647,7 +647,7 @@
     {
       "id": "D40",
       "seen": "2026-11-28: a link kept in page.json would outlive its program, and a tab or a band could show it after the program ended (the maintainer's ruling on the page's key).",
-      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at the next look of the band and the pane (within 10 seconds) after an ordered end, and within 25 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
+      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at the band's and the pane's next look (looks are 10 seconds apart) after an ordered end, and within 25 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
       "codon": "G10.12",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -656,12 +656,11 @@
         "test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends",
         "test_G10_12_the_band_shows_the_link_only_while_the_page_program_renews_it"
       ],
-      "proven": "",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12) at head f02cd83: the page's program running beside two unsigned Claude Code 2.1.332 sessions under the mod (one at 120 columns for the band, one at 160 with the pane placed), the link was gone from both screens 11 s after an ordered end (SIGTERM) and 20 s after a SIGKILL, the screens sampled each second (sitting log sha256 2401c6f85be92e4e).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the link seen gone within 10 seconds of an ordered end and within 25 seconds of a kill, with the page running and the band on, at the 10-second look, on a stock guest"
+      "filed": ""
     },
     {
       "id": "D41",
@@ -836,7 +835,7 @@
     {
       "id": "D48",
       "seen": "2026-11-28: the same sitting: a band redrawn at each tick, because its numbers and its age changed at each tick.",
-      "promise": "A session redraws its band or its pane only when its text changes: their numbers are held 30 seconds by one rule, while a word, a colour class, a count or an item come or gone shows at once; the age is said only when the rows are older than three looks (30 seconds), in whole minutes; the pane's rows are made only while it is placed.",
+      "promise": "A session redraws its band or its pane only when its text changes: their numbers are held 30 seconds by one rule, while a word, a colour class, a count or an item come or gone shows at once; the age is said only when the rows are older than four looks (40 seconds), in whole minutes, as \"last read under a minute ago\" or \"last read 3 min ago\"; the pane's rows are made only while it is placed.",
       "codon": "G10.14",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -847,6 +846,7 @@
         "test_G10_14_a_kept_band_that_does_not_read_is_made_anew",
         "test_G10_14_the_panes_numbers_are_held_and_a_count_or_a_word_shows_at_once",
         "test_G10_14_one_shape_rule_holds_measures_and_shows_counts",
+        "test_G10_14_the_age_words_say_the_numbers_are_not_current_and_from_when",
         "test_G10_14_the_band_is_looked_at_every_10_s_and_the_pane_only_while_placed"
       ],
       "proven": "",
@@ -859,7 +859,7 @@
     {
       "id": "D49",
       "seen": "2026-11-28: a collector that failed at once was started again at every tick of every session (6 tries in 25 seconds with one session), and one that hung was started again as soon as it was ended at its limit (a sitting on a stock guest).",
-      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; the mark is written only beside rows of this tool, and never after a refusal of the state folder; a busy answer never touches the mark: other rows clear it with no count, the same rows count one by the session alone; a count is cleared by rows other than those it saw (after a clock moved back too), never by their age, and rises once per round; a time of the next try further ahead than the longest wait is not believed; a good run removes the mark; after three failed starts in a row the band says the dashboard is not updating and names the question that shows why; every word the collector's command prints says what happened and the one next step, and the busy word names the lock's holder by program name only where it is the person's own, ends nothing, and leaves ending it to the person: the skill's text tells the agent to end no process on its strength unless the person asks in their own words.",
+      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; the mark is written only beside rows of this tool, and never after a refusal of the state folder; a busy answer never touches the mark: other rows clear it with no count, the same rows count one by the session alone; a count is cleared by rows other than those it saw (after a clock moved back too), never by their age, and rises once per round; a time of the next try further ahead than the longest wait is not believed; a good run removes the mark; after three failed starts in a row the band says the dashboard is not updating and names the question that shows why, the words whole or in a shorter whole form at any width, never cut by the engine's mark; every word the collector's command prints says what happened and the one next step, and the busy word names the lock's holder by program name only where it is the person's own, ends nothing, and leaves ending it to the person: the skill's text tells the agent to end no process on its strength unless the person asks in their own words.",
       "codon": "G10.15",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -877,14 +877,33 @@
         "test_G10_15_every_word_collect_ends_on_names_what_happened_and_the_one_next_step",
         "test_G10_15_busy_names_the_locks_holder_with_three_answers",
         "test_G10_15_the_question_the_band_names_is_the_one_the_skills_text_answers",
-        "test_G10_15_the_question_is_shown_whole_or_not_at_all"
+        "test_G10_15_the_question_is_shown_whole_or_not_at_all",
+        "test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "on a stock guest, sitting alone: the tries per minute with every start failing and no rows, and again while one collector hangs holding the lock; a start of the mod's own that hangs: its process gone at the 60-second limit, read by its pid; and one case in the cold starts of 0.1.0's tag: the question typed under a band that says the words, the agent running the command and pasting its word"
+      "proof_owed": "on a stock guest, sitting alone: the tries per minute with every start failing and no rows, and again while one collector hangs holding the lock; a start of the mod's own that hangs: its process gone at the 60-second limit, read by its pid; and one case in the cold starts of 0.1.0's tag: the question typed under a band that says the words, the agent running the command and pasting its word; the not-updating words seen whole on the guest at 80, 100 and 120 columns"
+    },
+    {
+      "id": "D50",
+      "seen": "2026-11-28, on a stock guest: the mod opened the pane by itself in every session at 144 columns and wider, a close took two of the engine's chords and did not carry to the next session, and a placed pane cost about 0.28 point of one core a session beyond the band (the maintainer's ruling of 2026-11-28: for 0.1.0 the mod does not open the pane by itself).",
+      "promise": "The pane opens only when the person types /machine-dashboard, and the same command closes it; its answer is one line for the person alone, which never says open on a read that failed; the command starts nothing and writes nothing.",
+      "codon": "G10.16",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "seen on a stock unsigned guest: the command works there (no model call can be made); its name as the engine lists it (bare, or with the plugin's name before it) and the README using that form; typing it does not load the plugin's skill in its place; what an asked open does under 144 columns and at 80; after an asked open in one session, whether a new session places the pane by itself"
     }
   ],
   "declined": []

@@ -140,7 +140,7 @@ function draw(snap) {
 
 let last = null;
 function age() { const el = document.getElementById("age"); if (!last) return;
-  const s = Date.now() / 1000 - last.at; el.textContent = `as of ${ago(s)} ago` + (s > OLD_S ? ", old" : "");
+  const s = Date.now() / 1000 - last.at; el.textContent = `last read ${ago(s)} ago`;
   el.className = s > OLD_S ? "old" : ""; }
 const TOOL = "windstorm-machine-dashboard";
 let timer = null, beat = null;

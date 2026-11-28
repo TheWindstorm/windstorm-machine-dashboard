@@ -12,6 +12,7 @@ import machine_guard  # noqa: E402,F401  first, so no test here reaches this mac
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T0 = 1_800_000_000.0
 GiB = 2 ** 30
 TOUCHED = []
@@ -199,12 +200,27 @@ class Show(unittest.TestCase):
     def test_G8_5_the_age_is_always_drawn_and_an_old_snapshot_says_so(self):
         snap = planted()
         for size in ("line", "compact", "full"):
-            self.assertIn("as of 2 s ago", "\n".join(draw(snap, size, 200)))
+            self.assertIn("last read 2 s ago", "\n".join(draw(snap, size, 200)))
             old = "\n".join(draw(snap, size, 200, now=T0 + 3 * d.INTERVAL + 1))
-            self.assertIn("as of 16 s ago, old", old)
-        self.assertIn("as of 2 s ago", draw(snap, "line", 20)[0])  # the age is the last thing dropped
-        self.assertEqual(draw(snap, "line", 14), ["as of 2 s ago"])
-        self.assertIn("as of 3h 0m ago, old", draw(snap, "line", 60, now=T0 + 3 * 3600)[0])
+            self.assertIn("last read 16 s ago", old)
+        self.assertIn("last read 2 s ago", draw(snap, "line", 20)[0])  # the age is the last thing dropped
+        self.assertEqual(draw(snap, "line", 18), ["last read 2 s ago"])
+        self.assertIn("last read 3h 0m ago", draw(snap, "line", 60, now=T0 + 3 * 3600)[0])
+
+    def test_G10_14_the_age_words_say_the_numbers_are_not_current_and_from_when(self):
+        """The band, the pane, the terminal view and the page say "last read ... ago", with no trailing "old"."""
+        snap = planted()
+        text = "\n".join(draw(snap, "full", 200, now=T0 + 3 * 3600))
+        self.assertIn("last read 3h 0m ago", text)
+        self.assertNotIn("as of", text)
+        self.assertNotIn(", old", text)
+        mod = open(os.path.join(ROOT, "hooks", "register.tsx"), encoding="utf-8").read()
+        self.assertIn("`last read ${settledAge(age)} ago`", mod)
+        self.assertIn(": m ? `${m} min` : 'under a minute'", mod)  # "last read under a minute ago", "last read 3 min ago"
+        self.assertNotIn("ago, old", mod)
+        page = open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8").read()
+        self.assertIn("el.textContent = `last read ${ago(s)} ago`;", page)
+        self.assertNotIn('", old"', page)
 
     def test_G8_6_a_planted_escape_in_a_name_is_never_drawn(self):
         bad = "\x1b]0;title\x07ev\x1b[2Jil‮name\x9b"

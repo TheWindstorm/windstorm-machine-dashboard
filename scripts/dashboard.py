@@ -2656,7 +2656,7 @@ def _fuel(panels, dr, size, now):
 
 def _age(snap, now, interval):
     age = now - snap.get("at", now)
-    return f"as of {human_time(age)} ago" + (", old" if age > 3 * interval else "")
+    return f"last read {human_time(age)} ago"  # G10.14: the same words fresh or old; the time says which
 
 
 def _one_line(snap, width, now, interval):
