@@ -112,6 +112,95 @@ class Collector(unittest.TestCase):
         self.assertEqual(stat.S_IMODE(os.stat(self.folder).st_mode), 0o700)
 
 
+class Fences(unittest.TestCase):
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.folder = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(os.path.join(self.root, "proc"))
+        with open(os.path.join(self.root, "proc/uptime"), "w") as f:
+            f.write("5.0 1.0\n")
+
+    def outside(self, text):
+        p = os.path.join(tempfile.mkdtemp(), "elsewhere.txt")
+        with open(p, "w") as f:
+            f.write(text)
+        return p
+
+    def test_G2_10_a_state_folder_that_is_not_the_persons_is_refused_and_nothing_is_written(self):
+        real = d._owner
+        try:
+            d._owner = lambda path: os.getuid() + 1
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "refused")
+            self.assertEqual(os.listdir(self.folder), [])
+
+            def cannot(path):
+                raise PermissionError(13, "refused")
+            d._owner = cannot
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "refused")
+            self.assertEqual(os.listdir(self.folder), [])
+        finally:
+            d._owner = real
+
+    def test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed(self):
+        os.makedirs(self.folder)
+        target = self.outside("keep these bytes")
+        os.symlink(target, os.path.join(self.folder, "collector.lock"))
+        self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "unlocked")
+        with open(target) as f:
+            self.assertEqual(f.read(), "keep these bytes")
+        os.remove(os.path.join(self.folder, "collector.lock"))
+        with open(os.path.join(self.folder, "collector.lock"), "w") as f:
+            f.write("424242")  # so the run writes a log line
+        target2 = self.outside("and these")
+        os.remove(os.path.join(self.folder, "collector.log")) if os.path.exists(os.path.join(self.folder, "collector.log")) else None
+        os.symlink(target2, os.path.join(self.folder, "collector.log"))
+        self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "written")
+        with open(target2) as f:
+            self.assertEqual(f.read(), "and these")
+
+    @unittest.skipIf(fcntl is None, "no fcntl on this system: the tool runs on Linux and macOS only")
+    def test_G2_11_only_another_run_is_busy_and_any_other_lock_error_is_said(self):
+        import errno
+        import types
+        real = d.fcntl
+
+        def raising(err):
+            def flock(fd, how):
+                raise OSError(err, os.strerror(err))
+            return types.SimpleNamespace(flock=flock, LOCK_EX=real.LOCK_EX, LOCK_NB=real.LOCK_NB)
+        try:
+            d.fcntl = raising(errno.EWOULDBLOCK)
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "busy")
+            d.fcntl = raising(errno.ENOLCK)  # a file system with no locks: never "busy" for ever
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "unlocked")
+            with open(os.path.join(self.folder, "collector.log")) as f:
+                self.assertIn("the lock could not be taken (OSError)", f.read())
+            self.assertFalse(os.path.exists(os.path.join(self.folder, "snapshot.json")))
+        finally:
+            d.fcntl = real
+
+    def test_G2_9_a_read_that_raises_is_its_own_rows_answer_and_the_rest_land(self):
+        real = d.read_load
+
+        def broken(root):
+            raise ValueError("/a/path/PLANTED-PATH-MARK should never be shown")
+        try:
+            d.read_load = broken
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "written")
+        finally:
+            d.read_load = real
+        with open(os.path.join(self.folder, "snapshot.json")) as f:
+            text = f.read()
+        rows = json.loads(text)["panels"]["machine"]
+        self.assertEqual((rows["load"]["answer"], rows["load"]["why"]), (d.UNREADABLE, "the read failed (ValueError)"))
+        self.assertEqual(rows["uptime"]["value"], 5.0)
+        self.assertNotIn("PLANTED-PATH-MARK", text)
+        os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
+        with open(os.path.join(self.root, "proc/diskstats"), "w") as f:
+            f.write("   8 0 sda 1 0 x 0 1 0 8 0 0 0 0\n")  # a field the reader converts is not a number
+        self.assertEqual(d.disk_counters(self.root).value, {})
+
+
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 

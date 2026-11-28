@@ -4,6 +4,7 @@
 Read only (INV1). Standard library only (INV11). Python 3.9 or newer.
 This file is being built gene by gene; see DNA-STRAND-MASTER-PLAN.md.
 """
+import errno
 import json
 import os
 import shutil
@@ -21,6 +22,7 @@ sys.dont_write_bytecode = True
 VERSION = "0.0.0"
 
 VALUE, NOT_PRESENT, UNREADABLE = "value", "not present", "could not be read"
+READ_CAP = 1 << 20  # bytes: a longer file is could not be read, never parsed as if the first part were all of it
 
 
 class Answer:
@@ -47,7 +49,7 @@ def read_text(root, path, empty_ok=False):
     full = os.path.join(root, path.lstrip("/"))
     try:
         with open(full, "rb") as f:
-            raw = f.read(1 << 20)
+            raw = f.read(READ_CAP + 1)
     except FileNotFoundError:
         return Answer(NOT_PRESENT, why=f"no {path}")
     except NotADirectoryError:
@@ -58,6 +60,8 @@ def read_text(root, path, empty_ok=False):
         return Answer(UNREADABLE, why=f"{path}: a folder where a file was expected")
     except OSError as e:
         return Answer(UNREADABLE, why=f"{path}: the system refused the read ({e.errno})")
+    if len(raw) > READ_CAP:
+        return Answer(UNREADABLE, why=f"{path}: longer than {READ_CAP // 2**20} MiB, so not read as if it were whole")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -296,6 +300,11 @@ _NOT_A_DISK = frozenset(("proc", "sysfs", "tmpfs", "devtmpfs", "cgroup", "cgroup
                          "fuse.portal", "fuse.gvfsd-fuse", "fuse.snapfuse", "fuse.lxcfs", "nfsd", "devfs"))
 
 
+# File systems served over a network: listed and not measured (G3.10), so a server that is gone holds no run.
+NETWORK_FS = frozenset(("nfs", "nfs4", "cifs", "smb3", "smbfs", "ncpfs", "afs", "ceph", "glusterfs", "fuse.glusterfs",
+                        "davfs", "fuse.davfs2", "9p", "lustre", "gpfs", "beegfs", "ocfs2", "fuse.s3fs", "fuse.gcsfuse"))
+
+
 def _unescape_mount(s):
     """/proc/mounts writes a space as \\040, a tab as \\011, a newline as \\012 and a backslash as \\134."""
     out, i = [], 0
@@ -323,6 +332,10 @@ def read_filesystems(root):
         seen.add(f[0])
         where = _unescape_mount(f[1])
         row = {"mount": where, "type": f[2]}
+        if f[2] in NETWORK_FS or f[2].startswith("fuse.sshfs") or f[2].startswith("fuse.rclone"):
+            row.update(answer=VALUE, network=True, measured=False)  # G3.10: a share whose server is gone can wait for ever
+            out.append(row)
+            continue
         try:
             s = os.statvfs(os.path.join(root, where.lstrip("/")))
         except OSError:
@@ -365,7 +378,7 @@ def disk_counters(root):
     out = {}
     for line in a.value.split("\n"):
         f = line.split()
-        if len(f) >= 10 and f[3].isdigit() and f[7].isdigit() and f[9].isdigit():
+        if len(f) >= 10 and f[5].isdigit() and f[9].isdigit():
             out[f[2]] = (int(f[5]) * 512, int(f[9]) * 512)
     return Answer(VALUE, out)
 
@@ -483,7 +496,7 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S):
     exe = shutil.which(name, path=path)
     if not exe:
         return Answer(NOT_PRESENT, why=f"no {name} on this machine")
-    env = dict(os.environ, LC_ALL="C")
+    env = dict(os.environ, LC_ALL="C.UTF-8")
     env.pop("LANGUAGE", None)
     try:
         r = subprocess.run([exe] + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -816,11 +829,25 @@ def state_folder():
     return os.path.join(base, NAME)
 
 
+class NotOurs(Exception):
+    """The state folder is not the person's own, or whose it is could not be read (G2.10)."""
+
+
+def _owner(path):
+    return os.stat(path).st_uid
+
+
 def own_folder(folder):
-    """Make the state folder if it is not there, mode 700, and say 700 again where it is ours (G2.8)."""
+    """Make the state folder if it is not there, mode 700, and say 700 again (G2.8). A folder that is not the
+    person's own, or whose owner could not be read, is refused: nothing is written into it (G2.10)."""
     os.makedirs(folder, mode=0o700, exist_ok=True)
-    if os.stat(folder).st_uid == os.getuid():
-        os.chmod(folder, 0o700)
+    try:
+        mine = _owner(folder) == os.getuid()
+    except OSError:
+        mine = False
+    if not mine:
+        raise NotOurs(folder)
+    os.chmod(folder, 0o700)
 
 
 def _narrow(fd):
@@ -841,7 +868,7 @@ def log(folder, line):
             with open(path, encoding="utf-8", errors="replace") as f:
                 keep = f.read()[-LOG_LIMIT // 2:]
             write_whole(path, keep[keep.find("\n") + 1:])
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
         _narrow(fd)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(f"{stamp} {line}\n")
@@ -868,25 +895,34 @@ def _kept(saved, key):
         return None
 
 
+def fenced(fn, *args):
+    """G2.9: a read that raises becomes that row's could not be read, named by the error's class only (an error's
+    text can carry a path); the other rows land."""
+    try:
+        return fn(*args)
+    except Exception as e:  # noqa: BLE001  any read's failure is its row's answer, never the run's end
+        return Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})")
+
+
 def collect_machine(root, saved, now, state=None, path=None):
     """G3 rows and the counters to keep for the next run's rates (G2.3)."""
-    rows = {"identity": read_identity(root), "uptime": read_uptime(root), "cpu": read_cpu(root),
-            "load": read_load(root), "memory": read_memory(root), "pressure": read_pressure(root),
-            "filesystems": read_filesystems(root), "drives": read_drives(root), "links": read_links(root),
-            "power": read_power(root)}
-    rows["gpus"] = read_gpus(root, state, now, path)
-    counters = {"cpu": cpu_counters(root), "disk": disk_counters(root), "net": net_counters(root),
-                "throttle": throttle_counters(root)}
+    rows = {k: fenced(fn, root) for k, fn in (
+        ("identity", read_identity), ("uptime", read_uptime), ("cpu", read_cpu), ("load", read_load),
+        ("memory", read_memory), ("pressure", read_pressure), ("filesystems", read_filesystems),
+        ("drives", read_drives), ("links", read_links), ("power", read_power))}
+    rows["gpus"] = fenced(read_gpus, root, state, now, path)
+    counters = {k: fenced(fn, root) for k, fn in (("cpu", cpu_counters), ("disk", disk_counters),
+                                                    ("net", net_counters), ("throttle", throttle_counters))}
     then = (saved or {}).get("at")
     window = (now - then) if isinstance(then, (int, float)) else None
     old = window is not None and window > MAX_WINDOW
     before = {k: (None if old else _kept(saved, k)) for k in counters}
     win = None if old else window
-    rows["cpu_busy"] = cpu_busy(before["cpu"], counters["cpu"]) if win is None or win >= MIN_WINDOW else \
+    rows["cpu_busy"] = fenced(cpu_busy, before["cpu"], counters["cpu"]) if win is None or win >= MIN_WINDOW else \
         Answer(UNREADABLE, why=f"the two readings are {win:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
-    rows["disk_rates"] = disk_rates(before["disk"], counters["disk"], win, rows["drives"])
-    rows["net_rates"] = net_rates(before["net"], counters["net"], win, rows["links"])
-    rows["throttling"] = throttling(before["throttle"], counters["throttle"])
+    rows["disk_rates"] = fenced(disk_rates, before["disk"], counters["disk"], win, rows["drives"])
+    rows["net_rates"] = fenced(net_rates, before["net"], counters["net"], win, rows["links"])
+    rows["throttling"] = fenced(throttling, before["throttle"], counters["throttle"])
     if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
         keep = saved  # too close: keep the older readings, so the next run has a window of at least MIN_WINDOW
     else:
@@ -897,10 +933,14 @@ def collect_machine(root, saved, now, state=None, path=None):
 
 def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None):
     """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
-    written whole. Returns one word: "fresh", "busy" or "written". `path` is where helpers are looked for: the
-    person's PATH when None; a test hands its own folder, or "" for none."""
+    written whole. Returns one word: "fresh", "busy", "written", "refused" (the state folder is not the person's own,
+    G2.10) or "unlocked" (the lock could not be taken for another reason than another run, G2.11). `path` is where
+    helpers are looked for: the person's PATH when None; a test hands its own folder, or "" for none."""
     folder = folder or state_folder()
-    own_folder(folder)
+    try:
+        own_folder(folder)
+    except NotOurs:
+        return "refused"
     snap_path = os.path.join(folder, "snapshot.json")
     now = time.time() if now is None else now
     old = read_json(snap_path)
@@ -908,13 +948,20 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             0 <= now - old["at"] < interval:
         return "fresh"
     lock_path = os.path.join(folder, "collector.lock")
-    fd = os.open(lock_path, os.O_RDWR | os.O_CREAT, 0o600)
+    try:
+        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+    except OSError as e:
+        log(folder, f"the lock file could not be opened ({type(e).__name__}); nothing was read")
+        return "unlocked"
     _narrow(fd)
     try:
         try:
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-        except OSError:
-            return "busy"
+        except OSError as e:
+            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
+                return "busy"
+            log(folder, f"the lock could not be taken ({type(e).__name__}); nothing was read")
+            return "unlocked"
         last = os.read(fd, 64).decode("ascii", "replace").strip()
         if last:  # a run that ended without clearing the lock file: the kernel freed its lock when it ended
             log(folder, f"the run before (process {last[:12]}) ended before it finished; this run goes on")
@@ -926,8 +973,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         clear_litter(counters_path)
         started = time.monotonic()
         rows, keep, window = collect_machine(root, read_json(counters_path), now, folder, path)
-        heat = {"temperatures": read_temperatures(root), "drives": read_drive_temperatures(root, folder, now),
-                "zones": read_zones(root), "fans": read_fans(root), "throttling": rows.pop("throttling")}
+        heat = {"temperatures": fenced(read_temperatures, root),
+                "drives": fenced(read_drive_temperatures, root, folder, now),
+                "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
         snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,
                 "panels": {"machine": {k: a.as_dict() for k, a in rows.items()},
                            "heat": {k: a.as_dict() for k, a in heat.items()}}}
@@ -947,8 +995,10 @@ def main(argv):
         print(f"{NAME} {VERSION}")
         return 0
     if argv[1:2] == ["collect"]:
-        print(collect(force="--now" in argv[2:]))
-        return 0
+        word = collect(force="--now" in argv[2:])
+        print({"refused": "refused: the state folder is not yours, or whose it is could not be read; nothing was written",
+               "unlocked": "unlocked: the lock could not be taken (the log says why); nothing was read"}.get(word, word))
+        return 0 if word in ("fresh", "busy", "written") else 1
     print(f"{NAME}: the commands are --version and collect; the rest is not built yet (see DNA-STRAND-MASTER-PLAN.md)")
     return 2
 

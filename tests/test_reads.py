@@ -52,6 +52,28 @@ class Reads(unittest.TestCase):
         b = d.read_text(self.root, "/etc/os-release")  # not planted: the real one must not be read
         self.assertEqual(b.kind, d.NOT_PRESENT)
 
+    def test_G1_8_a_file_longer_than_the_cap_is_could_not_be_read_never_cut(self):
+        self.put("/proc/big", b"x" * d.READ_CAP)
+        self.assertEqual(d.read_text(self.root, "/proc/big").kind, d.VALUE)
+        self.put("/proc/big", b"x" * (d.READ_CAP + 1))
+        a = d.read_text(self.root, "/proc/big")
+        self.assertEqual((a.kind, a.why), (d.UNREADABLE, "/proc/big: longer than 1 MiB, so not read as if it were whole"))
+
+    def test_G1_7_a_helper_runs_with_the_persons_environment_and_one_locale(self):
+        import stat as st
+        b = tempfile.mkdtemp()
+        p = os.path.join(b, "nvidia-smi")
+        with open(p, "w") as f:
+            f.write('#!/bin/sh\necho "LC_ALL=$LC_ALL LANGUAGE=${LANGUAGE-unset} HOME_SET=${HOME:+yes} ARGS=$*"\n')
+        os.chmod(p, os.stat(p).st_mode | st.S_IXUSR)
+        os.environ["LANGUAGE"] = "fr"
+        try:
+            a = d.helper("nvidia-smi", ["-q", "-d", "TEMPERATURE"], path=b)
+        finally:
+            del os.environ["LANGUAGE"]
+        self.assertEqual(a.value.strip(), "LC_ALL=C.UTF-8 LANGUAGE=unset HOME_SET=yes ARGS=-q -d TEMPERATURE")
+        self.assertEqual(d.helper("nvidia-smi", [], path=tempfile.mkdtemp()).kind, d.NOT_PRESENT)
+
 
 class Snapshot(unittest.TestCase):
     def test_G2_1_a_cut_run_leaves_a_whole_snapshot(self):

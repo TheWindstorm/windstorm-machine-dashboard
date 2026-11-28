@@ -130,6 +130,25 @@ class Disks(Planted):
         self.put("/proc/mounts", "proc /proc proc rw 0 0\n")
         self.assertEqual(d.read_filesystems(self.root).kind, d.NOT_PRESENT)
 
+    def test_G3_10_a_network_share_is_listed_and_never_measured(self):
+        self.folder("/")
+        self.put("/proc/mounts", "/dev/sda1 / ext4 rw 0 0\nserver:/home /mnt/home nfs4 rw 0 0\n"
+                                 "//nas/share /mnt/nas cifs rw 0 0\nme@host:/x /mnt/x fuse.sshfs rw 0 0\n")
+        real = d.os.statvfs
+        asked = []
+
+        def statvfs(p):
+            asked.append(p)
+            return real(p)
+        d.os.statvfs = statvfs
+        try:
+            v = d.read_filesystems(self.root).value
+        finally:
+            d.os.statvfs = real
+        self.assertEqual(len(asked), 1)  # only the local one was measured
+        self.assertEqual([(r["mount"], r.get("network", False), "size" in r) for r in v],
+                         [("/", False, True), ("/mnt/home", True, False), ("/mnt/nas", True, False), ("/mnt/x", True, False)])
+
     def test_G3_6_drives_say_spinning_or_not_and_a_virtual_drive_says_virtual(self):
         self.put("/sys/block/sda/device/model", "Planted SSD 1TB\n")
         self.put("/sys/block/sda/queue/rotational", "0\n")

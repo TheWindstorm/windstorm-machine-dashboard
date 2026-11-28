@@ -494,7 +494,7 @@
     {
       "id": "D33",
       "seen": "2026-11-28: the mod's timer cost about 1.2% of one core in one session; every open session runs its own (the maintainer's ruling of 2026-11-28).",
-      "promise": "The README says in plain words that the mod's cost is paid once per open session, with the CPU of ten sessions over one minute measured on a stock guest at the default interval.",
+      "promise": "The README says in plain words that the mod's cost is paid once per open session, with the CPU of ten sessions over one minute measured on a stock guest at the default interval, the collector starts those sessions made included, and how many starts they made per interval.",
       "codon": "G10.11",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -505,7 +505,67 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the measured CPU of ten unsigned sessions with the band on, over one minute, on a stock guest, before M2 closes"
+      "proof_owed": "the measured CPU of ten unsigned sessions with the band on, over one minute, on a stock guest, and the number of collector starts per interval, before M2 closes"
+    },
+    {
+      "id": "D34",
+      "seen": "A collector that went on in a folder of another account's opened its lock through a link and emptied it (the maintainer's read of the first M1 commit, 2026-11-28).",
+      "promise": "A state folder that is not the person's own, or whose owner could not be read, is refused with one line and nothing is written; the lock and the log are never opened through a link.",
+      "codon": "G2.10",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D35",
+      "seen": "Every error of the lock call was answered busy, so on a file system with no locks busy would be said for ever (the maintainer's read of the first M1 commit, 2026-11-28).",
+      "promise": "Only another run holding the lock is busy; any other error taking it is said, with its class, and nothing is read.",
+      "codon": "G2.11",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D36",
+      "seen": "One read that raised took the whole run down, so no snapshot was written again (the maintainer's read of the first M1 commit, 2026-11-28).",
+      "promise": "A read that raises is its own row's could not be read, named by its class only, and the rest of the snapshot is written; a file longer than the read limit is could not be read, never cut.",
+      "codon": "G2.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D37",
+      "seen": "A size read of a share whose server is gone can wait without end; the run then holds the lock and the snapshot only ages (the maintainer's read of the first M1 commit, 2026-11-28).",
+      "promise": "A file system served over a network is listed and never measured.",
+      "codon": "G3.10",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
