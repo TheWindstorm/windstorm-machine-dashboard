@@ -133,7 +133,8 @@ class Disks(Planted):
     def test_G3_10_a_network_share_is_listed_and_never_measured(self):
         self.folder("/")
         self.put("/proc/mounts", "/dev/sda1 / ext4 rw 0 0\nserver:/home /mnt/home nfs4 rw 0 0\n"
-                                 "//nas/share /mnt/nas cifs rw 0 0\nme@host:/x /mnt/x fuse.sshfs rw 0 0\n")
+                                 "//nas/share /mnt/nas cifs rw 0 0\nme@host:/x /mnt/x fuse.sshfs rw 0 0\n"
+                                 "systemd-1 /mnt/auto autofs rw 0 0\n")  # an automount point: never asked
         real = d.os.statvfs
         asked = []
 

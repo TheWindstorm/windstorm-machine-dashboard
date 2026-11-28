@@ -142,6 +142,35 @@ class Fences(unittest.TestCase):
         finally:
             d._owner = real
 
+    def test_G2_10_a_state_folder_that_cannot_be_made_is_refused_with_its_class(self):
+        spot = self.outside("a file where the folder should be")
+        word = d.collect(self.root, spot, now=T0, path="")
+        self.assertEqual((word, word.why), ("refused", "FileExistsError"))
+        word = d.collect(self.root, os.path.join(spot, "state"), now=T0, path="")  # a parent that is a file
+        self.assertEqual((word, word.why), ("refused", "NotADirectoryError"))
+        with open(spot) as f:
+            self.assertEqual(f.read(), "a file where the folder should be")
+        if os.getuid() != 0:  # root makes folders where a 500 parent refuses others
+            parent = tempfile.mkdtemp()
+            os.chmod(parent, 0o500)
+            try:
+                word = d.collect(self.root, os.path.join(parent, "state"), now=T0, path="")
+                self.assertEqual((word, word.why, os.listdir(parent)), ("refused", "PermissionError", []))
+            finally:
+                os.chmod(parent, 0o700)
+        import contextlib
+        import io
+        old = os.environ.get("XDG_DATA_HOME")
+        out = io.StringIO()
+        try:
+            os.environ["XDG_DATA_HOME"] = spot
+            with contextlib.redirect_stdout(out):
+                code = d.main(["dashboard.py", "collect"])
+        finally:
+            os.environ.pop("XDG_DATA_HOME") if old is None else os.environ.__setitem__("XDG_DATA_HOME", old)
+        self.assertEqual((code, out.getvalue()),
+                         (1, "refused: the state folder could not be made (NotADirectoryError); nothing was written\n"))
+
     def test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed(self):
         os.makedirs(self.folder)
         target = self.outside("keep these bytes")
@@ -180,27 +209,47 @@ class Fences(unittest.TestCase):
         finally:
             d.fcntl = real
 
-    def test_G2_9_a_read_that_raises_is_its_own_rows_answer_and_the_rest_land(self):
-        real = d.read_load
+    # The tool's own work on its own folder and files, not a read of the machine: a fault there is the run's.
+    OWN = frozenset({"collect", "collect_machine", "fenced", "own_folder", "_owner", "_narrow", "clear_litter",
+                     "read_json", "write_whole"})
 
-        def broken(root):
-            raise ValueError("/a/path/PLANTED-PATH-MARK should never be shown")
+    def test_G2_9_a_read_that_raises_is_its_own_rows_answer_and_the_rest_land(self):
+        """Every function of the tool but its own folder and file work raises in turn; each time the run is written,
+        the raising read's row says so by the error's class, and the error's text is nowhere."""
+        import inspect
+        everyone = sorted(n for n, f in vars(d).items() if inspect.isfunction(f) and f.__module__ == d.__name__)
+        self.assertGreater(len(everyone), 60)
+        self.assertEqual(self.OWN - set(everyone), set())  # a name gone from the tool leaves this list too
+        for name in everyone:
+            if name in self.OWN:
+                continue
+            real = getattr(d, name)
+
+            def broken(*a, **k):
+                raise ValueError("/a/path/PLANTED-PATH-MARK should never be shown")
+            folder = os.path.join(tempfile.mkdtemp(), "state")
+            try:
+                setattr(d, name, broken)
+                self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written", name)
+            finally:
+                setattr(d, name, real)
+            for n in os.listdir(folder):
+                with open(os.path.join(folder, n)) as f:
+                    self.assertNotIn("PLANTED-PATH-MARK", f.read(), name)
+        real = d.read_load
         try:
-            d.read_load = broken
-            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "written")
+            d.read_load = lambda root: 1 / 0
+            d.collect(self.root, self.folder, now=T0, path="")
         finally:
             d.read_load = real
         with open(os.path.join(self.folder, "snapshot.json")) as f:
-            text = f.read()
-        rows = json.loads(text)["panels"]["machine"]
-        self.assertEqual((rows["load"]["answer"], rows["load"]["why"]), (d.UNREADABLE, "the read failed (ValueError)"))
+            rows = json.load(f)["panels"]["machine"]
+        self.assertEqual((rows["load"]["answer"], rows["load"]["why"]), (d.UNREADABLE, "the read failed (ZeroDivisionError)"))
         self.assertEqual(rows["uptime"]["value"], 5.0)
-        self.assertNotIn("PLANTED-PATH-MARK", text)
         os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
         with open(os.path.join(self.root, "proc/diskstats"), "w") as f:
             f.write("   8 0 sda 1 0 x 0 1 0 8 0 0 0 0\n")  # a field the reader converts is not a number
         self.assertEqual(d.disk_counters(self.root).value, {})
-
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run

@@ -300,7 +300,8 @@ _NOT_A_DISK = frozenset(("proc", "sysfs", "tmpfs", "devtmpfs", "cgroup", "cgroup
                          "fuse.portal", "fuse.gvfsd-fuse", "fuse.snapfuse", "fuse.lxcfs", "nfsd", "devfs"))
 
 
-# File systems served over a network: listed and not measured (G3.10), so a server that is gone holds no run.
+# The tool's list of network types: listed and not measured (G3.10), so a server of a listed type that is gone holds
+# no run. A type not on this list is measured, and one that stops answering holds the run until it answers.
 NETWORK_FS = frozenset(("nfs", "nfs4", "cifs", "smb3", "smbfs", "ncpfs", "afs", "ceph", "glusterfs", "fuse.glusterfs",
                         "davfs", "fuse.davfs2", "9p", "lustre", "gpfs", "beegfs", "ocfs2", "fuse.s3fs", "fuse.gcsfuse"))
 
@@ -1319,7 +1320,21 @@ def state_folder():
 
 
 class NotOurs(Exception):
-    """The state folder is not the person's own, or whose it is could not be read (G2.10)."""
+    """The state folder is not the person's own, whose it is could not be read, or it could not be made (G2.10).
+    `made` names the error's class when the folder could not be made."""
+
+    def __init__(self, folder, made=""):
+        super().__init__(folder)
+        self.made = made
+
+
+class Word(str):
+    """A run's one word, with the tool's own reason beside it where there is one (the word compares as itself)."""
+
+    def __new__(cls, word, why=""):
+        w = super().__new__(cls, word)
+        w.why = why
+        return w
 
 
 def _owner(path):
@@ -1329,7 +1344,10 @@ def _owner(path):
 def own_folder(folder):
     """Make the state folder if it is not there, mode 700, and say 700 again (G2.8). A folder that is not the
     person's own, or whose owner could not be read, is refused: nothing is written into it (G2.10)."""
-    os.makedirs(folder, mode=0o700, exist_ok=True)
+    try:
+        os.makedirs(folder, mode=0o700, exist_ok=True)
+    except OSError as e:  # a parent that refuses, a file where the folder should be: nothing is written
+        raise NotOurs(folder, made=type(e).__name__)
     try:
         mine = _owner(folder) == os.getuid()
     except OSError:
@@ -1405,7 +1423,7 @@ def collect_machine(root, saved, now, state=None, path=None):
     then = (saved or {}).get("at")
     window = (now - then) if isinstance(then, (int, float)) else None
     old = window is not None and window > MAX_WINDOW
-    before = {k: (None if old else _kept(saved, k)) for k in counters}
+    before = {k: (None if old else fenced(_kept, saved, k)) for k in counters}
     win = None if old else window
     rows["cpu_busy"] = fenced(cpu_busy, before["cpu"], counters["cpu"]) if win is None or win >= MIN_WINDOW else \
         Answer(UNREADABLE, why=f"the two readings are {win:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
@@ -1428,8 +1446,8 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
     folder = folder or state_folder()
     try:
         own_folder(folder)
-    except NotOurs:
-        return "refused"
+    except NotOurs as e:
+        return Word("refused", e.made)
     snap_path = os.path.join(folder, "snapshot.json")
     now = time.time() if now is None else now
     old = read_json(snap_path)
@@ -1497,6 +1515,9 @@ def main(argv):
         return 0
     if argv[1:2] == ["collect"]:
         word = collect(force="--now" in argv[2:])
+        if word == "refused" and getattr(word, "why", ""):
+            print(f"refused: the state folder could not be made ({word.why}); nothing was written")
+            return 1
         print({"refused": "refused: the state folder is not yours, or whose it is could not be read; nothing was written",
                "unlocked": "unlocked: the lock could not be taken (the log says why); nothing was read"}.get(word, word))
         return 0 if word in ("fresh", "busy", "written") else 1

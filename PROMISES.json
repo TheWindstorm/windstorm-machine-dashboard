@@ -555,7 +555,7 @@
     {
       "id": "D37",
       "seen": "A size read of a share whose server is gone can wait without end; the run then holds the lock and the snapshot only ages (the maintainer's read of the first M1 commit, 2026-11-28).",
-      "promise": "A file system served over a network is listed and never measured.",
+      "promise": "A file system whose type is on the tool's list of network types is listed and never measured. A file system whose type is not on the list and that stops answering holds the run until it answers; later runs answer busy, and every view shows the snapshot with its age.",
       "codon": "G3.10",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
