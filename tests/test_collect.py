@@ -220,6 +220,12 @@ class Fences(unittest.TestCase):
             with open(lock, "w") as f:
                 f.write("777")  # a number with no process of it
             self.assertEqual(d.collect(self.root, self.folder, now=T0, path="").why, "held, with no holder named")
+            import shutil
+            shutil.rmtree(os.path.join(self.root, "proc"))  # a machine with no /proc at all (a Mac): not "no holder"
+            with open(lock, "w") as f:
+                f.write("4242")
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path="").why,
+                             "held; its holder could not be read")
             real = d._lock_holder_name
             d._lock_holder_name = lambda root, pid: (_ for _ in ()).throw(OSError("unreadable"))
             try:

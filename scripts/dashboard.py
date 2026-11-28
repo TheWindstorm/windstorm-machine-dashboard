@@ -1550,6 +1550,8 @@ def _lock_holder(root, text):
     try:
         name = _lock_holder_name(root, int(pid))
     except FileNotFoundError:
+        if not os.path.isdir(os.path.join(root, "proc")):  # no process table to read (a Mac): never "no holder"
+            return "held; its holder could not be read"
         return "held, with no holder named"
     except OSError:
         return "held; its holder could not be read"
