@@ -21,6 +21,19 @@ keep open on another screen. Only what your machine answers is shown, so there a
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.
 
+## Limits, in plain words
+
+- **The page is for you.** On Linux, the page answers only a connection whose other end belongs to the person's own
+  account, read from the system's table of connections; another account's connection gets nothing, with the key or
+  without it. What that costs you: your own browser reaching the page through another account's program (a proxy, a
+  forward) gets nothing too, and the terminal view (`dashboard.py show`) shows the same.
+- **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
+  says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
+- **Your crontab** is listed at most once an hour: each listing makes your system's cron program write one line to
+  its log.
+- **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
+  version this was seen with is 2.1.332.
+
 ## How it is built
 
 [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md) is the blueprint. [PROMISES.json](PROMISES.json) holds every
