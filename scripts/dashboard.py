@@ -1928,6 +1928,159 @@ def show(root="/", folder=None, size="compact", width=None, now=None, path=None,
     return 0, draw(snap, size, width, now, interval)
 
 
+# ---------------------------------------------------------------- G9 The page
+
+PAGE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html")
+LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
+REQUEST_LIMIT = 8192      # bytes: a longer request head is answered with nothing
+REQUEST_WAIT_S = 2.0      # a request that has not arrived whole in this time is answered with nothing
+
+
+def page_key(folder):
+    """G9.1: the page's key, 32 random bytes, kept 600 in the state folder and the same from run to run. Made by
+    setup; made here when setup has not run. Never logged, never printed but in the page's own link."""
+    import secrets
+    own_folder(folder)
+    path = os.path.join(folder, "page.json")
+    kept = read_json(path)
+    if isinstance(kept, dict) and isinstance(kept.get("key"), str) and len(kept["key"]) >= 43:
+        return kept
+    kept = {"key": secrets.token_urlsafe(32), "port": None}
+    write_whole(path, json.dumps(kept))
+    return kept
+
+
+def _page_bytes():
+    """The page and its Content-Security-Policy: inline script and style allowed by their own hashes only."""
+    import base64
+    import hashlib
+    import re
+    with open(PAGE_FILE, "rb") as f:
+        body = f.read()
+    text = body.decode("utf-8")
+    hashes = {}
+    for tag in ("script", "style"):
+        hashes[tag] = " ".join("'sha256-" + base64.b64encode(hashlib.sha256(m.encode("utf-8")).digest()).decode() + "'"
+                               for m in re.findall(rf"<{tag}>(.*?)</{tag}>", text, re.S))
+    csp = (f"default-src 'none'; script-src {hashes['script']}; style-src {hashes['style']}; connect-src 'self'; "
+           "img-src 'none'; base-uri 'none'; form-action 'none'; frame-ancestors 'none'")
+    return body, csp
+
+
+def _host_is_loopback(value, port):
+    v = value.strip().lower()
+    if v.startswith("["):
+        host, _, rest = v.partition("]")
+        host += "]"
+        rest = rest[1:] if rest.startswith(":") else rest
+    else:
+        host, _, rest = v.partition(":")
+    if host not in LOOPBACK_HOSTS:
+        return False
+    return rest == "" or rest == str(port)
+
+
+def _answer(conn, status, kind, body, extra=()):
+    head = [f"HTTP/1.1 {status}", f"Content-Type: {kind}", f"Content-Length: {len(body)}", "Cache-Control: no-store",
+            "Referrer-Policy: no-referrer", "X-Content-Type-Options: nosniff", "X-Frame-Options: DENY",
+            "Connection: close"] + list(extra)
+    conn.sendall(("\r\n".join(head) + "\r\n\r\n").encode("ascii") + body)
+
+
+class PageServer:
+    """G9: serves the page and the snapshot on 127.0.0.1 under the key's path, and nothing else to anyone. A request
+    without the key, for another path, with another method, or whose Host is not the loopback is answered with
+    nothing: the connection is closed with no byte sent. No request is logged."""
+
+    def __init__(self, folder, port=None, root="/", path=None, interval=INTERVAL):
+        self.folder, self.root, self.path, self.interval = folder, root, path, interval
+        kept = page_key(folder)
+        self.key = kept["key"]
+        self.want_port = kept.get("port") if port is None else port
+        self.server = self.thread = None
+
+    def handle(self, conn):
+        import hmac
+        conn.settimeout(REQUEST_WAIT_S)
+        data = b""
+        try:
+            while b"\r\n\r\n" not in data and len(data) <= REQUEST_LIMIT:
+                chunk = conn.recv(4096)
+                if not chunk:
+                    break
+                data += chunk
+        except OSError:
+            return
+        if b"\r\n\r\n" not in data or len(data) > REQUEST_LIMIT:
+            return
+        try:
+            lines = data.split(b"\r\n\r\n", 1)[0].decode("ascii").split("\r\n")
+        except UnicodeDecodeError:
+            return
+        first = lines[0].split(" ")
+        if len(first) != 3 or first[0] != "GET" or first[2] not in ("HTTP/1.0", "HTTP/1.1"):
+            return
+        hosts = [ln.split(":", 1)[1] for ln in lines[1:] if ln.lower().startswith("host:")]
+        if len(hosts) != 1 or not _host_is_loopback(hosts[0], self.port):
+            return
+        target = first[1]
+        if not target.startswith("/"):
+            return
+        key, sep, rest = target[1:].partition("/")
+        if not sep or not hmac.compare_digest(key.encode("ascii", "replace"), self.key.encode("ascii")):
+            return
+        if rest == "":
+            body, csp = _page_bytes()
+            _answer(conn, "200 OK", "text/html; charset=utf-8", body, [f"Content-Security-Policy: {csp}"])
+        elif rest == "snapshot.json":
+            collect(self.root, self.folder, interval=self.interval, path=self.path)  # G9.4: fresh or busy runs nothing
+            snap = read_json(os.path.join(self.folder, "snapshot.json"))
+            body = json.dumps(snap if isinstance(snap, dict) else {"no snapshot": True}, ensure_ascii=False).encode()
+            _answer(conn, "200 OK", "application/json", body,
+                    ["Content-Security-Policy: default-src 'none'; frame-ancestors 'none'"])
+
+    def start(self):
+        import socketserver
+        import threading
+        outer = self
+
+        class Handler(socketserver.BaseRequestHandler):
+            def handle(self):
+                try:
+                    outer.handle(self.request)
+                except OSError:
+                    pass
+
+        class Server(socketserver.ThreadingTCPServer):
+            daemon_threads = True
+            allow_reuse_address = True
+
+            def handle_error(self, request, client_address):
+                pass  # G9.1: nothing about a request is printed or logged
+
+        try:
+            self.server = Server(("127.0.0.1", int(self.want_port or 0)), Handler)
+        except OSError:
+            if not self.want_port:
+                raise
+            self.server = Server(("127.0.0.1", 0), Handler)  # the kept port is taken: a new one, said in the link
+        self.address = self.server.server_address
+        self.port = self.address[1]
+        self.url = f"http://127.0.0.1:{self.port}/{self.key}/"
+        kept = read_json(os.path.join(self.folder, "page.json")) or {}
+        if kept.get("port") != self.port:
+            kept.update(key=self.key, port=self.port)
+            write_whole(os.path.join(self.folder, "page.json"), json.dumps(kept))
+        self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
+        self.thread.start()
+        return self
+
+    def stop(self):
+        if self.server:
+            self.server.shutdown()
+            self.server.server_close()
+
+
 def main(argv):
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
@@ -1940,6 +2093,20 @@ def main(argv):
         print({"refused": "refused: the state folder is not yours, or whose it is could not be read; nothing was written",
                "unlocked": "unlocked: the lock could not be taken (the log says why); nothing was read"}.get(word, word))
         return 0 if word in ("fresh", "busy", "written") else 1
+    if argv[1:2] == ["page"]:
+        try:
+            server = PageServer(state_folder()).start()
+        except NotOurs:
+            print("refused: the state folder is not yours, or whose it is could not be read; nothing was written")
+            return 1
+        print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)")
+        try:
+            server.thread.join()
+        except KeyboardInterrupt:
+            pass
+        finally:
+            server.stop()
+        return 0
     if argv[1:2] == ["show"]:
         args = argv[2:]
         size = "line" if "--line" in args else "full" if "--full" in args else "compact"
@@ -1953,7 +2120,7 @@ def main(argv):
         code, lines = show(size=size, width=width)
         print("\n".join(lines))
         return code
-    print(f"{NAME}: the commands are --version, collect and show [--line | --full] [--width N]; the rest is not built "
+    print(f"{NAME}: the commands are --version, collect, show [--line | --full] [--width N] and page; the rest is not built "
           "yet (see DNA-STRAND-MASTER-PLAN.md)")
     return 2
 

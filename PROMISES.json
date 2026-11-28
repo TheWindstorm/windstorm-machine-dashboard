@@ -493,7 +493,12 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G9_1_a_request_without_the_key_gets_nothing",
+        "test_G9_1_with_the_key_the_page_and_the_snapshot_and_nothing_else",
+        "test_G9_1_a_host_that_is_not_the_loopback_gets_nothing",
+        "test_G9_1_the_key_is_random_kept_600_and_never_logged"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
