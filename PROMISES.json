@@ -223,7 +223,7 @@
     {
       "id": "D15",
       "seen": "The mod stays thin: it reads one snapshot file and draws (the maintainer's ruling of 2026-11-28 on the mod trial's log).",
-      "promise": "The mod writes nothing outside the skill's own state folder; there it writes one file, the mark of failed starts.",
+      "promise": "The mod writes nothing outside the skill's own state folder; there it writes one file, the mark of failed starts, and only where it has just read rows of this tool; it makes no folder.",
       "codon": "G10.5",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -306,7 +306,7 @@
     {
       "id": "D20",
       "seen": "2026-11-28: the mod API's types on 2.1.332 say a state write redraws every site that read it and do not say an equal value is skipped; the timer cost about 1.2% of one core at 2 seconds (one run each way).",
-      "promise": "A look whose drawing is unchanged writes no state and redraws nothing; the band is looked at every 10 seconds and the pane every 5 seconds while it is placed, and the person may slow it.",
+      "promise": "A look whose drawing is unchanged writes no state and redraws nothing; one timer looks at the band every 10 seconds, and at the pane only while it is placed, and the person may slow it.",
       "codon": "G10.10",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -648,7 +648,7 @@
     {
       "id": "D40",
       "seen": "2026-11-28: a link kept in page.json would outlive its program, and a tab or a band could show it after the program ended (the maintainer's ruling on the page's key).",
-      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at the band's next look (within 10 seconds) after an ordered end, and within 25 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
+      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at the next look of the band and the pane (within 10 seconds) after an ordered end, and within 25 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
       "codon": "G10.12",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -661,7 +661,8 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "the link seen gone within 10 seconds of an ordered end and within 25 seconds of a kill, with the page running and the band on, at the 10-second look, on a stock guest"
     },
     {
       "id": "D41",
@@ -818,13 +819,14 @@
     {
       "id": "D47",
       "seen": "2026-11-28: with ten sessions and the band on, reading the whole snapshot at each tick and redrawing at each tick were most of a session's cost (about 2.6 and 2.2 points of one core over the ten; a sitting on a stock guest with the mod taken apart).",
-      "promise": "The collector writes the rows the band and the pane draw alone, in a small file, and a session reads that file, never the whole snapshot.",
+      "promise": "The collector writes the rows the band and the pane draw alone, in a small file that carries no full size, and a session reads that file, never the whole snapshot.",
       "codon": "G10.13",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file"
+        "test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file",
+        "test_G10_13_the_small_file_carries_no_full_size"
       ],
       "proven": "",
       "issue": null,
@@ -835,7 +837,7 @@
     {
       "id": "D48",
       "seen": "2026-11-28: the same sitting: a band redrawn at each tick, because its numbers and its age changed at each tick.",
-      "promise": "A session redraws its band only when the band's text changes: its numbers are held 30 seconds, while a word, a colour class, a count of agents or an item come or gone shows at once; the age is said only when old, in whole minutes; the pane's rows are made only while it is placed.",
+      "promise": "A session redraws its band or its pane only when its text changes: their numbers are held 30 seconds by one rule, while a word, a colour class, a count or an item come or gone shows at once; the age is said only when the rows are older than three looks (30 seconds), in whole minutes; the pane's rows are made only while it is placed.",
       "codon": "G10.14",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -844,6 +846,8 @@
         "test_G10_14_the_bands_numbers_are_held_30_seconds",
         "test_G10_14_a_count_a_colour_class_or_a_new_item_shows_at_once",
         "test_G10_14_a_kept_band_that_does_not_read_is_made_anew",
+        "test_G10_14_the_panes_numbers_are_held_and_a_count_or_a_word_shows_at_once",
+        "test_G10_14_one_shape_rule_holds_measures_and_shows_counts",
         "test_G10_14_the_band_is_looked_at_every_10_s_and_the_pane_only_while_placed"
       ],
       "proven": "",
@@ -851,12 +855,12 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the cost at ten and at forty sessions against the mod before this, and how often one session's drawn text changes in 60 seconds, measured on a stock guest"
+      "proof_owed": "the cost at forty sessions at 120 columns (twice, a control first and last) and at ten, the sessions' share above the control with the collector's share taken off, at most 0.20 point of one core a session at forty; the placed pane's own figure a session; how often one session's drawn text changes in 60 seconds; and the age words seen plainly with one session open, measured on a stock guest"
     },
     {
       "id": "D49",
       "seen": "2026-11-28: a collector that failed at once was started again at every tick of every session (6 tries in 25 seconds with one session), and one that hung was started again as soon as it was ended at its limit (a sitting on a stock guest).",
-      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; after a refusal of the state folder the mod writes nothing there; a time of the next try further ahead than the longest wait is not believed; a good run removes the mark; after three failed starts in a row the band says the dashboard is not updating and names the question that shows why, and every word the collector's command prints says what happened and the one next step.",
+      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; the mark is written only beside rows of this tool, and never after a refusal of the state folder; a busy answer never touches the mark: newer rows clear it with no count, the same rows count one by the session alone; a count is cleared by newer rows, never by their age, and rises once per round; a time of the next try further ahead than the longest wait is not believed; a good run removes the mark; after three failed starts in a row the band says the dashboard is not updating and names the question that shows why; every word the collector's command prints says what happened and the one next step, and the busy word names the lock's holder by program name only where it is the person's own, and ends nothing.",
       "codon": "G10.15",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -864,7 +868,14 @@
       "test": [
         "test_G10_15_a_good_run_clears_the_mark_of_failed_starts",
         "test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so",
+        "test_G10_15_a_busy_answer_beside_a_healthy_run_counts_writes_and_says_nothing",
+        "test_G10_15_a_hung_lock_slows_each_session_by_its_own_count_and_says_so_after_three",
+        "test_G10_15_the_count_rises_once_per_round",
+        "test_G10_15_a_count_is_cleared_by_newer_rows_not_by_age",
+        "test_G10_15_a_mark_too_far_ahead_is_not_believed",
+        "test_G10_15_no_mark_after_a_refusal_or_beside_no_rows_of_this_tool",
         "test_G10_15_every_word_collect_ends_on_names_what_happened_and_the_one_next_step",
+        "test_G10_15_busy_names_the_locks_holder_with_three_answers",
         "test_G10_15_the_question_the_band_names_is_the_one_the_skills_text_answers",
         "test_G10_15_the_question_is_shown_whole_or_not_at_all"
       ],
@@ -873,7 +884,7 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "ten sessions with a failing start on a stock guest: the tries per minute, also with no python3 on the session's PATH and the state folder absent, and while one collector hangs holding the lock; and one case in the cold starts of 0.1.0's tag: the question typed under a band that says the words, the agent running the command and pasting its word"
+      "proof_owed": "on a stock guest, sitting alone: the tries per minute with every start failing and no rows, and again while one collector hangs holding the lock; a start of the mod's own that hangs: its process gone at the 60-second limit, read by its pid; and one case in the cold starts of 0.1.0's tag: the question typed under a band that says the words, the agent running the command and pasting its word"
     }
   ],
   "declined": []

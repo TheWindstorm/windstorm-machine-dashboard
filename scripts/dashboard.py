@@ -1476,6 +1476,7 @@ def collect_machine(root, saved, now, state=None, path=None):
 
 
 BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
+BUSY_EXIT = 4                # another run holds the lock; the mod counts it only when no newer rows follow
 REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the mod then writes nothing there
 STARTS_FILE = "starts.json"  # G10.15: the mod's mark of failed starts, in the state folder; a good run removes it
 
@@ -1492,19 +1493,66 @@ def collect_said(word, folder):
                  "the band shows it at its next look",
         "written": "written: this machine was read and the snapshot written; next: nothing to do, the band shows it at "
                    "its next look",
-        "busy": f"busy: another run of the collector is reading this machine; next: ask again in a minute, and if it is "
-                f"still busy, read {log_}",
+        "busy": (f"busy: the collector's lock is {word.why}" if getattr(word, "why", "") else
+                 "busy: another run of the collector holds the lock") +
+                f"; next: ask again in a minute; if {'the same process' if 'process' in getattr(word, 'why', '') else 'it'}"
+                " still holds it then, that run is stuck, and ending it is your own act: this tool ends nothing",
         "refused": f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
                    f"written; next: the folder at {folder} must belong to your own account",
         "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",
     }.get(str(word), f"{word}: a word this tool does not know; next: report it as a fault of the dashboard")
 
 
-def _band_shape(items):
-    """What of the band shows at once: every word, the number of items, and the agents item whole (its count); the
-    other numbers are held."""
+def view_shape(text):
+    """G10.14: what of an item shows at once. A measure (a number with a decimal point, or one followed by a unit: %,
+    k M G T, C, d h m s, B and its kinds) is held; every word and every count (a whole number with no unit) shows at
+    once."""
     import re
-    return [i if i.startswith("agents ") else re.sub(r"\d+(?:\.\d+)?", "#", i) for i in items]
+    return re.sub(r"\d+\.\d+|\d+(?=\s?(?:%|[kMGT]\b|C\b|[dhms]\b|[KMGT]i?B\b|B\b))", "#", text)
+
+
+def _band_shape(items):
+    return [view_shape(i) for i in items]
+
+
+def settle_rows(folder, name, rows, now):
+    """G10.14: the pane's rows held as the band's items are: the kept rows stand while their shape (heads, words,
+    counts, how many more) is the same and they are younger than BAND_HOLD_S."""
+    path = os.path.join(folder, f"{name}.json")
+    clear_litter(path)
+    shape = [[r["head"], [view_shape(i[0]) for i in r["items"]], r["age"], r.get("more", 0)] for r in rows]
+    kept = read_json(path)
+    if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
+            and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("rows"), list) \
+            and len(kept["rows"]) == len(rows) and all(isinstance(r, dict) for r in kept["rows"]):
+        return kept["rows"]
+    write_whole(path, json.dumps({"made_at": now, "shape": shape, "rows": rows}, ensure_ascii=False))
+    return rows
+
+
+def _lock_holder_name(root, pid):
+    """The program name of the process that holds the lock, where it reads as the person's own; None where it is
+    another account's. A process that is gone raises FileNotFoundError, any other failure OSError."""
+    where = os.path.join(root, "proc", str(pid))
+    if os.stat(where).st_uid != os.getuid():
+        return None
+    with open(os.path.join(where, "comm"), encoding="utf-8", errors="replace") as f:
+        return f.read().strip()
+
+
+def _lock_holder(root, text):
+    """G10.15: who holds the collector's lock, in one of three answers: named, no holder named, could not be read.
+    The process number and its program name only, never its arguments."""
+    pid = text.strip()
+    if not pid.isdigit():
+        return "held, with no holder named"
+    try:
+        name = _lock_holder_name(root, int(pid))
+    except FileNotFoundError:
+        return "held, with no holder named"
+    except OSError:
+        return "held; its holder could not be read"
+    return f"held by process {pid} ({clean(name)})" if name is not None else f"held by process {pid}, not one of yours"
 
 
 def settle_line(folder, items, now):
@@ -1551,7 +1599,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except OSError as e:
             if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
-                return "busy"
+                try:
+                    holder = _lock_holder(root, os.pread(fd, 64, 0).decode("ascii", "replace"))
+                except OSError:
+                    holder = "held; its holder could not be read"
+                return Word("busy", holder)
             log(folder, f"the lock could not be taken ({type(e).__name__}); nothing was read")
             return "unlocked"
         last = os.read(fd, 64).decode("ascii", "replace").strip()
@@ -1606,13 +1658,19 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                     line[0]["items"] = [[i, cells(i)] for i in held]
             except Exception as e:  # noqa: BLE001  a hold that fails costs the band its hold, never the run (G2.9)
                 log(folder, f"the band could not be held ({type(e).__name__}); it is drawn as read")
+        compact = (snap["views"] or {}).get("compact")
+        if compact:
+            try:
+                snap["views"]["compact"] = settle_rows(folder, "pane", compact, now)
+            except Exception as e:  # noqa: BLE001  as the band's
+                log(folder, f"the pane could not be held ({type(e).__name__}); it is drawn as read")
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
         # G10.13: the rows alone, small, for the mod: a session reads this file, never the whole snapshot
         views_path = os.path.join(folder, "views.json")
         clear_litter(views_path)
-        write_whole(views_path, json.dumps({"tool": NAME, "format": FORMAT, "at": now, "views": snap["views"]},
+        write_whole(views_path, json.dumps({"tool": NAME, "format": FORMAT, "at": now, "views": {k: v for k, v in (snap["views"] or {}).items() if k != "full"} if snap["views"] else None},
                                            ensure_ascii=False, separators=(",", ":")))
         try:
             os.unlink(os.path.join(folder, STARTS_FILE))  # G10.15: a good run clears the mark of failed starts
@@ -3026,7 +3084,7 @@ def main(argv):
     if argv[1:2] == ["collect"]:
         word = collect(force="--now" in argv[2:])
         print(collect_said(word, state_folder()))
-        return 0 if word in ("fresh", "busy", "written") else REFUSED_EXIT if word == "refused" else 1
+        return 0 if word in ("fresh", "written") else REFUSED_EXIT if word == "refused" else BUSY_EXIT if word == "busy" else 1
     if argv[1:2] == ["page"]:
         import signal
         try:

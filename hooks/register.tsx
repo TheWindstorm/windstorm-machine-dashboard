@@ -3,9 +3,9 @@
 // reads three small files of the skill's state folder (the rows, page.json, the mark of failed starts) and draws
 // (G10.6, G10.13); when the rows are older than the interval it starts the skill's own collector by one fixed line
 // and never waits for it (G10.2), and after a failed start it waits longer (G10.15). It calls no model (G10.3), no
-// network (G10.4), and writes one file, that mark, in the state folder (G10.5). The band is looked at every 10 s and
-// the pane every 5 s while it is placed, and each is redrawn only when its own text changes (G10.10, G10.14).
-// tests/test_mod.py reads this source.
+// network (G10.4), and writes one file, that mark, only beside rows the collector wrote (G10.5). One timer of 10 s
+// looks at the band, and at the pane while it is placed; each is redrawn only when its own text changes (G10.10,
+// G10.14). tests/test_mod.py reads this source.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -15,13 +15,14 @@ const NAME = 'windstorm-machine-dashboard'
 const band = atom({ plugin: 'windstorm-machine-dashboard', key: 'band' } as const, null)
 const pane = atom({ plugin: 'windstorm-machine-dashboard', key: 'pane' } as const, null)
 const PANE = NAME
-const EVERY_MS = 5000 // the timer's default; never faster than SLOWEST_FIRST_MS
+const EVERY_MS = 10000 // one look every 10 s, at the band and at a placed pane; never faster than SLOWEST_FIRST_MS
 const SLOWEST_FIRST_MS = 2000
-const BAND_EVERY = 2 // the band is looked at every second tick: 10 s
 const INTERVAL_S = 5 // as the collector's own: rows younger than this are fresh
+const OLD_AFTER_S = 3 * (EVERY_MS / 1000) // rows are said old after three looks with no newer rows: 30 s
 const RETRY_FIRST_S = 5 // G10.15: after a failed start the next waits 5 s times 2 for each failure in a row,
 const RETRY_MOST_S = 300 // never more than 5 minutes
 const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, so nothing is written there
+const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 const PAGE_BEAT_S = 5 // the page's program renews page.json this often while it runs (G10.12)
@@ -112,77 +113,115 @@ function count(x: any): number {
   return typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0
 }
 
-let heldBand = '' // what the band draws now, as text: a look that finds the same writes nothing
-let heldPane = '' // and the pane
-let started = false // a collector this mod started has not ended yet
-let failedSeen = 0 // failed starts in a row, as the mark said at the last look; rows that are fresh say none
-let ownFailed = 0 // and as this session counted them itself, for a state folder where the mark cannot be written
-let ownNextAt = 0
-let ticks = 0
+type Own = { failed: number; nextAt: number; seenAt: number; pending: boolean; pendingSeen: number }
+type Mark = { failed: number; nextAt: number }
+type Step = { own: Own; write: Mark | null }
 
-// G10.15: a start that failed (an exit that is not 0) or was ended at its limit makes the next try wait longer, by a
-// mark in the state folder that every session reads before a start; a good run of the collector removes the mark.
-async function markFailed($: EngineInterface, folder: string, refused: boolean): Promise<void> {
-  const mark = await readJson($, `${folder}/starts.json`)
-  const failed = Math.max(count(mark?.failed), ownFailed) + 1
-  const wait = Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed)
-  ownFailed = failed
-  ownNextAt = Date.now() / 1000 + wait // held here too: a mark that cannot be written still makes this session wait
-  if (refused) return // the collector refused the state folder: nothing is written there
-  await $.fs.write(`${folder}/starts.json`, JSON.stringify({ failed, next_at: ownNextAt }))
-}
+// decide:start  G10.15: what a session does about starts, with no engine call in it, so a test runs it as it is.
+// `rowsAt` is the "at" of the rows of this tool read at the look (-1 for none): the time their run began.
+const NO_MARK = { failed: 0, nextAt: 0 }
+const CLEAR = { failed: 0, nextAt: 0, seenAt: -1, pending: false, pendingSeen: -1 }
 
 // a time further ahead than the longest wait (a clock moved back, a damaged mark) is not believed: the try is due
 function believed(at: number, now: number): number {
   return at <= now + RETRY_MOST_S ? at : 0
 }
 
-async function maybeStart($: EngineInterface, folder: string, now: number): Promise<void> {
-  const mark = await readJson($, `${folder}/starts.json`)
-  failedSeen = Math.max(count(mark?.failed), ownFailed)
-  if (now < Math.max(believed(count(mark?.next_at), now), believed(ownNextAt, now))) return
+// one failed start. The count rises once per round: while a believed wait (the mark's or this session's own) is
+// still running, the session takes that count and time as its own and adds nothing.
+function counted(own: Own, mark: Mark, now: number, seenAt: number): Own {
+  const waiting = Math.max(believed(mark.nextAt, now), believed(own.nextAt, now))
+  if (waiting > now) return { ...own, failed: Math.max(own.failed, mark.failed), nextAt: waiting, seenAt }
+  const failed = Math.max(own.failed, mark.failed) + 1
+  return { ...own, failed, nextAt: now + Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed), seenAt }
+}
+
+// at each look: rows newer than those a count or a busy answer saw clear it at once (never the rows' age); a busy
+// answer whose rows are still the same at the next look is one failed start, by this session's own count.
+function looked(own: Own, rowsAt: number, mark: Mark, now: number): Own {
+  if (own.pending) {
+    own = rowsAt > own.pendingSeen ? { ...own, pending: false } : { ...counted(own, mark, now, own.pendingSeen), pending: false }
+  }
+  if (own.failed > 0 && rowsAt > own.seenAt) return { ...CLEAR }
+  return own
+}
+
+function due(own: Own, mark: Mark, now: number): boolean {
+  return now >= Math.max(believed(mark.nextAt, now), believed(own.nextAt, now))
+}
+
+// a start ended. Busy never touches the shared mark; the mark is written only for a failure that raised the count,
+// beside rows of this tool read at the start's look (`beside`), and never into a folder the collector refused.
+function ended(own: Own, code: number, mark: Mark, now: number, rowsAt: number, beside: boolean): Step {
+  if (code === 0) return { own, write: null }
+  if (code === BUSY_EXIT) return { own: { ...own, pending: true, pendingSeen: rowsAt }, write: null }
+  const next = counted(own, mark, now, rowsAt)
+  const rose = next.failed > Math.max(own.failed, mark.failed)
+  return { own: next, write: rose && beside && code !== REFUSED_EXIT ? { failed: next.failed, nextAt: next.nextAt } : null }
+}
+
+function stuck(own: Own, mark: Mark, now: number): boolean {
+  return Math.max(own.failed, believed(mark.nextAt, now) > 0 ? mark.failed : 0) >= STUCK_AFTER
+}
+// decide:end
+
+let heldBand = '' // what the band draws now, as text: a look that finds the same writes nothing
+let heldPane = '' // and the pane
+let started = false // a collector this mod started has not ended yet
+let own: Own = { ...CLEAR }
+
+async function readMark($: EngineInterface, folder: string): Promise<Mark> {
+  const m = await readJson($, `${folder}/starts.json`)
+  return { failed: count(m?.failed), nextAt: count(m?.next_at) }
+}
+
+function start($: EngineInterface, folder: string, rowsAt: number, beside: boolean): void {
   started = true
   void $.process.run(collectorLine($), { cwd: $.plugin.root, timeoutMs: 60000 })
     .then(r => r.exitCode, () => -1) // rejected: it could not start, or it was ended at its limit
-    .then(code => (code === 0 ? undefined : markFailed($, folder, code === REFUSED_EXIT)))
+    .then(async code => {
+      const step = ended(own, code, code === 0 ? NO_MARK : await readMark($, folder), Date.now() / 1000, rowsAt, beside)
+      own = step.own
+      if (step.write) await $.fs.write(`${folder}/starts.json`, JSON.stringify({ failed: step.write.failed, next_at: step.write.nextAt }))
+    })
     .catch(() => undefined)
     .finally(() => { started = false })
 }
 
+let folderKept: string | null = null // the state folder, worked out once a session: three engine calls fewer a tick
 async function tick($: EngineInterface): Promise<void> {
-  const folder = await stateFolder($)
+  const folder = folderKept ?? (folderKept = await stateFolder($))
   const rows = await readJson($, `${folder}/views.json`)
   const now = Date.now() / 1000
   const ours = rows !== null && rows.tool === NAME && rows.format === 1 && typeof rows.at === 'number'
+  const rowsAt = ours ? rows.at : -1
   const age = ours ? now - rows.at : Infinity
-  if (age <= INTERVAL_S) failedSeen = ownFailed = ownNextAt = 0
-  if (age > INTERVAL_S && !started) await maybeStart($, folder, now)
-  const bandDue = ticks++ % BAND_EVERY === 0
+  const mark = age > INTERVAL_S ? await readMark($, folder) : NO_MARK
+  own = looked(own, rowsAt, mark, now)
+  if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours)
+  const stuckNow = stuck(own, mark, now)
   const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
-  if (!bandDue && !placed) return // G10.14: nothing to look at this tick
   const page = await readJson($, `${folder}/page.json`)
   const alive = page !== null && typeof page.key === 'string' && typeof page.port === 'number' &&
     typeof page.alive_at === 'number' && now - page.alive_at <= 3 * PAGE_BEAT_S
   const views = ours && rows.views ? rows.views : null
   const common = {
-    said: failedSeen >= STUCK_AFTER ? STUCK_SAID : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
-    old: failedSeen >= STUCK_AFTER ? STUCK_SAID : ours && age > 3 * INTERVAL_S ? `as of ${settledAge(age)} ago, old` : '',
+    said: stuckNow ? STUCK_SAID : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
+    old: stuckNow ? STUCK_SAID : ours && age > OLD_AFTER_S ? `as of ${settledAge(age)} ago, old` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
-  if (bandDue) {
-    const next: Shown = { rows: views ? (views.line as Row[]) : null, ...common }
-    const text = JSON.stringify(next)
-    if (text !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
-      heldBand = text
-      await update($, band, () => next)
-    }
+  const nextBand: Shown = { rows: views ? (views.line as Row[]) : null, ...common }
+  const textBand = JSON.stringify(nextBand)
+  if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
+    heldBand = textBand
+    await update($, band, () => nextBand)
   }
   if (placed) {
-    const next: Shown = { rows: views ? (views.compact as Row[]) : null, ...common }
-    const text = JSON.stringify(next)
-    if (text !== heldPane) {
-      heldPane = text
-      await update($, pane, () => next)
+    const nextPane: Shown = { rows: views ? (views.compact as Row[]) : null, ...common }
+    const textPane = JSON.stringify(nextPane)
+    if (textPane !== heldPane) {
+      heldPane = textPane
+      await update($, pane, () => nextPane)
     }
   }
 }

@@ -104,7 +104,7 @@ class Collector(unittest.TestCase):
         d.collect(self.root, self.folder, path="", now=T0)
         self.assertEqual(sorted(os.listdir(self.folder)),
                          ["band.json", "collector.lock", "collector.log", "counters.json", "drive-temperatures.json",
-                          "jobs.json", "snapshot.json", "views.json"])
+                          "jobs.json", "pane.json", "snapshot.json", "views.json"])
         self.assertEqual(stat.S_IMODE(os.stat(self.folder).st_mode), 0o700)
         for name in sorted(os.listdir(self.folder)):
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, name)).st_mode), 0o600, name)
@@ -172,27 +172,66 @@ class Fences(unittest.TestCase):
                          (3, f"refused: the state folder {spot}/{d.NAME} could not be made (NotADirectoryError); nothing "
                              f"was written; next: put a folder of your own at {spot}/{d.NAME}\n"))
         self.assertEqual(d.REFUSED_EXIT, 3)  # its own code, so the mod writes no mark into a folder it refused (G10.15)
-        self.assertIn('else REFUSED_EXIT if word == "refused" else 1', d.__loader__.get_source("dashboard"))  # both forms
+        self.assertIn('else REFUSED_EXIT if word == "refused" else BUSY_EXIT', d.__loader__.get_source("dashboard"))  # both forms
 
     def test_G10_15_every_word_collect_ends_on_names_what_happened_and_the_one_next_step(self):
         """The skill's text tells the agent to paste what collect printed, whole (G10.15): so each word says what
         happened and one next step, in the form "word: what happened; next: step"."""
         folder = "/home/me/.local/share/" + d.NAME
         made = d.Word("refused", "NotADirectoryError")
-        words = ["fresh", "written", "busy", "unlocked", d.Word("refused", ""), made]
+        words = ["fresh", "written", "busy", d.Word("busy", "held by process 7 (python3)"), "unlocked",
+                 d.Word("refused", ""), made]
         for w in words:
             said = d.collect_said(w, folder)
             self.assertTrue(said.startswith(f"{w}: "), said)
             self.assertEqual(said.count("; next: "), 1, said)
             self.assertNotIn("\n", said)
             self.assertTrue(said.split("; next: ")[1].strip(), said)
-        self.assertIn(f"read {folder}/collector.log", d.collect_said("busy", folder))
         self.assertIn(f"read {folder}/collector.log", d.collect_said("unlocked", folder))
         self.assertIn("(NotADirectoryError)", d.collect_said(made, folder))
         src = d.__loader__.get_source("dashboard")
         main = src[src.index('    if argv[1:2] == ["collect"]:'):src.index('    if argv[1:2] == ["page"]:')]
         self.assertEqual(main.count("print("), 1)
         self.assertIn("print(collect_said(word, state_folder()))", main)
+
+    @unittest.skipIf(fcntl is None, "no fcntl on this system")
+    def test_G10_15_busy_names_the_locks_holder_with_three_answers(self):
+        os.makedirs(self.folder)
+        lock = os.path.join(self.folder, "collector.lock")
+        with open(lock, "w") as f:
+            f.write("4242")
+        fd = os.open(lock, os.O_RDWR)
+        fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # another run holds the lock
+        try:
+            os.makedirs(os.path.join(self.root, "proc/4242"))
+            with open(os.path.join(self.root, "proc/4242/comm"), "w") as f:
+                f.write("python3\n")
+            word = d.collect(self.root, self.folder, now=T0, path="")
+            self.assertEqual((word, word.why), ("busy", "held by process 4242 (python3)"))
+            said = d.collect_said(word, self.folder)
+            self.assertIn("held by process 4242 (python3)", said)
+            self.assertIn("next: ask again in a minute; if the same process still holds it then, that run is stuck, "
+                          "and ending it is your own act: this tool ends nothing", said)
+            with open(lock, "w") as f:
+                f.write("")
+            word = d.collect(self.root, self.folder, now=T0, path="")
+            self.assertEqual(word.why, "held, with no holder named")
+            with open(lock, "w") as f:
+                f.write("777")  # a number with no process of it
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path="").why, "held, with no holder named")
+            real = d._lock_holder_name
+            d._lock_holder_name = lambda root, pid: (_ for _ in ()).throw(OSError("unreadable"))
+            try:
+                with open(lock, "w") as f:
+                    f.write("4242")
+                self.assertEqual(d.collect(self.root, self.folder, now=T0, path="").why,
+                                 "held; its holder could not be read")
+            finally:
+                d._lock_holder_name = real
+        finally:
+            os.close(fd)
+        self.assertEqual(d.BUSY_EXIT, 4)
+        self.assertIn('else BUSY_EXIT if word == "busy"', d.__loader__.get_source("dashboard"))
 
     def test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed(self):
         os.makedirs(self.folder)

@@ -88,10 +88,11 @@ class Mod(unittest.TestCase):
         self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["read", "write"])
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
-        body = self.code[self.code.index("async function markFailed("):]
-        self.assertTrue(body.startswith("async function markFailed($: EngineInterface, folder: string, refused: boolean)"))
-        self.assertEqual(re.findall(r"markFailed\(\$, (\w+),", self.code), ["folder"])
-        self.assertIn("const folder = await stateFolder($)", self.code)
+        self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
+        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours)", self.code)
+        # `ours`: rows of this tool were read in that folder at that look; the mod makes no folder (G10.15)
+        self.assertIn("const folder = folderKept ?? (folderKept = await stateFolder($))", self.code)  # once a session
+        self.assertEqual(self.code.count("await stateFolder($)"), 1)
 
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
         self.assertEqual(self.code.count("$.process."), 1)
@@ -106,8 +107,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
         chain = self.code[call.end():self.code.index(".finally(", call.end())]
         self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
-        self.assertIn("if (age > INTERVAL_S && !started) await maybeStart($, folder, now)", self.code)
-        self.assertEqual(self.code.count("maybeStart("), 2)  # the guarded call and the function
+        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours)", self.code)
+        self.assertEqual(self.code.count("start($, folder"), 1)  # the one guarded call
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
 
@@ -138,52 +139,42 @@ class Mod(unittest.TestCase):
 
     def test_G10_10_an_unchanged_snapshot_writes_nothing(self):
         body = self.code[self.code.index("async function tick("):]
-        for atom, held in (("band", "heldBand"), ("pane", "heldPane")):
+        for atom, held, text in (("band", "heldBand", "textBand"), ("pane", "heldPane", "textPane")):
             self.assertEqual(self.code.count(f"await update($, {atom}"), 1, atom)
-            self.assertLess(body.index(f"if (text !== {held})"), body.index(f"await update($, {atom}"))
-            self.assertLess(body.index(f"{held} = text"), body.index(f"await update($, {atom}"))
+            self.assertLess(body.index(f"if ({text} !== {held})"), body.index(f"await update($, {atom}"))
+            self.assertLess(body.index(f"{held} = {text}"), body.index(f"await update($, {atom}"))
         self.assertEqual(self.code.count("await update($"), 2)
-        self.assertIn("const EVERY_MS = 5000", self.code)
+        self.assertIn("const EVERY_MS = 10000", self.code)
         self.assertIn("Math.max(SLOWEST_FIRST_MS, EVERY_MS)", self.code)
         self.assertIn("const SLOWEST_FIRST_MS = 2000", self.code)
 
     def test_G10_14_the_band_is_looked_at_every_10_s_and_the_pane_only_while_placed(self):
-        self.assertIn("const BAND_EVERY = 2", self.code)  # every second tick of 5 s
+        self.assertIn("const EVERY_MS = 10000", self.code)  # one timer: every tick is a look
+        self.assertNotIn("BAND_EVERY", self.code)
         body = self.code[self.code.index("async function tick("):]
-        self.assertIn("const bandDue = ticks++ % BAND_EVERY === 0", body)
         self.assertIn("const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)", body)
-        self.assertLess(body.index("if (!bandDue && !placed) return"), body.index("`${folder}/page.json`"))
-        self.assertLess(body.index("if (bandDue) {"), body.index("await update($, band"))
         self.assertLess(body.index("if (placed) {"), body.index("await update($, pane"))
         self.assertLess(body.index("await update($, band"), body.index("if (placed) {"))
         self.assertIn("views.line as Row[]", body)
         self.assertIn("views.compact as Row[]", body)
         self.assertIn("`as of ${settledAge(age)} ago, old`", body)  # the age in settled minutes, and only when old
-        self.assertIn("age > 3 * INTERVAL_S", body)
+        self.assertIn("ours && age > OLD_AFTER_S ?", body)
+        self.assertIn("const OLD_AFTER_S = 3 * (EVERY_MS / 1000)", self.code)  # three looks, not three intervals
         self.assertNotIn("humanTime", self.code)
 
     def test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so(self):
+        """The words and the numbers; what the decision does is run in node (class Decide)."""
         self.assertIn("const RETRY_FIRST_S = 5", self.code)
         self.assertIn("const RETRY_MOST_S = 300", self.code)
         self.assertIn("const STUCK_AFTER = 3", self.code)
         self.assertEqual(stuck_said(self.code), 'not updating: ask here "why is the machine dashboard not updating?"')
-        self.assertIn("const wait = Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed)", self.code)
-        start = self.code[self.code.index("async function maybeStart("):]
-        self.assertLess(start.index("if (now < Math.max(believed(count(mark?.next_at), now), believed(ownNextAt, now))) return"),
-                        start.index("started = true"))
-        self.assertIn("return at <= now + RETRY_MOST_S ? at : 0", self.code)  # a time too far ahead is not believed
         self.assertIn(f"const REFUSED_EXIT = {d.REFUSED_EXIT}", self.code)
-        self.assertIn("markFailed($, folder, code === REFUSED_EXIT)", start)
-        mark = self.code[self.code.index("async function markFailed("):]
-        self.assertLess(mark.index("ownNextAt = Date.now() / 1000 + wait"), mark.index("if (refused) return"))  # held first
-        self.assertLess(mark.index("if (refused) return"), mark.index("await $.fs.write("))  # a refused folder: no write
-        self.assertIn(".then(r => r.exitCode, () => -1)", start)  # an exit not 0, or a start that rejected
-        self.assertIn(".then(code => (code === 0 ? undefined :", start)
+        self.assertIn(f"const BUSY_EXIT = {d.BUSY_EXIT}", self.code)
+        self.assertIn(".then(r => r.exitCode, () => -1)", self.code)  # an exit not 0, or a start that rejected
         tick = self.code[self.code.index("async function tick("):]
-        self.assertIn("if (age <= INTERVAL_S) failedSeen = ownFailed = ownNextAt = 0", tick)
-        self.assertIn("old: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
-        self.assertIn("said: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
-        self.assertEqual([min(300, 5 * 2 ** f) for f in range(1, 7)], [10, 20, 40, 80, 160, 300])
+        self.assertIn("own = looked(own, rowsAt, mark, now)", tick)
+        self.assertIn("old: stuckNow ? STUCK_SAID", tick)
+        self.assertIn("said: stuckNow ? STUCK_SAID", tick)
         self.assertIn("print(collect_said(word, state_folder()))", d.__loader__.get_source("dashboard"))  # it says why
         self.assertEqual(d.STARTS_FILE, "starts.json")
 
@@ -275,6 +266,91 @@ class Fit(unittest.TestCase):
             for r in v[size]:
                 for text, n in r["items"]:
                     self.assertEqual(n, d.cells(text))
+
+
+DECIDE_RUN = r"""
+const out = {};
+const BUSY = BUSY_EXIT, FAIL = 2;
+// three sessions answered busy inside one healthy run: nothing counted, nothing written, nothing said
+{ let writes = 0, M = { ...NO_MARK }; const res = [];
+  for (let k = 0; k < 3; k++) {
+    let o = { ...CLEAR };
+    o = looked(o, 90, M, 100);
+    const go = due(o, M, 100);
+    const st = ended(o, BUSY, M, 100.5, 90, true); o = st.own; if (st.write) writes++;
+    o = looked(o, 99.8, M, 110);
+    res.push([go, o.failed, o.pending, stuck(o, M, 110)]);
+  }
+  out.healthyBusy = { res, writes }; }
+// one collector hangs holding the lock: the session's own count, doubling, the question after three
+{ let o = { ...CLEAR }, starts = [], stuckAt = null, writes = 0;
+  for (let now = 100; now <= 400; now += 10) {
+    o = looked(o, 90, NO_MARK, now);
+    if (stuck(o, NO_MARK, now) && stuckAt === null) stuckAt = now;
+    if (due(o, NO_MARK, now)) { starts.push(now); const st = ended(o, BUSY, NO_MARK, now + 0.5, 90, true); o = st.own; if (st.write) writes++; }
+  }
+  out.hang = { starts, stuckAt, writes, failed: o.failed }; }
+// ten sessions whose starts fail inside one tick period count one, with one mark written
+{ let M = { ...NO_MARK }, writes = 0; const failed = [];
+  for (let k = 0; k < 10; k++) {
+    const st = ended({ ...CLEAR }, FAIL, M, 100 + 0.05 * k, 90, true);
+    if (st.write) { writes++; M = st.write; }
+    failed.push(st.own.failed);
+  }
+  out.tenOneTick = { failed, writes, mark: M }; }
+// a count is cleared by rows newer than its start, never by the rows' age
+{ const o = { failed: 2, nextAt: 130, seenAt: 90, pending: false, pendingSeen: -1 };
+  out.cleared = [looked(o, 90, NO_MARK, 5000).failed, looked(o, 95, NO_MARK, 5000).failed]; }
+// a mark that names a time further ahead than the longest wait is not believed
+{ const far = { failed: 5, nextAt: 100 + RETRY_MOST_S + 1 };
+  out.far = [due({ ...CLEAR }, far, 100), stuck({ ...CLEAR }, far, 100)]; }
+// a refusal, and a folder with no rows of this tool: counted by the session, nothing written
+{ const r = ended({ ...CLEAR }, REFUSED_EXIT, NO_MARK, 100, 90, true);
+  const n = ended({ ...CLEAR }, FAIL, NO_MARK, 100, -1, false);
+  const ok = ended({ ...CLEAR }, 0, NO_MARK, 100, 90, true);
+  out.noWrite = [r.write, r.own.failed, n.write, n.own.failed, due(n.own, NO_MARK, 105), due(n.own, NO_MARK, 110), ok.write, ok.own.failed]; }
+process.stdout.write(JSON.stringify(out));
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's decision")
+class Decide(unittest.TestCase):
+    """G10.15: the mod's decision about starts, run as it is in node (its few type marks taken out)."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = source()
+        block = text[text.index("// decide:start"):text.index("// decide:end")]
+        block = re.sub(r":\s*(Own|Mark|Step|number|boolean)(?=[\s,)=;{])", "", block)
+        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT) = \d+",
+                                       text, re.M))
+        js = os.path.join(tempfile.mkdtemp(), "decide.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(consts + "\n" + block + DECIDE_RUN)
+        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        cls.out = json.loads(run.stdout)
+
+    def test_G10_15_a_busy_answer_beside_a_healthy_run_counts_writes_and_says_nothing(self):
+        self.assertEqual(self.out["healthyBusy"], {"res": [[True, 0, False, False]] * 3, "writes": 0})
+
+    def test_G10_15_a_hung_lock_slows_each_session_by_its_own_count_and_says_so_after_three(self):
+        h = self.out["hang"]
+        self.assertEqual(h["starts"], [100, 120, 150, 200, 290])  # 3 in the first minute, then fewer
+        self.assertEqual((h["stuckAt"], h["writes"]), (160, 0))  # busy never touches the shared mark
+
+    def test_G10_15_the_count_rises_once_per_round(self):
+        o = self.out["tenOneTick"]
+        self.assertEqual((o["failed"], o["writes"], o["mark"]), ([1] * 10, 1, {"failed": 1, "nextAt": 110}))
+
+    def test_G10_15_a_count_is_cleared_by_newer_rows_not_by_age(self):
+        self.assertEqual(self.out["cleared"], [2, 0])
+
+    def test_G10_15_a_mark_too_far_ahead_is_not_believed(self):
+        self.assertEqual(self.out["far"], [True, False])
+
+    def test_G10_15_no_mark_after_a_refusal_or_beside_no_rows_of_this_tool(self):
+        self.assertEqual(self.out["noWrite"], [None, 1, None, 1, False, True, None, 0])
 
 
 def tearDownModule():
