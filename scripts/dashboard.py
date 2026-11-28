@@ -946,6 +946,235 @@ def read_processes(root, uid, before=None, seconds=None, hz=100, page=4096):
     return Answer(VALUE, value, why=why), ticks
 
 
+# ---------------------------------------------------------------- G5.2 Jobs on a schedule (Linux)
+
+JOBS_EVERY_S = 60.0   # jobs are read at most once a minute, with the slow rows; the snapshot carries the read's time
+_CRON_AT = frozenset({"@reboot", "@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly"})
+_SKIP_WORDS = frozenset({"if", "then", "else", "elif", "do", "!", "command", "{", "("})
+_TEST_WORDS = frozenset({"test", "[", "[[", ".", "source", "true", ":", "cd", "fi", "done", "esac", "}", ")"})
+# Programs that start another: the one they start is the job's program. The number is how many plain words (a
+# duration, a lock file) come before it, after the wrapper's own options.
+_WRAPPERS = {"exec": 0, "nohup": 0, "nice": 0, "ionice": 0, "chronic": 0, "env": 0, "time": 0, "timeout": 1,
+             "flock": 1}
+_UNIT_DIRS = ("/etc/systemd/system", "/run/systemd/system", "/usr/lib/systemd/system", "/lib/systemd/system")
+_USER_UNIT_DIRS = ("/etc/systemd/user", "/usr/lib/systemd/user", "/lib/systemd/user")
+
+
+def _program_of(command):
+    """G5.2: the program a job's line starts, and how many steps the line has. Only the name leaves this function:
+    the line itself, its arguments and its assignments are dropped here. A step that only tests, sets or moves
+    (test, [, cd, ., an assignment, `command -v`) is not the program."""
+    import re
+    parts = [x for x in re.split(r"&&|\|\||;|\|", command)]
+    for part in parts:
+        spaced = part.replace("{", " { ").replace("(", " ( ").replace(")", " ) ")
+        try:
+            import shlex
+            words = shlex.split(spaced)
+        except ValueError:  # a quote this step does not close (it closes in a later step): split on spaces
+            words = spaced.split()
+        while words:
+            w = words[0]
+            if w in _SKIP_WORDS and not (w == "command" and words[1:2] == ["-v"]) or \
+                    re.match(r"[A-Za-z_][A-Za-z0-9_]*=", w):
+                words.pop(0)
+            elif os.path.basename(w) in _WRAPPERS:
+                plain = _WRAPPERS[os.path.basename(w)]
+                words.pop(0)
+                while words and words[0].startswith("-"):
+                    opt = words.pop(0)
+                    if "=" not in opt and len(opt) == 2 and words and re.fullmatch(r"-?[0-9]+", words[0]):
+                        words.pop(0)  # an option's number, as in nice -n 19
+                del words[:plain]
+            else:
+                break
+        if not words or words[0] in _TEST_WORDS or words[0] == "command":
+            continue
+        name = os.path.basename(words[0].strip("'\""))
+        return (name if re.fullmatch(r"[A-Za-z0-9._+@-]{1,64}", name) else None), len(parts)
+    return None, len(parts)
+
+
+def _job(schedule, command, source):
+    program, steps = _program_of(command)
+    row = {"schedule": schedule, "program": program, "from": source}
+    if program is None:
+        row["why"] = "program not named from its line"
+    if steps > 1:
+        row["steps"] = steps
+    return row
+
+
+def _cron_lines(text, with_user):
+    """(schedule, user or None, command) per job line; environment lines and anything else are not jobs. A count of
+    lines that look like neither comes back too, so a line is never silently lost."""
+    import re
+    out, odd = [], 0
+    for line in text.split("\n"):
+        t = line.strip()
+        if not t or t.startswith("#"):
+            continue
+        f = t.split(None, 6 if with_user else 5) if not t.startswith("@") else t.split(None, 2 if with_user else 1)
+        if t.startswith("@"):
+            n = 1
+        elif re.match(r"[A-Za-z_][A-Za-z0-9_]*\s*=", t):
+            continue  # an environment line: may hold a secret, never read further
+        else:
+            n = 5
+        sched = f[:n]
+        ok = len(f) > n + (1 if with_user else 0) and (
+            (n == 1 and sched[0] in _CRON_AT) or
+            (n == 5 and all(re.fullmatch(r"[0-9*,/-]{1,32}", x) for x in sched[:3]) and
+             all(re.fullmatch(r"(?:[0-9*,/-]|[A-Za-z]{3}){1,16}", x) for x in sched[3:]))) and \
+            (not with_user or re.fullmatch(r"[A-Za-z_][A-Za-z0-9_.-]{0,31}\$?", f[n]) is not None)
+        if not ok:
+            odd += 1
+            continue
+        user = f[n] if with_user else None
+        out.append((" ".join(sched), user, f[-1]))
+    return out, odd
+
+
+def _passwd_entry(root, uid):
+    a = read_text(root, "/etc/passwd")
+    if a.kind == VALUE:
+        for line in a.value.split("\n"):
+            f = line.split(":")
+            if len(f) >= 7 and f[2] == str(uid):
+                return f[0], f[5]
+    if root == "/":
+        import pwd
+        try:
+            e = pwd.getpwuid(uid)
+            return e.pw_name, e.pw_dir
+        except KeyError:
+            pass
+    return None, None
+
+
+def _unit_file(root, dirs, name):
+    """A unit's text found by its name in the unit folders under root (a link's target is never followed: it names
+    a path on the real machine). A template instance falls back to its template."""
+    names = [name]
+    if "@" in name:
+        base, rest = name.split("@", 1)
+        names.append(base + "@" + rest[rest.rfind("."):])
+    for n in names:
+        for d in dirs:
+            a = read_text(root, os.path.join(d, n))
+            if a.kind == VALUE:
+                return a.value
+    return None
+
+
+def _unit_keys(text, keys):
+    out = {}
+    for line in text.split("\n"):
+        t = line.strip()
+        if "=" in t and not t.startswith(("#", ";")):
+            k, v = t.split("=", 1)
+            if k.strip() in keys and k.strip() not in out:
+                out[k.strip()] = v.strip()
+    return out
+
+
+def _timers(root, dirs, wants):
+    """Enabled timers: the names linked in a timers.target.wants folder, each with its schedule and its service's
+    program. A service's start line is read for the program's name and dropped here."""
+    import re
+    rows = []
+    for w in wants:
+        for n in list_dir(root, w) or []:
+            if not n.endswith(".timer"):
+                continue
+            t = _unit_file(root, dirs, n)
+            if t is None:
+                rows.append({"schedule": None, "program": None, "from": "timer", "why": "its unit file is not found"})
+                continue
+            k = _unit_keys(t, ("OnCalendar", "OnBootSec", "OnStartupSec", "OnUnitActiveSec", "OnUnitInactiveSec",
+                               "OnActiveSec", "Unit"))
+            words = {"OnCalendar": "{}", "OnBootSec": "{} after boot", "OnStartupSec": "{} after start",
+                     "OnUnitActiveSec": "every {}", "OnUnitInactiveSec": "{} after the last run ended",
+                     "OnActiveSec": "{} after the timer started"}
+            sched = "; ".join(words[x].format(k[x]) for x in words
+                              if x in k and re.fullmatch(r"[0-9A-Za-z *:,./~_+-]{1,64}", k[x]))
+            svc = k.get("Unit") if re.fullmatch(r"[A-Za-z0-9:_.@\\-]{1,128}", k.get("Unit", "")) else n[:-6] + ".service"
+            st = _unit_file(root, dirs, svc)
+            start = _unit_keys(st, ("ExecStart",)).get("ExecStart", "") if st else ""
+            row = _job(sched or None, start.lstrip("-@:+!|"), "timer")
+            if not st:
+                row["why"] = "its service's unit file is not found"
+            elif not sched:
+                row["why"] = "its schedule could not be read"
+            rows.append(row)
+    return rows
+
+
+def _read_jobs_now(root, uid, path):
+    import re
+    name, home = _passwd_entry(root, uid)
+    mine, system, others, odd, unread = [], [], 0, 0, []
+    for src, with_user in [("/etc/crontab", True)] + [(f"/etc/cron.d/{n}", True) for n in list_dir(root, "/etc/cron.d") or []
+                                                       if not n.startswith(".") and "~" not in n]:
+        a = read_text(root, src, empty_ok=True)
+        if a.kind != VALUE:
+            if a.kind == UNREADABLE:
+                unread.append(src)
+            continue
+        lines, n_odd = _cron_lines(a.value, with_user)
+        odd += n_odd
+        for sched, user, command in lines:
+            if user == "root":
+                system.append(_job(sched, command, "cron"))
+            elif name is not None and user == name:
+                mine.append(_job(sched, command, "cron"))
+            else:
+                others += 1
+    for every in ("hourly", "daily", "weekly", "monthly"):
+        for n in list_dir(root, f"/etc/cron.{every}") or []:
+            if not n.startswith(".") and n != "placeholder" and re.fullmatch(r"[A-Za-z0-9_-]{1,64}", n):
+                system.append({"schedule": every, "program": n, "from": "cron"})
+    system += _timers(root, _UNIT_DIRS, ["/etc/systemd/system/timers.target.wants"])
+    user_dirs = ((os.path.join(home, ".config/systemd/user"),) if home else ()) + _USER_UNIT_DIRS
+    user_wants = ([os.path.join(home, ".config/systemd/user/timers.target.wants")] if home else []) + \
+        ["/etc/systemd/user/timers.target.wants"]
+    mine += _timers(root, user_dirs, user_wants)
+    tab = helper("crontab", ["-l"], path=path)
+    if tab.kind == VALUE:
+        lines, n_odd = _cron_lines(tab.value, False)
+        odd += n_odd
+        mine += [_job(sched, command, "your crontab") for sched, _, command in lines]
+        tab_said = ""
+    elif tab.kind == NOT_PRESENT:
+        tab_said = "no crontab program on this machine"
+    elif re.match(r"crontab exit 1: no crontab for ", tab.why):
+        tab_said = ""
+    else:  # its words can carry a line of the table: said by its kind only
+        tab_said = "your crontab could not be read (" + tab.why.split(":")[0] + ")"
+    value = {"mine": mine, "system": system, "others": others}
+    if odd:
+        value["lines_not_read"] = odd
+    why = "; ".join([f"{x}: could not be read" for x in unread] + ([tab_said] if tab_said else []))
+    return Answer(VALUE, value, why=why)
+
+
+def read_jobs(root, uid, state=None, now=None, path=None):
+    """G5.2: jobs on a schedule, each with its schedule and its program's name, never its line (row D24). The
+    person's own, the system's (root's cron and the system's timers), and another account's as a count. Read at most
+    once a minute; inside the minute the saved read answers, with the time it was made."""
+    cache = os.path.join(state, "jobs.json") if state else None
+    saved = read_json(cache) if cache else None
+    if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
+            0 <= now - saved["at"] < JOBS_EVERY_S and isinstance(saved.get("value"), dict):
+        return Answer(VALUE, saved["value"], why=saved.get("why", ""), at=saved["at"])
+    a = _read_jobs_now(root, uid, path)
+    if now is not None:
+        a.at = now
+        if cache:
+            write_whole(cache, json.dumps({"at": now, "value": a.value, "why": a.why}))
+    return a
+
+
 # ---------------------------------------------------------------- G5.3 Listening servers (Linux)
 
 NAME_EVERY_S = 60.0     # the person's own servers are named at most once a minute (with the slow rows)
@@ -1242,13 +1471,15 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
         listening = fenced(read_listening, root, os.getuid(), folder, now)
+        jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
         heat = {"temperatures": fenced(read_temperatures, root),
                 "drives": fenced(read_drive_temperatures, root, folder, now),
                 "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
         snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,
                 "panels": {"machine": {k: a.as_dict() for k, a in rows.items()},
                            "heat": {k: a.as_dict() for k, a in heat.items()},
-                           "burning": {"processes": procs.as_dict(), "listening": listening.as_dict()}}}
+                           "burning": {"processes": procs.as_dict(), "listening": listening.as_dict(),
+                                       "jobs": jobs.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         snap["took_s"] = round(time.monotonic() - started, 3)
