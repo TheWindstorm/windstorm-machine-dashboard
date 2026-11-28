@@ -516,7 +516,7 @@
         "test_G9_1_after_one_bad_answer_the_pages_script_sends_no_further_request",
         "test_G9_1_a_request_head_has_one_deadline_for_the_whole_head"
       ],
-      "proven": "",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12) at head 9cc73c5: a request without the key got no byte and one with it got the page and the snapshot; while the page's program ran beside three Claude Code sessions under the mod (presets STEERED), the key sat in no file under the home but page.json and the program's own printed link (a stand-in for the browser; sitting log sha256 57792b1f972c31a2). The page's code changed after it only by G9.6's cap on connections at once (53cbaa6).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -676,12 +676,12 @@
         "test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment",
         "test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened"
       ],
-      "proven": "",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12) at head fea1556: ten unsigned Claude Code 2.1.332 sessions (presets STEERED), each read by the dashboard's own read with its named fields from the file Claude Code keeps beside it (sitting log sha256 e4048676ef33451f). After it the own read's count of sessions waiting on the person was taken out (d6a9a72); the fields it reads did not change.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the session file's format seen in unsigned sessions on a stock guest, and the oldest version seen named in the README"
+      "proof_owed": ""
     },
     {
       "id": "D42",
@@ -723,12 +723,12 @@
         "test_G9_5_the_stop_sentence_says_only_what_happened",
         "test_G9_5_a_table_past_the_files_read_cap_is_still_read_up_to_its_own_cap"
       ],
-      "proven": "",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12) at head 9cc73c5, in one whole run: the person's own request got the page and the snapshot; a second account, holding the right key, got no byte for the page or the snapshot, and the page's program said so once on its terminal with the count at its end; the start check passed; with 8,020 rows in the IPv4 table one read and scan of both tables took a median of 22 ms and answered the person's own, where the files' 1 MiB read cap would have answered could not be read (a stand-in for the browser; sitting log sha256 57792b1f972c31a2). The page's code changed after it only by G9.6's cap on connections at once (53cbaa6).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "one whole run on the built head on a stock guest: the person's own request gets the page, a second account with the right key gets nothing, the start check passes, the cost of one read measured once past 7,000 rows of the IPv4 table; and the README's Mac sentence"
+      "proof_owed": "the Mac sentence, said by the page's program when it starts on a Mac, seen on a Mac"
     },
     {
       "id": "D44",
