@@ -645,7 +645,7 @@
     {
       "id": "D40",
       "seen": "2026-11-28: a link kept in page.json would outlive its program, and a tab or a band could show it after the program ended (the maintainer's ruling on the page's key).",
-      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at once after an ordered end, and within 15 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
+      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at once after an ordered end, and within 20 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
       "codon": "G10.12",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -700,7 +700,7 @@
     },
     {
       "id": "D43",
-      "seen": "2026-11-28: a second account that had come by the page's key was answered, seen once on a stock Linux machine with a stand-in for the browser.",
+      "seen": "2026-11-28: a second account that had come by the page's key was answered, seen once on a stock Linux machine with a stand-in for the browser. 2026-11-28: the start's check took the first connection in the new listener's queue, whatever it was, as its own, so a connection ahead of it could stop the start or pass it (the maintainer's read of fea1556); a table passes the 1 MiB read cap at about 7,000 connections (the maintainer's count, about 150 bytes a row).",
       "promise": "On Linux, the page answers only a connection whose other end belongs to the person's own account, read from the system's table of connections; another account's connection gets nothing, with the key or without it. On a Mac that other people also log in to, the page is not promised to be for the person only; the page's program and the README say so, and the terminal view shows the same.",
       "codon": "G9.5",
       "owner": "maintainer",
@@ -715,14 +715,17 @@
         "test_G9_5_a_refusal_is_said_on_the_pages_terminal_once_per_kind_with_a_count",
         "test_G9_5_a_start_whose_own_check_fails_stops_and_says_the_next_step",
         "test_G9_5_on_a_mac_the_page_says_its_limit_when_it_starts",
-        "test_G9_5_on_linux_the_default_check_is_the_table_of_connections"
+        "test_G9_5_on_linux_the_default_check_is_the_table_of_connections",
+        "test_G9_5_the_start_check_judges_only_its_own_connection_and_one_ahead_of_it_gets_nothing",
+        "test_G9_5_the_stop_sentence_says_only_what_happened",
+        "test_G9_5_a_table_past_the_files_read_cap_is_still_read_up_to_its_own_cap"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "one whole run on the built head on a stock guest: the person's own request gets the page, a second account with the right key gets nothing, the start check passes, the cost of one read measured with a few thousand connections; and the README's Mac sentence"
+      "proof_owed": "one whole run on the built head on a stock guest: the person's own request gets the page, a second account with the right key gets nothing, the start check passes, the cost of one read measured once past 7,000 rows of the IPv4 table; and the README's Mac sentence"
     },
     {
       "id": "D44",

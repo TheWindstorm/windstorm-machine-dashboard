@@ -41,16 +41,17 @@ class Answer:
         return {"answer": self.kind, "value": self.value, "why": self.why, "at": round(self.at, 3)}
 
 
-def read_text(root, path, empty_ok=False):
+def read_text(root, path, empty_ok=False, cap=None):
     """Read one file under the machine's root (G1.6), in three answers (G1.1, G1.2).
 
     Missing: not present. There but refused, a folder, not text, or empty where empty_ok is False: could not be
     read. The reason names the path's kind of failure, never the file's content.
     """
     full = os.path.join(root, path.lstrip("/"))
+    cap = READ_CAP if cap is None else cap
     try:
         with open(full, "rb") as f:
-            raw = f.read(READ_CAP + 1)
+            raw = f.read(cap + 1)
     except FileNotFoundError:
         return Answer(NOT_PRESENT, why=f"no {path}")
     except NotADirectoryError:
@@ -61,8 +62,8 @@ def read_text(root, path, empty_ok=False):
         return Answer(UNREADABLE, why=f"{path}: a folder where a file was expected")
     except OSError as e:
         return Answer(UNREADABLE, why=f"{path}: the system refused the read ({e.errno})")
-    if len(raw) > READ_CAP:
-        return Answer(UNREADABLE, why=f"{path}: longer than {READ_CAP // 2**20} MiB, so not read as if it were whole")
+    if len(raw) > cap:
+        return Answer(UNREADABLE, why=f"{path}: longer than {cap // 2**20} MiB, so not read as if it were whole")
     try:
         text = raw.decode("utf-8")
     except UnicodeDecodeError:
@@ -2446,6 +2447,8 @@ def _answer(conn, status, kind, body, extra=()):
 # ---------------------------------------------------------------- G9.5 Whose a connection is (Linux)
 
 TABLE_ROOT = "/"  # the page's program reads the system's own table of connections
+TABLE_READ_CAP = 32 << 20  # bytes: a table is about 150 bytes a row, so past READ_CAP at about 7,000 connections;
+#                           its own cap holds about 200,000, and past it the table is still could not be read
 PEER_OWN, PEER_OTHER, PEER_UNREAD = "own", "other", "unread"
 SAID_OTHER = ("The page answered nothing to a connection from another account on this machine, with its key or without "
               "it. If that was your own browser reaching the page through another account's program (a proxy, a "
@@ -2454,7 +2457,7 @@ SAID_UNREAD = ("The page answered nothing to a connection whose account could no
                "connections. The terminal view shows the same: dashboard.py show.")
 SAID_COUNTS = ("Answered nothing this run: {other} connection(s) from another account, {unread} whose account could "
                "not be read.")
-SAID_NOT_STARTED = ("The page did not start: this system does not show whose a connection on this machine is, so the "
+SAID_NOT_STARTED = ("The page did not start: the page's program could not read its own connection as yours, so the "
                     "page cannot be kept for you only. Nothing is listening. The terminal view shows the same: "
                     "dashboard.py show.")
 SAID_MAC = ("On a Mac that other people also log in to, the page is not promised to be for you only; the terminal view "
@@ -2511,8 +2514,8 @@ def peer_account(peer, local, me, tcp, tcp6):
 def table_owner(root, me):
     """The page's check on Linux: each connection read in the tables under root, at the moment it is accepted."""
     def owner(peer, local):
-        tcp = read_text(root, "/proc/net/tcp")
-        tcp6 = read_text(root, "/proc/net/tcp6", empty_ok=True)
+        tcp = read_text(root, "/proc/net/tcp", cap=TABLE_READ_CAP)
+        tcp6 = read_text(root, "/proc/net/tcp6", empty_ok=True, cap=TABLE_READ_CAP)
         return peer_account(peer, local, me, tcp.value if tcp.kind == VALUE else None,
                             tcp6.value if tcp6.kind == VALUE else None)
     return owner
@@ -2650,18 +2653,28 @@ class PageServer:
         return self
 
     def _own_check(self):
-        """G9.5: before any link, one connection to its own port from itself, taken from the queue by this program
-        (so the server never meets it) and read as the person's own, or the page does not start."""
+        """G9.5: before any link, one connection to its own port from itself, judged and nothing else. The check takes
+        connections from the queue itself until it meets its own (the accepted end's peer is the check's own socket's
+        address), all within one 2 second limit, so the server never meets it. Any other connection taken meanwhile
+        (a program of any account still calling a kept port) gets no byte, is closed, and is not the check's answer.
+        Its own not met in time: could not be read, and the page does not start."""
         import socket
         c = None
+        deadline = time.monotonic() + 2.0
         try:
             c = socket.create_connection(("127.0.0.1", self.port), timeout=2)
-            self.server.socket.settimeout(2)
-            a, peer = self.server.socket.accept()
-            try:
-                return self.owner_of(tuple(peer[:2]), tuple(a.getsockname()[:2]))
-            finally:
-                a.close()
+            mine = tuple(c.getsockname()[:2])
+            while True:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return PEER_UNREAD
+                self.server.socket.settimeout(left)
+                a, peer = self.server.socket.accept()
+                try:
+                    if tuple(peer[:2]) == mine:
+                        return self.owner_of(mine, tuple(a.getsockname()[:2]))
+                finally:
+                    a.close()  # its own, once judged; any other, unanswered
         except OSError:
             return PEER_UNREAD
         finally:

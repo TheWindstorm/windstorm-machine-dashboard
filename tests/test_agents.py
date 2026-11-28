@@ -235,7 +235,8 @@ class OwnRead(Planted):
         self.proc(20, "claude", ME)
         self.session_file(20)
         self.proc(30, "claude", OTHER)
-        for name in ("30.json", "99.json", "notes.json", "20.json.bak", "x"):  # another's pid, a pid not running, others
+        for name in ("30.json", "99.json", "notes.json", "20.json.bak", "x", f"20.{'0' * 64}.key"):
+            # another's pid, a pid not running, others, and the own pid's .key file (Claude Code keeps a token there)
             self.put(f"{HOME}/.claude/sessions/{name}", json.dumps({"name": MARK}))
         del OPENED[:]
         WATCH[0] = True

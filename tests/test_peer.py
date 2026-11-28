@@ -174,6 +174,59 @@ class Server(unittest.TestCase):
                              "key" in json.load(open(os.path.join(self.folder, "page.json"))))
         self.assertIn("terminal view", d.SAID_NOT_STARTED)
 
+    def test_G9_5_the_start_check_judges_only_its_own_connection_and_one_ahead_of_it_gets_nothing(self):
+        """A program of any account that still calls a kept port can land in the new listener's queue ahead of the
+        check's own connection: that one is not the check's answer, gets no byte and is closed."""
+        for ahead_kind in (d.PEER_OTHER, d.PEER_OWN):
+            ahead, got = [], {}
+            asked = []
+
+            def owner(peer, local, ahead_kind=ahead_kind):
+                asked.append(peer)
+                return ahead_kind if ahead and peer == ahead[0].getsockname()[:2] else d.PEER_OWN
+
+            class Early(d.PageServer):
+                def _own_check(self):
+                    ahead.append(socket.create_connection(("127.0.0.1", self.port), timeout=5))
+                    return super()._own_check()
+            s = Early(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, owner_of=owner,
+                      say=self.said.append, platform="linux")
+            self.addCleanup(s.stop)
+            s.start()  # neither kind ahead stops the start: the check's own connection is the person's
+            self.assertIsNotNone(s.server, ahead_kind)
+            ahead[0].settimeout(5)
+            try:
+                got["bytes"] = ahead[0].recv(100)
+            except (ConnectionResetError, OSError):
+                got["bytes"] = b""
+            ahead[0].close()
+            self.assertEqual(got["bytes"], b"", ahead_kind)  # no byte, and closed
+            self.assertEqual(len(asked), 1, (ahead_kind, "the check asked once, for its own connection only"))
+            self.assertEqual(self.said, [], ahead_kind)  # the server never met the check's own connection
+            s.stop()
+            del self.said[:]
+
+    def test_G9_5_the_stop_sentence_says_only_what_happened(self):
+        self.assertIn("could not read its own connection as yours", d.SAID_NOT_STARTED)
+        self.assertNotIn("does not show", d.SAID_NOT_STARTED)
+        self.assertNotRegex(d.SAID_NOT_STARTED, r"[0-9]")
+
+    def test_G9_5_a_table_past_the_files_read_cap_is_still_read_up_to_its_own_cap(self):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "proc/net"))
+        filler = ["   %d: 0100007F:%04X 0100007F:8ADB 01 00000000:00000000 00:00000000 00000000  1002        0 %d 1 "
+                  "0000000000000000 20 0 0 10 -1" % (i, 0x1000 + i % 0xE000, 20000 + i) for i in range(8000)]
+        with open(os.path.join(root, "proc/net/tcp"), "w") as f:
+            f.write(table(LISTEN, *filler, CLIENT_4))
+        with open(os.path.join(root, "proc/net/tcp6"), "w") as f:
+            f.write(table())
+        self.assertGreater(os.path.getsize(os.path.join(root, "proc/net/tcp")), d.READ_CAP)  # past seven thousand rows
+        self.assertEqual(d.table_owner(root, 1001)(PEER_4, SERVER), d.PEER_OWN)
+        d.TABLE_READ_CAP, kept = d.READ_CAP, d.TABLE_READ_CAP
+        self.addCleanup(setattr, d, "TABLE_READ_CAP", kept)
+        self.assertEqual(d.table_owner(root, 1001)(PEER_4, SERVER), d.PEER_UNREAD)  # past its own cap: still a cap
+        self.assertGreaterEqual(kept, 16 << 20)
+
     def test_G9_5_on_a_mac_the_page_says_its_limit_when_it_starts(self):
         s = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, say=self.said.append,
                          platform="darwin")
