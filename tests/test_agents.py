@@ -274,6 +274,19 @@ class Views(Planted):
         self.assertIn("agents 2", d.draw(snap, "line", 200, T0 + 5)[0])
         self.assertNotIn(MARK, json.dumps(d.views(snap, T0 + 5)))
 
+    def test_G6_2_the_session_id_is_kept_for_the_transcripts_and_drawn_nowhere(self):
+        """The id names a session's transcript (G7.4); it reaches the snapshot and never a view: band, pane or page."""
+        self.copy()
+        v = self.read().value
+        self.assertEqual(sorted(s["session_id"] for s in v["sessions"]), ["sid-alpha", "sid-beta"])
+        self.assertEqual(sorted(set().union(*(s.keys() for s in v["sessions"]))), sorted(d.SESSION_FIELDS))
+        snap = self.snap(v)
+        drawn = json.dumps(d.views(snap, T0 + 5)) + "".join(
+            "\n".join(d.draw(snap, size, w, T0 + 5)) for size in ("line", "compact", "full") for w in (80, 200))
+        self.assertNotIn("sid-", drawn)
+        with open(d.PAGE_FILE, encoding="utf-8") as f:
+            self.assertNotIn("session_id", f.read())  # the page draws from the views and the panels' named words
+
     def test_G6_5_the_own_read_says_what_it_cannot_read(self):
         self.proc(20, "claude", ME)
         self.session_file(20)

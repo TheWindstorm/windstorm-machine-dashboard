@@ -429,7 +429,10 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "test_G6_2_a_planted_census_leaves_no_account_or_token_field_in_the_snapshot",
+      "test": [
+        "test_G6_2_a_planted_census_leaves_no_account_or_token_field_in_the_snapshot",
+        "test_G6_2_the_session_id_is_kept_for_the_transcripts_and_drawn_nowhere"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
