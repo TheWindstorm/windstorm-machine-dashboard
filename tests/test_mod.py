@@ -218,6 +218,29 @@ def _plain_js(ts):
     return ts
 
 
+class Cost(unittest.TestCase):
+    def test_G10_11_the_readme_says_the_cost_is_per_session(self):
+        """D33: the README says the cost is paid once per open session, in plain words, and every figure it gives is
+        one the measured row holds (its proven line), so the README says only what was seen."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            readme = f.read()
+        part = readme[readme.index("## What it costs"):readme.index("## How it is built")]
+        flat = " ".join(part.split())
+        for words in ("its cost is paid once per open session",
+                      "the band costs an open session no more than the session costs sitting idle",
+                      "The collector, once for the whole machine", "Memory, each session", "The pane, while it is shown",
+                      "against the same number of sessions with no mod, measured before and after"):
+            self.assertIn(words, flat)
+        with open(os.path.join(root, "PROMISES.json"), encoding="utf-8") as f:
+            row = next(r for r in json.load(f)["rows"] if r["id"] == "D33")
+        self.assertEqual(row["test"], "test_G10_11_the_readme_says_the_cost_is_per_session")
+        for figure in re.findall(r"\d+(?:\.\d+)*", part):
+            if figure in ("24.04", "2.1.332", "4", "8", "120", "5", "1"):
+                continue  # the machine, the version, the width and the windows: said in the row's method too
+            self.assertRegex(row["proven"], rf"(?<![\d.]){re.escape(figure)}(?![\d])", figure)  # whole, not inside 0.167
+
+
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's fit")
 class Fit(unittest.TestCase):
     def test_G10_6_the_mods_fit_draws_what_the_terminal_command_draws(self):

@@ -524,19 +524,18 @@
     },
     {
       "id": "D33",
-      "seen": "2026-11-28: the mod's timer cost about 1.2% of one core in one session; every open session runs its own (the maintainer's ruling of 2026-11-28).",
-      "promise": "The README says in plain words that the mod's cost is paid once per open session, with the CPU of ten sessions over one minute measured on a stock guest at the default interval, the collector starts those sessions made included, and how many starts they made per interval.",
+      "seen": "2026-11-28: the mod's timer cost about 1.2% of one core in one session; every open session runs its own (the maintainer's ruling of 2026-11-28). The maintainer's line of 2026-11-28: at most 0.20 point of one core a session at forty sessions.",
+      "promise": "The README says in plain words that the mod's cost is paid once per open session, and gives it as measured on a stock guest: at forty sessions (the line: at most 0.20 point of one core a session, the mean of the mod runs above the mean of the no-mod controls, the collector apart) and at ten beside it, the CPU and the memory a session, the collector's share once per machine with its starts a minute, and the pane's apart; every figure it gives is one this row's proven line holds.",
       "codon": "G10.11",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
-      "proven": "",
+      "test": "test_G10_11_the_readme_says_the_cost_is_per_session",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (4 cores, 8 GB, kernel 6.8, Python 3.12) at head 6232e3c, Claude Code 2.1.332 with no account signed in, sessions at 120 columns, each set over 300 s after 30 s, the CPU read from each claude process, its own user and system time apart from its reaped children's (the collector): forty sessions, the mod runs 11.93% and 11.67% of one core against the no-mod controls 6.92% first and 6.46% last, so 0.128 point (about 0.13) a session above the controls' mean, the line at most 0.20; an idle session 0.167 (about 0.17); ten sessions, 3.32% against 1.84%, 0.148 (about 0.15) a session; the collector apart, the sessions' reaped children, 1.90 and 2.17 (about 2) points at forty with 73 and 85 starts in 300 s (15 to 17 a minute), 0.75 at ten with 30 starts (6 a minute); the guest's reclaim and swap counters moved by 0 in every set; Pss a session at ten, 130.4 MiB with no mod, 161.9 with a mod that registers nothing (31.5 more: any mod's), 168.8 with this mod (6.9, about 7, more: its own; 38.4, about 38, in all) (sitting log sha256 2df8d041fc51feac). The pane, while placed, at head f02cd83: ten sessions at 160 columns, 6.10% against a control of 1.78% at 160, less the band's 0.148, about 0.28 a session more over 60 s, while another spot on those cores was in use (sitting log sha256 2401c6f85be92e4e).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the measured CPU of ten unsigned sessions with the band on, over one minute, on a stock guest, and the number of collector starts per interval, before M2 closes"
+      "filed": ""
     },
     {
       "id": "D34",
