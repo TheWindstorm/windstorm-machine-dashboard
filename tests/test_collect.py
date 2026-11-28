@@ -210,8 +210,9 @@ class Fences(unittest.TestCase):
             self.assertEqual((word, word.why), ("busy", "held by process 4242 (python3)"))
             said = d.collect_said(word, self.folder)
             self.assertIn("held by process 4242 (python3)", said)
-            self.assertIn("next: ask again in a minute; if the same process still holds it then, that run is stuck, "
-                          "and ending it is your own act: this tool ends nothing", said)
+            self.assertIn("next: ask again in a minute; if the same process still holds it then, that run is stuck; "
+                          "whether to end it is the person's own decision, never an agent's (it may be the page's own "
+                          "program, or a run they started by hand); this tool ends nothing", said)
             with open(lock, "w") as f:
                 f.write("")
             word = d.collect(self.root, self.folder, now=T0, path="")

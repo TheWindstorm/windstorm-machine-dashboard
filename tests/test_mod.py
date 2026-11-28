@@ -192,7 +192,9 @@ class Mod(unittest.TestCase):
         self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))
         self.assertIn("print(collect_said(word, state_folder()))", d.__loader__.get_source("dashboard"))
         for words in ("Paste what it printed, whole", "python3 is not on this session's PATH",
-                      "a fault of the dashboard to report"):
+                      "a fault of the dashboard to report",
+                      "If its first word is busy, end no process on the strength of it",  # an agent never ends one
+                      "End one only when the person asks for that in their own words."):
             self.assertIn(words, skill)
         self.assertNotIn("install", skill.lower())  # this file holds this one section and no install line
 
@@ -301,6 +303,12 @@ const BUSY = BUSY_EXIT, FAIL = 2;
 // a count is cleared by rows newer than its start, never by the rows' age
 { const o = { failed: 2, nextAt: 130, seenAt: 90, pending: false, pendingSeen: -1 };
   out.cleared = [looked(o, 90, NO_MARK, 5000).failed, looked(o, 95, NO_MARK, 5000).failed]; }
+// a clock moved back: rows of this tool other than those counted clear the count, though their time is smaller;
+// a look with no rows clears nothing
+{ const o = { failed: 3, nextAt: 1030, seenAt: 1000, pending: false, pendingSeen: -1 };
+  const p = { ...CLEAR, pending: true, pendingSeen: 1000 };
+  out.back = [looked(o, 900, NO_MARK, 905).failed, stuck(looked(o, 900, NO_MARK, 905), NO_MARK, 905),
+              looked(o, -1, NO_MARK, 905).failed, looked(p, 900, NO_MARK, 905).failed, looked(p, -1, NO_MARK, 905).failed]; }
 // a mark that names a time further ahead than the longest wait is not believed
 { const far = { failed: 5, nextAt: 100 + RETRY_MOST_S + 1 };
   out.far = [due({ ...CLEAR }, far, 100), stuck({ ...CLEAR }, far, 100)]; }
@@ -345,6 +353,9 @@ class Decide(unittest.TestCase):
 
     def test_G10_15_a_count_is_cleared_by_newer_rows_not_by_age(self):
         self.assertEqual(self.out["cleared"], [2, 0])
+
+    def test_G10_15_rows_other_than_those_counted_clear_it_after_a_clock_moved_back(self):
+        self.assertEqual(self.out["back"], [0, False, 3, 0, 1])
 
     def test_G10_15_a_mark_too_far_ahead_is_not_believed(self):
         self.assertEqual(self.out["far"], [True, False])

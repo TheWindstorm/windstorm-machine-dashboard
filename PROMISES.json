@@ -860,7 +860,7 @@
     {
       "id": "D49",
       "seen": "2026-11-28: a collector that failed at once was started again at every tick of every session (6 tries in 25 seconds with one session), and one that hung was started again as soon as it was ended at its limit (a sitting on a stock guest).",
-      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; the mark is written only beside rows of this tool, and never after a refusal of the state folder; a busy answer never touches the mark: newer rows clear it with no count, the same rows count one by the session alone; a count is cleared by newer rows, never by their age, and rises once per round; a time of the next try further ahead than the longest wait is not believed; a good run removes the mark; after three failed starts in a row the band says the dashboard is not updating and names the question that shows why; every word the collector's command prints says what happened and the one next step, and the busy word names the lock's holder by program name only where it is the person's own, and ends nothing.",
+      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; the mark is written only beside rows of this tool, and never after a refusal of the state folder; a busy answer never touches the mark: other rows clear it with no count, the same rows count one by the session alone; a count is cleared by rows other than those it saw (after a clock moved back too), never by their age, and rises once per round; a time of the next try further ahead than the longest wait is not believed; a good run removes the mark; after three failed starts in a row the band says the dashboard is not updating and names the question that shows why; every word the collector's command prints says what happened and the one next step, and the busy word names the lock's holder by program name only where it is the person's own, ends nothing, and leaves ending it to the person: the skill's text tells the agent to end no process on its strength unless the person asks in their own words.",
       "codon": "G10.15",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -872,6 +872,7 @@
         "test_G10_15_a_hung_lock_slows_each_session_by_its_own_count_and_says_so_after_three",
         "test_G10_15_the_count_rises_once_per_round",
         "test_G10_15_a_count_is_cleared_by_newer_rows_not_by_age",
+        "test_G10_15_rows_other_than_those_counted_clear_it_after_a_clock_moved_back",
         "test_G10_15_a_mark_too_far_ahead_is_not_believed",
         "test_G10_15_no_mark_after_a_refusal_or_beside_no_rows_of_this_tool",
         "test_G10_15_every_word_collect_ends_on_names_what_happened_and_the_one_next_step",

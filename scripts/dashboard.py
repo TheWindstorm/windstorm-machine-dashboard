@@ -1496,7 +1496,8 @@ def collect_said(word, folder):
         "busy": (f"busy: the collector's lock is {word.why}" if getattr(word, "why", "") else
                  "busy: another run of the collector holds the lock") +
                 f"; next: ask again in a minute; if {'the same process' if 'process' in getattr(word, 'why', '') else 'it'}"
-                " still holds it then, that run is stuck, and ending it is your own act: this tool ends nothing",
+                " still holds it then, that run is stuck; whether to end it is the person's own decision, never an agent's (it may"
+                " be the page's own program, or a run they started by hand); this tool ends nothing",
         "refused": f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
                    f"written; next: the folder at {folder} must belong to your own account",
         "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",

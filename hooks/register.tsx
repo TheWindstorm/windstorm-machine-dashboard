@@ -136,13 +136,16 @@ function counted(own: Own, mark: Mark, now: number, seenAt: number): Own {
   return { ...own, failed, nextAt: now + Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed), seenAt }
 }
 
-// at each look: rows newer than those a count or a busy answer saw clear it at once (never the rows' age); a busy
+// rows of this tool other than those seen: a run wrote them since, even after a clock moved back; no rows are none
+function other(rowsAt: number, seen: number): boolean { return rowsAt >= 0 && rowsAt !== seen }
+
+// at each look: rows other than those a count or a busy answer saw clear it at once (never the rows' age); a busy
 // answer whose rows are still the same at the next look is one failed start, by this session's own count.
 function looked(own: Own, rowsAt: number, mark: Mark, now: number): Own {
   if (own.pending) {
-    own = rowsAt > own.pendingSeen ? { ...own, pending: false } : { ...counted(own, mark, now, own.pendingSeen), pending: false }
+    own = other(rowsAt, own.pendingSeen) ? { ...own, pending: false } : { ...counted(own, mark, now, own.pendingSeen), pending: false }
   }
-  if (own.failed > 0 && rowsAt > own.seenAt) return { ...CLEAR }
+  if (own.failed > 0 && other(rowsAt, own.seenAt)) return { ...CLEAR }
   return own
 }
 
