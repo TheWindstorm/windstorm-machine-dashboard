@@ -164,11 +164,13 @@ class Mod(unittest.TestCase):
         self.assertIn("const STUCK_SAID = 'not updating: dashboard.py collect shows why'", self.code)
         self.assertIn("const wait = Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed)", self.code)
         start = self.code[self.code.index("async function maybeStart("):]
-        self.assertLess(start.index("if (now < count(mark?.next_at)) return"), start.index("started = true"))
+        self.assertLess(start.index("if (now < Math.max(count(mark?.next_at), ownNextAt)) return"), start.index("started = true"))
+        mark = self.code[self.code.index("async function markFailed("):]
+        self.assertLess(mark.index("ownNextAt = Date.now() / 1000 + wait"), mark.index("await $.fs.write("))  # held first
         self.assertIn(".then(r => r.exitCode === 0, () => false)", start)  # an exit not 0, or a start that rejected
         self.assertIn(".then(ok => (ok ? undefined : markFailed($, folder)))", start)
         tick = self.code[self.code.index("async function tick("):]
-        self.assertIn("if (age <= INTERVAL_S) failedSeen = 0", tick)
+        self.assertIn("if (age <= INTERVAL_S) failedSeen = ownFailed = ownNextAt = 0", tick)
         self.assertIn("old: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
         self.assertIn("said: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
         self.assertEqual([min(300, 5 * 2 ** f) for f in range(1, 7)], [10, 20, 40, 80, 160, 300])

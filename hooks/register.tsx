@@ -115,21 +115,25 @@ let heldBand = '' // what the band draws now, as text: a look that finds the sam
 let heldPane = '' // and the pane
 let started = false // a collector this mod started has not ended yet
 let failedSeen = 0 // failed starts in a row, as the mark said at the last look; rows that are fresh say none
+let ownFailed = 0 // and as this session counted them itself, for a state folder where the mark cannot be written
+let ownNextAt = 0
 let ticks = 0
 
 // G10.15: a start that failed (an exit that is not 0) or was ended at its limit makes the next try wait longer, by a
 // mark in the state folder that every session reads before a start; a good run of the collector removes the mark.
 async function markFailed($: EngineInterface, folder: string): Promise<void> {
   const mark = await readJson($, `${folder}/starts.json`)
-  const failed = count(mark?.failed) + 1
+  const failed = Math.max(count(mark?.failed), ownFailed) + 1
   const wait = Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed)
-  await $.fs.write(`${folder}/starts.json`, JSON.stringify({ failed, next_at: Date.now() / 1000 + wait }))
+  ownFailed = failed
+  ownNextAt = Date.now() / 1000 + wait // held here too: a mark that cannot be written still makes this session wait
+  await $.fs.write(`${folder}/starts.json`, JSON.stringify({ failed, next_at: ownNextAt }))
 }
 
 async function maybeStart($: EngineInterface, folder: string, now: number): Promise<void> {
   const mark = await readJson($, `${folder}/starts.json`)
-  failedSeen = count(mark?.failed)
-  if (now < count(mark?.next_at)) return
+  failedSeen = Math.max(count(mark?.failed), ownFailed)
+  if (now < Math.max(count(mark?.next_at), ownNextAt)) return
   started = true
   void $.process.run(collectorLine($), { cwd: $.plugin.root, timeoutMs: 60000 })
     .then(r => r.exitCode === 0, () => false) // rejected: it could not start, or it was ended at its limit
@@ -144,7 +148,7 @@ async function tick($: EngineInterface): Promise<void> {
   const now = Date.now() / 1000
   const ours = rows !== null && rows.tool === NAME && rows.format === 1 && typeof rows.at === 'number'
   const age = ours ? now - rows.at : Infinity
-  if (age <= INTERVAL_S) failedSeen = 0
+  if (age <= INTERVAL_S) failedSeen = ownFailed = ownNextAt = 0
   if (age > INTERVAL_S && !started) await maybeStart($, folder, now)
   const bandDue = ticks++ % BAND_EVERY === 0
   const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)

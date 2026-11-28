@@ -854,7 +854,7 @@
     {
       "id": "D49",
       "seen": "2026-11-28: a collector that failed at once was started again at every tick of every session (6 tries in 25 seconds with one session), and one that hung was started again as soon as it was ended at its limit (a sitting on a stock guest).",
-      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads; a good run removes it; after three failed starts in a row the band says the dashboard is not updating and names the command that shows why.",
+      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; a good run removes it; after three failed starts in a row the band says the dashboard is not updating and names the command that shows why.",
       "codon": "G10.15",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
