@@ -732,8 +732,8 @@
     },
     {
       "id": "D44",
-      "seen": "2026-11-28: Claude Code writes a reply as several transcript lines, each with the reply's id and the same usage; in a count-only read of real transcripts by the maintainer, the numbers of a reply's lines never differed, side-chain lines sat only in files below a session's own folder, and a few reply ids sat in two files of one folder. 2026-11-28: a long-used machine can hold many GiB of transcripts in thousands of files, so a bound in bytes alone would take a day to catch up, and an index read whole at every run would cost a visible share of a core (the maintainer's read of the first G7 push). 2026-11-28: a folder counted again dropped what had been counted from a file no longer on disk, and a look ended between its writes could leave replies marked counted and never counted (the maintainer's trial on a planted root).",
-      "promise": "The transcripts are read as numbers only, per day and model and per session, each reply counted once in its project folder; what was counted from a file that is gone stays counted; a look ended at any write loses no reply; each look reads only what was added within a bounded time, the index is read only at a look, and the answer says how much history waits and how many sessions are not shown.",
+      "seen": "2026-11-28: Claude Code writes a reply as several transcript lines, each with the reply's id and the same usage; in a count-only read of real transcripts by the maintainer, the numbers of a reply's lines never differed, side-chain lines sat only in files below a session's own folder, and a few reply ids sat in two files of one folder. 2026-11-28: a long-used machine can hold many GiB of transcripts in thousands of files, so a bound in bytes alone would take a day to catch up, and an index read whole at every run would cost a visible share of a core (the maintainer's read of the first G7 push). 2026-11-28: a folder counted again dropped what had been counted from a file no longer on disk, and a look ended between its writes could leave replies marked counted and never counted (the maintainer's trial on a planted root). 2026-11-28: with more history than one look may read, the first catch-up never ended: a transcript the look had found and not yet read sent its folder to be counted again at the next look, so the same files were read again at every look and the rest kept waiting; a file seen empty that grew, and a recount larger than one look, did the same (the maintainer's trial on a planted root, three folders with interleaved file times).",
+      "promise": "The transcripts are read as numbers only, per day and model and per session, each reply counted once in its project folder; what was counted from a file that is gone stays counted; a look ended at any write loses no reply; a file nothing was read from yet is only a file not yet read, so a first catch-up and a recount larger than one look go on from where they were and end; each look reads only what was added within a bounded time, the index is read only at a look, and the answer says how much history waits and how many sessions are not shown.",
       "codon": "G7.4",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -758,7 +758,11 @@
         "test_G7_4_a_look_ended_at_any_write_loses_no_reply",
         "test_G7_4_a_sessions_context_is_its_own_files_last_reply_even_when_counted_elsewhere",
         "test_G7_4_past_fifty_sessions_the_answer_says_how_many_more",
-        "test_G7_4_the_answer_holds_every_days_total"
+        "test_G7_4_the_answer_holds_every_days_total",
+        "test_G7_4_a_first_catch_up_over_several_looks_ends_with_the_whole_total",
+        "test_G7_4_a_recount_larger_than_one_look_goes_on_where_it_was_and_ends",
+        "test_G7_4_a_recount_ended_after_the_index_write_over_several_looks_loses_no_reply",
+        "test_G7_4_a_file_seen_empty_that_grows_recounts_nothing"
       ],
       "proven": "",
       "issue": null,

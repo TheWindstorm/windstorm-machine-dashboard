@@ -1866,11 +1866,12 @@ def read_usage(root, uid, state, now):
     # A transcript is known by its name and its first bytes, not by its file number alone: the same bytes under a
     # new number (a home restored or moved) are the same file. A transcript shorter than what was read, or whose
     # first bytes changed, sends its folder to be counted again; what was counted from a file no longer on disk
-    # stays counted, its entry and its ids kept.
+    # stays counted, its entry and its ids kept. A transcript nothing was read from yet (new, empty when seen, or
+    # waiting in a recount under way) is only a file not yet read: never a reason to count its folder again.
     redo, moved = set(), False
     for _, rel, full, st in found:
         f = files.get(rel)
-        if not isinstance(f, dict):
+        if not isinstance(f, dict) or f.get("offset") == 0:
             continue
         if not isinstance(f.get("offset"), int) or st.st_size < f["offset"]:
             redo.add(rel.split("/", 1)[0])
@@ -1882,14 +1883,14 @@ def read_usage(root, uid, state, now):
                 f["ino"], moved = st.st_ino, True
     dirty = bool(redo) or moved
     on_disk = {rel for _, rel, _, _ in found}
-    for project in redo:
-        present = [r for r in files if r.split("/", 1)[0] == project and r in on_disk]
-        numbers = {files[r].get("n") for r in present}
-        for r in present:
-            files[r] = {"n": files[r].get("n"), "ino": None, "offset": 0, "days": {}, "session": None}
-        path, ids = _project_ids(state, project)
-        ids_of[project] = (path, {h: n for h, n in ids.items() if n not in numbers})  # gone files' ids stay
-        changed.add(project)
+    for project in sorted(redo):
+        for r in sorted(r for r in files if r.split("/", 1)[0] == project and r in on_disk):
+            files[r] = {"n": next_n, "ino": None, "offset": 0, "days": {}, "session": None}
+            next_n += 1
+    # A file counted again gets a new number, and an id is kept only while its number is a file's in the index: when
+    # a folder's ids are loaded, those of the old numbers are dropped (in this look, or in a later one when a look
+    # ended before its ids were written), so a recount goes on over as many looks as it needs; gone files' ids stay.
+    live = {f.get("n") for f in files.values() if isinstance(f, dict)}
     for _, rel, full, st in found:
         project = rel.split("/", 1)[0]
         f = files.get(rel)
@@ -1950,7 +1951,11 @@ def read_usage(root, uid, state, now):
         if f["offset"] < st.st_size and len(chunk) < left:  # cut by this look's limit: the rest waits for the next
             budget, behind = 0, behind + st.st_size - f["offset"]
         if project not in ids_of:
-            ids_of[project] = _project_ids(state, project)
+            path, ids = _project_ids(state, project)
+            kept = {h: n for h, n in ids.items() if n in live}
+            if len(kept) < len(ids):
+                changed.add(project)
+            ids_of[project] = (path, kept)
         ids = ids_of[project][1]
         top = rel.count("/") == 1  # a session's own file; a subagent's numbers count in the days, not its context
         for line in body.split(b"\n"):

@@ -332,6 +332,95 @@ class Usage(Planted):
         for k in range(1, writes + 1):
             self.assertEqual(world(k)[0], want, f"ended at write {k} of {writes}")
 
+    def _bounded(self, n_bytes):
+        d.USAGE_BYTES_PER_RUN, kept = n_bytes, d.USAGE_BYTES_PER_RUN
+        self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", kept)
+
+    def _parsed(self):
+        parsed, real = [], d._usage_record
+        d._usage_record = lambda line: parsed.append(line) or real(line)
+        self.addCleanup(setattr, d, "_usage_record", real)
+        return parsed
+
+    def _until_caught_up(self, start, looks=60):
+        for i in range(looks):
+            v = self.read(now=start + 5 * i).value
+            if not v["behind_bytes"]:
+                return v, i + 1
+        return v, None
+
+    def _plant_interleaved(self):
+        """Three folders of four transcripts, two replies each, the files' times interleaved across the folders."""
+        paths, k = [], 0
+        for f in range(4):
+            for p in ("-a", "-b", "-c"):
+                sid = f"sid{p}{f}"
+                path = self.transcript(p, sid, [assistant(T0 + k, out=10, mid=f"m{p}{f}x", sid=sid),
+                                                assistant(T0 + k + 1, out=10, mid=f"m{p}{f}y", sid=sid)])
+                os.utime(path, (T0 + k, T0 + k))
+                paths.append(path)
+                k += 2
+        return paths
+
+    def test_G7_4_a_first_catch_up_over_several_looks_ends_with_the_whole_total(self):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        paths = self._plant_interleaved()
+        self._bounded(int(os.path.getsize(paths[0]) * 2.5))  # a look reads about two and a half files
+        parsed = self._parsed()
+        v, looks = self._until_caught_up(T0 + 60)
+        self.assertIsNotNone(looks, "the first catch-up did not end")
+        self.assertGreater(looks, 3)
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 240)
+        self.assertEqual(len(parsed), 24)  # every reply's line parsed once: no look read a file again
+
+    def test_G7_4_a_recount_larger_than_one_look_goes_on_where_it_was_and_ends(self):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        paths = self._plant_interleaved()
+        self.assertEqual(self.read().value["days"][day]["claude-opus-5-5"]["output"], 240)
+        self.transcript("-a", "sid-a0", [assistant(T0, out=10, mid="m-a0x", sid="sid-a0")])  # one reply shorter
+        self._bounded(int(os.path.getsize(paths[1]) * 1.5))  # a look reads less than the folder
+        parsed = self._parsed()
+        v, looks = self._until_caught_up(T0 + 600)
+        self.assertIsNotNone(looks, "the recount did not end")
+        self.assertGreater(looks, 2)
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 230)
+        self.assertEqual(len(parsed), 7)  # the folder's seven replies, each parsed once
+
+    def test_G7_4_a_recount_ended_after_the_index_write_over_several_looks_loses_no_reply(self):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        paths = self._plant_interleaved()
+        self.read()
+        self.transcript("-a", "sid-a0", [assistant(T0, out=10, mid="m-a0x", sid="sid-a0")])
+        self._bounded(int(os.path.getsize(paths[1]) * 1.5))
+        calls, real = [0], d.write_whole
+
+        def failing(path, data):
+            calls[0] += 1
+            if calls[0] == 2:
+                raise OSError("ended here")  # the index written, the folder's ids not
+            return real(path, data)
+        d.write_whole = failing
+        try:
+            self.read(now=T0 + 600)
+        except OSError:
+            pass
+        finally:
+            d.write_whole = real
+        v, looks = self._until_caught_up(T0 + 1200)
+        self.assertIsNotNone(looks)
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 230)
+
+    def test_G7_4_a_file_seen_empty_that_grows_recounts_nothing(self):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        self.transcript("-p", "sid-a", [assistant(T0, out=10, mid="ma"), assistant(T0 + 1, out=10, mid="mb")])
+        self.transcript("-p", "sid-b", [])
+        self.assertEqual(self.read().value["days"][day]["claude-opus-5-5"]["output"], 20)
+        parsed = self._parsed()
+        self.transcript("-p", "sid-b", [assistant(T0 + 2, out=1, mid="mc", sid="sid-b"),
+                                        assistant(T0 + 3, out=1, mid="md", sid="sid-b")], append=True)
+        v = self.read(now=T0 + 600).value
+        self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], len(parsed)), (22, 2))
+
     def test_G7_4_a_sessions_context_is_its_own_files_last_reply_even_when_counted_elsewhere(self):
         history = [assistant(T0 + i, out=10, cr=1000 * (i + 1), mid=f"h{i}") for i in range(3)]
         self.transcript("-p", "sid-1", history)
