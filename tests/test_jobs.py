@@ -147,9 +147,24 @@ class Jobs(unittest.TestCase):
         for t in (T0, T0 + 30, T0 + 59):
             a = d.read_jobs(self.root, ME, self.state, t, path=self.bin)
             self.assertEqual(a.at, T0)  # inside the minute: the saved read, with the time it was made
+            if t == T0:
+                self.put("/etc/cron.d/later", "0 4 * * * root /usr/bin/later\n")
+        self.assertNotIn("later", [r["program"] for r in a.value["system"]])
+        a = d.read_jobs(self.root, ME, self.state, T0 + 60, path=self.bin)
+        self.assertIn("later", [r["program"] for r in a.value["system"]])
+
+    def test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_its_age(self):
+        self.plant_all()
+        for t in (T0, T0 + 60, T0 + 120, T0 + 3540, T0 + 3599):  # the jobs are read again each minute; the table not
+            a = d.read_jobs(self.root, ME, self.state, t, path=self.bin)
+            self.assertEqual(a.value["crontab_at"], T0, t)
+            self.assertEqual(len([r for r in a.value["mine"] if r["from"] == "your crontab"]), 3, t)
         with open(self.calls) as f:
-            self.assertEqual(f.read().split("\n"), ["-l", ""])  # one call, with the fixed argument only
-        d.read_jobs(self.root, ME, self.state, T0 + 60, path=self.bin)
+            self.assertEqual(f.read().split("\n"), ["-l", ""])  # one listing in the hour, with the fixed argument only
+        snap = {"format": d.FORMAT, "at": T0 + 3599, "panels": {"burning": {"jobs": a.as_dict()}}}
+        self.assertIn("your crontab read 59m 59s ago", "\n".join(d.draw(snap, "compact", 200, now=T0 + 3599)))
+        b = d.read_jobs(self.root, ME, self.state, T0 + 3600, path=self.bin)
+        self.assertEqual(b.value["crontab_at"], T0 + 3600)
         with open(self.calls) as f:
             self.assertEqual(f.read().split("\n"), ["-l", "-l", ""])
 

@@ -601,6 +601,27 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D39",
+      "seen": "2026-11-28, Ubuntu 24.04: each listing of a person's crontab makes the system's cron program write one line to the system log, so asked once a minute it would write 1,440 lines a day; and the argument check held only the program's name (the maintainer's read of the jobs push, 2026-11-28).",
+      "promise": "The person's crontab is asked at most once an hour, and once by look, and shown with its age. A helper is started only with an argument list written in the tool for it, crontab with the listing alone, its standard input closed; any other list starts nothing.",
+      "codon": "G1.7",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_its_age",
+        "test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one",
+        "test_G1_7_any_other_list_starts_nothing",
+        "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the log line seen on the stock guest at M1's sitting before the words go public as seen there"
     }
   ],
   "declined": []

@@ -490,10 +490,20 @@ def read_power(root):
 HELPER_TIMEOUT_S = 3.0
 
 
+CRONTAB_ASK = ("-l",)  # the listing of the person's own table, and nothing else
+NVIDIA_QUERY = ("--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,fan.speed,"
+                "clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits")
+NVIDIA_LIMITS_ASK = ("-q", "-d", "TEMPERATURE")
+HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK)}
+
+
 def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S):
     """Run an optional helper by its own name on the PATH, with fixed arguments and a time limit: an Answer whose
     value is its standard output. Not on the PATH: not present. A refusal or no answer in time: could not be read,
-    with the helper's own first line. Nothing of ours goes into its arguments but the fixed ones."""
+    with the helper's own first line. G1.7: a helper is started only with one of the argument lists written above
+    for it, its standard input closed; any other list starts nothing."""
+    if tuple(args) not in HELPER_LISTS.get(name, ()):
+        return Answer(UNREADABLE, why=f"{name}: not one of the lists this tool asks; nothing was started")
     exe = shutil.which(name, path=path)
     if not exe:
         return Answer(NOT_PRESENT, why=f"no {name} on this machine")
@@ -560,7 +570,7 @@ def read_gpus(root, state=None, now=None, path=None):
     nvidia-smi, the driver's own tool, when it is on the PATH; AMD's and Intel's from the kernel's own files. The
     row names the source that answered. The limits do not change while the machine runs: asked at most hourly."""
     gpus, why = [], []
-    smi = helper("nvidia-smi", ["--query-gpu=" + ",".join(NVIDIA_FIELDS), "--format=csv,noheader,nounits"], path)
+    smi = helper("nvidia-smi", NVIDIA_QUERY, path)
     if smi.kind == UNREADABLE:
         why.append(smi.why)
     elif smi.kind == VALUE:
@@ -571,7 +581,7 @@ def read_gpus(root, state=None, now=None, path=None):
                 and 0 <= now - saved["at"] < 3600 and isinstance(saved.get("gpus"), list):
             limits = saved["gpus"]
         else:
-            q = helper("nvidia-smi", ["-q", "-d", "TEMPERATURE"], path)
+            q = helper("nvidia-smi", NVIDIA_LIMITS_ASK, path)
             limits = nvidia_limits(q.value) if q.kind == VALUE else []
             if cache and q.kind == VALUE and now is not None:
                 write_whole(cache, json.dumps({"at": now, "gpus": limits}))
@@ -950,6 +960,7 @@ def read_processes(root, uid, before=None, seconds=None, hz=100, page=4096):
 # ---------------------------------------------------------------- G5.2 Jobs on a schedule (Linux)
 
 JOBS_EVERY_S = 60.0   # jobs are read at most once a minute, with the slow rows; the snapshot carries the read's time
+CRONTAB_EVERY_S = 3600.0  # the person's crontab at most hourly: each listing makes cron write a line to the system log
 _CRON_AT = frozenset({"@reboot", "@yearly", "@annually", "@monthly", "@weekly", "@daily", "@midnight", "@hourly"})
 _SKIP_WORDS = frozenset({"if", "then", "else", "elif", "do", "!", "command", "{", "("})
 _TEST_WORDS = frozenset({"test", "[", "[[", ".", "source", "true", ":", "cd", "fi", "done", "esac", "}", ")"})
@@ -1111,7 +1122,22 @@ def _timers(root, dirs, wants):
     return rows
 
 
-def _read_jobs_now(root, uid, path):
+def _crontab_now(path, now):
+    """The person's own table through `crontab -l`, read for each job's schedule and program and dropped here."""
+    import re
+    tab = helper("crontab", CRONTAB_ASK, path=path)
+    out = {"at": now, "rows": [], "odd": 0, "said": ""}
+    if tab.kind == VALUE:
+        lines, out["odd"] = _cron_lines(tab.value, False)
+        out["rows"] = [_job(sched, command, "your crontab") for sched, _, command in lines]
+    elif tab.kind == NOT_PRESENT:
+        out["said"] = "no crontab program on this machine"
+    elif not re.match(r"crontab exit 1: no crontab for ", tab.why):
+        out["said"] = "your crontab could not be read (" + tab.why.split(":")[0] + ")"  # its words can carry a line
+    return out
+
+
+def _read_jobs_now(root, uid, path, tab=None, now=None):
     import re
     name, home = _passwd_entry(root, uid)
     mine, system, others, odd, unread = [], [], 0, 0, []
@@ -1140,39 +1166,39 @@ def _read_jobs_now(root, uid, path):
     user_wants = ([os.path.join(home, ".config/systemd/user/timers.target.wants")] if home else []) + \
         ["/etc/systemd/user/timers.target.wants"]
     mine += _timers(root, user_dirs, user_wants)
-    tab = helper("crontab", ["-l"], path=path)
-    if tab.kind == VALUE:
-        lines, n_odd = _cron_lines(tab.value, False)
-        odd += n_odd
-        mine += [_job(sched, command, "your crontab") for sched, _, command in lines]
-        tab_said = ""
-    elif tab.kind == NOT_PRESENT:
-        tab_said = "no crontab program on this machine"
-    elif re.match(r"crontab exit 1: no crontab for ", tab.why):
-        tab_said = ""
-    else:  # its words can carry a line of the table: said by its kind only
-        tab_said = "your crontab could not be read (" + tab.why.split(":")[0] + ")"
+    if tab is None:
+        tab = _crontab_now(path, now)
+    mine += tab["rows"]
+    odd += tab["odd"]
+    tab_said = tab["said"]
     value = {"mine": mine, "system": system, "others": others}
+    if tab.get("at") is not None:
+        value["crontab_at"] = tab["at"]
     if odd:
         value["lines_not_read"] = odd
     why = "; ".join([f"{x}: could not be read" for x in unread] + ([tab_said] if tab_said else []))
-    return Answer(VALUE, value, why=why)
+    return Answer(VALUE, value, why=why), tab
 
 
 def read_jobs(root, uid, state=None, now=None, path=None):
     """G5.2: jobs on a schedule, each with its schedule and its program's name, never its line (row D24). The
     person's own, the system's (root's cron and the system's timers), and another account's as a count. Read at most
-    once a minute; inside the minute the saved read answers, with the time it was made."""
+    once a minute; inside the minute the saved read answers, with the time it was made. The person's crontab is asked
+    at most once an hour (each listing makes cron write one line to the system log), its rows kept with their time."""
     cache = os.path.join(state, "jobs.json") if state else None
     saved = read_json(cache) if cache else None
     if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
             0 <= now - saved["at"] < JOBS_EVERY_S and isinstance(saved.get("value"), dict):
         return Answer(VALUE, saved["value"], why=saved.get("why", ""), at=saved["at"])
-    a = _read_jobs_now(root, uid, path)
+    tab = saved.get("tab") if isinstance(saved, dict) else None
+    if not (isinstance(tab, dict) and isinstance(tab.get("at"), (int, float)) and now is not None and
+            0 <= now - tab["at"] < CRONTAB_EVERY_S and isinstance(tab.get("rows"), list)):
+        tab = None
+    a, tab = _read_jobs_now(root, uid, path, tab, now)
     if now is not None:
         a.at = now
         if cache:
-            write_whole(cache, json.dumps({"at": now, "value": a.value, "why": a.why}))
+            write_whole(cache, json.dumps({"at": now, "value": a.value, "why": a.why, "tab": tab}))
     return a
 
 
@@ -1233,7 +1259,8 @@ def listening_sockets(root):
 
 def _name_sockets(root, uid, inodes, deadline):
     """G5.3 (a to g): tie the person's own listening sockets to their programs by the socket entries of the person's
-    OWN processes' open-file links. A link whose text is not a socket's is dropped in the statement that read it; an
+    OWN processes' open-file links. A link's text is dropped in the statement after the one that read it, which keeps
+    only a socket's number from it; an
     error is named by its class only; nothing else of a process is opened. Returns ({inode: program}, late)."""
     names, late = {}, False
     pids = list_dir(root, "/proc") or []
@@ -1763,7 +1790,7 @@ def _heat(h, dr, size):
         dr.add("Heat", items + tail)
 
 
-def _burning(b, dr, size):
+def _burning(b, dr, size, now):
     full = size == "full"
     procs = _row(b, "processes")
     if procs and procs["answer"] == VALUE:
@@ -1820,10 +1847,14 @@ def _burning(b, dr, size):
                      for j in v.get("system", [])])
             if v.get("others"):
                 dr.add("", [f"{v['others']} of other accounts"])
+            if isinstance(v.get("crontab_at"), (int, float)):
+                dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
         else:
             items = [f"{len(v.get('mine', []))} of yours", f"{len(v.get('system', []))} of the system"]
             if v.get("others"):
                 items.append(f"{v['others']} of other accounts")
+            if isinstance(v.get("crontab_at"), (int, float)):
+                items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
             dr.add("Jobs", items)
     elif jobs and jobs["answer"] == UNREADABLE:
         dr.add("Jobs", [_said(jobs, full, "jobs")])
@@ -1878,7 +1909,7 @@ def draw(snap, size="compact", width=80, now=None, interval=INTERVAL):
     dr.lines.append(fit("", ["Machine Dashboard"], width, _age(snap, now, interval)))
     _machine(panels.get("machine", {}), dr, size)
     _heat(panels.get("heat", {}), dr, size)
-    _burning(panels.get("burning", {}), dr, size)
+    _burning(panels.get("burning", {}), dr, size, now)
     return [ln for ln in dr.lines if ln.strip()]
 
 

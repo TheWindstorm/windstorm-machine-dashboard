@@ -102,7 +102,7 @@ class Gpus(unittest.TestCase):
 
     def test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit(self):
         self.stand_in("sleep 5")
-        a = d.helper("nvidia-smi", ["-q"], path=self.bin, timeout=0.5)
+        a = d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=0.5)
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
 
     def test_G3_9_amd_and_intel_gpus_from_the_kernels_own_files(self):

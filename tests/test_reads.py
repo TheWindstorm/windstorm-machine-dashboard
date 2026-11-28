@@ -72,7 +72,7 @@ class Reads(unittest.TestCase):
         finally:
             del os.environ["LANGUAGE"]
         self.assertEqual(a.value.strip(), "LC_ALL=C.UTF-8 LANGUAGE=unset HOME_SET=yes ARGS=-q -d TEMPERATURE")
-        self.assertEqual(d.helper("nvidia-smi", [], path=tempfile.mkdtemp()).kind, d.NOT_PRESENT)
+        self.assertEqual(d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=tempfile.mkdtemp()).kind, d.NOT_PRESENT)
 
 
 class Snapshot(unittest.TestCase):
