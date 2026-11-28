@@ -5,6 +5,7 @@ Read only (INV1). Standard library only (INV11). Python 3.9 or newer.
 This file is being built gene by gene; see DNA-STRAND-MASTER-PLAN.md.
 """
 import errno
+import hashlib
 import json
 import os
 import shutil
@@ -1526,6 +1527,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         listening = fenced(read_listening, root, os.getuid(), folder, now)
         jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
         agents = fenced(read_agents, root, os.getuid(), folder, now, path)
+        usage = fenced(read_usage, root, os.getuid(), folder, now)
         heat = {"temperatures": fenced(read_temperatures, root),
                 "drives": fenced(read_drive_temperatures, root, folder, now),
                 "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
@@ -1534,7 +1536,8 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                            "heat": {k: a.as_dict() for k, a in heat.items()},
                            "burning": {"processes": procs.as_dict(), "listening": listening.as_dict(),
                                        "jobs": jobs.as_dict()},
-                           "agents": {"claude_code": agents.as_dict()}}}
+                           "agents": {"claude_code": agents.as_dict()},
+                           "fuel": {"claude_code": usage.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         try:
@@ -1699,6 +1702,221 @@ def read_agents(root, uid, state=None, now=None, path=None):
         return Answer(UNREADABLE, why=str(e))
     v.update(answered_by=BY_OWN, census_at=None, census_why=why)
     return Answer(VALUE, v, at=now)
+
+
+# ---------------------------------------------------------------- G7 Fuel and money (Claude Code)
+
+USAGE_BYTES_PER_RUN = 4 << 20   # G7.4: transcript bytes one run reads at most; the rest waits for the next run
+USAGE_LINE_CAP = 8 << 20        # a line longer than this is passed over unread, and counted
+USAGE_SEEN_KEPT = 64            # message ids kept per transcript, as hashes: the parts of one message sit together
+USAGE_SESSIONS_SHOWN = 50       # sessions in the answer, the latest first
+USAGE_DAYS_SHOWN = 35           # days in the answer, up to today; the index keeps every day it counted
+USAGE_EVERY_S = 30.0            # the transcripts are looked at most this often; between, the last answer stands
+USAGE_FIELDS = (("input", "input_tokens"), ("output", "output_tokens"),
+                ("cache_write", "cache_creation_input_tokens"), ("cache_read", "cache_read_input_tokens"))
+_MODEL_ID = None
+_SESSION_ID = None
+_STAMP = None
+
+
+def _usage_patterns():
+    global _MODEL_ID, _SESSION_ID, _STAMP
+    if _STAMP is None:
+        import re
+        _MODEL_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9._:@\[\]/-]{0,79}")
+        _SESSION_ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_-]{0,79}")
+        _STAMP = re.compile(r"(\d{4})-(\d\d)-(\d\d)T(\d\d):(\d\d):(\d\d)(\.\d+)?Z")
+    return _MODEL_ID, _SESSION_ID, _STAMP
+
+
+def _usage_record(line):
+    """One transcript line -> (time, model, session id, numbers, message id) for a usage line; None for a line that
+    is JSON but carries no usage; raises ValueError for a line that is not JSON or whose usage is not numbers. Only
+    these named fields are taken: never the message's text, its folder or anything else (G7.2)."""
+    import calendar
+    model_re, sid_re, stamp_re = _usage_patterns()
+    r = json.loads(line)
+    if not isinstance(r, dict) or r.get("type") != "assistant" or not isinstance(r.get("message"), dict):
+        return None
+    m = r["message"]
+    u = m.get("usage")
+    if not isinstance(u, dict):
+        return None
+    model = m.get("model")
+    if model == "<synthetic>":  # Claude Code's own stand-in message: no model was asked
+        return None
+    nums = {}
+    for name, key in USAGE_FIELDS:
+        v = u.get(key, 0)
+        if v is None:
+            v = 0
+        if isinstance(v, bool) or not isinstance(v, int) or v < 0:
+            raise ValueError("usage that is not counts")
+        nums[name] = v
+    t = stamp_re.fullmatch(r.get("timestamp") or "") if isinstance(r.get("timestamp"), str) else None
+    if not t:
+        raise ValueError("no time")
+    at = calendar.timegm(tuple(int(x) for x in t.groups()[:6]) + (0, 0, 0)) + float(t.group(7) or 0)
+    model = model if isinstance(model, str) and model_re.fullmatch(model) else "unknown model"
+    sid = r.get("sessionId")
+    sid = sid if isinstance(sid, str) and sid_re.fullmatch(sid) else None
+    mid = m.get("id") if isinstance(m.get("id"), str) else None
+    mid = hashlib.sha256(mid.encode("utf-8", "replace")).hexdigest()[:16] if mid else None
+    return at, model, sid, nums, mid, bool(r.get("isSidechain"))
+
+
+def _transcripts(projects):
+    """(name under projects/, full path) of every transcript: <project>/<session>.jsonl, and the subagents' files one
+    or two folders below it. Only folders are listed and only .jsonl files are named; nothing else is opened."""
+    out = []
+
+    def walk(folder, rel, depth):
+        try:
+            entries = list(os.scandir(folder))
+        except OSError:
+            return
+        for e in entries:
+            name = f"{rel}/{e.name}" if rel else e.name
+            try:
+                if e.is_dir(follow_symlinks=False):
+                    if depth < 3:
+                        walk(e.path, name, depth + 1)
+                elif e.name.endswith(".jsonl") and depth >= 1 and e.is_file(follow_symlinks=False):
+                    out.append((name, e.path))
+            except OSError:
+                continue
+    walk(projects, "", 0)
+    return out
+
+
+def _add(into, day, model, nums):
+    row = into.setdefault(day, {}).setdefault(model, {k: 0 for k, _ in USAGE_FIELDS})
+    for k, v in nums.items():
+        row[k] = row.get(k, 0) + v
+
+
+def read_usage(root, uid, state, now):
+    """G7.2, G7.4: the person's Claude Code transcripts as numbers. Each run reads only what was added since the last
+    one, whole lines only, at most USAGE_BYTES_PER_RUN in all, the newest transcripts first; a half-written last line
+    waits. A transcript shorter than what was read, or another file under its name, is read again from its start.
+    The index keeps, per transcript, how far it was read, its numbers per local day and model, its last session
+    record, and the hashes of the last message ids (a message written as several lines is counted once)."""
+    name, home = _passwd_entry(root, uid)
+    if not home:
+        return Answer(UNREADABLE, why="the person's home could not be found")
+    projects = os.path.join(root, home.lstrip("/"), ".claude", "projects")
+    if not os.path.isdir(projects):
+        return Answer(NOT_PRESENT, why="no Claude Code transcripts here")
+    index_path = os.path.join(state, "usage.json")
+    clear_litter(index_path)
+    saved = read_json(index_path)
+    if isinstance(saved, dict) and isinstance(saved.get("asked_at"), (int, float)) and \
+            isinstance(saved.get("value"), dict) and 0 <= now - saved["asked_at"] < USAGE_EVERY_S:
+        return Answer(VALUE, saved["value"], at=saved["asked_at"])
+    files = saved.get("files") if isinstance(saved, dict) and isinstance(saved.get("files"), dict) else {}
+    not_read = saved.get("not_read_lines", 0) if isinstance(saved, dict) else 0
+    not_read = not_read if isinstance(not_read, int) and not isinstance(not_read, bool) else 0
+    found = []
+    for rel, full in _transcripts(projects):
+        try:
+            st = os.stat(full)
+        except OSError:
+            continue
+        found.append((st.st_mtime, rel, full, st))
+    found.sort(key=lambda x: (-x[0], x[1]))
+    budget, behind = USAGE_BYTES_PER_RUN, 0
+    for _, rel, full, st in found:
+        f = files.get(rel)
+        if not isinstance(f, dict) or f.get("ino") != st.st_ino or not isinstance(f.get("offset"), int) or \
+                st.st_size < f["offset"]:
+            f = files[rel] = {"ino": st.st_ino, "offset": 0, "days": {}, "session": None, "seen": []}
+        if st.st_size == f["offset"]:
+            continue
+        if budget <= 0:
+            behind += st.st_size - f["offset"]
+            continue
+        whole_budget, left = budget == USAGE_BYTES_PER_RUN, st.st_size - f["offset"]
+        try:
+            with open(full, "rb") as fh:
+                fh.seek(f["offset"])
+                chunk = fh.read(min(budget, left))
+                if f.get("skipping"):  # the rest of a line past the cap: passed over to its end, already counted
+                    nl = chunk.find(b"\n")
+                    gone = len(chunk) if nl < 0 else nl + 1
+                    f["offset"], budget, left, chunk = f["offset"] + gone, budget - gone, left - gone, chunk[gone:]
+                    if nl < 0:
+                        if left:
+                            budget, behind = 0, behind + left
+                        continue
+                    f["skipping"] = False
+                end = chunk.rfind(b"\n")
+                if end < 0 and len(chunk) < left:  # one line longer than what is left of this run's reading
+                    if not whole_budget:
+                        budget, behind = 0, behind + left  # the next run starts with it
+                        continue
+                    more = fh.read(USAGE_LINE_CAP)
+                    nl = more.find(b"\n")
+                    if nl < 0 and len(more) < USAGE_LINE_CAP:
+                        continue  # still being written
+                    if nl < 0 or len(chunk) + nl + 1 > USAGE_LINE_CAP:
+                        skip = len(chunk) + (nl + 1 if nl >= 0 else len(more))
+                        f["offset"] += skip
+                        budget, not_read, f["skipping"] = 0, not_read + 1, nl < 0
+                        behind += st.st_size - f["offset"]
+                        continue
+                    chunk += more[:nl + 1]
+                    end = len(chunk) - 1
+        except OSError:
+            continue
+        if end < 0:
+            continue  # a half-written line: it waits
+        body = chunk[:end + 1]
+        f["offset"] += len(body)
+        budget = max(0, budget - len(body))
+        if f["offset"] < st.st_size and len(chunk) < left:  # cut by this run's limit: the rest waits for the next
+            budget, behind = 0, behind + st.st_size - f["offset"]
+        seen = list(f.get("seen") or [])
+        top = rel.count("/") == 1  # a session's own file; a subagent's numbers count in the days, not its context
+        for line in body.split(b"\n"):
+            if not line.strip():
+                continue
+            try:
+                rec = _usage_record(line.decode("utf-8"))
+            except (ValueError, UnicodeDecodeError):
+                not_read += 1
+                continue
+            if rec is None:
+                continue
+            at, model, sid, nums, mid, side = rec
+            if mid is not None:
+                if mid in seen:
+                    continue
+                seen.append(mid)
+            _add(f["days"], time.strftime("%Y-%m-%d", time.localtime(at)), model, nums)
+            if top and not side and (f.get("session") is None or at >= f["session"]["at"]):
+                f["session"] = {"id": sid or os.path.basename(rel)[:-len(".jsonl")][:80], "model": model, "at": at,
+                                "context_tokens": nums["input"] + nums["cache_write"] + nums["cache_read"]}
+            f["first_at"] = at if not isinstance(f.get("first_at"), (int, float)) else min(f["first_at"], at)
+        f["seen"] = seen[-USAGE_SEEN_KEPT:]
+    days, sessions, firsts = {}, {}, []
+    oldest = time.strftime("%Y-%m-%d", time.localtime(now - (USAGE_DAYS_SHOWN - 1) * 86400))
+    for f in files.values():
+        for day, models in (f.get("days") or {}).items():
+            if day < oldest:
+                continue
+            for model, nums in models.items():
+                _add(days, day, model, nums)
+        s = f.get("session")
+        if isinstance(s, dict) and (s["id"] not in sessions or s["at"] >= sessions[s["id"]]["at"]):
+            sessions[s["id"]] = {k: s[k] for k in ("model", "context_tokens", "at")}
+        if isinstance(f.get("first_at"), (int, float)):
+            firsts.append(f["first_at"])
+    latest = sorted(sessions, key=lambda k: -sessions[k]["at"])[:USAGE_SESSIONS_SHOWN]
+    value = {"sessions": {k: sessions[k] for k in latest}, "days": days, "first_at": min(firsts) if firsts else None,
+             "behind_bytes": behind, "not_read_lines": not_read}
+    write_whole(index_path, json.dumps({"files": files, "not_read_lines": not_read, "asked_at": now, "value": value},
+                                       separators=(",", ":")))
+    return Answer(VALUE, value, at=now)
 
 
 # ---------------------------------------------------------------- G8 The terminal view

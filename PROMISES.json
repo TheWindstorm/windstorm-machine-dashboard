@@ -474,7 +474,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G7_2_a_planted_transcripts_marked_text_is_not_in_the_index",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -489,7 +489,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G7_3_no_read_opens_a_secret_file",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -723,6 +723,33 @@
       "moved_by_person": "",
       "filed": "",
       "proof_owed": "one whole run on the built head on a stock guest: the person's own request gets the page, a second account with the right key gets nothing, the start check passes, the cost of one read measured with a few thousand connections; and the README's Mac sentence"
+    },
+    {
+      "id": "D44",
+      "seen": "2026-11-28: Claude Code writes one transcript line per part of a reply (its thinking, its text, each tool call), each with the reply's id and the same usage; a long session's transcript runs to many megabytes (the lane's read of the transcript format while building G7).",
+      "promise": "The transcripts are read as numbers only, per day and model and per session, each reply counted once; each run reads only what was added, a bounded amount, and says how much waits.",
+      "codon": "G7.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_4_the_numbers_of_each_session_and_of_each_day",
+        "test_G7_4_only_what_was_added_is_read_and_a_half_written_line_waits",
+        "test_G7_4_a_run_reads_a_bounded_amount_and_says_how_far_behind_it_is",
+        "test_G7_4_a_rewritten_transcript_is_read_again_from_its_start",
+        "test_G7_4_a_message_written_as_several_lines_is_counted_once",
+        "test_G7_4_a_subagents_numbers_count_in_the_day_but_not_in_the_sessions_context",
+        "test_G7_4_a_line_longer_than_a_runs_reading_is_read_whole_and_one_past_the_cap_is_counted_unread",
+        "test_G7_4_the_transcripts_are_looked_at_most_every_30_seconds",
+        "test_G7_4_the_answer_holds_the_last_35_days_and_the_index_keeps_the_rest",
+        "test_G7_4_lines_that_are_not_usage_are_passed_over_and_counted"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the cost of a run on the stock guest's own transcripts, and the transcript format seen on an unsigned session there (its lines carry no usage until a model answers: the numbers are owed to the signed-in sighting)"
     }
   ],
   "declined": []
