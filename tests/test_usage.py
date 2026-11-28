@@ -64,8 +64,10 @@ class Usage(Planted):
         self.transcript("-home-me-work", "sid-1", [user(T0), assistant(T0 + 1), user(T0 + 2), assistant(T0 + 3)])
         a = self.read()
         self.assertEqual(a.kind, d.VALUE, a.why)
-        for n in os.listdir(self.state):
-            with open(os.path.join(self.state, n)) as f:
+        names = [os.path.join(w, n) for w, _, ns in os.walk(self.state) for n in ns]
+        self.assertGreaterEqual(len(names), 3)  # the answer, the index, one folder's reply ids
+        for n in names:
+            with open(n) as f:
                 self.assertNotIn(MARK, f.read(), n)
         self.assertNotIn(MARK, json.dumps(a.as_dict()))
 
@@ -190,11 +192,85 @@ class Usage(Planted):
             kept = json.load(f)["files"]["-p/sid-1.jsonl"]["days"]
         self.assertEqual(len(kept), 3)
 
-    def test_G7_4_lines_that_are_not_usage_are_passed_over_and_counted(self):
-        self.transcript("-p", "sid-1", [assistant(T0, out=1), {"type": "summary", "summary": MARK}], raw_tail="not json\n")
+    def test_G7_4_only_a_line_naming_a_replys_usage_is_parsed_and_one_that_does_not_parse_is_counted(self):
+        broken = '{"type": "assistant", "message": {"usage": {"output_tokens": "' + MARK + '"\n'
+        self.transcript("-p", "sid-1", [assistant(T0, out=1), {"type": "summary", "summary": MARK}, user(T0)],
+                        raw_tail="not json\n" + broken)
+        parsed = []
+        real = d._usage_record
+        d._usage_record = lambda line: parsed.append(line) or real(line)
+        self.addCleanup(setattr, d, "_usage_record", real)
         v = self.read().value
+        self.assertEqual(len(parsed), 2)  # the reply and the broken usage line; the summary, the user and "not json" never
         self.assertEqual(v["not_read_lines"], 1)
         self.assertNotIn(MARK, json.dumps(v))
+
+    def test_G7_4_a_reply_in_two_files_of_one_folder_counts_once_and_a_rewritten_file_counts_its_lines_again(self):
+        history = [assistant(T0 + i, out=10, mid=f"msg_h{i}") for i in range(3)]
+        self.transcript("-p", "sid-1", history)
+        self.transcript("-p", "sid-2", history + [assistant(T0 + 9, out=1, mid="msg_new", sid="sid-2")])  # carried
+        self.transcript("-q", "sid-3", history)  # another folder: its own count
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        v = self.read().value
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 30 + 1 + 30)
+        self.transcript("-p", "sid-1", history[:2])  # sid-1 rewritten shorter, with the same ids
+        v = self.read(now=T0 + 600).value
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 30 + 1 + 30)  # msg_h2 still counted, by sid-2
+        self.transcript("-p", "sid-2", [assistant(T0 + 9, out=1, mid="msg_new", sid="sid-2")])
+        v = self.read(now=T0 + 1200).value
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 20 + 1 + 30)
+
+    def test_G7_4_between_looks_only_the_small_answer_is_read_and_while_history_waits_every_run_looks(self):
+        self.transcript("-p", "sid-1", [assistant(T0 + i, out=1) for i in range(300)])
+        d.USAGE_BYTES_PER_RUN, kept = 30_000, d.USAGE_BYTES_PER_RUN
+        self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", kept)
+        v = self.read(now=T0 + 60).value
+        self.assertGreater(v["behind_bytes"], 0)
+        v2 = self.read(now=T0 + 65).value  # 5 s later: history waits, so this run looks again
+        self.assertLess(v2["behind_bytes"], v["behind_bytes"])
+        for i in range(30):
+            v = self.read(now=T0 + 70 + 5 * i).value
+            if not v["behind_bytes"]:
+                break
+        self.assertEqual(v["behind_bytes"], 0)
+        del OPENED[:]
+        WATCH[0] = True
+        try:
+            self.read(now=T0 + 70 + 5 * i + 5)
+        finally:
+            WATCH[0] = False
+        self.assertEqual(sorted({os.path.basename(p) for p in OPENED} - {"state"}), ["passwd", "usage-answer.json"])
+        # the state folder is listed for a cut run's litter; the index and the transcripts are not opened
+
+    def test_G7_4_a_look_stops_at_its_time_limit_and_says_what_waits(self):
+        self.transcript("-p", "sid-1", [assistant(T0, out=1)])
+        d.USAGE_SECONDS_PER_LOOK, kept = 0.0, d.USAGE_SECONDS_PER_LOOK
+        self.addCleanup(setattr, d, "USAGE_SECONDS_PER_LOOK", kept)
+        v = self.read().value
+        self.assertEqual(v["days"], {})
+        self.assertGreater(v["behind_bytes"], 0)
+        self.assertEqual(kept, 0.25)
+
+    def test_G7_4_a_look_loads_a_bounded_number_of_folders(self):
+        for p in ("-a", "-b", "-c"):
+            self.transcript(p, f"sid{p}", [assistant(T0, out=1, sid=f"sid{p}")])
+        d.USAGE_FOLDERS_PER_LOOK, kept = 2, d.USAGE_FOLDERS_PER_LOOK
+        self.addCleanup(setattr, d, "USAGE_FOLDERS_PER_LOOK", kept)
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        v = self.read().value
+        self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 2)
+        self.assertGreater(v["behind_bytes"], 0)
+        self.assertEqual(len(os.listdir(os.path.join(self.state, "usage-ids"))), 2)
+        v = self.read(now=T0 + 65).value
+        self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], v["behind_bytes"]), (3, 0))
+        self.assertEqual(kept, 100)
+
+    def test_G7_4_past_fifty_sessions_the_answer_says_how_many_more(self):
+        for i in range(53):
+            self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
+        v = self.read().value
+        self.assertEqual((len(v["sessions"]), v["sessions_more"]), (50, 3))
+        self.assertNotIn("sid-0", v["sessions"])  # the oldest are the ones left out
 
     def test_G7_3_no_read_opens_a_secret_file(self):
         self.transcript("-p", "sid-1", [assistant(T0)])

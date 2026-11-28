@@ -213,7 +213,8 @@ class OwnRead(Planted):
         self.assertEqual(v["sessions"][0]["folder"], "/home/me/work/p20")
         self.assertEqual(v["sessions"][0]["started_at"], int(T0 - 7200))
         self.assertEqual(v["counts"], {"running": 2, "with_window": None, "hidden": None, "down": None,
-                                       "waiting": 0, "other_accounts": 1, "no_session_file": 1})
+                                       "waiting": None, "other_accounts": 1, "no_session_file": 1})
+        # the word once counted was carried by no session file read (2026-11-28): waiting is not read without Tardigrade
         self.assertNotIn(MARK, self.snapshot_text(a))
 
     def test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment(self):
@@ -294,6 +295,8 @@ class Views(Planted):
         full = "\n".join(d.draw(self.snap(v), "full", 160, T0 + 5))
         self.assertIn("by the dashboard's own read", full)
         self.assertIn("window or not: not read without Windstorm Tardigrade", full)
+        self.assertIn("waiting on you: not read without Windstorm Tardigrade", full)
+        self.assertNotIn("waiting on you\n", full)
         self.assertIn("lane 20", full)
         unread = "\n".join(d.draw(self.snap(answer=d.UNREADABLE, why="the process table could not be listed"),
                                   "full", 160, T0 + 5))

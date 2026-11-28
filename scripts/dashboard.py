@@ -1654,7 +1654,7 @@ def _own_sessions(root, uid, home):
                          "started_at": ms("startedAt"), "updated_at": ms("updatedAt"),
                          "session_id": clean(sj["sessionId"])})
     counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None,
-              "waiting": len([s for s in sessions if s["status"] in ("waiting", "trust?")]),
+              "waiting": None,  # the word once counted was carried by no session file read so far: not read here
               "other_accounts": others, "no_session_file": missing}
     return {"sessions": sessions, "down": [], "counts": counts}
 
@@ -1707,12 +1707,14 @@ def read_agents(root, uid, state=None, now=None, path=None):
 
 # ---------------------------------------------------------------- G7 Fuel and money (Claude Code)
 
-USAGE_BYTES_PER_RUN = 4 << 20   # G7.4: transcript bytes one run reads at most; the rest waits for the next run
+USAGE_SECONDS_PER_LOOK = 0.25   # G7.4: the time one look spends reading transcripts at most; the rest waits
+USAGE_BYTES_PER_RUN = 64 << 20  # and the bytes it reads at most
+USAGE_FOLDERS_PER_LOOK = 100    # and the project folders whose ids it loads and writes at most
 USAGE_LINE_CAP = 8 << 20        # a line longer than this is passed over unread, and counted
-USAGE_SEEN_KEPT = 64            # message ids kept per transcript, as hashes: the parts of one message sit together
-USAGE_SESSIONS_SHOWN = 50       # sessions in the answer, the latest first
+USAGE_SESSIONS_SHOWN = 50       # sessions in the answer, the latest first; how many more there are is said
 USAGE_DAYS_SHOWN = 35           # days in the answer, up to today; the index keeps every day it counted
-USAGE_EVERY_S = 30.0            # the transcripts are looked at most this often; between, the last answer stands
+USAGE_EVERY_S = 30.0            # once caught up, the transcripts are looked at most this often; while history
+#                                 waits, every run looks, so a machine with much history is whole in minutes
 USAGE_FIELDS = (("input", "input_tokens"), ("output", "output_tokens"),
                 ("cache_write", "cache_creation_input_tokens"), ("cache_read", "cache_read_input_tokens"))
 _MODEL_ID = None
@@ -1796,27 +1798,50 @@ def _add(into, day, model, nums):
         row[k] = row.get(k, 0) + v
 
 
+def _project_ids(state, project):
+    """The reply ids already counted in one project folder, as hashes, each with the number of the transcript that
+    counted it (kept for a reader of the index; a rewrite counts the whole folder again): a reply that appears in two files of one folder (a subagent's, a session's history carried into a
+    new file) is counted once. One small file per folder, read only when that folder has new lines."""
+    path = os.path.join(state, "usage-ids", hashlib.sha256(project.encode("utf-8", "replace")).hexdigest()[:16])
+    ids = {}
+    try:
+        with open(path, encoding="ascii") as f:
+            for ln in f:
+                h, _, n = ln.strip().partition(" ")
+                if len(h) == 16 and n.isdigit():
+                    ids[h] = int(n)
+    except (OSError, UnicodeDecodeError):
+        pass
+    return path, ids
+
+
 def read_usage(root, uid, state, now):
-    """G7.2, G7.4: the person's Claude Code transcripts as numbers. Each run reads only what was added since the last
-    one, whole lines only, at most USAGE_BYTES_PER_RUN in all, the newest transcripts first; a half-written last line
-    waits. A transcript shorter than what was read, or another file under its name, is read again from its start.
-    The index keeps, per transcript, how far it was read, its numbers per local day and model, its last session
-    record, and the hashes of the last message ids (a message written as several lines is counted once)."""
+    """G7.2, G7.4: the person's Claude Code transcripts as numbers. Between looks the last answer stands, from a small
+    file, so the index is read only when a look is due. A look reads only what was added since the last, whole lines
+    only, within USAGE_SECONDS_PER_LOOK and USAGE_BYTES_PER_RUN, the newest transcripts first; only a line that names
+    a reply's usage is parsed. A half-written last line waits. A transcript shorter than what was read, or another
+    file under its name, is read again from its start with the rest of its folder, the folder's old numbers taken out. Per transcript the index keeps how
+    far it was read, its numbers per local day and model, its last session record; per project folder, the hashes
+    of the reply ids counted there (a reply written as several lines, or in two files of one folder, counts once)."""
     name, home = _passwd_entry(root, uid)
     if not home:
         return Answer(UNREADABLE, why="the person's home could not be found")
     projects = os.path.join(root, home.lstrip("/"), ".claude", "projects")
     if not os.path.isdir(projects):
         return Answer(NOT_PRESENT, why="no Claude Code transcripts here")
-    index_path = os.path.join(state, "usage.json")
+    answer_path, index_path = os.path.join(state, "usage-answer.json"), os.path.join(state, "usage.json")
+    clear_litter(answer_path)
+    last = read_json(answer_path)
+    if isinstance(last, dict) and isinstance(last.get("asked_at"), (int, float)) and isinstance(last.get("value"), dict) \
+            and not last["value"].get("behind_bytes") and 0 <= now - last["asked_at"] < USAGE_EVERY_S:
+        return Answer(VALUE, last["value"], at=last["asked_at"])
     clear_litter(index_path)
     saved = read_json(index_path)
-    if isinstance(saved, dict) and isinstance(saved.get("asked_at"), (int, float)) and \
-            isinstance(saved.get("value"), dict) and 0 <= now - saved["asked_at"] < USAGE_EVERY_S:
-        return Answer(VALUE, saved["value"], at=saved["asked_at"])
-    files = saved.get("files") if isinstance(saved, dict) and isinstance(saved.get("files"), dict) else {}
-    not_read = saved.get("not_read_lines", 0) if isinstance(saved, dict) else 0
+    saved = saved if isinstance(saved, dict) else {}
+    files = saved.get("files") if isinstance(saved.get("files"), dict) else {}
+    not_read = saved.get("not_read_lines", 0)
     not_read = not_read if isinstance(not_read, int) and not isinstance(not_read, bool) else 0
+    next_n = max([f.get("n", 0) for f in files.values() if isinstance(f, dict) and isinstance(f.get("n"), int)] + [0]) + 1
     found = []
     for rel, full in _transcripts(projects):
         try:
@@ -1825,18 +1850,35 @@ def read_usage(root, uid, state, now):
             continue
         found.append((st.st_mtime, rel, full, st))
     found.sort(key=lambda x: (-x[0], x[1]))
-    budget, behind = USAGE_BYTES_PER_RUN, 0
+    budget, behind, until = USAGE_BYTES_PER_RUN, 0, time.monotonic() + USAGE_SECONDS_PER_LOOK
+    ids_of, changed = {}, set()
+    # a transcript rewritten (shorter than what was read, or another file under its name): its whole folder is
+    # counted again from the start, since a reply it held may also sit in another file of the folder
+    redo = {rel.split("/", 1)[0] for _, rel, _, st in found if isinstance(files.get(rel), dict) and (
+        files[rel].get("ino") != st.st_ino or not isinstance(files[rel].get("offset"), int) or
+        st.st_size < files[rel]["offset"])}
+    dirty = bool(redo)
+    for project in redo:
+        for rel in [r for r in files if r.split("/", 1)[0] == project]:
+            del files[rel]
+        path, _ = _project_ids(state, project)
+        ids_of[project] = (path, {})
+        changed.add(project)
     for _, rel, full, st in found:
+        project = rel.split("/", 1)[0]
         f = files.get(rel)
-        if not isinstance(f, dict) or f.get("ino") != st.st_ino or not isinstance(f.get("offset"), int) or \
-                st.st_size < f["offset"]:
-            f = files[rel] = {"ino": st.st_ino, "offset": 0, "days": {}, "session": None, "seen": []}
+        if not isinstance(f, dict):
+            f = files[rel] = {"n": next_n, "ino": st.st_ino, "offset": 0, "days": {}, "session": None}
+            next_n += 1
+            dirty = True
         if st.st_size == f["offset"]:
             continue
-        if budget <= 0:
-            behind += st.st_size - f["offset"]
+        dirty = True  # an offset or a skip may move even when no reply is counted
+        left = st.st_size - f["offset"]
+        if budget <= 0 or time.monotonic() >= until or (project not in ids_of and len(ids_of) >= USAGE_FOLDERS_PER_LOOK):
+            behind += left
             continue
-        whole_budget, left = budget == USAGE_BYTES_PER_RUN, st.st_size - f["offset"]
+        whole_budget = budget == USAGE_BYTES_PER_RUN
         try:
             with open(full, "rb") as fh:
                 fh.seek(f["offset"])
@@ -1851,9 +1893,9 @@ def read_usage(root, uid, state, now):
                         continue
                     f["skipping"] = False
                 end = chunk.rfind(b"\n")
-                if end < 0 and len(chunk) < left:  # one line longer than what is left of this run's reading
+                if end < 0 and len(chunk) < left:  # one line longer than what is left of this look's reading
                     if not whole_budget:
-                        budget, behind = 0, behind + left  # the next run starts with it
+                        budget, behind = 0, behind + left  # the next look starts with it
                         continue
                     more = fh.read(USAGE_LINE_CAP)
                     nl = more.find(b"\n")
@@ -1874,13 +1916,15 @@ def read_usage(root, uid, state, now):
         body = chunk[:end + 1]
         f["offset"] += len(body)
         budget = max(0, budget - len(body))
-        if f["offset"] < st.st_size and len(chunk) < left:  # cut by this run's limit: the rest waits for the next
+        if f["offset"] < st.st_size and len(chunk) < left:  # cut by this look's limit: the rest waits for the next
             budget, behind = 0, behind + st.st_size - f["offset"]
-        seen = list(f.get("seen") or [])
+        if project not in ids_of:
+            ids_of[project] = _project_ids(state, project)
+        ids = ids_of[project][1]
         top = rel.count("/") == 1  # a session's own file; a subagent's numbers count in the days, not its context
         for line in body.split(b"\n"):
-            if not line.strip():
-                continue
+            if b'"usage"' not in line or b'"assistant"' not in line:
+                continue  # not a reply's usage: passed over unparsed
             try:
                 rec = _usage_record(line.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
@@ -1890,15 +1934,20 @@ def read_usage(root, uid, state, now):
                 continue
             at, model, sid, nums, mid, side = rec
             if mid is not None:
-                if mid in seen:
+                if mid in ids:
                     continue
-                seen.append(mid)
+                ids[mid] = f["n"]
+                changed.add(project)
             _add(f["days"], time.strftime("%Y-%m-%d", time.localtime(at)), model, nums)
             if top and not side and (f.get("session") is None or at >= f["session"]["at"]):
                 f["session"] = {"id": sid or os.path.basename(rel)[:-len(".jsonl")][:80], "model": model, "at": at,
                                 "context_tokens": nums["input"] + nums["cache_write"] + nums["cache_read"]}
             f["first_at"] = at if not isinstance(f.get("first_at"), (int, float)) else min(f["first_at"], at)
-        f["seen"] = seen[-USAGE_SEEN_KEPT:]
+    if changed:
+        os.makedirs(os.path.join(state, "usage-ids"), mode=0o700, exist_ok=True)
+        for path, ids in (ids_of[p] for p in sorted(changed)):
+            clear_litter(path)
+            write_whole(path, "".join(f"{h} {n}\n" for h, n in ids.items()))
     days, sessions, firsts = {}, {}, []
     oldest = time.strftime("%Y-%m-%d", time.localtime(now - (USAGE_DAYS_SHOWN - 1) * 86400))
     for f in files.values():
@@ -1913,10 +1962,11 @@ def read_usage(root, uid, state, now):
         if isinstance(f.get("first_at"), (int, float)):
             firsts.append(f["first_at"])
     latest = sorted(sessions, key=lambda k: -sessions[k]["at"])[:USAGE_SESSIONS_SHOWN]
-    value = {"sessions": {k: sessions[k] for k in latest}, "days": days, "first_at": min(firsts) if firsts else None,
-             "behind_bytes": behind, "not_read_lines": not_read}
-    write_whole(index_path, json.dumps({"files": files, "not_read_lines": not_read, "asked_at": now, "value": value},
-                                       separators=(",", ":")))
+    value = {"sessions": {k: sessions[k] for k in latest}, "sessions_more": len(sessions) - len(latest), "days": days,
+             "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read}
+    if dirty or not os.path.exists(index_path):
+        write_whole(index_path, json.dumps({"files": files, "not_read_lines": not_read}, separators=(",", ":")))
+    write_whole(answer_path, json.dumps({"asked_at": now, "value": value}, separators=(",", ":")))
     return Answer(VALUE, value, at=now)
 
 
@@ -2295,6 +2345,7 @@ def _agents(a, dr, size, now):
             dr.add("", [f"down: {clean(dn.get('name') or 'no name')}", clean(dn.get("folder") or "")])
         if v.get("answered_by") == BY_OWN:
             dr.add("", ["window or not: not read without Windstorm Tardigrade"])
+            dr.add("", ["waiting on you: not read without Windstorm Tardigrade"])
         if v.get("census_why"):
             dr.add("", [clean(v["census_why"])])
         if isinstance(v.get("census_at"), (int, float)) and now - v["census_at"] > 2 * CENSUS_EVERY_S:
