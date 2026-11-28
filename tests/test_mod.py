@@ -455,6 +455,51 @@ class Decide(unittest.TestCase):
         self.assertEqual(self.out["noWrite"], [None, 1, None, 1, False, True, None, 0])
 
 
+class SkillText(unittest.TestCase):
+    """G10.1, G10.7, G10.8: what the skill's text and the README say of where the dashboard shows."""
+
+    def setUp(self):
+        with open(SKILL, encoding="utf-8") as f:
+            self.skill = f.read()
+        self.flat = " ".join(self.skill.split())
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            self.readme = f.read()
+
+    def sentences(self, word):
+        body = self.flat.split("---", 2)[-1]
+        return [s for s in re.split(r"(?<=[.!?])\s+(?=[A-Z0-9`])", body) if word in s.lower()]
+
+    def test_G10_1_the_skill_names_the_other_views_until_the_band_has_drawn(self):
+        self.assertIn("where to see the machine dashboard", self.flat.split("---")[1].lower())  # the ask it answers
+        self.assertIn("`python3 -I <this skill's base directory>/../../scripts/dashboard.py show`", self.flat)
+        self.assertIn("`python3 -I <this skill's base directory>/../../scripts/dashboard.py page`", self.flat)
+        self.assertIn("in a terminal of their own", self.flat)  # the page runs until Ctrl-C: never the agent's shell
+        self.assertIn("Do not start the page yourself", self.flat)
+        self.assertIn("until the mod has drawn", self.flat.lower())
+
+    def test_G10_7_the_skill_says_trust_once_and_never_writes_it(self):
+        said = self.sentences("trust")
+        self.assertEqual(len(said), 1, said)
+        self.assertIn("never answer", said[0])
+        self.assertIn("never change it", said[0])
+        mod = source()
+        self.assertNotIn(".claude.json", mod)
+        self.assertNotIn("trust", mod.lower())
+        with open(os.path.join(ROOT, "scripts", "dashboard.py"), encoding="utf-8") as f:
+            py = f.read()
+        uses = [m.start() for m in re.finditer(re.escape('".claude.json"'), py)]
+        start, end = py.index("def read_account("), py.index("def read_usage(")
+        self.assertTrue(uses and all(start < u < end for u in uses), "the account file is named only by its reader")
+        reader = py[start:end]
+        self.assertNotRegex(reader, r"open\(|write_whole\(rel|os\.replace|os\.rename")  # read through read_text only
+
+    def test_G10_8_no_text_claims_print_mode(self):
+        for name, text in (("SKILL.md", self.skill), ("README.md", self.readme)):
+            low = " ".join(text.lower().split())
+            for claim in ("print mode", "--print", "claude -p", "headless"):
+                self.assertNotIn(claim, low, f"{name} speaks of {claim}")
+
+
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 
