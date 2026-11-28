@@ -265,6 +265,81 @@ class Usage(Planted):
         self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], v["behind_bytes"]), (3, 0))
         self.assertEqual(kept, 100)
 
+    def test_G7_4_what_was_counted_from_a_file_that_is_gone_stays_counted(self):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        out = lambda v: v["days"][day]["claude-opus-5-5"]["output"]
+        a = self.transcript("-p", "sid-a", [assistant(T0, out=200, mid="msg_a"), assistant(T0 + 1, out=7, mid="msg_x")])
+        b = self.transcript("-p", "sid-b", [assistant(T0 + 2, out=20, mid="msg_b"), assistant(T0 + 1, out=7, mid="msg_x")])
+        self.assertEqual(out(self.read().value), 227)
+        os.remove(a)  # Claude Code removed an old transcript: what was counted from it stays
+        self.assertEqual(out(self.read(now=T0 + 600).value), 227)
+        self.transcript("-p", "sid-b", [assistant(T0 + 1, out=7, mid="msg_x")])  # b rewritten: its folder is recounted
+        self.assertEqual(out(self.read(now=T0 + 1200).value), 207)  # a's 200 and msg_x once; b's msg_b gone with b's text
+        self.transcript("-p", "sid-b", [assistant(T0 + 3, out=1, mid="msg_c")], append=True)
+        self.assertEqual(out(self.read(now=T0 + 1800).value), 208)
+        self.assertTrue(os.path.exists(b))
+
+    def test_G7_4_the_same_file_under_a_new_file_number_is_not_counted_again(self):
+        """A home restored or moved to another disk: every transcript gets a new file number, the same bytes."""
+        p = self.transcript("-p", "sid-1", [assistant(T0 + i, out=1, mid=f"m{i}") for i in range(5)])
+        self.read()
+        with open(p, "rb") as f:
+            data = f.read()
+        ino = os.stat(p).st_ino
+        with open(p + ".new", "wb") as f:  # written while the old one still holds its number
+            f.write(data)
+        os.replace(p + ".new", p)
+        self.assertNotEqual(os.stat(p).st_ino, ino)
+        parsed = []
+        real = d._usage_record
+        d._usage_record = lambda line: parsed.append(line) or real(line)
+        self.addCleanup(setattr, d, "_usage_record", real)
+        v = self.read(now=T0 + 600).value
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], len(parsed)), (5, 0))
+        with open(os.path.join(self.state, "usage.json")) as f:  # the new number is kept, so the next look is quiet
+            self.assertEqual(json.load(f)["files"]["-p/sid-1.jsonl"]["ino"], os.stat(p).st_ino)
+
+    def test_G7_4_a_look_ended_at_any_write_loses_no_reply(self):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+
+        def world(fail_at):
+            self.setUp()
+            self.transcript("-p", "sid-1", [assistant(T0 + i, out=1, mid=f"m{i}") for i in range(50)])
+            self.transcript("-q", "sid-2", [assistant(T0 + i, out=10, mid=f"n{i}", sid="sid-2") for i in range(5)])
+            self.read()
+            self.transcript("-p", "sid-1", [assistant(T0 + 100 + i, out=1, mid=f"k{i}") for i in range(150)], append=True)
+            calls, real = [0], d.write_whole
+
+            def failing(path, data):
+                calls[0] += 1
+                if calls[0] == fail_at:
+                    raise OSError("ended here")  # a stand-in for the process ended between its writes
+                return real(path, data)
+            d.write_whole = failing
+            try:
+                self.read(now=T0 + 600)
+            except OSError:
+                pass
+            finally:
+                d.write_whole = real
+            v = self.read(now=T0 + 1200).value
+            v = self.read(now=T0 + 1800).value
+            return v["days"][day]["claude-opus-5-5"]["output"], calls[0]
+        want, writes = world(0)
+        self.assertEqual(want, 50 + 150 + 50)
+        self.assertGreaterEqual(writes, 3)  # the index, an id file, the answer
+        for k in range(1, writes + 1):
+            self.assertEqual(world(k)[0], want, f"ended at write {k} of {writes}")
+
+    def test_G7_4_a_sessions_context_is_its_own_files_last_reply_even_when_counted_elsewhere(self):
+        history = [assistant(T0 + i, out=10, cr=1000 * (i + 1), mid=f"h{i}") for i in range(3)]
+        self.transcript("-p", "sid-1", history)
+        self.transcript("-p", "sid-2", [dict(r, sessionId="sid-2") for r in history])  # only replies counted in sid-1
+        v = self.read().value
+        self.assertEqual(sorted(v["sessions"]), ["sid-1", "sid-2"])
+        self.assertEqual(v["sessions"]["sid-2"]["context_tokens"], 10 + 300 + 3000)
+
     def test_G7_4_past_fifty_sessions_the_answer_says_how_many_more(self):
         for i in range(53):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
@@ -288,6 +363,69 @@ class Usage(Planted):
         self.assertEqual(a.kind, d.VALUE, a.why)
         self.assertTrue(OPENED, "the hook saw no open at all")
         self.assertEqual([p for p in OPENED if p.endswith((".credentials.json", "settings.json"))], [])
+
+
+class Views(Planted):
+    """G7.5: panel 5's rows in the words the maintainer ruled (2026-11-28)."""
+
+    def snap(self, fuel, agents=None):
+        a = {"answer": d.VALUE, "at": T0, "why": "", "value": agents or {
+            "sessions": [{"name": "alpha", "status": "idle", "window": True, "folder": "/home/me/a", "started_at": None,
+                          "updated_at": None, "session_id": "sid-1"},
+                         {"name": "", "status": "idle", "window": True, "folder": "/home/me/b", "started_at": None,
+                          "updated_at": None, "session_id": "sid-2"}],
+            "down": [], "counts": {"running": 2}, "answered_by": d.BY_OWN, "census_at": None, "census_why": ""}}
+        return {"tool": d.NAME, "format": d.FORMAT, "at": T0 + 60,
+                "panels": {"agents": {"claude_code": a}, "fuel": {"claude_code": fuel}}}
+
+    def planted(self):
+        now = T0 + 60
+        self.transcript("-p", "sid-1", [assistant(T0 - 3 * 86400, inp=1000, out=2000, cw=0, cr=0, mid="old"),
+                                        assistant(T0, inp=100_000, out=52_000, cw=100_000, cr=3_900_000, mid="a")])
+        self.transcript("-p", "sid-2", [assistant(T0 + 5, inp=1_000, out=400, cw=0, cr=40_000, sid="sid-2", mid="b")])
+        self.transcript("-p", "sid-3", [assistant(T0 + 6, inp=9, out=9, cw=0, cr=999_000, sid="sid-3", mid="c")])  # ended
+        return d.read_usage(self.root, ME, self.state, now).as_dict()
+
+    def test_G7_5_the_band_says_what_is_counted_on_both_sides(self):
+        line = d.draw(self.snap(self.planted()), "line", 300, T0 + 62)[0]
+        self.assertIn("tokens today 5.1 M in · 52 k out", line)
+
+    def test_G7_5_compact_today_and_the_context_at_last_reply_of_running_sessions(self):
+        text = "\n".join(d.draw(self.snap(self.planted()), "compact", 200, T0 + 62))
+        self.assertIn("Fuel      today 5.1 M tokens in · 52 k out · 96% of the input read from cache · most: claude-opus-5-5", text)
+        self.assertIn("context at last reply: alpha 4.1 M · no name 41 k", text)  # the largest first; names from panel 4
+        self.assertNotIn("999", text)  # sid-3 is not running: not drawn
+        self.assertNotIn("sid-", text)
+        self.assertNotIn("%", text.split("context at last reply")[1].split("\n")[0])  # tokens only, no percent
+
+    def test_G7_5_full_adds_the_days_the_models_all_days_and_the_fixed_words(self):
+        text = "\n".join(d.draw(self.snap(self.planted()), "full", 200, T0 + 62))
+        first = time.strftime("%Y-%m-%d", time.localtime(T0 - 3 * 86400))
+        self.assertIn(f"all days 5.1 M in · 54 k out, counted since {first}, the oldest transcript kept here", text)
+        self.assertIn(time.strftime("%a", time.localtime(T0 - 3 * 86400)) + "  1.0 k in · 2.0 k out", text)
+        self.assertIn("today by model: claude-opus-5-5 5.1 M in · 52 k out", text)
+        self.assertIn("Tokens as Claude Code wrote them in its transcripts on this machine; use on another machine or on "
+                      "the web is not here.", text)
+        self.assertIn("quota left: not readable without your login token; this tool does not read it", text)
+
+    def test_G7_5_full_says_what_waits_what_was_not_read_and_what_is_not_shown(self):
+        v = self.planted()
+        v["value"].update(behind_bytes=3 * 2 ** 30 // 2, not_read_lines=12, sessions_more=3)
+        text = "\n".join(d.draw(self.snap(v), "full", 200, T0 + 62))
+        self.assertIn("reading earlier transcripts: 1.5 GiB to go", text)
+        self.assertIn("12 lines not read", text)
+        self.assertIn("+3 more sessions in the transcripts not shown", text)
+
+    def test_G7_5_no_transcripts_lays_out_nothing_and_could_not_be_read_is_said(self):
+        none = {"answer": d.NOT_PRESENT, "value": None, "why": "no Claude Code transcripts here", "at": T0}
+        self.assertNotIn("Fuel", "\n".join(d.draw(self.snap(none), "full", 200, T0 + 62)))
+        bad = {"answer": d.UNREADABLE, "value": None, "why": "the read failed (OSError)", "at": T0}
+        self.assertIn("fuel could not be read (the read failed (OSError))",
+                      "\n".join(d.draw(self.snap(bad), "full", 200, T0 + 62)))
+
+    def test_G7_4_the_answer_holds_every_days_total(self):
+        v = self.planted()["value"]
+        self.assertEqual(v["all"]["claude-opus-5-5"]["output"], 2000 + 52_000 + 400 + 9)
 
 
 OPENED = []

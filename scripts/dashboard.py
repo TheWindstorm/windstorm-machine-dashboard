@@ -1798,6 +1798,17 @@ def _add(into, day, model, nums):
         row[k] = row.get(k, 0) + v
 
 
+USAGE_HEAD_BYTES = 4096  # a transcript's first bytes, hashed: the same bytes under a new file number are the same file
+
+
+def _head_of(path, n):
+    try:
+        with open(path, "rb") as f:
+            return hashlib.sha256(f.read(n)).hexdigest()[:16]
+    except OSError:
+        return None
+
+
 def _project_ids(state, project):
     """The reply ids already counted in one project folder, as hashes, each with the number of the transcript that
     counted it (kept for a reader of the index; a rewrite counts the whole folder again): a reply that appears in two files of one folder (a subagent's, a session's history carried into a
@@ -1852,17 +1863,32 @@ def read_usage(root, uid, state, now):
     found.sort(key=lambda x: (-x[0], x[1]))
     budget, behind, until = USAGE_BYTES_PER_RUN, 0, time.monotonic() + USAGE_SECONDS_PER_LOOK
     ids_of, changed = {}, set()
-    # a transcript rewritten (shorter than what was read, or another file under its name): its whole folder is
-    # counted again from the start, since a reply it held may also sit in another file of the folder
-    redo = {rel.split("/", 1)[0] for _, rel, _, st in found if isinstance(files.get(rel), dict) and (
-        files[rel].get("ino") != st.st_ino or not isinstance(files[rel].get("offset"), int) or
-        st.st_size < files[rel]["offset"])}
-    dirty = bool(redo)
+    # A transcript is known by its name and its first bytes, not by its file number alone: the same bytes under a
+    # new number (a home restored or moved) are the same file. A transcript shorter than what was read, or whose
+    # first bytes changed, sends its folder to be counted again; what was counted from a file no longer on disk
+    # stays counted, its entry and its ids kept.
+    redo, moved = set(), False
+    for _, rel, full, st in found:
+        f = files.get(rel)
+        if not isinstance(f, dict):
+            continue
+        if not isinstance(f.get("offset"), int) or st.st_size < f["offset"]:
+            redo.add(rel.split("/", 1)[0])
+        elif f.get("ino") != st.st_ino or st.st_size != f["offset"]:
+            head = f.get("head")
+            if not (isinstance(head, list) and len(head) == 2 and _head_of(full, head[0]) == head[1]):
+                redo.add(rel.split("/", 1)[0])
+            elif f.get("ino") != st.st_ino:
+                f["ino"], moved = st.st_ino, True
+    dirty = bool(redo) or moved
+    on_disk = {rel for _, rel, _, _ in found}
     for project in redo:
-        for rel in [r for r in files if r.split("/", 1)[0] == project]:
-            del files[rel]
-        path, _ = _project_ids(state, project)
-        ids_of[project] = (path, {})
+        present = [r for r in files if r.split("/", 1)[0] == project and r in on_disk]
+        numbers = {files[r].get("n") for r in present}
+        for r in present:
+            files[r] = {"n": files[r].get("n"), "ino": None, "offset": 0, "days": {}, "session": None}
+        path, ids = _project_ids(state, project)
+        ids_of[project] = (path, {h: n for h, n in ids.items() if n not in numbers})  # gone files' ids stay
         changed.add(project)
     for _, rel, full, st in found:
         project = rel.split("/", 1)[0]
@@ -1871,6 +1897,8 @@ def read_usage(root, uid, state, now):
             f = files[rel] = {"n": next_n, "ino": st.st_ino, "offset": 0, "days": {}, "session": None}
             next_n += 1
             dirty = True
+        if f.get("ino") is None:
+            f["ino"] = st.st_ino
         if st.st_size == f["offset"]:
             continue
         dirty = True  # an offset or a skip may move even when no reply is counted
@@ -1881,6 +1909,9 @@ def read_usage(root, uid, state, now):
         whole_budget = budget == USAGE_BYTES_PER_RUN
         try:
             with open(full, "rb") as fh:
+                if f["offset"] == 0:
+                    first = fh.read(USAGE_HEAD_BYTES)
+                    f["head"] = [len(first), hashlib.sha256(first).hexdigest()[:16]]
                 fh.seek(f["offset"])
                 chunk = fh.read(min(budget, left))
                 if f.get("skipping"):  # the rest of a line past the cap: passed over to its end, already counted
@@ -1933,29 +1964,25 @@ def read_usage(root, uid, state, now):
             if rec is None:
                 continue
             at, model, sid, nums, mid, side = rec
+            if top and not side and (f.get("session") is None or at >= f["session"]["at"]):
+                # a fact of this session's own file, also when the reply was counted in another file
+                f["session"] = {"id": sid or os.path.basename(rel)[:-len(".jsonl")][:80], "model": model, "at": at,
+                                "context_tokens": nums["input"] + nums["cache_write"] + nums["cache_read"]}
             if mid is not None:
                 if mid in ids:
                     continue
                 ids[mid] = f["n"]
                 changed.add(project)
             _add(f["days"], time.strftime("%Y-%m-%d", time.localtime(at)), model, nums)
-            if top and not side and (f.get("session") is None or at >= f["session"]["at"]):
-                f["session"] = {"id": sid or os.path.basename(rel)[:-len(".jsonl")][:80], "model": model, "at": at,
-                                "context_tokens": nums["input"] + nums["cache_write"] + nums["cache_read"]}
             f["first_at"] = at if not isinstance(f.get("first_at"), (int, float)) else min(f["first_at"], at)
-    if changed:
-        os.makedirs(os.path.join(state, "usage-ids"), mode=0o700, exist_ok=True)
-        for path, ids in (ids_of[p] for p in sorted(changed)):
-            clear_litter(path)
-            write_whole(path, "".join(f"{h} {n}\n" for h, n in ids.items()))
-    days, sessions, firsts = {}, {}, []
+    days, sessions, firsts, every = {}, {}, [], {}
     oldest = time.strftime("%Y-%m-%d", time.localtime(now - (USAGE_DAYS_SHOWN - 1) * 86400))
     for f in files.values():
         for day, models in (f.get("days") or {}).items():
-            if day < oldest:
-                continue
             for model, nums in models.items():
-                _add(days, day, model, nums)
+                _add(every, "all", model, nums)
+                if day >= oldest:
+                    _add(days, day, model, nums)
         s = f.get("session")
         if isinstance(s, dict) and (s["id"] not in sessions or s["at"] >= sessions[s["id"]]["at"]):
             sessions[s["id"]] = {k: s[k] for k in ("model", "context_tokens", "at")}
@@ -1963,9 +1990,17 @@ def read_usage(root, uid, state, now):
             firsts.append(f["first_at"])
     latest = sorted(sessions, key=lambda k: -sessions[k]["at"])[:USAGE_SESSIONS_SHOWN]
     value = {"sessions": {k: sessions[k] for k in latest}, "sessions_more": len(sessions) - len(latest), "days": days,
+             "all": every.get("all", {}),
              "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read}
+    # The index first, then the folders' ids, then the answer: a look ended between them can count a reply twice
+    # (one cut at an offset, or a copy in another file), never lose one.
     if dirty or not os.path.exists(index_path):
         write_whole(index_path, json.dumps({"files": files, "not_read_lines": not_read}, separators=(",", ":")))
+    if changed:
+        os.makedirs(os.path.join(state, "usage-ids"), mode=0o700, exist_ok=True)
+        for path, ids in (ids_of[p] for p in sorted(changed)):
+            clear_litter(path)
+            write_whole(path, "".join(f"{h} {n}\n" for h, n in ids.items()))
     write_whole(answer_path, json.dumps({"asked_at": now, "value": value}, separators=(",", ":")))
     return Answer(VALUE, value, at=now)
 
@@ -2352,6 +2387,92 @@ def _agents(a, dr, size, now):
             dr.add("", [f"the census answered {human_time(now - v['census_at'])} ago"])
 
 
+def human_count(n):
+    """A count of tokens: 820, 4.5 k, 52 k, 4.1 M, 1.2 G."""
+    if not isinstance(n, (int, float)):
+        return "?"
+    for unit, size in (("G", 1e9), ("M", 1e6), ("k", 1e3)):
+        if abs(n) >= size:
+            v = n / size
+            return f"{v:.1f} {unit}" if v < 10 else f"{v:.0f} {unit}"
+    return f"{n:.0f}"
+
+
+FUEL_SAID = ("Tokens as Claude Code wrote them in its transcripts on this machine; use on another machine or on the web "
+             "is not here.")
+QUOTA_SAID = "quota left: not readable without your login token; this tool does not read it"
+
+
+def _sum_in(models):
+    """(in, out, cache read) over models: in is the input, the cache written and the cache read."""
+    i = o = c = 0
+    for n in (models or {}).values():
+        i += n.get("input", 0) + n.get("cache_write", 0) + n.get("cache_read", 0)
+        o += n.get("output", 0)
+        c += n.get("cache_read", 0)
+    return i, o, c
+
+
+def _fuel_today(r, now):
+    if not r or r["answer"] != VALUE:
+        return None
+    return (r["value"].get("days") or {}).get(time.strftime("%Y-%m-%d", time.localtime(now)), {})
+
+
+def _fuel(panels, dr, size, now):
+    """G7.5: panel 5 for Claude Code, in the maintainer's ruled words."""
+    full = size == "full"
+    r = _row(panels.get("fuel", {}), "claude_code")
+    if not r or r["answer"] == NOT_PRESENT:
+        return
+    if r["answer"] != VALUE:
+        dr.add("Fuel", [_said(r, full, "fuel")])
+        return
+    v, today = r["value"], _fuel_today(r, now)
+    i, o, c = _sum_in(today)
+    items = [f"today {human_count(i)} tokens in", f"{human_count(o)} out"]
+    if i:
+        items.append(f"{_num(100 * c / i)}% of the input read from cache")
+        most = max(today, key=lambda m: sum(today[m].values()))
+        items.append(f"most: {clean(most)}")
+    dr.add("Fuel", items)
+    ag = _row(panels.get("agents", {}), "claude_code")
+    running = ag["value"].get("sessions", []) if ag and ag["answer"] == VALUE else []
+    ctx = []
+    for sn in running:
+        u = (v.get("sessions") or {}).get(sn.get("session_id"))
+        if isinstance(u, dict) and isinstance(u.get("context_tokens"), (int, float)):
+            ctx.append((u["context_tokens"], clean(sn.get("name") or "no name")))
+    if ctx:
+        ctx.sort(key=lambda x: -x[0])
+        parts = [f"{name} {human_count(n)}" for n, name in ctx]
+        dr.add("", [f"context at last reply: {parts[0]}"] + parts[1:])
+    if not full:
+        return
+    for model in sorted(today or {}):
+        mi, mo, _ = _sum_in({model: today[model]})
+        dr.add("", [f"today by model: {clean(model)} {human_count(mi)} in", f"{human_count(mo)} out"])
+    for k in range(6, 0, -1):
+        t = now - k * 86400
+        day = (v.get("days") or {}).get(time.strftime("%Y-%m-%d", time.localtime(t)))
+        if day:
+            di, do, _ = _sum_in(day)
+            dr.add("", [f"{time.strftime('%a', time.localtime(t))}  {human_count(di)} in", f"{human_count(do)} out"])
+    ai, ao, _ = _sum_in(v.get("all"))
+    if isinstance(v.get("first_at"), (int, float)):
+        first = time.strftime("%Y-%m-%d", time.localtime(v["first_at"]))
+        dr.add("", [f"all days {human_count(ai)} in", f"{human_count(ao)} out, counted since {first}, the oldest "
+                    "transcript kept here"])
+    if v.get("behind_bytes"):
+        dr.add("", [f"reading earlier transcripts: {human_bytes(v['behind_bytes'])} to go"])
+    if v.get("sessions_more"):
+        dr.add("", [f"+{v['sessions_more']} more sessions in the transcripts not shown"])
+    if v.get("not_read_lines"):
+        dr.add("", [f"{v['not_read_lines']} lines not read"])
+    dr.add("", [FUEL_SAID])
+    dr.add("", [QUOTA_SAID])
+
+
 def _age(snap, now, interval):
     age = now - snap.get("at", now)
     return f"as of {human_time(age)} ago" + (", old" if age > 3 * interval else "")
@@ -2387,6 +2508,10 @@ def _one_line(snap, width, now, interval):
     if ag and ag["answer"] == VALUE:
         c = ag["value"].get("counts", {})
         items.append(f"agents {c.get('running', 0)}" + (f" ({c['waiting']} waiting)" if c.get("waiting") else ""))
+    today = _fuel_today(_row(snap.get("panels", {}).get("fuel", {}), "claude_code"), now)
+    if today:
+        i, o, _ = _sum_in(today)
+        items.append(f"tokens today {human_count(i)} in · {human_count(o)} out")
     p = _row(b, "processes")
     if p and p["answer"] == VALUE and p["value"].get("mine"):
         top = p["value"]["mine"][0]
@@ -2405,6 +2530,7 @@ def _rows(snap, size, now):
     _heat(panels.get("heat", {}), dr, size)
     _burning(panels.get("burning", {}), dr, size, now)
     _agents(panels.get("agents", {}), dr, size, now)
+    _fuel(panels, dr, size, now)
     return dr.rows
 
 
