@@ -154,6 +154,25 @@ class Key(unittest.TestCase):
         self.assertEqual(got, b"")
         self.assertLess(waited, 3.0, "a sender of single bytes held the connection past the deadline")
 
+    def test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends(self):
+        kept = os.path.join(self.folder, "page.json")
+        d.PAGE_BEAT_S, beat = 0.2, d.PAGE_BEAT_S
+        self.addCleanup(setattr, d, "PAGE_BEAT_S", beat)
+        self.server.stop()
+        self.server = d.PageServer(self.folder, port=0, root=self.root, path="", interval=3600).start()
+        with open(kept) as f:
+            first = json.load(f)
+        self.assertEqual((first["key"], first["port"]), (self.server.key, self.server.port))
+        self.assertLessEqual(abs(first["alive_at"] - time.time()), 2)
+        time.sleep(1.0)
+        with open(kept) as f:
+            self.assertGreater(json.load(f)["alive_at"], first["alive_at"])  # renewed while the program runs
+        self.assertEqual(stat.S_IMODE(os.stat(kept).st_mode), 0o600)
+        self.server.stop()
+        time.sleep(0.6)  # longer than a beat: nothing renews it after the end
+        with open(kept) as f:
+            self.assertEqual(json.load(f), {"port": first["port"]})
+
     def test_G9_2_the_server_listens_on_the_loopback_address_only(self):
         self.assertEqual(self.server.address[0], "127.0.0.1")
         self.assertTrue(self.server.url.startswith(f"http://127.0.0.1:{self.port}/{self.key}/"))

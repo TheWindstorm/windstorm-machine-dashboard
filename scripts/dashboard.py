@@ -1527,6 +1527,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                                        "jobs": jobs.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
+        try:
+            snap["views"] = views(snap, now)
+        except Exception as e:  # a drawing that fails costs the band its rows, never the snapshot (G2.9)
+            snap["views"] = None
+            log(folder, f"the views could not be drawn ({type(e).__name__})")
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
@@ -1628,12 +1633,20 @@ def _said(r, full, label):
 
 
 class _Drawing:
+    """The rows of one drawing, each a head and its items; `lines` fits them to the width (G8.3). The same rows go
+    into the snapshot for the band and the pane (G10.6), which fit them to their own width."""
+
     def __init__(self, width, full):
-        self.width, self.full, self.lines = width, full, []
+        self.width, self.full, self.rows = width, full, []
 
     def add(self, label, items, tail=""):
         head = f"{label:<10}" if label else " " * 10
-        self.lines.append(fit(head, items, self.width, tail))
+        self.rows.append({"head": head, "items": [i for i in items if i], "age": False})
+
+    def lines(self, snap, now, interval):
+        age = _age(snap, now, interval)
+        out = [fit(r["head"], r["items"], self.width, age if r["age"] else "") for r in self.rows]
+        return [ln for ln in out if ln.strip()]
 
     def each(self, label, items, none=""):
         """Full size: one item per line under its label; with no item, the label and `none`, so what follows it is
@@ -1898,22 +1911,38 @@ def _one_line(snap, width, now, interval):
     if p and p["answer"] == VALUE and p["value"].get("mine"):
         top = p["value"]["mine"][0]
         items.append(f"top {clean(top['program'])}" + (f" {_num(top['cpu_now'])}%" if top.get("cpu_now") is not None else ""))
-    return [fit("", items, width, _age(snap, now, interval))]
+    return [{"head": "", "items": [i for i in items if i], "age": True}]
+
+
+def _rows(snap, size, now):
+    """The rows of one size: dicts of head, items, and whether the snapshot's age is the row's tail."""
+    if size == "line":
+        return _one_line(snap, 80, now, INTERVAL)
+    dr = _Drawing(80, size == "full")
+    panels = snap.get("panels", {})
+    dr.rows.append({"head": "", "items": ["Machine Dashboard"], "age": True})
+    _machine(panels.get("machine", {}), dr, size)
+    _heat(panels.get("heat", {}), dr, size)
+    _burning(panels.get("burning", {}), dr, size, now)
+    return dr.rows
 
 
 def draw(snap, size="compact", width=80, now=None, interval=INTERVAL):
     """G8: the snapshot as lines of text, in one of three sizes, none wider than width. Reads nothing but `snap`."""
     now = time.time() if now is None else now
-    width = max(10, int(width))
-    if size == "line":
-        return _one_line(snap, width, now, interval)
-    dr = _Drawing(width, size == "full")
-    panels = snap.get("panels", {})
-    dr.lines.append(fit("", ["Machine Dashboard"], width, _age(snap, now, interval)))
-    _machine(panels.get("machine", {}), dr, size)
-    _heat(panels.get("heat", {}), dr, size)
-    _burning(panels.get("burning", {}), dr, size, now)
-    return [ln for ln in dr.lines if ln.strip()]
+    dr = _Drawing(max(10, int(width)), size == "full")
+    dr.rows = _rows(snap, size, now)
+    return dr.lines(snap, now, interval)
+
+
+def views(snap, now):
+    """G10.6: the rows of the three sizes as the snapshot carries them for the band and the pane, each item with the
+    columns it takes in a terminal, so the mod fits a row to its width with no reading and no table of characters."""
+    out = {"line": None, "compact": None, "full": None}
+    for size in out:
+        out[size] = [{"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]}
+                     for r in _rows(snap, size, now) if r["head"].strip() or r["items"]]
+    return out
 
 
 def show(root="/", folder=None, size="compact", width=None, now=None, path=None, interval=INTERVAL):
@@ -1936,6 +1965,7 @@ def show(root="/", folder=None, size="compact", width=None, now=None, path=None,
 PAGE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html")
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 REQUEST_LIMIT = 8192      # bytes: a longer request head is answered with nothing
+PAGE_BEAT_S = 5.0         # while it runs, the page's program renews page.json this often (G10.12)
 REQUEST_WAIT_S = 2.0      # one deadline for the whole head: a head not arrived whole in this time gets nothing
 
 
@@ -2073,14 +2103,30 @@ class PageServer:
         self.port = self.address[1]
         self.key = secrets.token_urlsafe(32)
         self.url = f"http://127.0.0.1:{self.port}/{self.key}/"
-        write_whole(os.path.join(self.folder, "page.json"), json.dumps({"key": self.key, "port": self.port}))
+        self._beat()
+        self.ending = threading.Event()
+
+        def beat():  # G10.12: the band shows the link only while this stamp is young
+            while not self.ending.wait(PAGE_BEAT_S):
+                try:
+                    self._beat()
+                except OSError:
+                    pass
+        self.beat = threading.Thread(target=beat, daemon=True)
+        self.beat.start()
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         return self
 
+    def _beat(self):
+        write_whole(os.path.join(self.folder, "page.json"),
+                    json.dumps({"key": self.key, "port": self.port, "alive_at": time.time()}))
+
     def stop(self):
         """Ends the server; page.json then keeps the port and no key (a key is good for one start only)."""
         if self.server:
+            self.ending.set()
+            self.beat.join()  # no stamp after the last word below
             self.server.shutdown()
             self.server.server_close()
             self.server = None

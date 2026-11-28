@@ -183,7 +183,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -198,7 +198,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G10_3_the_mod_calls_no_model",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -213,7 +213,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G10_4_the_mod_calls_no_network",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -228,7 +228,10 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G10_5_every_write_of_the_mod_is_under_the_state_folder",
+        "test_G10_5_every_use_of_the_engine_is_on_the_list"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -243,7 +246,11 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G10_6_the_mod_reads_only_the_two_files_of_the_state_folder",
+        "test_G10_6_the_mods_fit_draws_what_the_terminal_command_draws",
+        "test_G10_6_the_snapshot_carries_the_rows_the_terminal_command_draws"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -304,7 +311,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G10_10_an_unchanged_snapshot_writes_nothing",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -630,6 +637,24 @@
       "moved_by_person": "",
       "filed": "",
       "proof_owed": "once by look: the look is not built yet"
+    },
+    {
+      "id": "D40",
+      "seen": "2026-11-28: a link kept in page.json would outlive its program, and a tab or a band could show it after the program ended (the maintainer's ruling on the page's key).",
+      "promise": "The band shows the page's link only while the page's program runs and renews its stamp; a link whose program is gone is never shown, and a link too wide for the band is left out whole.",
+      "codon": "G10.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends",
+        "test_G10_12_the_band_shows_the_link_only_while_the_page_program_renews_it"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
