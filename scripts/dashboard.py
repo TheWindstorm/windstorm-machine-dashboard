@@ -1509,6 +1509,394 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         os.close(fd)
 
 
+# ---------------------------------------------------------------- G8 The terminal view
+
+SEP = " · "
+_MORE = ("+{n} more on the page", "+{n} more", "+{n}")
+_BAND_WHOSE = {"its own": "its own limit", "ours": "our bands"}
+
+
+def clean(text):
+    """G8.6: a name from the machine with its control characters taken out (escapes, bidi overrides, C1 codes), so
+    no planted name can move the cursor, clear the screen or set the title."""
+    import unicodedata
+    return "".join(c for c in str(text) if not unicodedata.category(c).startswith("C"))
+
+
+def cells(text):
+    """Columns a line takes in a terminal: a wide character counts two, a combining mark none."""
+    import unicodedata
+    n = 0
+    for c in text:
+        if unicodedata.combining(c):
+            continue
+        n += 2 if unicodedata.east_asian_width(c) in "WF" else 1
+    return n
+
+
+def _words_fit(text, width):
+    """Whole words from the start of text that fit in width; a word that does not fit is dropped, never cut."""
+    out = ""
+    for w in text.split(" "):
+        cand = (out + " " + w) if out else w
+        if cells(cand) > width:
+            break
+        out = cand
+    return out
+
+
+def fit(head, items, width, tail=""):
+    """G8.3: one line no wider than width. Items are dropped whole from the end, and the line then says how many
+    went; the tail (the snapshot's age) is dropped last; a word is never cut."""
+    items = [i for i in items if i]
+    for k in range(len(items), -1, -1):
+        dropped = len(items) - k
+        body = SEP.join(items[:k])
+        for more in ([""] if not dropped else [m.format(n=dropped) for m in _MORE]):
+            parts = [p for p in (body, more, tail) if p]
+            line = (head + SEP.join(parts)) if head.endswith(" ") or not head else head + " " + SEP.join(parts)
+            if cells(line) <= width:
+                return line.rstrip()
+    for t in (tail, ""):
+        line = (head + t).rstrip() if head.endswith(" ") else " ".join(x for x in (head.strip(), t) if x)
+        if cells(line) <= width:
+            return line
+    return _words_fit(head.strip(), width)
+
+
+def human_bytes(n):
+    if n is None:
+        return "?"
+    for unit, size in (("TiB", 2 ** 40), ("GiB", 2 ** 30), ("MiB", 2 ** 20), ("KiB", 2 ** 10)):
+        if abs(n) >= size:
+            v = n / size
+            return f"{v:.1f} {unit}" if v < 100 else f"{v:.0f} {unit}"
+    return f"{n:.0f} B"
+
+
+def human_time(s):
+    s = int(max(0, s))
+    d_, h, m = s // 86400, s % 86400 // 3600, s % 3600 // 60
+    if d_:
+        return f"{d_}d {h}h"
+    if h:
+        return f"{h}h {m}m"
+    if m:
+        return f"{m}m {s % 60}s"
+    return f"{s} s"
+
+
+def _num(v, digits=0):
+    return f"{v:.{digits}f}" if isinstance(v, (int, float)) else "?"
+
+
+def _row(panel, name):
+    r = panel.get(name)
+    return r if isinstance(r, dict) and r.get("answer") in (VALUE, NOT_PRESENT, UNREADABLE) else None
+
+
+def _said(r, full, label):
+    """G8.4: a row that could not be read, in words, with its reason in the full size."""
+    return f"{label} could not be read" + (f" ({clean(r.get('why') or 'no reason given')})" if full and r.get("why") else "")
+
+
+class _Drawing:
+    def __init__(self, width, full):
+        self.width, self.full, self.lines = width, full, []
+
+    def add(self, label, items, tail=""):
+        head = f"{label:<10}" if label else " " * 10
+        self.lines.append(fit(head, items, self.width, tail))
+
+    def each(self, label, items):
+        """Full size: one item per line under its label."""
+        for i, item in enumerate(items):
+            self.add(label if i == 0 else "", [item])
+
+
+def _machine(m, dr, size):
+    full = size == "full"
+    ident = _row(m, "identity")
+    up = _row(m, "uptime")
+    items = []
+    if ident and ident["answer"] == VALUE:
+        v = ident["value"]
+        items += [clean(v.get("system") or ""), clean(v.get("kernel") or ""),
+                  clean(" ".join(x for x in (v.get("maker"), v.get("model")) if x)),
+                  clean(v.get("kind") or "") + (" (virtual)" if v.get("virtual") else "")]
+    elif ident and ident["answer"] == UNREADABLE:
+        items.append(_said(ident, full, "identity"))
+    if up and up["answer"] == VALUE:
+        items.insert(0, f"up {human_time(up['value'])}")
+    dr.add("Machine", items)
+
+    cpu, busy, load, pres = (_row(m, k) for k in ("cpu", "cpu_busy", "load", "pressure"))
+    items = []
+    if cpu and cpu["answer"] == VALUE:
+        items += [clean(x) for x in cpu["value"].get("models", [])] + [f"{cpu['value'].get('logical')} logical"]
+    if busy and busy["answer"] == VALUE:
+        items.insert(0, f"{_num(busy['value']['total'])}% busy")
+    elif busy and busy["answer"] == UNREADABLE:
+        items.insert(0, _said(busy, full, "CPU busy"))
+    if load and load["answer"] == VALUE:
+        items.append("load " + " ".join(_num(x, 2) for x in load["value"]))
+    if pres and pres["answer"] == VALUE and pres["value"].get("cpu") is not None:
+        items.append(f"waiting for CPU {_num(pres['value']['cpu'], 1)}%")
+    if items:
+        dr.add("CPU", items)
+    if full and busy and busy["answer"] == VALUE and busy["value"].get("cores"):
+        dr.add("", ["cores " + " ".join(_num(x) for x in busy["value"]["cores"])])
+
+    mem = _row(m, "memory")
+    if mem and mem["answer"] == VALUE:
+        v = mem["value"]
+        items = [f"{human_bytes(v['used'])} of {human_bytes(v['total'])} ({_num(100 * v['used'] / v['total'])}%)"
+                 if v.get("total") else "?"]
+        if v.get("swap_total"):
+            items.append(f"swap {human_bytes(v['swap_used'])} of {human_bytes(v['swap_total'])}")
+        dr.add("Memory", items)
+    elif mem and mem["answer"] == UNREADABLE:
+        dr.add("Memory", [_said(mem, full, "").strip()])
+
+    fs = _row(m, "filesystems")
+    if fs and fs["answer"] == VALUE:
+        items = []
+        for f in fs["value"]:
+            where = clean(f.get("mount", "?"))
+            if f.get("network"):
+                items.append(f"{where} network share, not measured")
+            elif f.get("answer") != VALUE:
+                items.append(f"{where} could not be read")
+            elif f.get("size"):
+                used = f["size"] - f.get("free", 0)
+                items.append(f"{where} {_num(100 * used / f['size'])}% of {human_bytes(f['size'])}")
+        (dr.each if full else dr.add)("Disks", items)
+    elif fs and fs["answer"] == UNREADABLE:
+        dr.add("Disks", [_said(fs, full, "file systems")])
+
+    rates = _row(m, "disk_rates")
+    if rates and rates["answer"] == VALUE and rates["value"]:
+        items = [f"{clean(n)} read {human_bytes(r)}/s write {human_bytes(w)}/s" for n, (r, w) in rates["value"].items()]
+        (dr.each if full else dr.add)("Drives", items)
+    links, net = _row(m, "links"), _row(m, "net_rates")
+    if links and links["answer"] == VALUE and links["value"]:
+        nr = net["value"] if net and net["answer"] == VALUE else {}
+        items = []
+        for ln in links["value"]:
+            if not full and ln.get("state") != "up":
+                continue
+            t = f"{clean(ln['name'])}{' Wi-Fi' if ln.get('wifi') else ''} {clean(ln.get('state', '?'))}"
+            if ln.get("speed_mbps"):
+                t += f" {ln['speed_mbps']} Mb/s"
+            if ln["name"] in nr:
+                rx, tx = nr[ln["name"]]
+                t += f" in {human_bytes(rx)}/s out {human_bytes(tx)}/s"
+            items.append(t)
+        if items:
+            (dr.each if full else dr.add)("Network", items)
+    power = _row(m, "power")
+    if power and power["answer"] == VALUE and power["value"]:
+        v = power["value"]
+        items = [f"{clean(b.get('name', 'battery'))} {_num(b.get('percent'))}%"
+                 + (" charging" if b.get("charging") else "") for b in v.get("batteries", [])]
+        if v.get("mains") is not None:
+            items.append("on mains" if v["mains"] else "on battery")
+        dr.add("Power", items)
+    elif power and power["answer"] == UNREADABLE:
+        dr.add("Power", [_said(power, full, "power")])
+    gpus = _row(m, "gpus")
+    if gpus and gpus["answer"] == VALUE and gpus["value"]:
+        items = []
+        for g in gpus["value"]:
+            t = clean(g.get("name") or g.get("vendor") or "GPU")
+            if g.get("busy") is not None:
+                t += f" {_num(g['busy'])}%"
+            if g.get("vram_total"):
+                t += f" {human_bytes(g.get('vram_used'))} of {human_bytes(g['vram_total'])}"
+            if g.get("temp_c") is not None:
+                band, whose = gpu_band(g)
+                t += f" {_num(g['temp_c'])} C" + (f" {band} ({_BAND_WHOSE[whose]})" if band else "")
+            if full and g.get("power_w") is not None:
+                t += f" {_num(g['power_w'])} W"
+            items.append(t)
+        (dr.each if full else dr.add)("GPUs", items)
+    elif gpus and gpus["answer"] == UNREADABLE:
+        dr.add("GPUs", [_said(gpus, full, "GPUs")])
+
+
+def _heat(h, dr, size):
+    full = size == "full"
+    temps = []
+    for k in ("temperatures", "drives"):
+        r = _row(h, k)
+        if r and r["answer"] == VALUE:
+            temps += [t for t in r["value"] if t.get("answer") == VALUE and t.get("c") is not None]
+        elif r and r["answer"] == UNREADABLE:
+            dr.add("Heat", [_said(r, full, k)])
+    temps.sort(key=lambda t: -t["c"])
+    items = []
+    for t in temps if full else temps[:3]:
+        band, whose = heat_band(t["c"], t.get("max"), t.get("crit"))
+        items.append(f"{clean(t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C {band} ({_BAND_WHOSE[whose]})")
+    thr = _row(h, "throttling")
+    tail = []
+    if thr and thr["answer"] == VALUE:
+        tail.append("throttled since the last run" if thr["value"].get("throttled") else "not throttled since the last run")
+    fans = _row(h, "fans")
+    if fans and fans["answer"] == VALUE and fans["value"]:
+        spin = [f for f in fans["value"] if f.get("rpm")]
+        tail.append(f"{len(spin)} of {len(fans['value'])} fans turning")
+    if full:
+        dr.each("Heat", items)
+        if fans and fans["answer"] == VALUE:
+            dr.each("Fans", [f"{clean(f.get('label', '?'))} {_num(f.get('rpm'))} rpm"
+                             + (f" ({_num(f['share'])}% of its range)" if f.get("share") is not None else "")
+                             for f in fans["value"] if f.get("answer") == VALUE])
+        zones = _row(h, "zones")
+        if zones and zones["answer"] == VALUE:
+            dr.each("Zones", [f"{clean(z.get('zone', '?'))} {_num(z.get('c'))} C" + "".join(
+                f" {clean(t.get('type', '?'))} at {_num(t.get('c'))} C" for t in z.get("trips", []))
+                for z in zones["value"] if z.get("answer") == VALUE])
+        if tail:
+            dr.add("", tail)
+    elif items or tail:
+        dr.add("Heat", items + tail)
+
+
+def _burning(b, dr, size):
+    full = size == "full"
+    procs = _row(b, "processes")
+    if procs and procs["answer"] == VALUE:
+        v = procs["value"]
+        oth = v.get("others") or {}
+        items = [f"{v.get('total')} processes"]
+        if v.get("zombies"):
+            items.append(f"{v['zombies']} defunct")
+        if oth.get("accounts"):
+            items.append(f"{sum(oth.get('by_program', {}).values())} processes of {oth['accounts']} other accounts")
+        dr.add("Burning", items)
+        groups = v.get("mine", [])
+        for g in groups if full else groups[:5]:
+            facts = [f"{clean(g['program'])} ×{g['count']}",
+                     f"{_num(g['cpu_now'])}% CPU" if g.get("cpu_now") is not None else "CPU now not yet read",
+                     human_bytes(g.get("memory")), f"oldest {human_time(g.get('oldest_s', 0))}"]
+            if g.get("long_with_no_terminal"):
+                facts.append(f"{g['long_with_no_terminal']} running a day or more with no terminal")
+            if g.get("left_by_starter"):
+                facts.append(f"{g['left_by_starter']} left running by what started them")
+            dr.add("", facts)
+        if not full and len(groups) > 5:
+            dr.add("", [f"+{len(groups) - 5 + v.get('mine_more', 0)} more programs of yours on the page"])
+    elif procs and procs["answer"] == UNREADABLE:
+        dr.add("Burning", [_said(procs, full, "processes")])
+    lis = _row(b, "listening")
+    if lis and lis["answer"] == VALUE:
+        mine = lis["value"].get("mine", [])
+        if full:
+            dr.each("Listening", [f"{r['port']} {r['scope']} " + (clean(r["program"]) if r.get("program")
+                                                                   else clean(r.get("why", "")))
+                                  for r in mine])
+            if lis["value"].get("others"):
+                dr.add("", [f"{lis['value']['others']} of other accounts"])
+        else:
+            scopes = {}
+            for r in mine:
+                scopes[r["scope"]] = scopes.get(r["scope"], 0) + 1
+            items = [f"{len(mine)} of yours"] + [f"{n} {s}" for s, n in sorted(scopes.items())]
+            if lis["value"].get("others"):
+                items.append(f"{lis['value']['others']} of other accounts")
+            dr.add("Listening", items)
+    elif lis and lis["answer"] == UNREADABLE:
+        dr.add("Listening", [_said(lis, full, "listening servers")])
+    jobs = _row(b, "jobs")
+    if jobs and jobs["answer"] == VALUE:
+        v = jobs["value"]
+        if full:
+            dr.each("Jobs", [f"{clean(j.get('schedule') or 'schedule not read')} "
+                             f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, yours)"
+                             for j in v.get("mine", [])] +
+                    [f"{clean(j.get('schedule') or 'schedule not read')} "
+                     f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, the system's)"
+                     for j in v.get("system", [])])
+            if v.get("others"):
+                dr.add("", [f"{v['others']} of other accounts"])
+        else:
+            items = [f"{len(v.get('mine', []))} of yours", f"{len(v.get('system', []))} of the system"]
+            if v.get("others"):
+                items.append(f"{v['others']} of other accounts")
+            dr.add("Jobs", items)
+    elif jobs and jobs["answer"] == UNREADABLE:
+        dr.add("Jobs", [_said(jobs, full, "jobs")])
+
+
+def _age(snap, now, interval):
+    age = now - snap.get("at", now)
+    return f"as of {human_time(age)} ago" + (", old" if age > 3 * interval else "")
+
+
+def _one_line(snap, width, now, interval):
+    m, h, b = (snap.get("panels", {}).get(k, {}) for k in ("machine", "heat", "burning"))
+    items = []
+    up, busy, load, mem, fs = (_row(m, k) for k in ("uptime", "cpu_busy", "load", "memory", "filesystems"))
+    if up and up["answer"] == VALUE:
+        items.append(f"up {human_time(up['value'])}")
+    if busy and busy["answer"] == VALUE:
+        items.append(f"CPU {_num(busy['value']['total'])}%")
+    elif busy and busy["answer"] == UNREADABLE:
+        items.append("CPU busy could not be read")
+    if load and load["answer"] == VALUE:
+        items.append(f"load {_num(load['value'][0], 2)}")
+    if mem and mem["answer"] == VALUE and mem["value"].get("total"):
+        items.append(f"memory {_num(100 * mem['value']['used'] / mem['value']['total'])}%")
+    elif mem and mem["answer"] == UNREADABLE:
+        items.append("memory could not be read")
+    if fs and fs["answer"] == VALUE:
+        root = [f for f in fs["value"] if f.get("mount") == "/" and f.get("size")]
+        if root:
+            items.append(f"/ {_num(100 * (root[0]['size'] - root[0].get('free', 0)) / root[0]['size'])}%")
+    t = _row(h, "temperatures")
+    if t and t["answer"] == VALUE:
+        temps = sorted((x for x in t["value"] if x.get("c") is not None), key=lambda x: -x["c"])
+        if temps:
+            band, whose = heat_band(temps[0]["c"], temps[0].get("max"), temps[0].get("crit"))
+            items.append(f"hottest {_num(temps[0]['c'])} C {band}")
+    p = _row(b, "processes")
+    if p and p["answer"] == VALUE and p["value"].get("mine"):
+        top = p["value"]["mine"][0]
+        items.append(f"top {clean(top['program'])}" + (f" {_num(top['cpu_now'])}%" if top.get("cpu_now") is not None else ""))
+    return [fit("", items, width, _age(snap, now, interval))]
+
+
+def draw(snap, size="compact", width=80, now=None, interval=INTERVAL):
+    """G8: the snapshot as lines of text, in one of three sizes, none wider than width. Reads nothing but `snap`."""
+    now = time.time() if now is None else now
+    width = max(10, int(width))
+    if size == "line":
+        return _one_line(snap, width, now, interval)
+    dr = _Drawing(width, size == "full")
+    panels = snap.get("panels", {})
+    dr.lines.append(fit("", ["Machine Dashboard"], width, _age(snap, now, interval)))
+    _machine(panels.get("machine", {}), dr, size)
+    _heat(panels.get("heat", {}), dr, size)
+    _burning(panels.get("burning", {}), dr, size)
+    return [ln for ln in dr.lines if ln.strip()]
+
+
+def show(root="/", folder=None, size="compact", width=None, now=None, path=None, interval=INTERVAL):
+    """G8.1: one collector run (fresh or busy leaves the snapshot as it is), then the drawing. (exit code, lines)."""
+    import shutil as _sh
+    folder = folder or state_folder()
+    word = collect(root, folder, interval=interval, now=now, path=path)
+    snap = read_json(os.path.join(folder, "snapshot.json"))
+    if not isinstance(snap, dict):
+        return 1, [f"no snapshot yet (the collector said: {word})"]
+    if snap.get("format") != FORMAT:
+        return 1, [f"the snapshot is in format {clean(snap.get('format'))}; this tool reads format {FORMAT}"]
+    if width is None:
+        width = _sh.get_terminal_size((80, 24)).columns
+    return 0, draw(snap, size, width, now, interval)
+
+
 def main(argv):
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
@@ -1521,7 +1909,21 @@ def main(argv):
         print({"refused": "refused: the state folder is not yours, or whose it is could not be read; nothing was written",
                "unlocked": "unlocked: the lock could not be taken (the log says why); nothing was read"}.get(word, word))
         return 0 if word in ("fresh", "busy", "written") else 1
-    print(f"{NAME}: the commands are --version and collect; the rest is not built yet (see DNA-STRAND-MASTER-PLAN.md)")
+    if argv[1:2] == ["show"]:
+        args = argv[2:]
+        size = "line" if "--line" in args else "full" if "--full" in args else "compact"
+        width = None
+        if "--width" in args:
+            i = args.index("--width")
+            if i + 1 >= len(args) or not args[i + 1].isdigit():
+                print("show: --width takes a number of columns")
+                return 2
+            width = int(args[i + 1])
+        code, lines = show(size=size, width=width)
+        print("\n".join(lines))
+        return code
+    print(f"{NAME}: the commands are --version, collect and show [--line | --full] [--width N]; the rest is not built "
+          "yet (see DNA-STRAND-MASTER-PLAN.md)")
     return 2
 
 

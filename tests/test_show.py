@@ -1,0 +1,233 @@
+"""G8: the terminal view, drawn from a planted snapshot only."""
+import json
+import os
+import sys
+import tempfile
+import unicodedata
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+import dashboard as d  # noqa: E402
+
+T0 = 1_800_000_000.0
+GiB = 2 ** 30
+TOUCHED = []
+WATCH = [False]
+
+
+def _hook(event, args):
+    if WATCH[0] and event in ("open", "os.listdir", "os.scandir", "subprocess.Popen", "os.exec", "os.posix_spawn",
+                              "socket.connect", "os.readlink"):
+        TOUCHED.append((event, str(args[0]) if args else ""))
+
+
+sys.addaudithook(_hook)
+
+
+def row(value=None, answer="value", why=""):
+    return {"answer": answer, "value": value, "why": why, "at": T0}
+
+
+def planted(**over):
+    """A snapshot as the collector writes one, with every panel filled."""
+    machine = {
+        "identity": row({"system": "Planted Linux 1.0", "kernel": "6.0.0-planted", "maker": "Maker", "model": "Box 9",
+                         "kind": "desktop", "virtual": False}),
+        "uptime": row(3 * 86400 + 4 * 3600 + 120.0),
+        "cpu": row({"models": ["Planted CPU 9000"], "logical": 24}),
+        "load": row([1.25, 0.9, 0.8]),
+        "memory": row({"total": 64 * GiB, "used": 16 * GiB, "swap_total": 8 * GiB, "swap_used": 0}),
+        "pressure": row({"cpu": 2.5, "memory": 0.0, "io": 0.1}),
+        "filesystems": row([{"mount": "/", "type": "ext4", "answer": "value", "size": 1000 * GiB, "free": 400 * GiB},
+                            {"mount": "/data", "type": "xfs", "answer": "value", "size": 4000 * GiB, "free": 3000 * GiB},
+                            {"mount": "/mnt/nas", "type": "nfs4", "answer": "value", "network": True, "measured": False},
+                            {"mount": "/mnt/locked", "type": "ext4", "answer": "could not be read"}]),
+        "drives": row([{"name": "nvme0n1", "model": "Planted SSD", "virtual": False, "spins": False}]),
+        "links": row([{"name": "eth0", "state": "up", "speed_mbps": 1000, "wifi": False},
+                      {"name": "wlan0", "state": "down", "speed_mbps": None, "wifi": True}]),
+        "power": row(None, "not present", "no battery and no mains entry"),
+        "gpus": row([{"source": "nvidia-smi", "vendor": "NVIDIA", "name": "Planted GPU 90", "busy": 14.0,
+                      "vram_used": 3 * GiB, "vram_total": 32 * GiB, "temp_c": 42.0, "tlimit_c": 48.0,
+                      "max_operating_tlimit_c": 0.0, "shutdown_tlimit_c": -5.0}]),
+        "cpu_busy": dict(row({"total": 12.5, "cores": [10.0] * 24}), window_s=5.0),
+        "disk_rates": dict(row({"nvme0n1": [1024 * 1024, 2 * 1024 * 1024]}), window_s=5.0),
+        "net_rates": dict(row({"eth0": [500 * 1024, 20 * 1024]}), window_s=5.0),
+    }
+    heat = {
+        "temperatures": row([{"chip": "coretemp", "label": "Package id 0", "answer": "value", "c": 77.0, "max": 85.0,
+                              "crit": 105.0},
+                             {"chip": "acpitz", "label": "acpitz 1", "answer": "value", "c": 72.0},
+                             {"chip": "coretemp", "label": "Core 0", "answer": "value", "c": 52.0, "max": 85.0}]),
+        "drives": row([{"chip": "nvme", "label": "Composite", "answer": "value", "c": 43.9, "max": 85.9, "crit": 87.9}]),
+        "zones": row([{"zone": "acpitz", "answer": "value", "c": 27.8, "trips": [{"type": "critical", "c": 110.0}]}]),
+        "fans": row([{"chip": "nct", "label": "fan 1", "answer": "value", "rpm": 0.0, "share": None},
+                     {"chip": "nct", "label": "fan 2", "answer": "value", "rpm": 1200.0, "share": 40.0}]),
+        "throttling": row({"core_events": 0, "package_events": 0, "throttled": False}),
+    }
+    groups = [{"program": f"prog{i}", "count": i + 1, "cpu_now": float(50 - i), "cpu_since_start": 1.0,
+               "memory": (i + 1) * 100 * 2 ** 20, "oldest_s": 2 * 86400.0, "with_terminal": 0,
+               "started_by": {"app": i + 1}, "long_with_no_terminal": 1 if i == 0 else 0, "left_by_starter": 0}
+              for i in range(12)]
+    burning = {
+        "processes": row({"total": 400, "zombies": 2, "mine": groups, "mine_more": 0,
+                          "others": {"accounts": 3, "by_program": {"sshd": 2, "postgres": 5}}}),
+        "listening": row({"mine": [{"port": 8080, "scope": "loopback", "program": "node"},
+                                   {"port": 3000, "scope": "all interfaces", "program": "prog1"},
+                                   {"port": 9000, "scope": "loopback", "program": None,
+                                    "why": "program could not be named"}], "others": 2}),
+        "jobs": row({"mine": [{"schedule": "*/5 * * * *", "program": "backup.sh", "from": "your crontab"}],
+                     "system": [{"schedule": "daily", "program": "logrotate", "from": "cron"},
+                                {"schedule": "weekly", "program": "fstrim", "from": "timer"}], "others": 1}),
+    }
+    snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+            "panels": {"machine": machine, "heat": heat, "burning": burning}}
+    for k, v in over.items():
+        panel, name = k.split("__")
+        snap["panels"][panel][name] = v
+    return snap
+
+
+def cells(line):
+    return sum(2 if unicodedata.east_asian_width(c) in "WF" else 1 for c in line)
+
+
+def draw(snap, size="compact", width=100, now=T0 + 2):
+    return d.draw(snap, size=size, width=width, now=now)
+
+
+class Show(unittest.TestCase):
+    def test_G8_1_the_drawing_reads_the_snapshot_and_nothing_else(self):
+        snap = planted()
+        del TOUCHED[:]
+        WATCH[0] = True
+        try:
+            for size in ("line", "compact", "full"):
+                draw(snap, size)
+        finally:
+            WATCH[0] = False
+        self.assertEqual(TOUCHED, [])  # no file, folder, program or socket: the snapshot it was handed only
+
+    def test_G8_1_no_snapshot_or_an_unknown_format_is_said_in_one_line(self):
+        folder = os.path.join(tempfile.mkdtemp(), "state")
+        real = d.collect
+        try:
+            d.collect = lambda *a, **k: "busy"  # another run holds the lock and has written nothing yet
+            code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
+            self.assertEqual((code, lines), (1, ["no snapshot yet (the collector said: busy)"]))
+            os.makedirs(folder, exist_ok=True)
+            with open(os.path.join(folder, "snapshot.json"), "w") as f:
+                json.dump(dict(planted(), format=99), f)
+            code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
+            self.assertEqual((code, lines), (1, [f"the snapshot is in format 99; this tool reads format {d.FORMAT}"]))
+            with open(os.path.join(folder, "snapshot.json"), "w") as f:
+                json.dump(planted(), f)
+            code, lines = d.show(tempfile.mkdtemp(), folder, now=T0 + 1, size="line", width=80)
+            self.assertEqual((code, len(lines)), (0, 1))
+        finally:
+            d.collect = real
+
+    def test_G8_1_show_runs_the_collector_on_the_root_it_is_handed(self):
+        root = tempfile.mkdtemp()
+        os.makedirs(os.path.join(root, "proc"))
+        with open(os.path.join(root, "proc/uptime"), "w") as f:
+            f.write("7200.0 1.0\n")
+        code, lines = d.show(root, os.path.join(tempfile.mkdtemp(), "state"), now=T0, path="")
+        self.assertEqual(code, 0)
+        self.assertIn("up 2h 0m", "\n".join(lines))
+
+    def test_G8_2_three_sizes_from_one_snapshot(self):
+        snap = planted()
+        one, compact, full = (draw(snap, s, 120) for s in ("line", "compact", "full"))
+        self.assertEqual(len(one), 1)
+        self.assertIn("CPU 12%", one[0])
+        self.assertTrue(4 < len(compact) < 30, len(compact))
+        self.assertGreater(len(full), len(compact))
+        c, f = "\n".join(compact), "\n".join(full)
+        for i in range(5):
+            self.assertIn(f"prog{i}", c)  # the busiest first
+        self.assertNotIn("prog11", c)
+        for name in ("prog11", "/data", "Core 0", "fan 2", "logrotate", "8080", "9000", "nvme0n1"):
+            self.assertIn(name, f)
+
+    def test_G8_3_no_line_is_wider_than_the_width_and_no_word_is_cut(self):
+        snap = planted()
+        snap["panels"]["machine"]["identity"]["value"]["model"] = "全角の名前 Box"  # wide characters count two
+        whole = set()
+        for size in ("line", "compact", "full"):
+            for line in draw(snap, size, 10_000):
+                whole.update(line.split())
+        for size in ("line", "compact", "full"):
+            for width in range(20, 161, 7):
+                lines = draw(snap, size, width)
+                self.assertTrue(lines)
+                for line in lines:
+                    self.assertLessEqual(cells(line), width, (size, width, line))
+                    for word in line.split():
+                        self.assertTrue(word in whole or word in ("more", "on", "the", "page") or
+                                        (word.startswith("+") and word[1:].isdigit()), (size, width, word))
+        narrow = "\n".join(draw(snap, "compact", 40))
+        self.assertRegex(narrow, r"\+[0-9]+ more")
+        self.assertEqual(d.fit("a head of many words", [], 11), "a head of")  # whole words only, never "a head of m"
+        self.assertEqual(d.fit("", ["one item"], 4), "+1")  # an item wider than the line is dropped and counted
+
+    def test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out(self):
+        snap = planted(machine__memory=row(None, "could not be read", "/proc/meminfo: permission refused"),
+                       machine__cpu_busy=dict(row(None, "could not be read",
+                                                  "CPU busy needs two readings at least 3 s apart"), window_s=None))
+        compact, full = "\n".join(draw(snap, width=200)), "\n".join(draw(snap, "full", 160))
+        self.assertRegex(compact, r"Memory +could not be read")
+        self.assertIn("CPU busy could not be read", compact)
+        self.assertIn("/proc/meminfo: permission refused", full)
+        self.assertNotIn("CPU 0%", "\n".join(draw(snap, "line")))
+        self.assertIn("CPU busy could not be read", "\n".join(draw(snap, "line", 200)))
+        for text in (compact, full):
+            self.assertNotIn("Power", text)  # not present: not laid out
+            self.assertNotIn("Battery", text)
+            self.assertIn("/mnt/locked could not be read", text)
+            self.assertIn("/mnt/nas network share, not measured", text)
+
+    def test_G8_5_the_age_is_always_drawn_and_an_old_snapshot_says_so(self):
+        snap = planted()
+        for size in ("line", "compact", "full"):
+            self.assertIn("as of 2 s ago", "\n".join(draw(snap, size, 200)))
+            old = "\n".join(draw(snap, size, 200, now=T0 + 3 * d.INTERVAL + 1))
+            self.assertIn("as of 16 s ago, old", old)
+        self.assertIn("as of 2 s ago", draw(snap, "line", 20)[0])  # the age is the last thing dropped
+        self.assertEqual(draw(snap, "line", 14), ["as of 2 s ago"])
+        self.assertIn("as of 3h 0m ago, old", draw(snap, "line", 60, now=T0 + 3 * 3600)[0])
+
+    def test_G8_6_a_planted_escape_in_a_name_is_never_drawn(self):
+        bad = "\x1b]0;title\x07ev\x1b[2Jil‮name\x9b"
+        snap = planted()
+        snap["panels"]["burning"]["processes"]["value"]["mine"][0]["program"] = bad
+        snap["panels"]["machine"]["filesystems"]["value"][0]["mount"] = "/m" + bad
+        snap["panels"]["heat"]["temperatures"]["value"][0]["label"] = bad
+        snap["panels"]["machine"]["identity"]["value"]["system"] = bad
+        snap["panels"]["machine"]["memory"] = row(None, "could not be read", bad)
+        for size in ("line", "compact", "full"):
+            text = "\n".join(draw(snap, size, 300))
+            self.assertIn("evilname", text.replace("]0;title", "").replace("[2J", ""))
+            for ch in text:
+                self.assertFalse(ch != "\n" and unicodedata.category(ch).startswith("C"), (size, repr(ch)))
+
+    def test_G8_7_facts_not_verdicts(self):
+        text = "\n".join(draw(planted(), "full", 200))
+        self.assertIn("77 C warm (its own limit)", text)  # 8 degrees under its own 85
+        self.assertIn("72 C warm (our bands)", text)  # no limit of its own: our fixed bands, said so
+        self.assertIn("2 defunct", text)
+        self.assertIn("1 running a day or more with no terminal", text)
+        for word in ("safe", "clean", "protected", "no issues", "zombie", "rogue", "malware", "suspicious", "orphan",
+                     "stuck", "leak", "healthy"):
+            self.assertNotIn(word, text.lower())
+
+
+def tearDownModule():
+    machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
+if __name__ == "__main__":
+    import finish
+    finish.main()
