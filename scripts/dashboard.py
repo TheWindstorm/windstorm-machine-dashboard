@@ -812,6 +812,140 @@ def throttling(before, now_counts):
     return Answer(VALUE, {"core_events": d[0], "package_events": d[1], "throttled": sum(d) > 0})
 
 
+# ---------------------------------------------------------------- G5 Burning now (Linux)
+
+COMM_LIMIT = 15        # the kernel cuts a program's short name at 15 bytes
+TOP_PROGRAMS = 40      # groups kept in the snapshot, the busiest first; the rest are counted
+LONG_RUN_S = 86400.0   # "running long" is a day or more: a fact with its number, never a verdict
+
+
+def started_by(cgroup_text):
+    """Who started a process, from its control group: a service, your services, a login session, an app, a
+    container or a virtual machine. Read from the unified (v2) line; other on anything else."""
+    path = ""
+    for line in cgroup_text.split("\n"):
+        if line.startswith("0::"):
+            path = line[3:].strip()
+    if not path:
+        return "other"
+    low = path.lower()
+    if any(k in low for k in ("docker", "containerd", "libpod", "kubepods", "/lxc", "podman")):
+        return "container"
+    if "machine.slice" in low or "machine-qemu" in low:
+        return "virtual machine"
+    if low.startswith("/system.slice/"):
+        return "service"
+    if "/user@" in low and ".service/" in low:
+        tail = low.split(".service/", 1)[1]
+        if tail.startswith("app.slice/") or tail.startswith("app-"):
+            return "app"
+        if tail.startswith("session.slice/"):
+            return "login session"
+        return "your services"
+    if "/session-" in low and low.endswith(".scope"):
+        return "login session"
+    return "other"
+
+
+def _status(root, pid):
+    """Name and real uid from /proc/PID/status: the two facts read of every process."""
+    a = read_text(root, f"/proc/{pid}/status")
+    if a.kind != VALUE:
+        return None, None
+    name = uid = None
+    for line in a.value.split("\n"):
+        if line.startswith("Name:"):
+            name = line[5:].strip()
+        elif line.startswith("Uid:"):
+            f = line[4:].split()
+            uid = int(f[0]) if f and f[0].isdigit() else None
+        if name is not None and uid is not None:
+            break
+    return name, uid
+
+
+def _program_name(root, pid, comm):
+    """G5.1: the short name; the program file's name only where the short name was cut at 15 bytes and the file's
+    name begins with it (a program file named by its version, such as "2.1.332", never replaces its name)."""
+    if len(comm.encode()) < COMM_LIMIT:
+        return comm
+    try:
+        exe = os.path.basename(os.readlink(os.path.join(root, f"proc/{pid}/exe")))
+    except OSError:
+        return comm
+    exe = exe[:-len(" (deleted)")] if exe.endswith(" (deleted)") else exe
+    return exe if exe.startswith(comm) else comm
+
+
+def read_processes(root, uid, before=None, seconds=None, hz=100, page=4096):
+    """G5.1, G5.4: what is running, grouped by program name. The person's own processes (their uid): CPU now (from
+    two readings), CPU since start, memory, age, a terminal or none, who started them, and the facts of G5.4. Every
+    other account's processes: counted by program name, and nothing else of them is read (INV3). Never a command
+    line, an environment or an open file (INV2). Returns (Answer, ticks to keep for the next run)."""
+    names = list_dir(root, "/proc")
+    if names is None:
+        return Answer(NOT_PRESENT, why="no /proc"), {}
+    up = read_uptime(root)
+    if up.kind != VALUE:
+        return Answer(UNREADABLE, why="no uptime: the ages could not be worked out"), {}
+    groups, others, accounts, zombies, total, ticks = {}, {}, set(), 0, 0, {}
+    rate_ok = before is not None and seconds is not None and seconds >= MIN_WINDOW
+    for n in names:
+        if not n.isdigit():
+            continue
+        name, owner = _status(root, n)
+        if name is None:
+            continue  # it ended between the list and the read
+        total += 1
+        if owner != uid:
+            others[name] = others.get(name, 0) + 1
+            accounts.add(owner)
+            continue
+        a = read_text(root, f"/proc/{n}/stat")
+        if a.kind != VALUE or ")" not in a.value:
+            continue
+        comm = a.value[a.value.index("(") + 1:a.value.rindex(")")]
+        f = a.value[a.value.rindex(")") + 2:].split()
+        try:
+            state, ppid, tty = f[0], int(f[1]), int(f[4])
+            cpu, start, rss = int(f[11]) + int(f[12]), int(f[19]), int(f[21]) * page
+        except (IndexError, ValueError):
+            continue
+        if state == "Z":
+            zombies += 1
+        key = f"{n}:{start}"
+        ticks[key] = [cpu]
+        age = max(0.0, up.value - start / hz)
+        prog = _program_name(root, n, comm)
+        g = groups.setdefault(prog, {"program": prog, "count": 0, "cpu_now": 0.0 if rate_ok else None,
+                                     "cpu_since_start": 0.0, "memory": 0, "oldest_s": 0.0, "with_terminal": 0,
+                                     "started_by": {}, "long_with_no_terminal": 0, "left_by_starter": 0})
+        g["count"] += 1
+        g["memory"] += rss
+        g["oldest_s"] = max(g["oldest_s"], round(age, 1))
+        g["cpu_since_start"] += (cpu / hz) / age * 100.0 if age > 0 else 0.0
+        if rate_ok and key in before:
+            g["cpu_now"] += max(0, cpu - before[key][0]) / hz / seconds * 100.0
+        if tty:
+            g["with_terminal"] += 1
+        c = read_text(root, f"/proc/{n}/cgroup")
+        by = started_by(c.value) if c.kind == VALUE else "other"
+        g["started_by"][by] = g["started_by"].get(by, 0) + 1
+        if not tty and age >= LONG_RUN_S:
+            g["long_with_no_terminal"] += 1
+        if ppid == 1 and by not in ("service", "your services", "container", "virtual machine"):
+            g["left_by_starter"] += 1
+    mine = sorted(groups.values(), key=lambda g: (-(g["cpu_now"] or 0), -g["cpu_since_start"], -g["memory"], g["program"]))
+    for g in mine:
+        g["cpu_since_start"] = round(g["cpu_since_start"], 1)
+        if g["cpu_now"] is not None:
+            g["cpu_now"] = round(g["cpu_now"], 1)
+    value = {"total": total, "zombies": zombies, "mine": mine[:TOP_PROGRAMS], "mine_more": max(0, len(mine) - TOP_PROGRAMS),
+             "others": {"accounts": len(accounts), "by_program": dict(sorted(others.items(), key=lambda kv: (-kv[1], kv[0])))}}
+    why = "" if rate_ok else "CPU now needs two readings at least three seconds apart"
+    return Answer(VALUE, value, why=why), ticks
+
+
 # ---------------------------------------------------------------- G2 The collector and its snapshot
 
 NAME = "windstorm-machine-dashboard"
@@ -973,12 +1107,21 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         clear_litter(counters_path)
         started = time.monotonic()
         rows, keep, window = collect_machine(root, read_json(counters_path), now, folder, path)
+        procs_before = (read_json(counters_path) or {}).get("procs")
+        try:
+            procs, procs_ticks = read_processes(root, os.getuid(), procs_before if isinstance(procs_before, dict) else None,
+                                                window, os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"))
+        except Exception as e:  # noqa: BLE001  G2.9: its own row's answer, never the run's end
+            procs, procs_ticks = Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})"), {}
+        if keep.get("at") == now:
+            keep["procs"] = procs_ticks
         heat = {"temperatures": fenced(read_temperatures, root),
                 "drives": fenced(read_drive_temperatures, root, folder, now),
                 "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
         snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,
                 "panels": {"machine": {k: a.as_dict() for k, a in rows.items()},
-                           "heat": {k: a.as_dict() for k, a in heat.items()}}}
+                           "heat": {k: a.as_dict() for k, a in heat.items()},
+                           "burning": {"processes": procs.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         snap["took_s"] = round(time.monotonic() - started, 3)
