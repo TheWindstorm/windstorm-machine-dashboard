@@ -469,6 +469,189 @@ def read_power(root):
     return Answer(VALUE, {"batteries": batteries, "mains": mains})
 
 
+# ---------------------------------------------------------------- G4 Heat (Linux)
+
+DRIVE_CHIPS = ("nvme", "drivetemp")   # reading these is a command to the drive (G4.4)
+DRIVE_CACHE_S = 120.0
+# Our own bands, used only where a part reports no limit of its own, and then named as ours (G4.3).
+OUR_BANDS_C = (70.0, 85.0)
+
+
+def _num_file(root, path, scale=1.0):
+    """A number file: (Answer kind, number or None)."""
+    a = read_text(root, path)
+    if a.kind != VALUE:
+        return a.kind, None
+    try:
+        return VALUE, int(a.value.strip()) / scale
+    except ValueError:
+        return UNREADABLE, None
+
+
+def _hwmon_chips(root):
+    names = list_dir(root, "/sys/class/hwmon")
+    if names is None:
+        return None
+    chips = []
+    for n in names:
+        if n.startswith("hwmon") and n[5:].isdigit():
+            chips.append((int(n[5:]), n, _first_line(root, f"/sys/class/hwmon/{n}/name") or n))
+    return [c[1:] for c in sorted(chips)]
+
+
+def _numbered(names, prefix, suffix):
+    out = []
+    for n in names or ():
+        if n.startswith(prefix) and n.endswith(suffix) and n[len(prefix):-len(suffix)].isdigit():
+            out.append(int(n[len(prefix):-len(suffix)]))
+    return sorted(out)
+
+
+def _temps_of(root, folder, chip):
+    out = []
+    files = list_dir(root, f"/sys/class/hwmon/{folder}") or []
+    for i in _numbered(files, "temp", "_input"):
+        base = f"/sys/class/hwmon/{folder}/temp{i}"
+        kind, c = _num_file(root, base + "_input", 1000.0)
+        row = {"chip": chip, "label": _first_line(root, base + "_label") or f"{chip} {i}", "answer": kind, "c": c}
+        for lim in ("max", "crit", "emergency"):
+            if f"temp{i}_{lim}" in files:
+                k, v = _num_file(root, f"{base}_{lim}", 1000.0)
+                row[lim] = v if k == VALUE and v and v > 0 else None
+        out.append(row)
+    return out
+
+
+def read_temperatures(root):
+    """G4.1: every temperature the hardware monitors report, each with the limits that part reports of its own.
+    Drives are left to read_drive_temperatures (G4.4). A sensor that refuses its read is listed as could not be
+    read, never as zero."""
+    chips = _hwmon_chips(root)
+    if chips is None:
+        return Answer(NOT_PRESENT, why="no /sys/class/hwmon")
+    out = []
+    for folder, chip in chips:
+        if chip not in DRIVE_CHIPS:
+            out.extend(_temps_of(root, folder, chip))
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="no temperature in /sys/class/hwmon")
+
+
+def read_drive_temperatures(root, state, now):
+    """G4.4: a drive's temperature is a command to the drive, so one reader at a time and at most every two
+    minutes: inside that time the saved answer is handed back with the time it was read. `state` is the folder
+    the saved answer lives in (the collector's own, under its lock)."""
+    path = os.path.join(state, "drive-temperatures.json")
+    saved = read_json(path)
+    if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and 0 <= now - saved["at"] < DRIVE_CACHE_S:
+        a = saved.get("answer") or {}
+        return Answer(a.get("answer", UNREADABLE), a.get("value"), a.get("why", ""), at=saved["at"])
+    chips = _hwmon_chips(root)
+    if chips is None:
+        a = Answer(NOT_PRESENT, why="no /sys/class/hwmon", at=now)
+    else:
+        out = []
+        for folder, chip in chips:
+            if chip in DRIVE_CHIPS:
+                out.extend(_temps_of(root, folder, chip))
+        a = Answer(VALUE, out, at=now) if out else Answer(NOT_PRESENT, why="no drive reports a temperature", at=now)
+    write_whole(path, json.dumps({"at": now, "answer": a.as_dict()}))
+    return a
+
+
+def heat_band(c, max_c=None, crit_c=None):
+    """G4.3: how near a part is to ITS OWN limit: (band, whose bands). Our fixed bands only where it reports none."""
+    if c is None:
+        return None, None
+    limit = max_c or crit_c
+    if limit:
+        if crit_c and c >= crit_c:
+            return "critical", "its own"
+        if c >= limit:
+            return "hot", "its own"
+        return ("warm" if c >= limit - 10 else "ok"), "its own"
+    warm, hot = OUR_BANDS_C
+    return ("hot" if c >= hot else "warm" if c >= warm else "ok"), "ours"
+
+
+def read_zones(root):
+    """G4.2: the firmware's thermal zones, each with its temperature and the trip points it names."""
+    names = list_dir(root, "/sys/class/thermal")
+    if names is None:
+        return Answer(NOT_PRESENT, why="no /sys/class/thermal")
+    out = []
+    for i in _numbered([n + "_" for n in names], "thermal_zone", "_"):
+        base = f"/sys/class/thermal/thermal_zone{i}"
+        kind, c = _num_file(root, base + "/temp", 1000.0)
+        trips = []
+        files = list_dir(root, base) or []
+        for t in _numbered(files, "trip_point_", "_type"):
+            ttype = _first_line(root, f"{base}/trip_point_{t}_type")
+            k, tc = _num_file(root, f"{base}/trip_point_{t}_temp", 1000.0)
+            if ttype in ("critical", "hot", "passive") and k == VALUE and tc and tc > 0:
+                trips.append({"type": ttype, "c": tc})
+        out.append({"zone": _first_line(root, base + "/type") or f"zone {i}", "answer": kind, "c": c, "trips": trips})
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="no thermal zones")
+
+
+def read_fans(root):
+    """G4.6: every fan the hardware monitors report, in rpm, and as a share of its own range where it names one.
+    Cooling devices that are not fans are not fans."""
+    chips = _hwmon_chips(root)
+    if chips is None:
+        return Answer(NOT_PRESENT, why="no /sys/class/hwmon")
+    out = []
+    for folder, chip in chips:
+        files = list_dir(root, f"/sys/class/hwmon/{folder}") or []
+        for i in _numbered(files, "fan", "_input"):
+            base = f"/sys/class/hwmon/{folder}/fan{i}"
+            kind, rpm = _num_file(root, base + "_input")
+            lo = _num_file(root, base + "_min")[1] if f"fan{i}_min" in files else None
+            hi = _num_file(root, base + "_max")[1] if f"fan{i}_max" in files else None
+            share = round(100.0 * (rpm - (lo or 0)) / (hi - (lo or 0)), 1) if (
+                rpm is not None and hi and hi > (lo or 0)) else None
+            out.append({"chip": chip, "label": _first_line(root, base + "_label") or f"{chip} fan {i}",
+                        "answer": kind, "rpm": rpm, "share": share})
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="no fan reports its speed")
+
+
+def throttle_counters(root):
+    """The CPU's own counts of thermal throttling events, summed over cores: {"all": (core events, package events)}.
+    Not present where the CPU keeps none (not every maker, and not in a virtual machine)."""
+    names = list_dir(root, "/sys/devices/system/cpu")
+    if names is None:
+        return Answer(NOT_PRESENT, why="no /sys/devices/system/cpu")
+    core = pkg = 0
+    seen = False
+    for i in _numbered([n + "_" for n in names], "cpu", "_"):
+        base = f"/sys/devices/system/cpu/cpu{i}/thermal_throttle"
+        for name, add in (("core_throttle_count", "core"), ("package_throttle_count", "pkg")):
+            k, v = _num_file(root, f"{base}/{name}")
+            if k == NOT_PRESENT:
+                continue
+            if k != VALUE:
+                return Answer(UNREADABLE, why=f"{base}/{name}: could not be read")
+            seen = True
+            if add == "core":
+                core += int(v)
+            else:
+                pkg += int(v)
+    if not seen:
+        return Answer(NOT_PRESENT, why="the CPU keeps no throttling counts here")
+    return Answer(VALUE, {"all": (core, pkg)})
+
+
+def throttling(before, now_counts):
+    """G4.7: throttling since the last run: the events the CPU counted between the two readings."""
+    if now_counts.kind != VALUE:
+        return now_counts
+    if before is None or before.kind != VALUE or "all" not in before.value:
+        return Answer(UNREADABLE, why="one reading so far: the next run says whether it throttled since")
+    d = [n - b for n, b in zip(now_counts.value["all"], before.value["all"])]
+    if min(d) < 0:
+        return Answer(UNREADABLE, why="the throttling counts went back (a restart between the readings)")
+    return Answer(VALUE, {"core_events": d[0], "package_events": d[1], "throttled": sum(d) > 0})
+
+
 # ---------------------------------------------------------------- G2 The collector and its snapshot
 
 NAME = "windstorm-machine-dashboard"
@@ -544,7 +727,8 @@ def collect_machine(root, saved, now):
             "load": read_load(root), "memory": read_memory(root), "pressure": read_pressure(root),
             "filesystems": read_filesystems(root), "drives": read_drives(root), "links": read_links(root),
             "power": read_power(root)}
-    counters = {"cpu": cpu_counters(root), "disk": disk_counters(root), "net": net_counters(root)}
+    counters = {"cpu": cpu_counters(root), "disk": disk_counters(root), "net": net_counters(root),
+                "throttle": throttle_counters(root)}
     then = (saved or {}).get("at")
     window = (now - then) if isinstance(then, (int, float)) else None
     old = window is not None and window > MAX_WINDOW
@@ -554,6 +738,7 @@ def collect_machine(root, saved, now):
         Answer(UNREADABLE, why=f"the two readings are {win:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
     rows["disk_rates"] = disk_rates(before["disk"], counters["disk"], win, rows["drives"])
     rows["net_rates"] = net_rates(before["net"], counters["net"], win, rows["links"])
+    rows["throttling"] = throttling(before["throttle"], counters["throttle"])
     if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
         keep = saved  # too close: keep the older readings, so the next run has a window of at least MIN_WINDOW
     else:
@@ -592,8 +777,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False):
         clear_litter(counters_path)
         started = time.monotonic()
         rows, keep, window = collect_machine(root, read_json(counters_path), now)
+        heat = {"temperatures": read_temperatures(root), "drives": read_drive_temperatures(root, folder, now),
+                "zones": read_zones(root), "fans": read_fans(root), "throttling": rows.pop("throttling")}
         snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,
-                "panels": {"machine": {k: a.as_dict() for k, a in rows.items()}}}
+                "panels": {"machine": {k: a.as_dict() for k, a in rows.items()},
+                           "heat": {k: a.as_dict() for k, a in heat.items()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         snap["took_s"] = round(time.monotonic() - started, 3)
