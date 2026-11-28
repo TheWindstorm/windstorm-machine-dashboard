@@ -220,6 +220,16 @@ class Show(unittest.TestCase):
             for ch in text:
                 self.assertFalse(ch != "\n" and unicodedata.category(ch).startswith("C"), (size, repr(ch)))
 
+    def test_G8_3_an_empty_fact_leaves_no_gap_in_a_line(self):
+        snap = planted()
+        snap["panels"]["machine"]["identity"]["value"].update(kind="", virtual=True)  # a guest that names no kind
+        for size in ("compact", "full"):
+            text = "\n".join(draw(snap, size, 200))
+            self.assertIn("Box 9 · (virtual)", text, size)
+            for ln in text.split("\n"):
+                self.assertNotIn("·  ", ln.strip(), size)
+                self.assertNotIn(" · · ", ln, size)
+
     def test_G8_7_facts_not_verdicts(self):
         text = "\n".join(draw(planted(), "full", 200))
         self.assertIn("77 C warm (its own limit)", text)  # 8 degrees under its own 85

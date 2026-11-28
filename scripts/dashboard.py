@@ -2095,7 +2095,7 @@ def _machine(m, dr, size):
         v = ident["value"]
         items += [clean(v.get("system") or ""), clean(v.get("kernel") or ""),
                   clean(" ".join(x for x in (v.get("maker"), v.get("model")) if x)),
-                  clean(v.get("kind") or "") + (" (virtual)" if v.get("virtual") else "")]
+                  " ".join(x for x in (clean(v.get("kind") or ""), "(virtual)" if v.get("virtual") else "") if x)]
     elif ident and ident["answer"] == UNREADABLE:
         items.append(_said(ident, full, "identity"))
     if up and up["answer"] == VALUE:
