@@ -946,6 +946,132 @@ def read_processes(root, uid, before=None, seconds=None, hz=100, page=4096):
     return Answer(VALUE, value, why=why), ticks
 
 
+# ---------------------------------------------------------------- G5.3 Listening servers (Linux)
+
+NAME_EVERY_S = 60.0     # the person's own servers are named at most once a minute (with the slow rows)
+NAME_LIMIT_S = 1.0      # and within this time; past it, the rest read "not named in time"
+
+
+def _addr_scope(hexaddr):
+    """Loopback, all interfaces, or one address, from a socket table's hex address."""
+    import ipaddress
+    h = hexaddr.split(":")[0]
+    try:
+        if len(h) == 8:
+            ip = ipaddress.IPv4Address(bytes.fromhex(h)[::-1])
+        elif len(h) == 32:
+            raw = b"".join(bytes.fromhex(h[i:i + 8])[::-1] for i in range(0, 32, 8))
+            ip = ipaddress.IPv6Address(raw)
+            if ip.ipv4_mapped:
+                ip = ip.ipv4_mapped
+        else:
+            return None
+    except ValueError:
+        return None
+    if ip.is_unspecified:
+        return "all interfaces"
+    if ip.is_loopback:
+        return "loopback"
+    return "one address"
+
+
+def listening_sockets(root):
+    """Listening TCP sockets from /proc/net/tcp and tcp6: (port, scope, uid, inode). Nothing of a process is opened."""
+    out, seen_any = [], False
+    for table in ("/proc/net/tcp", "/proc/net/tcp6"):
+        a = read_text(root, table)
+        if a.kind == NOT_PRESENT:
+            continue
+        if a.kind != VALUE:
+            return a
+        seen_any = True
+        for line in a.value.split("\n")[1:]:
+            f = line.split()
+            if len(f) < 10 or f[3] != "0A" or not f[7].isdigit() or not f[9].isdigit():
+                continue
+            scope = _addr_scope(f[1])
+            try:
+                port = int(f[1].rsplit(":", 1)[1], 16)
+            except (IndexError, ValueError):
+                continue
+            if scope:
+                out.append((port, scope, int(f[7]), int(f[9])))
+    if not seen_any:
+        return Answer(NOT_PRESENT, why="no /proc/net/tcp")
+    return Answer(VALUE, out)
+
+
+def _name_sockets(root, uid, inodes, deadline):
+    """G5.3 (a to g): tie the person's own listening sockets to their programs by the socket entries of the person's
+    OWN processes' open-file links. A link whose text is not a socket's is dropped in the statement that read it; an
+    error is named by its class only; nothing else of a process is opened. Returns ({inode: program}, late)."""
+    names, late = {}, False
+    pids = list_dir(root, "/proc") or []
+    for n in pids:
+        if not n.isdigit():
+            continue
+        if time.monotonic() > deadline:
+            late = True
+            break
+        name, owner = _status(root, n)
+        if owner != uid or name is None:
+            continue
+        fd_dir = os.path.join(root, f"proc/{n}/fd")
+        try:
+            entries = os.listdir(fd_dir)
+        except OSError:  # gone, or refused: its servers read "could not be named"
+            continue
+        for e in entries:
+            try:
+                ino = os.readlink(os.path.join(fd_dir, e))
+                ino = int(ino[8:-1]) if ino.startswith("socket:[") and ino.endswith("]") else None
+            except (OSError, ValueError):
+                ino = None
+            if ino is not None and ino in inodes and ino not in names:
+                names[ino] = _program_name(root, n, name)
+        if len(names) == len(inodes):
+            break
+    return names, late
+
+
+def read_listening(root, uid, state=None, now=None, limit=NAME_LIMIT_S):
+    """G5.3: local servers listening: port and scope (loopback, all interfaces, one address). The person's own name
+    their program; another account's are a count (D25). Names are looked for only when the person has a listening
+    socket of their own, at most once a minute, within a time limit."""
+    socks = listening_sockets(root)
+    if socks.kind != VALUE:
+        return socks
+    mine, others = {}, set()
+    for port, scope, owner, inode in socks.value:
+        if owner != uid:
+            others.add((port, scope, owner))
+            continue
+        key = (port, scope)
+        if key not in mine:
+            mine[key] = inode
+    cache = os.path.join(state, "listening-names.json") if state else None
+    saved = read_json(cache) if cache else None
+    fresh = isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
+        0 <= now - saved["at"] < NAME_EVERY_S and isinstance(saved.get("names"), dict)
+    names, late, asked = {}, False, False
+    if mine:
+        if fresh:
+            names = {int(k): v for k, v in saved["names"].items() if str(k).isdigit()}
+        else:
+            asked = True
+            names, late = _name_sockets(root, uid, set(mine.values()), time.monotonic() + limit)
+            if cache and now is not None:
+                write_whole(cache, json.dumps({"at": now, "names": {str(k): v for k, v in names.items()}}))
+    rows = []
+    for (port, scope), inode in sorted(mine.items()):
+        r = {"port": port, "scope": scope, "program": names.get(inode)}
+        if r["program"] is None:
+            r["why"] = ("program not named in time" if late else "program could not be named" if asked
+                        else "program not named yet (named at most once a minute)")
+        rows.append(r)
+    return Answer(VALUE, {"mine": rows, "others": len(others)})
+
+
 # ---------------------------------------------------------------- G2 The collector and its snapshot
 
 NAME = "windstorm-machine-dashboard"
@@ -1115,13 +1241,14 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             procs, procs_ticks = Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})"), {}
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
+        listening = fenced(read_listening, root, os.getuid(), folder, now)
         heat = {"temperatures": fenced(read_temperatures, root),
                 "drives": fenced(read_drive_temperatures, root, folder, now),
                 "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
         snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,
                 "panels": {"machine": {k: a.as_dict() for k, a in rows.items()},
                            "heat": {k: a.as_dict() for k, a in heat.items()},
-                           "burning": {"processes": procs.as_dict()}}}
+                           "burning": {"processes": procs.as_dict(), "listening": listening.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         snap["took_s"] = round(time.monotonic() - started, 3)
