@@ -670,6 +670,72 @@ def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 
 
+class Account(Planted):
+    """G7.1: from Claude Code's account file only the plan's name and the first-start time."""
+
+    def account(self, doc, raw=None):
+        path = os.path.join(self.root, HOME.lstrip("/"), ".claude.json")
+        os.makedirs(os.path.dirname(path), exist_ok=True)
+        with open(path, "w") as f:
+            f.write(raw if raw is not None else json.dumps(doc))
+        return path
+
+    def test_G7_1_a_planted_account_file_leaves_only_plan_and_start(self):
+        self.account({"firstStartTime": "2026-03-01T12:00:00.000Z", "userID": MARK, "numStartups": 7,
+                      "projects": {f"/home/me/{MARK}": {"history": [MARK]}},
+                      "oauthAccount": {"emailAddress": f"{MARK}@example.org", "accountUuid": MARK,
+                                       "organizationName": MARK, "displayName": MARK, "billingType": MARK,
+                                       "planDisplayName": "Max"}})
+        a = d.read_account(self.root, ME, self.state, T0)
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        self.assertEqual(a.value["plan"]["answer"], d.VALUE)
+        self.assertEqual(a.value["plan"]["value"], "Max")
+        self.assertEqual(a.value["first_start"]["value"], 1772366400.0)
+        self.assertEqual(sorted(a.value), ["first_start", "plan"])
+        self.assertNotIn(MARK, json.dumps(a.as_dict()))
+        for w, _, ns in os.walk(self.state):
+            for n in ns:
+                with open(os.path.join(w, n)) as f:
+                    self.assertNotIn(MARK, f.read(), n)
+        # the whole collector: the snapshot carries the two and nothing else of the file
+        os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
+        with open(os.path.join(self.root, "proc/uptime"), "w") as f:
+            f.write("5.0 1.0\n")
+        with open(os.path.join(self.root, "etc/passwd"), "a") as f:  # collect() reads as the running account
+            f.write(f"me2:x:{os.getuid()}:{os.getuid()}::{HOME}:/bin/bash\n")
+        folder = os.path.join(tempfile.mkdtemp(), "state")
+        self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written")
+        with open(os.path.join(folder, "snapshot.json")) as f:
+            raw = f.read()
+        self.assertNotIn(MARK, raw)
+        self.assertEqual(json.loads(raw)["panels"]["fuel"]["account"]["value"]["plan"]["value"], "Max")
+
+    def test_G7_1_each_of_the_two_has_three_answers(self):
+        a = d.read_account(self.root, ME, self.state, T0)
+        self.assertEqual((a.kind, a.why), (d.NOT_PRESENT, "no Claude Code account file here"))
+        self.account({"firstStartTime": "2026-03-01T12:00:00.000Z"})  # never signed in
+        v = d.read_account(self.root, ME, self.state, T0).value
+        self.assertEqual((v["plan"]["answer"], v["plan"]["why"]), (d.NOT_PRESENT, "no account signed in"))
+        self.assertEqual(v["first_start"]["answer"], d.VALUE)
+        self.account({"firstStartTime": 12, "oauthAccount": {"planDisplayName": ["Max"]}})
+        v = d.read_account(self.root, ME, os.path.join(tempfile.mkdtemp()), T0).value
+        self.assertEqual(v["plan"]["answer"], d.UNREADABLE)
+        self.assertEqual(v["first_start"]["answer"], d.UNREADABLE)
+        self.account(None, raw="{not json")
+        a = d.read_account(self.root, ME, os.path.join(tempfile.mkdtemp()), T0)
+        self.assertEqual(a.kind, d.UNREADABLE)
+        self.assertNotIn("not json", a.why)
+
+    def test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes(self):
+        p = self.account({"oauthAccount": {"planDisplayName": "Pro"}})
+        self.assertEqual(d.read_account(self.root, ME, self.state, T0).value["plan"]["value"], "Pro")
+        self.account({"oauthAccount": {"planDisplayName": "Max"}})
+        os.utime(p, (T0 + 1, T0 + 1))
+        self.assertEqual(d.read_account(self.root, ME, self.state, T0 + 60).value["plan"]["value"], "Pro")
+        self.assertEqual(d.read_account(self.root, ME, self.state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+        self.assertEqual(d.ACCOUNT_EVERY_S, 300)
+
+
 if __name__ == "__main__":
     import finish
     finish.main()

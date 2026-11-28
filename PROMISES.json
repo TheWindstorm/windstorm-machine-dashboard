@@ -462,7 +462,11 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G7_1_a_planted_account_file_leaves_only_plan_and_start",
+        "test_G7_1_each_of_the_two_has_three_answers",
+        "test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",

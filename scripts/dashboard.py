@@ -1644,7 +1644,8 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                            "burning": {"processes": procs.as_dict(), "listening": listening.as_dict(),
                                        "jobs": jobs.as_dict()},
                            "agents": {"claude_code": agents.as_dict()},
-                           "fuel": {"claude_code": usage.as_dict()}}}
+                           "fuel": {"claude_code": usage.as_dict(),
+                                    "account": fenced(read_account, root, os.getuid(), folder, now).as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         try:
@@ -1956,6 +1957,72 @@ def _project_ids(state, project):
     except (OSError, UnicodeDecodeError):
         pass
     return path, ids
+
+
+ACCOUNT_EVERY_S = 300.0         # Claude Code's account file is read again only when it changed, and at most this often
+ACCOUNT_CAP = 32 << 20          # bytes: the file keeps every folder's history, so it is far longer than READ_CAP
+
+
+def _account_fields(doc):
+    """G7.1: of the account file's object, the plan's name and the first-start time, each in three answers; nothing
+    else of it is kept, so the email, the ids and the folders' history never leave this function."""
+    import calendar
+    oa = doc.get("oauthAccount")
+    if oa is None:
+        plan = Answer(NOT_PRESENT, why="no account signed in")
+    elif isinstance(oa, dict) and isinstance(oa.get("planDisplayName"), str) and oa["planDisplayName"].strip():
+        plan = Answer(VALUE, clean(oa["planDisplayName"])[:60])
+    elif isinstance(oa, dict) and "planDisplayName" not in oa:
+        plan = Answer(NOT_PRESENT, why="the account names no plan")
+    else:
+        plan = Answer(UNREADABLE, why="the plan is not in the shape this tool knows")
+    first = doc.get("firstStartTime")
+    m = _usage_patterns()[2].fullmatch(first) if isinstance(first, str) else None
+    if first is None:
+        start = Answer(NOT_PRESENT, why="no first start written")
+    elif m:
+        start = Answer(VALUE, float(calendar.timegm(tuple(int(x) for x in m.groups()[:6]) + (0, 0, 0))))
+    else:
+        start = Answer(UNREADABLE, why="the first start is not in the shape this tool knows")
+    return {"plan": plan.as_dict(), "first_start": start.as_dict()}
+
+
+def read_account(root, uid, state, now):
+    """G7.1: from Claude Code's own account file (~/.claude.json) the plan's name and the first-start time only. The
+    file is read again only when its size or time changed, and at most every ACCOUNT_EVERY_S; between, the last
+    answer stands, from a small file that holds the two and nothing else."""
+    _, home = _passwd_entry(root, uid)
+    if not home:
+        return Answer(UNREADABLE, why="the person's home could not be found")
+    rel = os.path.join(home, ".claude.json")
+    try:
+        st = os.stat(os.path.join(root, rel.lstrip("/")))
+    except FileNotFoundError:
+        return Answer(NOT_PRESENT, why="no Claude Code account file here")
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"the account file could not be looked at ({type(e).__name__})")
+    mark = [st.st_size, st.st_mtime_ns]
+    path = os.path.join(state, "account-answer.json")
+    clear_litter(path)
+    last = read_json(path)
+    if isinstance(last, dict) and isinstance(last.get("asked_at"), (int, float)) and isinstance(last.get("value"), dict) \
+            and (last.get("mark") == mark or 0 <= now - last["asked_at"] < ACCOUNT_EVERY_S):
+        return Answer(VALUE, last["value"], at=last["asked_at"])
+    a = read_text(root, rel, cap=ACCOUNT_CAP)
+    if a.kind != VALUE:
+        return a
+    try:
+        doc = json.loads(a.value)
+    except ValueError:
+        return Answer(UNREADABLE, why="the account file is not JSON")
+    if not isinstance(doc, dict):
+        return Answer(UNREADABLE, why="the account file is not in the shape this tool knows")
+    value = _account_fields(doc)
+    try:
+        write_whole(path, json.dumps({"asked_at": now, "mark": mark, "value": value}))
+    except OSError:
+        pass  # the answer stands; the next run reads the file again
+    return Answer(VALUE, value, at=now)
 
 
 def read_usage(root, uid, state, now, running=()):
