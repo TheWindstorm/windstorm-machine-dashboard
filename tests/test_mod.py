@@ -19,6 +19,11 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import dashboard as d  # noqa: E402
 
 MOD = os.path.join(ROOT, "hooks", "register.tsx")
+SKILL = os.path.join(ROOT, "skills", "windstorm-machine-dashboard", "SKILL.md")
+
+
+def stuck_said(code):
+    return re.search(r"const STUCK_SAID = '([^']*)'", code).group(1)
 
 # Every use of the engine the mod may make, and why. Anything else on `$` is refused by the test below.
 ALLOWED = {
@@ -84,8 +89,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         body = self.code[self.code.index("async function markFailed("):]
-        self.assertTrue(body.startswith("async function markFailed($: EngineInterface, folder: string)"))
-        self.assertEqual(re.findall(r"markFailed\(\$, (\w+)\)", self.code), ["folder"])
+        self.assertTrue(body.startswith("async function markFailed($: EngineInterface, folder: string, refused: boolean)"))
+        self.assertEqual(re.findall(r"markFailed\(\$, (\w+),", self.code), ["folder"])
         self.assertIn("const folder = await stateFolder($)", self.code)
 
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
@@ -161,21 +166,52 @@ class Mod(unittest.TestCase):
         self.assertIn("const RETRY_FIRST_S = 5", self.code)
         self.assertIn("const RETRY_MOST_S = 300", self.code)
         self.assertIn("const STUCK_AFTER = 3", self.code)
-        self.assertIn("const STUCK_SAID = 'not updating: dashboard.py collect shows why'", self.code)
+        self.assertEqual(stuck_said(self.code), 'not updating: ask here "why is the machine dashboard not updating?"')
         self.assertIn("const wait = Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed)", self.code)
         start = self.code[self.code.index("async function maybeStart("):]
-        self.assertLess(start.index("if (now < Math.max(count(mark?.next_at), ownNextAt)) return"), start.index("started = true"))
+        self.assertLess(start.index("if (now < Math.max(believed(count(mark?.next_at), now), believed(ownNextAt, now))) return"),
+                        start.index("started = true"))
+        self.assertIn("return at <= now + RETRY_MOST_S ? at : 0", self.code)  # a time too far ahead is not believed
+        self.assertIn(f"const REFUSED_EXIT = {d.REFUSED_EXIT}", self.code)
+        self.assertIn("markFailed($, folder, code === REFUSED_EXIT)", start)
         mark = self.code[self.code.index("async function markFailed("):]
-        self.assertLess(mark.index("ownNextAt = Date.now() / 1000 + wait"), mark.index("await $.fs.write("))  # held first
-        self.assertIn(".then(r => r.exitCode === 0, () => false)", start)  # an exit not 0, or a start that rejected
-        self.assertIn(".then(ok => (ok ? undefined : markFailed($, folder)))", start)
+        self.assertLess(mark.index("ownNextAt = Date.now() / 1000 + wait"), mark.index("if (refused) return"))  # held first
+        self.assertLess(mark.index("if (refused) return"), mark.index("await $.fs.write("))  # a refused folder: no write
+        self.assertIn(".then(r => r.exitCode, () => -1)", start)  # an exit not 0, or a start that rejected
+        self.assertIn(".then(code => (code === 0 ? undefined :", start)
         tick = self.code[self.code.index("async function tick("):]
         self.assertIn("if (age <= INTERVAL_S) failedSeen = ownFailed = ownNextAt = 0", tick)
         self.assertIn("old: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
         self.assertIn("said: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
         self.assertEqual([min(300, 5 * 2 ** f) for f in range(1, 7)], [10, 20, 40, 80, 160, 300])
-        self.assertIn('print({"refused"', d.__loader__.get_source("dashboard"))  # the command named says why
+        self.assertIn("print(collect_said(word, state_folder()))", d.__loader__.get_source("dashboard"))  # it says why
         self.assertEqual(d.STARTS_FILE, "starts.json")
+
+    def test_G10_15_the_question_the_band_names_is_the_one_the_skills_text_answers(self):
+        question = re.search(r'"([^"]+)"', stuck_said(self.code)).group(1)
+        with open(SKILL, encoding="utf-8") as f:
+            skill = f.read()
+        front = skill.split("---")[1]
+        self.assertIn("why the machine dashboard is not updating", front)  # the description names it: the skill loads
+        self.assertIn(f"## {question[0].upper()}{question[1:]}", skill)
+        self.assertIn(stuck_said(self.code), skill)  # the band's words, quoted where the agent reads them
+        self.assertIn("`python3 -I <this skill's base directory>/../../scripts/dashboard.py collect`", skill)
+        here = os.path.dirname(SKILL)
+        self.assertTrue(os.path.isfile(os.path.normpath(os.path.join(here, "..", "..", "scripts", "dashboard.py"))))
+        self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))
+        self.assertIn("print(collect_said(word, state_folder()))", d.__loader__.get_source("dashboard"))
+        for words in ("Paste what it printed, whole", "python3 is not on this session's PATH",
+                      "a fault of the dashboard to report"):
+            self.assertIn(words, skill)
+        self.assertNotIn("install", skill.lower())  # this file holds this one section and no install line
+
+    def test_G10_15_the_question_is_shown_whole_or_not_at_all(self):
+        said, question = stuck_said(self.code), re.search(r'"[^"]+"', stuck_said(self.code)).group(0)
+        items = ["up 2h 3m", "CPU 12%", "load 0.42", "memory 40%", "agents 3"]
+        for w in range(1, 161):
+            for line in (d.fit("", items, w, said), d.fit("", ["Machine Dashboard"], w, said)):
+                self.assertTrue(question in line or '"' not in line, (w, line))
+        self.assertIn(question, d.fit("", ["Machine Dashboard"], 80, said))  # at 80 columns, alone, it is shown
 
     def test_G10_12_the_band_shows_the_link_only_while_the_page_program_renews_it(self):
         self.assertIn(f"const PAGE_BEAT_S = {d.PAGE_BEAT_S:g}", self.code)

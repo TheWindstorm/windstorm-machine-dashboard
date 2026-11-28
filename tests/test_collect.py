@@ -169,7 +169,30 @@ class Fences(unittest.TestCase):
         finally:
             os.environ.pop("XDG_DATA_HOME") if old is None else os.environ.__setitem__("XDG_DATA_HOME", old)
         self.assertEqual((code, out.getvalue()),
-                         (1, "refused: the state folder could not be made (NotADirectoryError); nothing was written\n"))
+                         (3, f"refused: the state folder {spot}/{d.NAME} could not be made (NotADirectoryError); nothing "
+                             f"was written; next: put a folder of your own at {spot}/{d.NAME}\n"))
+        self.assertEqual(d.REFUSED_EXIT, 3)  # its own code, so the mod writes no mark into a folder it refused (G10.15)
+        self.assertIn('else REFUSED_EXIT if word == "refused" else 1', d.__loader__.get_source("dashboard"))  # both forms
+
+    def test_G10_15_every_word_collect_ends_on_names_what_happened_and_the_one_next_step(self):
+        """The skill's text tells the agent to paste what collect printed, whole (G10.15): so each word says what
+        happened and one next step, in the form "word: what happened; next: step"."""
+        folder = "/home/me/.local/share/" + d.NAME
+        made = d.Word("refused", "NotADirectoryError")
+        words = ["fresh", "written", "busy", "unlocked", d.Word("refused", ""), made]
+        for w in words:
+            said = d.collect_said(w, folder)
+            self.assertTrue(said.startswith(f"{w}: "), said)
+            self.assertEqual(said.count("; next: "), 1, said)
+            self.assertNotIn("\n", said)
+            self.assertTrue(said.split("; next: ")[1].strip(), said)
+        self.assertIn(f"read {folder}/collector.log", d.collect_said("busy", folder))
+        self.assertIn(f"read {folder}/collector.log", d.collect_said("unlocked", folder))
+        self.assertIn("(NotADirectoryError)", d.collect_said(made, folder))
+        src = d.__loader__.get_source("dashboard")
+        main = src[src.index('    if argv[1:2] == ["collect"]:'):src.index('    if argv[1:2] == ["page"]:')]
+        self.assertEqual(main.count("print("), 1)
+        self.assertIn("print(collect_said(word, state_folder()))", main)
 
     def test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed(self):
         os.makedirs(self.folder)

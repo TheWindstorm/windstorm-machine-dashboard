@@ -454,6 +454,32 @@ class Usage(Planted):
                 f.write("{not json")
         self.assertEqual(self._index_lost_then_bounded(damage), 240)
 
+    def test_G7_4_the_ids_removed_with_a_lost_index_are_only_the_tools_own_files_in_a_real_folder(self):
+        self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1")])
+        self.read()
+        ids = os.path.join(self.state, "usage-ids")
+        (own,) = os.listdir(ids)
+        self.assertRegex(own, r"^[0-9a-f]{16}$")
+        foreign = os.path.join(ids, "notes.txt")
+        with open(foreign, "w") as f:
+            f.write("not the tool's")
+        os.remove(os.path.join(self.state, "usage.json"))
+        self.read(now=T0 + 600)
+        self.assertTrue(os.path.exists(foreign))  # a name not of the tool's form stays
+        # a usage-ids that is a link is never walked: what it points at stays whole
+        elsewhere = tempfile.mkdtemp()
+        kept = os.path.join(elsewhere, "0123456789abcdef")
+        with open(kept, "w") as f:
+            f.write("keep")
+        os.remove(foreign)
+        for n in os.listdir(ids):
+            os.remove(os.path.join(ids, n))
+        os.rmdir(ids)
+        os.symlink(elsewhere, ids)
+        os.remove(os.path.join(self.state, "usage.json"))
+        self.read(now=T0 + 1200)
+        self.assertTrue(os.path.exists(kept))
+
     def test_G7_4_an_index_there_that_could_not_be_read_counts_nothing_and_writes_nothing(self):
         self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1")])
         self.read()
@@ -590,6 +616,9 @@ class Views(Planted):
         self.assertEqual(len(d.views(snap, T0 + 62)["compact"][-1]["items"]), 10)  # the snapshot carries ten, not 97
         full = "\n".join(d.draw(snap, "full", 200, T0 + 62))
         self.assertIn("3 running sessions with no context figure yet", full)
+        snap["panels"]["fuel"]["claude_code"]["value"]["sessions"].update(
+            {f"sid-{i}": {"model": "m", "context_tokens": 1, "at": T0} for i in (97, 98)})
+        self.assertIn("1 running session with no context figure yet", "\n".join(d.draw(snap, "full", 200, T0 + 62)))
         self.assertNotIn("no context figure", "\n".join(d.draw(snap, "compact", 200, T0 + 62)))
 
     def test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size(self):

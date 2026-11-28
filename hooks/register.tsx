@@ -21,8 +21,9 @@ const BAND_EVERY = 2 // the band is looked at every second tick: 10 s
 const INTERVAL_S = 5 // as the collector's own: rows younger than this are fresh
 const RETRY_FIRST_S = 5 // G10.15: after a failed start the next waits 5 s times 2 for each failure in a row,
 const RETRY_MOST_S = 300 // never more than 5 minutes
+const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, so nothing is written there
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
-const STUCK_SAID = 'not updating: dashboard.py collect shows why'
+const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 const PAGE_BEAT_S = 5 // the page's program renews page.json this often while it runs (G10.12)
 const PANE_WIDTH = 48 // the pane's rows are fitted to its body, this wide when the engine has not said
 
@@ -121,23 +122,29 @@ let ticks = 0
 
 // G10.15: a start that failed (an exit that is not 0) or was ended at its limit makes the next try wait longer, by a
 // mark in the state folder that every session reads before a start; a good run of the collector removes the mark.
-async function markFailed($: EngineInterface, folder: string): Promise<void> {
+async function markFailed($: EngineInterface, folder: string, refused: boolean): Promise<void> {
   const mark = await readJson($, `${folder}/starts.json`)
   const failed = Math.max(count(mark?.failed), ownFailed) + 1
   const wait = Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed)
   ownFailed = failed
   ownNextAt = Date.now() / 1000 + wait // held here too: a mark that cannot be written still makes this session wait
+  if (refused) return // the collector refused the state folder: nothing is written there
   await $.fs.write(`${folder}/starts.json`, JSON.stringify({ failed, next_at: ownNextAt }))
+}
+
+// a time further ahead than the longest wait (a clock moved back, a damaged mark) is not believed: the try is due
+function believed(at: number, now: number): number {
+  return at <= now + RETRY_MOST_S ? at : 0
 }
 
 async function maybeStart($: EngineInterface, folder: string, now: number): Promise<void> {
   const mark = await readJson($, `${folder}/starts.json`)
   failedSeen = Math.max(count(mark?.failed), ownFailed)
-  if (now < Math.max(count(mark?.next_at), ownNextAt)) return
+  if (now < Math.max(believed(count(mark?.next_at), now), believed(ownNextAt, now))) return
   started = true
   void $.process.run(collectorLine($), { cwd: $.plugin.root, timeoutMs: 60000 })
-    .then(r => r.exitCode === 0, () => false) // rejected: it could not start, or it was ended at its limit
-    .then(ok => (ok ? undefined : markFailed($, folder)))
+    .then(r => r.exitCode, () => -1) // rejected: it could not start, or it was ended at its limit
+    .then(code => (code === 0 ? undefined : markFailed($, folder, code === REFUSED_EXIT)))
     .catch(() => undefined)
     .finally(() => { started = false })
 }

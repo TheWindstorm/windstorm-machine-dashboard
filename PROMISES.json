@@ -766,7 +766,8 @@
         "test_G7_4_an_index_that_is_gone_counts_everything_again_though_the_ids_stay",
         "test_G7_4_an_index_that_does_not_parse_counts_everything_again",
         "test_G7_4_an_index_there_that_could_not_be_read_counts_nothing_and_writes_nothing",
-        "test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer"
+        "test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer",
+        "test_G7_4_the_ids_removed_with_a_lost_index_are_only_the_tools_own_files_in_a_real_folder"
       ],
       "proven": "",
       "issue": null,
@@ -854,21 +855,24 @@
     {
       "id": "D49",
       "seen": "2026-11-28: a collector that failed at once was started again at every tick of every session (6 tries in 25 seconds with one session), and one that hung was started again as soon as it was ended at its limit (a sitting on a stock guest).",
-      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; a good run removes it; after three failed starts in a row the band says the dashboard is not updating and names the command that shows why.",
+      "promise": "After a start that failed or was ended at its limit, the next start waits longer, doubling from 10 seconds to at most 5 minutes, by a mark in the state folder that every session reads and by each session's own count, so a mark that cannot be written still slows it; after a refusal of the state folder the mod writes nothing there; a time of the next try further ahead than the longest wait is not believed; a good run removes the mark; after three failed starts in a row the band says the dashboard is not updating and names the question that shows why, and every word the collector's command prints says what happened and the one next step.",
       "codon": "G10.15",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G10_15_a_good_run_clears_the_mark_of_failed_starts",
-        "test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so"
+        "test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so",
+        "test_G10_15_every_word_collect_ends_on_names_what_happened_and_the_one_next_step",
+        "test_G10_15_the_question_the_band_names_is_the_one_the_skills_text_answers",
+        "test_G10_15_the_question_is_shown_whole_or_not_at_all"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "ten sessions with a failing start on a stock guest: the tries per minute"
+      "proof_owed": "ten sessions with a failing start on a stock guest: the tries per minute, also with no python3 on the session's PATH and the state folder absent, and while one collector hangs holding the lock; and one case in the cold starts of 0.1.0's tag: the question typed under a band that says the words, the agent running the command and pasting its word"
     }
   ],
   "declined": []

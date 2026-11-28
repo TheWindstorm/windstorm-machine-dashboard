@@ -1476,7 +1476,28 @@ def collect_machine(root, saved, now, state=None, path=None):
 
 
 BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
+REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the mod then writes nothing there
 STARTS_FILE = "starts.json"  # G10.15: the mod's mark of failed starts, in the state folder; a good run removes it
+
+
+def collect_said(word, folder):
+    """G10.15: what `collect` prints, one line: its word, what happened, and the one next step. The skill's text tells
+    a person's agent to paste it whole, so every word stands alone."""
+    log_ = os.path.join(folder, "collector.log")
+    if word == "refused" and getattr(word, "why", ""):
+        return (f"refused: the state folder {folder} could not be made ({word.why}); nothing was written; "
+                f"next: put a folder of your own at {folder}")
+    return {
+        "fresh": f"fresh: the snapshot was made less than {INTERVAL:g} s ago, so nothing was read; next: nothing to do, "
+                 "the band shows it at its next look",
+        "written": "written: this machine was read and the snapshot written; next: nothing to do, the band shows it at "
+                   "its next look",
+        "busy": f"busy: another run of the collector is reading this machine; next: ask again in a minute, and if it is "
+                f"still busy, read {log_}",
+        "refused": f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
+                   f"written; next: the folder at {folder} must belong to your own account",
+        "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",
+    }.get(str(word), f"{word}: a word this tool does not know; next: report it as a fault of the dashboard")
 
 
 def _band_shape(items):
@@ -1913,14 +1934,22 @@ def read_usage(root, uid, state, now, running=()):
         saved = None
     if not isinstance(saved, dict):
         saved = {}
+        # only the tool's own names (16 hex characters), only regular files, only in a real folder: a usage-ids that
+        # is a link is taken away as a link, never walked, so what it points at stays whole
+        import re
+        import stat as _stat
         ids_folder = os.path.join(state, "usage-ids")
+        if os.path.islink(ids_folder):
+            os.unlink(ids_folder)
         try:
-            gone = os.listdir(ids_folder)
+            gone = os.listdir(ids_folder) if os.path.isdir(ids_folder) else []
         except FileNotFoundError:
             gone = []
         for n in gone:
+            path_ = os.path.join(ids_folder, n)
             try:
-                os.unlink(os.path.join(ids_folder, n))
+                if re.fullmatch(r"[0-9a-f]{16}", n) and _stat.S_ISREG(os.lstat(path_).st_mode):
+                    os.unlink(path_)
             except FileNotFoundError:
                 pass
     files = saved.get("files") if isinstance(saved.get("files"), dict) else {}
@@ -2537,7 +2566,8 @@ def _fuel(panels, dr, size, now):
         parts = [f"{name} {human_count(n)}" for n, name in ctx[:CONTEXT_SHOWN]]
         dr.add("", [f"context at last reply: {parts[0]}"] + parts[1:], more=len(ctx) - len(parts))
     if full and len(running) > len(ctx):
-        dr.add("", [f"{len(running) - len(ctx)} running sessions with no context figure yet"])
+        k = len(running) - len(ctx)
+        dr.add("", [f"{k} running session{'' if k == 1 else 's'} with no context figure yet"])
     if not full:
         return
     for model in sorted(today or {}):
@@ -2994,12 +3024,8 @@ def main(argv):
         return 0
     if argv[1:2] == ["collect"]:
         word = collect(force="--now" in argv[2:])
-        if word == "refused" and getattr(word, "why", ""):
-            print(f"refused: the state folder could not be made ({word.why}); nothing was written")
-            return 1
-        print({"refused": "refused: the state folder is not yours, or whose it is could not be read; nothing was written",
-               "unlocked": "unlocked: the lock could not be taken (the log says why); nothing was read"}.get(word, word))
-        return 0 if word in ("fresh", "busy", "written") else 1
+        print(collect_said(word, state_folder()))
+        return 0 if word in ("fresh", "busy", "written") else REFUSED_EXIT if word == "refused" else 1
     if argv[1:2] == ["page"]:
         import signal
         try:
