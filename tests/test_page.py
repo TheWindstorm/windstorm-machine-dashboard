@@ -1,8 +1,10 @@
 """G9: the page. G9.1 first: without the key, the server answers nothing."""
 import json
 import os
+import shutil
 import socket
 import stat
+import subprocess
 import sys
 import tempfile
 import time
@@ -15,6 +17,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import dashboard as d  # noqa: E402
 
 T0 = 1_800_000_000.0
+HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "js", "page_harness.js")
 
 
 def ask(port, request):
@@ -85,18 +88,71 @@ class Key(unittest.TestCase):
         kept = os.path.join(self.folder, "page.json")
         self.assertEqual(stat.S_IMODE(os.stat(kept).st_mode), 0o600)
         self.assertEqual(stat.S_IMODE(os.stat(self.folder).st_mode), 0o700)
-        again = d.PageServer(self.folder, port=0)
-        self.assertEqual(again.key, self.key)  # the same key from run to run: a tab kept open keeps working
+        with open(kept) as f:
+            self.assertEqual(json.load(f)["key"], self.key)  # the current key, kept so the band can show the link
         other = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(other, mode=0o700)
-        self.assertNotEqual(d.PageServer(other, port=0).key, self.key)
-        self.assertEqual(stat.S_IMODE(os.stat(os.path.join(other, "page.json")).st_mode), 0o600)  # 600 from its first write
+        o = d.PageServer(other, port=0).start()
+        try:
+            self.assertNotEqual(o.key, self.key)
+            self.assertEqual(stat.S_IMODE(os.stat(os.path.join(other, "page.json")).st_mode), 0o600)  # 600 from its first write
+        finally:
+            o.stop()
         get(self.port, f"/{self.key}/")
         get(self.port, "/wrong/")
         for n in os.listdir(self.folder):
             if n != "page.json":
                 with open(os.path.join(self.folder, n)) as f:
                     self.assertNotIn(self.key, f.read(), n)
+
+    def test_G9_1_each_start_makes_a_new_key_and_the_old_one_gets_nothing(self):
+        first, port = self.key, self.port
+        self.assertRegex(get(port, f"/{first}/snapshot.json")[:12], rb"^HTTP/1\.[01] 200")
+        self.server.stop()
+        with open(os.path.join(self.folder, "page.json")) as f:
+            self.assertNotIn(first, f.read())  # a page that ended keeps no key
+        self.server = d.PageServer(self.folder, port=port, root=self.root, path="", interval=3600).start()
+        self.assertEqual(self.server.port, port)  # the port may stay; the key may not
+        self.assertNotEqual(self.server.key, first)
+        self.assertGreaterEqual(len(self.server.key), 43)
+        for path in (f"/{first}/", f"/{first}/snapshot.json"):
+            self.assertEqual(get(port, path), b"", path)  # a tab left open from the first start gets nothing
+        self.assertRegex(get(port, f"/{self.server.key}/")[:12], rb"^HTTP/1\.[01] 200")
+        with open(os.path.join(self.folder, "page.json")) as f:
+            self.assertEqual(json.load(f)["key"], self.server.key)
+
+    def test_G9_1_a_request_head_has_one_deadline_for_the_whole_head(self):
+        import threading
+        d.REQUEST_WAIT_S, kept = 1.0, d.REQUEST_WAIT_S
+        self.addCleanup(setattr, d, "REQUEST_WAIT_S", kept)
+        head = f"GET /{self.key}/ HTTP/1.1\r\nHost: 127.0.0.1:{self.port}\r\nX-Slow: {'a' * 60}".encode()
+        s = socket.create_connection(("127.0.0.1", self.port), timeout=10)
+        done = threading.Event()
+
+        def trickle():  # one byte every 0.1 s: each read waits far less than the deadline
+            for b in head:
+                if done.is_set():
+                    return
+                try:
+                    s.send(bytes([b]))
+                except OSError:
+                    return
+                time.sleep(0.1)
+        t = threading.Thread(target=trickle, daemon=True)
+        t0 = time.monotonic()
+        t.start()
+        try:
+            try:
+                got = s.recv(65536)
+            except socket.timeout:  # TimeoutError only from 3.10
+                got = None  # still open after 10 s
+            waited = time.monotonic() - t0
+        finally:
+            done.set()
+            s.close()
+            t.join(5)
+        self.assertEqual(got, b"")
+        self.assertLess(waited, 3.0, "a sender of single bytes held the connection past the deadline")
 
     def test_G9_2_the_server_listens_on_the_loopback_address_only(self):
         self.assertEqual(self.server.address[0], "127.0.0.1")
@@ -137,6 +193,32 @@ class Key(unittest.TestCase):
             p.wait(timeout=10)
             p.stdout.close()
             p.stderr.close()
+        with open(os.path.join(d.state_folder(), "page.json")) as f:
+            self.assertNotIn("key", json.load(f))  # ended by a signal, it keeps no key that works
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G9_1_after_one_bad_answer_the_pages_script_sends_no_further_request(self):
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        script = os.path.join(tempfile.mkdtemp(), "page.js")
+        with open(script, "w") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+
+        def run(answers):
+            out = subprocess.run(["node", HARNESS, script, json.dumps(answers)], capture_output=True, text=True,
+                                 timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            return json.loads(out.stdout)
+        good = run(["ok"])
+        self.assertGreaterEqual(good["fetches"], 10)  # this server's answers: it keeps asking
+        self.assertGreaterEqual(run(["ok", "nosnap"])["fetches"], 10)  # "no snapshot yet" is this server's own answer
+        for bad in ("status", "notjson", "other", "format2", "reject"):
+            r = run(["ok", "ok", bad])
+            self.assertEqual(r["badAt"], 3, bad)
+            self.assertEqual(r["fetches"], 3, f"{bad}: the page asked again after an answer not this server's")
+            self.assertIn("stopped", r["age"], bad)
+            self.assertIn("new link", r["age"], bad)
+        first = run(["reject"])
+        self.assertEqual((first["fetches"], first["badAt"]), (1, 1))
 
     def test_G9_3_the_page_draws_text_only_and_loads_nothing_from_elsewhere(self):
         page = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)

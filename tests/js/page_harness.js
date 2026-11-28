@@ -1,0 +1,56 @@
+// G9.1 (b): runs the page's own script with a planted document, fetch and timers, and says how many requests it
+// sent before and after the first answer that was not this server's snapshot. Started only by tests/test_page.py.
+"use strict";
+const fs = require("fs");
+const vm = require("vm");
+const [, , scriptPath, answersJson] = process.argv;
+const answers = JSON.parse(answersJson);
+const SNAP = { tool: "windstorm-machine-dashboard", format: 1, at: 1800000000, panels: {} };
+
+function el() {
+  return { textContent: "", className: "", childNodes: [], append(...k) { this.childNodes.push(...k); },
+           replaceChildren(...k) { this.childNodes = k; } };
+}
+const byId = { age: el(), panels: el() };
+const timers = [];
+const intervals = new Map();
+let nextId = 1;
+let fetches = 0, badAt = null;
+
+function answer(kind) {
+  if (kind === "reject") return Promise.reject(new TypeError("Failed to fetch"));
+  const body = { ok: () => SNAP, nosnap: () => ({ tool: SNAP.tool, format: 1, "no snapshot": true }),
+                 other: () => ({ hello: "another program" }), format2: () => ({ ...SNAP, format: 2 }),
+                 status: () => SNAP }[kind];  // a 500 whose body reads as a snapshot: only the status says it is not one
+  const status = kind === "status" ? 500 : 200;
+  return Promise.resolve({ ok: status === 200, status, redirected: false,
+    json: () => kind === "notjson" ? Promise.reject(new SyntaxError("not JSON")) : Promise.resolve(body()) });
+}
+
+const sandbox = {
+  document: { getElementById: id => byId[id], createElement: () => el() },
+  fetch: (url, init) => {
+    const kind = answers[Math.min(fetches, answers.length - 1)];
+    fetches += 1;
+    if (badAt === null && !["ok", "nosnap"].includes(kind)) badAt = fetches;
+    return answer(kind);
+  },
+  setTimeout: (fn, ms) => { const id = nextId++; timers.push([id, fn]); return id; },
+  clearTimeout: id => { const i = timers.findIndex(t => t[0] === id); if (i >= 0) timers.splice(i, 1); },
+  setInterval: (fn, ms) => { const id = nextId++; intervals.set(id, fn); return id; },
+  clearInterval: id => { intervals.delete(id); },
+  Date, Math, JSON, String, Number, Object, Array, Promise, console,
+};
+sandbox.window = sandbox;
+vm.createContext(sandbox);
+vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox);
+
+(async () => {
+  for (let round = 0; round < 40; round++) {
+    await new Promise(r => setImmediate(r));
+    const due = timers.splice(0, timers.length).map(t => t[1]).concat([...intervals.values()]);
+    for (const fn of due) { try { fn(); } catch (e) { /* the page's own fault shows as a count */ } }
+  }
+  await new Promise(r => setImmediate(r));
+  process.stdout.write(JSON.stringify({ fetches, badAt, age: byId.age.textContent }) + "\n");
+})();

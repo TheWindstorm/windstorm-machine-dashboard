@@ -1936,21 +1936,15 @@ def show(root="/", folder=None, size="compact", width=None, now=None, path=None,
 PAGE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html")
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 REQUEST_LIMIT = 8192      # bytes: a longer request head is answered with nothing
-REQUEST_WAIT_S = 2.0      # a request that has not arrived whole in this time is answered with nothing
+REQUEST_WAIT_S = 2.0      # one deadline for the whole head: a head not arrived whole in this time gets nothing
 
 
-def page_key(folder):
-    """G9.1: the page's key, 32 random bytes, kept 600 in the state folder and the same from run to run. Made by
-    setup; made here when setup has not run. Never logged, never printed but in the page's own link."""
-    import secrets
+def page_port(folder):
+    """G9.2: the port the page's program used last, kept in page.json beside the current key; None when none was kept."""
     own_folder(folder)
-    path = os.path.join(folder, "page.json")
-    kept = read_json(path)
-    if isinstance(kept, dict) and isinstance(kept.get("key"), str) and len(kept["key"]) >= 43:
-        return kept
-    kept = {"key": secrets.token_urlsafe(32), "port": None}
-    write_whole(path, json.dumps(kept))
-    return kept
+    kept = read_json(os.path.join(folder, "page.json"))
+    port = kept.get("port") if isinstance(kept, dict) else None
+    return port if isinstance(port, int) and 0 < port < 65536 else None
 
 
 def _page_bytes():
@@ -1997,17 +1991,19 @@ class PageServer:
 
     def __init__(self, folder, port=None, root="/", path=None, interval=INTERVAL):
         self.folder, self.root, self.path, self.interval = folder, root, path, interval
-        kept = page_key(folder)
-        self.key = kept["key"]
-        self.want_port = kept.get("port") if port is None else port
-        self.server = self.thread = None
+        self.want_port = page_port(folder) if port is None else port
+        self.key = self.server = self.thread = None
 
     def handle(self, conn):
         import hmac
-        conn.settimeout(REQUEST_WAIT_S)
+        deadline = time.monotonic() + REQUEST_WAIT_S  # one deadline for the whole head, not one per read
         data = b""
         try:
             while b"\r\n\r\n" not in data and len(data) <= REQUEST_LIMIT:
+                left = deadline - time.monotonic()
+                if left <= 0:
+                    return
+                conn.settimeout(left)
                 chunk = conn.recv(4096)
                 if not chunk:
                     break
@@ -2038,11 +2034,17 @@ class PageServer:
         elif rest == "snapshot.json":
             collect(self.root, self.folder, interval=self.interval, path=self.path)  # G9.4: fresh or busy runs nothing
             snap = read_json(os.path.join(self.folder, "snapshot.json"))
-            body = json.dumps(snap if isinstance(snap, dict) else {"no snapshot": True}, ensure_ascii=False).encode()
+            if not isinstance(snap, dict):
+                snap = {"tool": NAME, "format": FORMAT, "no snapshot": True}  # this server's own answer: ask again
+            body = json.dumps(snap, ensure_ascii=False).encode()
             _answer(conn, "200 OK", "application/json", body,
                     ["Content-Security-Policy: default-src 'none'; frame-ancestors 'none'"])
 
     def start(self):
+        """G9.1: every start makes a new key, so a tab left open from an earlier start, or a program that listens on
+        the port once this one has ended, never holds a key that still works. page.json keeps the current key (600)
+        while the program runs, so the band can show the link."""
+        import secrets
         import socketserver
         import threading
         outer = self
@@ -2069,19 +2071,23 @@ class PageServer:
             self.server = Server(("127.0.0.1", 0), Handler)  # the kept port is taken: a new one, said in the link
         self.address = self.server.server_address
         self.port = self.address[1]
+        self.key = secrets.token_urlsafe(32)
         self.url = f"http://127.0.0.1:{self.port}/{self.key}/"
-        kept = read_json(os.path.join(self.folder, "page.json")) or {}
-        if kept.get("port") != self.port:
-            kept.update(key=self.key, port=self.port)
-            write_whole(os.path.join(self.folder, "page.json"), json.dumps(kept))
+        write_whole(os.path.join(self.folder, "page.json"), json.dumps({"key": self.key, "port": self.port}))
         self.thread = threading.Thread(target=self.server.serve_forever, daemon=True)
         self.thread.start()
         return self
 
     def stop(self):
+        """Ends the server; page.json then keeps the port and no key (a key is good for one start only)."""
         if self.server:
             self.server.shutdown()
             self.server.server_close()
+            self.server = None
+            try:
+                write_whole(os.path.join(self.folder, "page.json"), json.dumps({"port": self.port}))
+            except OSError:
+                pass  # the key it held is good for no later start in any case
 
 
 def main(argv):
@@ -2097,6 +2103,8 @@ def main(argv):
                "unlocked": "unlocked: the lock could not be taken (the log says why); nothing was read"}.get(word, word))
         return 0 if word in ("fresh", "busy", "written") else 1
     if argv[1:2] == ["page"]:
+        import signal
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
         try:
             server = PageServer(state_folder()).start()
         except NotOurs:

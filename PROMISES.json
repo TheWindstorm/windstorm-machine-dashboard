@@ -487,8 +487,8 @@
     },
     {
       "id": "D32",
-      "seen": "2026-11-28: loopback only still lets every other account on the same machine open the port (the maintainer's ruling of 2026-11-28 on the panel list).",
-      "promise": "The page answers only a request carrying the random key made at setup; the snapshot is mode 600 and the state folder 700; the key is never logged.",
+      "seen": "2026-11-28: loopback only still lets every other account on the same machine open the port (the maintainer's ruling of 2026-11-28 on the panel list). 2026-11-28: a key kept from run to run, with a tab that asked for ever, would hand the key to whatever program next listened on the port (the maintainer's read of the page's push).",
+      "promise": "The page answers only a request carrying a random key made new at every start of its program; a page left open stops asking at the first answer that is not its own server's snapshot and says the program has stopped; the snapshot is mode 600 and the state folder 700; the key is never logged.",
       "codon": "G9.1",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -497,7 +497,10 @@
         "test_G9_1_a_request_without_the_key_gets_nothing",
         "test_G9_1_with_the_key_the_page_and_the_snapshot_and_nothing_else",
         "test_G9_1_a_host_that_is_not_the_loopback_gets_nothing",
-        "test_G9_1_the_key_is_random_kept_600_and_never_logged"
+        "test_G9_1_the_key_is_random_kept_600_and_never_logged",
+        "test_G9_1_each_start_makes_a_new_key_and_the_old_one_gets_nothing",
+        "test_G9_1_after_one_bad_answer_the_pages_script_sends_no_further_request",
+        "test_G9_1_a_request_head_has_one_deadline_for_the_whole_head"
       ],
       "proven": "",
       "issue": null,
@@ -578,7 +581,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G3_10_a_network_share_is_listed_and_never_measured",
-      "proven": "",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest at head 269f64d: the sitting itself made an NFS share from the same machine and stopped its server; the share's own size read gave no answer in 8 s, and a run after it ended written in 0.081 s with the row network True, measured False (sitting log sha256 77223ce6f7aeb530, its second run). Not seen: a type off the list that stops answering.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -621,12 +624,12 @@
         "test_G1_7_any_other_list_starts_nothing",
         "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed"
       ],
-      "proven": "",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest at head 269f64d: two collector runs in one hour left one crontab LIST line in the guest's system log (sitting log sha256 77223ce6f7aeb530, its second run).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the log line seen on the stock guest at M1's sitting before the words go public as seen there"
+      "proof_owed": "once by look: the look is not built yet"
     }
   ],
   "declined": []

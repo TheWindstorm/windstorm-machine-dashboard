@@ -142,14 +142,25 @@ let last = null;
 function age() { const el = document.getElementById("age"); if (!last) return;
   const s = Date.now() / 1000 - last.at; el.textContent = `as of ${ago(s)} ago` + (s > OLD_S ? ", old" : "");
   el.className = s > OLD_S ? "old" : ""; }
-async function tick() {
-  try { const r = await fetch("snapshot.json", { cache: "no-store" }); const snap = await r.json();
-    if (snap && snap.format === 1) { if (!last || snap.at !== last.at) draw(snap); last = snap; }
-    else if (snap && snap["no snapshot"]) document.getElementById("age").textContent = "no snapshot yet";
-  } catch (e) { document.getElementById("age").textContent = "the page's server does not answer"; }
-  age();
+const TOOL = "windstorm-machine-dashboard";
+let timer = null, beat = null;
+function stopped() {  // G9.1: the first answer that is not this server's snapshot ends the asking for good
+  clearTimeout(timer); clearInterval(beat); timer = beat = null; last = null;
+  const el = document.getElementById("age"); el.className = "old";
+  el.textContent = "The page's program has stopped. Start it again and open the new link it prints.";
 }
-tick(); setInterval(tick, EVERY_MS); setInterval(age, 1000);
+async function tick() {
+  let snap = null;
+  try {
+    const r = await fetch("snapshot.json", { cache: "no-store", credentials: "omit", redirect: "error" });
+    if (r.status === 200 && !r.redirected) snap = await r.json();
+  } catch (e) { snap = null; }
+  if (!snap || typeof snap !== "object" || snap.tool !== TOOL || snap.format !== 1) return stopped();
+  if (snap["no snapshot"]) document.getElementById("age").textContent = "no snapshot yet";
+  else { if (!last || snap.at !== last.at) draw(snap); last = snap; age(); }
+  timer = setTimeout(tick, EVERY_MS);  // the next request only after this one was answered by this server
+}
+tick(); beat = setInterval(age, 1000);
 </script>
 </body>
 </html>
