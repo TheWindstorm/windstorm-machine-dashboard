@@ -494,23 +494,31 @@ CRONTAB_ASK = ("-l",)  # the listing of the person's own table, and nothing else
 NVIDIA_QUERY = ("--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,fan.speed,"
                 "clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits")
 NVIDIA_LIMITS_ASK = ("-q", "-d", "TEMPERATURE")
-HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK)}
+CENSUS_ASK = ("census", "--json")  # G6.1: Tardigrade's census, nothing else (never --save, never another command)
+HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK),
+                "tardigrade": (CENSUS_ASK,)}
 
 
-def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S):
+def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
     """Run an optional helper by its own name on the PATH, with fixed arguments and a time limit: an Answer whose
     value is its standard output. Not on the PATH: not present. A refusal or no answer in time: could not be read,
     with the helper's own first line. G1.7: a helper is started only with one of the argument lists written above
     for it, its standard input closed; any other list starts nothing."""
     if tuple(args) not in HELPER_LISTS.get(name, ()):
         return Answer(UNREADABLE, why=f"{name}: not one of the lists this tool asks; nothing was started")
-    exe = shutil.which(name, path=path)
-    if not exe:
-        return Answer(NOT_PRESENT, why=f"no {name} on this machine")
+    if name == "tardigrade":  # G6.1: the copy Tardigrade's own setup installed, run by this same Python, isolated
+        if not copy or not os.path.isfile(copy):
+            return Answer(NOT_PRESENT, why="Tardigrade's setup has not run here")
+        cmd = [sys.executable, "-I", copy]
+    else:
+        exe = shutil.which(name, path=path)
+        if not exe:
+            return Answer(NOT_PRESENT, why=f"no {name} on this machine")
+        cmd = [exe]
     env = dict(os.environ, LC_ALL="C.UTF-8")
     env.pop("LANGUAGE", None)
     try:
-        r = subprocess.run([exe] + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+        r = subprocess.run(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
                            stderr=subprocess.PIPE, timeout=timeout)
     except subprocess.TimeoutExpired:
         return Answer(UNREADABLE, why=f"{name} did not answer in {timeout:g} s")
@@ -1517,6 +1525,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             keep["procs"] = procs_ticks
         listening = fenced(read_listening, root, os.getuid(), folder, now)
         jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
+        agents = fenced(read_agents, root, os.getuid(), folder, now, path)
         heat = {"temperatures": fenced(read_temperatures, root),
                 "drives": fenced(read_drive_temperatures, root, folder, now),
                 "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
@@ -1524,7 +1533,8 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                 "panels": {"machine": {k: a.as_dict() for k, a in rows.items()},
                            "heat": {k: a.as_dict() for k, a in heat.items()},
                            "burning": {"processes": procs.as_dict(), "listening": listening.as_dict(),
-                                       "jobs": jobs.as_dict()}}}
+                                       "jobs": jobs.as_dict()},
+                           "agents": {"claude_code": agents.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         try:
@@ -1539,6 +1549,156 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         return "written"
     finally:
         os.close(fd)
+
+
+# ---------------------------------------------------------------- G6 Agents (Claude Code)
+
+TARDIGRADE_COPY = ".local/share/windstorm-tardigrade/tardigrade.py"  # where its own setup installs it (its README)
+CENSUS_EVERY_S = 60.0     # the census is asked at most once a minute
+CENSUS_TIMEOUT_S = 10.0   # and given this long
+SESSION_FIELDS = ("name", "status", "window", "folder", "started_at", "updated_at", "session_id")
+COUNT_FIELDS = ("running", "with_window", "hidden", "down", "waiting", "other_users")
+BY_CENSUS, BY_OWN = "Windstorm Tardigrade", "the dashboard's own read"
+
+
+class Shape(Exception):
+    """A census whose shape is not the one this tool knows: could not be read, never a guess (G6.3)."""
+
+
+def _census_session(r):
+    """G6.2: the named fields of one census row, and nothing else of it."""
+    if not isinstance(r, dict):
+        raise Shape("a session that is not a record")
+    out = {}
+    for src, dst, kinds in (("name", "name", str), ("status", "status", str), ("window", "window", bool),
+                            ("cwd", "folder", str), ("started_at", "started_at", int),
+                            ("updated_at", "updated_at", int), ("session_id", "session_id", str)):
+        v = r.get(src)
+        if not isinstance(v, kinds) or (kinds is int and isinstance(v, bool)):
+            raise Shape(f"a session's {src} is missing or of another kind")
+        out[dst] = clean(v) if isinstance(v, str) else v
+    return out
+
+
+def census_fields(c):
+    """G6.2, G6.3: from a census, the named fields only; any other shape raises Shape."""
+    if not isinstance(c, dict):
+        raise Shape("not a record")
+    if "cannot_tell" in c:
+        raise Shape("Tardigrade could not tell which sessions run")
+    counts = {}
+    for k in COUNT_FIELDS:
+        v = c.get(k)
+        if not isinstance(v, int) or isinstance(v, bool):
+            raise Shape(f"the count {k} is missing or not a number")
+        counts["other_accounts" if k == "other_users" else k] = v
+    ss = c.get("sessions")
+    if not isinstance(ss, dict) or not all(isinstance(ss.get(k), list) for k in ("with_window", "hidden", "down")):
+        raise Shape("its lists of sessions are not the ones this tool knows")
+    sessions = [_census_session(r) for r in ss["with_window"] + ss["hidden"]]
+    down = []
+    for r in ss["down"]:
+        if not isinstance(r, dict) or not isinstance(r.get("name"), str) or not isinstance(r.get("cwd"), str):
+            raise Shape("a session that is down has no name or folder")
+        down.append({"name": clean(r["name"]), "folder": clean(r["cwd"])})
+    return {"sessions": sessions, "down": down, "counts": counts}
+
+
+def _tardigrade_version(root, home):
+    """Tardigrade's version from its copy's own VERSION line, read as text and never run (G6.3)."""
+    import re
+    a = read_text(root, f"{home}/{TARDIGRADE_COPY}")
+    if a.kind != VALUE:
+        return None
+    m = re.search(r'^VERSION = "([0-9]+(?:\.[0-9]+)+)"\s*$', a.value, re.M)
+    return m.group(1) if m else None
+
+
+def _own_sessions(root, uid, home):
+    """G6.4: the person's own Claude Code processes, each with the named fields of the file Claude Code keeps beside
+    it (sessions/<pid>.json); another account's as a count. A process's arguments and environment are never opened."""
+    import re
+    sessions, others, missing = [], 0, 0
+    try:
+        pids = sorted(int(n) for n in os.listdir(os.path.join(root, "proc")) if n.isdigit())
+    except OSError as e:
+        raise Shape(f"the process table could not be listed ({type(e).__name__})")
+    for pid in pids:
+        st = read_text(root, f"/proc/{pid}/status")
+        if st.kind != VALUE:
+            continue
+        f = dict(ln.split(":", 1) for ln in st.value.split("\n") if ":" in ln)
+        comm, owner = f.get("Name", "").strip(), (f.get("Uid", "").split() or [""])[0]
+        if not (comm == "claude" or re.fullmatch(r"\d+\.\d+\.\d+", comm)):  # as Tardigrade's census counts them
+            continue
+        if owner != str(uid):
+            others += 1
+            continue
+        sj = read_json(os.path.join(root, home.lstrip("/"), ".claude", "sessions", f"{pid}.json"))
+        if not isinstance(sj, dict) or not isinstance(sj.get("sessionId"), str):
+            missing += 1
+            continue
+        if sj.get("kind", "interactive") != "interactive":
+            continue
+
+        def ms(k):
+            v = sj.get(k)
+            return int(v / 1000) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+        sessions.append({"name": clean(sj.get("name") or "") if isinstance(sj.get("name"), str) else "",
+                         "status": clean(sj["status"]) if isinstance(sj.get("status"), str) else "",
+                         "window": None, "folder": clean(sj["cwd"]) if isinstance(sj.get("cwd"), str) else "",
+                         "started_at": ms("startedAt"), "updated_at": ms("updatedAt"),
+                         "session_id": clean(sj["sessionId"])})
+    counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None,
+              "waiting": len([s for s in sessions if s["status"] in ("waiting", "trust?")]),
+              "other_accounts": others, "no_session_file": missing}
+    return {"sessions": sessions, "down": [], "counts": counts}
+
+
+def read_agents(root, uid, state=None, now=None, path=None):
+    """G6: panel 4 for Claude Code. Tardigrade's census where its own setup installed it, asked at most once a minute
+    with a time limit, named fields only; a slow or failed call keeps the last good answer with its time. An unknown
+    shape, a version that cannot be read, or no copy: the dashboard's own narrower read answers. Says which answered."""
+    name, home = _passwd_entry(root, uid)
+    if not home:
+        return Answer(UNREADABLE, why="the person's home could not be found")
+    cache = os.path.join(state, "agents.json") if state else None
+    saved = read_json(cache) if cache else None
+    saved = saved if isinstance(saved, dict) else {}
+    good = saved.get("good") if isinstance(saved.get("good"), dict) else None
+    why, fresh = "", False
+    version = _tardigrade_version(root, home)
+    copy = os.path.join(root, home.lstrip("/"), TARDIGRADE_COPY)
+    if not os.path.isfile(copy):
+        why, good = "Tardigrade's setup has not run here, or it is not set up", None
+        if os.path.isdir(os.path.join(root, home.lstrip("/"), ".claude", "plugins")):
+            why = "Tardigrade's setup has not run here (a plugin's cache folder is never called)"
+    elif version is None:
+        why, good = "Tardigrade's census could not be read: its version could not be read", None
+    elif now is not None and isinstance(saved.get("asked_at"), (int, float)) and 0 <= now - saved["asked_at"] < CENSUS_EVERY_S:
+        why = saved.get("why", "")
+    else:
+        fresh = True
+        a = helper("tardigrade", CENSUS_ASK, timeout=CENSUS_TIMEOUT_S, copy=copy)
+        if a.kind == VALUE:
+            try:
+                good = dict(census_fields(json.loads(a.value)), at=now, version=version)
+            except (ValueError, Shape) as e:
+                why, good = f"Tardigrade's census could not be read: {e if isinstance(e, Shape) else 'not JSON'}", None
+        else:
+            why = f"Tardigrade's census could not be read: {a.why.replace('tardigrade', 'the census')}"
+    if fresh and cache:
+        write_whole(cache, json.dumps({"asked_at": now, "why": why, "good": good}))
+    if good is not None:
+        v = {k: good[k] for k in ("sessions", "down", "counts")}
+        v.update(answered_by=f"{BY_CENSUS} {good['version']}", census_at=good["at"], census_why=why)
+        return Answer(VALUE, v, at=now)
+    try:
+        v = _own_sessions(root, uid, home)
+    except Shape as e:
+        return Answer(UNREADABLE, why=str(e))
+    v.update(answered_by=BY_OWN, census_at=None, census_why=why)
+    return Answer(VALUE, v, at=now)
 
 
 # ---------------------------------------------------------------- G8 The terminal view
@@ -1876,6 +2036,52 @@ def _burning(b, dr, size, now):
         dr.add("Jobs", [_said(jobs, full, "jobs")])
 
 
+def _agents(a, dr, size, now):
+    """G6.5: panel 4 for Claude Code: the counts, the sessions, and which read answered."""
+    full = size == "full"
+    r = _row(a, "claude_code")
+    if not r:
+        return
+    if r["answer"] != VALUE:
+        dr.add("Agents", [_said(r, full, "agents")])
+        return
+    v, c = r["value"], r["value"].get("counts", {})
+    items = [f"{c.get('running', len(v.get('sessions', [])))} Claude Code sessions"]
+    if c.get("waiting"):
+        items.append(f"{c['waiting']} waiting on you")
+    if c.get("hidden"):
+        items.append(f"{c['hidden']} with no window")
+    if c.get("down"):
+        items.append(f"{c['down']} down")
+    if c.get("other_accounts"):
+        items.append(f"{c['other_accounts']} of other accounts")
+    if c.get("no_session_file"):
+        items.append(f"{c['no_session_file']} with no session file")
+    dr.add("Agents", items)
+    dr.add("", [f"by {clean(v.get('answered_by', '?'))}"])
+    sessions = v.get("sessions", [])
+    for sn in sessions if full else sessions[:5]:
+        facts = [clean(sn.get("name") or "no name"), clean(sn.get("status") or "status not said")]
+        if sn.get("window") is False:
+            facts.append("no window")
+        if isinstance(sn.get("started_at"), (int, float)):
+            facts.append(f"up {human_time(now - sn['started_at'])}")
+        if full and sn.get("folder"):
+            facts.append(clean(sn["folder"]))
+        dr.add("", facts)
+    if not full and len(sessions) > 5:
+        dr.add("", [f"+{len(sessions) - 5} more sessions on the page"])
+    if full:
+        for dn in v.get("down", []):
+            dr.add("", [f"down: {clean(dn.get('name') or 'no name')}", clean(dn.get("folder") or "")])
+        if v.get("answered_by") == BY_OWN:
+            dr.add("", ["window or not: not read without Windstorm Tardigrade"])
+        if v.get("census_why"):
+            dr.add("", [clean(v["census_why"])])
+        if isinstance(v.get("census_at"), (int, float)) and now - v["census_at"] > 2 * CENSUS_EVERY_S:
+            dr.add("", [f"the census answered {human_time(now - v['census_at'])} ago"])
+
+
 def _age(snap, now, interval):
     age = now - snap.get("at", now)
     return f"as of {human_time(age)} ago" + (", old" if age > 3 * interval else "")
@@ -1907,6 +2113,10 @@ def _one_line(snap, width, now, interval):
         if temps:
             band, whose = heat_band(temps[0]["c"], temps[0].get("max"), temps[0].get("crit"))
             items.append(f"hottest {_num(temps[0]['c'])} C {band}")
+    ag = _row(snap.get("panels", {}).get("agents", {}), "claude_code")
+    if ag and ag["answer"] == VALUE:
+        c = ag["value"].get("counts", {})
+        items.append(f"agents {c.get('running', 0)}" + (f" ({c['waiting']} waiting)" if c.get("waiting") else ""))
     p = _row(b, "processes")
     if p and p["answer"] == VALUE and p["value"].get("mine"):
         top = p["value"]["mine"][0]
@@ -1924,6 +2134,7 @@ def _rows(snap, size, now):
     _machine(panels.get("machine", {}), dr, size)
     _heat(panels.get("heat", {}), dr, size)
     _burning(panels.get("burning", {}), dr, size, now)
+    _agents(panels.get("agents", {}), dr, size, now)
     return dr.rows
 
 
@@ -2022,7 +2233,7 @@ class PageServer:
     def __init__(self, folder, port=None, root="/", path=None, interval=INTERVAL):
         self.folder, self.root, self.path, self.interval = folder, root, path, interval
         self.want_port = page_port(folder) if port is None else port
-        self.key = self.server = self.thread = None
+        self.key = self.server = self.thread = self.beat = self.ending = None
 
     def handle(self, conn):
         import hmac
@@ -2124,12 +2335,16 @@ class PageServer:
 
     def stop(self):
         """Ends the server; page.json then keeps the port and no key (a key is good for one start only)."""
-        if self.server:
+        if self.ending is not None:
             self.ending.set()
+        if self.beat is not None:
             self.beat.join()  # no stamp after the last word below
-            self.server.shutdown()
+        if self.server:
+            if self.thread is not None:
+                self.server.shutdown()  # waits for serve_forever: only once its thread was started
             self.server.server_close()
             self.server = None
+        if self.key is not None:
             try:
                 write_whole(os.path.join(self.folder, "page.json"), json.dumps({"port": self.port}))
             except OSError:
@@ -2150,14 +2365,15 @@ def main(argv):
         return 0 if word in ("fresh", "busy", "written") else 1
     if argv[1:2] == ["page"]:
         import signal
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
         try:
-            server = PageServer(state_folder()).start()
+            server = PageServer(state_folder())
         except NotOurs:
             print("refused: the state folder is not yours, or whose it is could not be read; nothing was written")
             return 1
-        print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)
-        try:
+        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
+        try:  # the start and the link inside: a signal at any moment after the key is made still ends in finally
+            server.start()
+            print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)
             server.thread.join()
         except KeyboardInterrupt:
             pass

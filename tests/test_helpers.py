@@ -20,6 +20,7 @@ PINNED = {
     "nvidia-smi": {("--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,"
                     "fan.speed,clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits"),
                    ("-q", "-d", "TEMPERATURE")},
+    "tardigrade": {("census", "--json")},  # G6.1: run as python3 -I <its installed copy> census --json
 }
 
 
@@ -46,7 +47,7 @@ class Helpers(unittest.TestCase):
         tree = ast.parse(open(SOURCE).read())
         named = {n.targets[0].id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
         calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "helper"]
-        self.assertEqual(len(calls), 3)
+        self.assertEqual(len(calls), 4)
         for c in calls:
             self.assertIsInstance(c.args[0], ast.Constant, ast.dump(c))
             self.assertIn(c.args[0].value, PINNED)
@@ -63,7 +64,8 @@ class Helpers(unittest.TestCase):
 
     def test_G1_7_any_other_list_starts_nothing(self):
         for name, args in (("crontab", []), ("crontab", ["-l", "-u", "x"]), ("crontab", ["-e"]),
-                           ("nvidia-smi", ["-q"]), ("nvidia-smi", []), ("sudo", ["-l"])):
+                           ("nvidia-smi", ["-q"]), ("nvidia-smi", []), ("sudo", ["-l"]),
+                           ("tardigrade", ["census", "--json", "--save"]), ("tardigrade", ["revive"])):
             a = d.helper(name, args, path=self.bin)
             self.assertEqual((a.kind, a.why), (d.UNREADABLE, f"{name}: not one of the lists this tool asks; "
                                                              "nothing was started"), (name, args))

@@ -410,7 +410,11 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G6_1_the_census_is_called_one_way_with_a_time_limit",
+        "test_G6_1_a_slow_or_failed_census_is_could_not_be_read_and_the_last_good_answer_shows_its_age",
+        "test_G6_1_only_the_copy_tardigrades_setup_installed_is_called"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -425,7 +429,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G6_2_a_planted_census_leaves_no_account_or_token_field_in_the_snapshot",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -440,7 +444,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G6_3_an_unknown_census_shape_falls_to_the_own_read_and_says_so",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -649,6 +653,44 @@
       "test": [
         "test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends",
         "test_G10_12_the_band_shows_the_link_only_while_the_page_program_renews_it"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D41",
+      "seen": "2026-11-28: where Tardigrade is not set up, panel 4 still owes an answer (the maintainer's ruling on the panel list).",
+      "promise": "Where Tardigrade's census does not answer, the dashboard's own read lists the person's own Claude Code sessions by named fields of the file Claude Code keeps beside each process, opens no other file of that folder, never opens a process's arguments or environment, and counts another account's sessions by program name.",
+      "codon": "G6.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G6_4_the_own_read_takes_named_fields_of_the_persons_own_sessions",
+        "test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment",
+        "test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the session file's format seen in unsigned sessions on a stock guest, and the oldest version seen named in the README"
+    },
+    {
+      "id": "D42",
+      "seen": "2026-11-28: the panel says which of two reads answered (the maintainer's ruling on the panel list).",
+      "promise": "Panel 4 says how many Claude Code sessions run, wait on the person, have no window or are down, and which read answered.",
+      "codon": "G6.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G6_5_the_views_say_the_sessions_and_who_answered",
+        "test_G6_5_the_own_read_says_what_it_cannot_read"
       ],
       "proven": "",
       "issue": null,
