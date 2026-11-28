@@ -200,6 +200,18 @@ def is_proven(r) -> bool:
     return bool((r.get("proven") or "").strip()) and not (r.get("proof_owed") or "").strip()
 
 
+def tests_of(r):
+    """A row's 'test': one test's name, or a list of names; None when it is neither (a finding of its own)."""
+    t = r.get("test")
+    if t in ("", None, []):
+        return []
+    if isinstance(t, str):
+        return [t]
+    if isinstance(t, list) and all(isinstance(x, str) and x.startswith("test") for x in t):
+        return t
+    return None
+
+
 def gate_findings(rows, version_now, passed) -> list:
     """The ONE function that decides. Every finding is one line; an empty list is a pass."""
     out = []
@@ -208,9 +220,14 @@ def gate_findings(rows, version_now, passed) -> list:
         if p:
             out.append(p)
             continue
-        filed, built = bool(filed_text(r)), bool(r.get("test"))
-        if built and r["test"] not in passed:
-            out.append(f"{r['id']}: its test {r['test']} was not collected or did not pass")
+        named = tests_of(r)
+        if named is None:
+            out.append(f"{r['id']}: its 'test' is neither a test's name nor a list of names")
+            continue
+        filed, built = bool(filed_text(r)), bool(named)
+        for t in named:  # a row with several tests is built only when every one of them ran and passed
+            if t not in passed:
+                out.append(f"{r['id']}: its test {t} was not collected or did not pass")
         if filed and not built:
             continue  # G14.2: an unbuilt filed row is due in no version
         if v(r["ship_in"]) <= version_now and not built:
@@ -249,8 +266,8 @@ class Promises(unittest.TestCase):
     def test_PROMISES_the_gate_passes_this_version(self):
         self.assertEqual(gate_findings(self.rows, self.version, self.tests), [])
         for r in self.rows:
-            if r.get("test"):
-                self.assertIn(f"`{r['test']}`", self.plan, f"{r['id']}: its test is not named in the plan")
+            for t in tests_of(r) or []:
+                self.assertIn(f"`{t}`", self.plan, f"{r['id']}: its test {t} is not named in the plan")
 
     def test_PROMISES_a_date_moves_only_with_a_reason_and_a_persons_row_only_by_their_word(self):
         for r in self.rows:
@@ -277,9 +294,14 @@ class Promises(unittest.TestCase):
             ("proven but still owes a part", row(test="test_here", proven="seen on a VM", proof_owed="the Mac half"), (0, 2, 0), True),
             ("words in the proven line decide nothing", row(test="test_here", proven="seen; not proven yet: the Mac"), (0, 2, 0), False),
             ("a field of spaces owes nothing", row(test="test_here", proven="seen", proof_owed="   "), (0, 2, 0), False),
+            ("two tests, both ran", row(test=["test_here", "test_also"]), (0, 1, 0), False),
+            ("two tests, one did not run", row(test=["test_here", "test_missing"]), (0, 1, 0), True),
+            ("two tests, one did not run, filed", row(test=["test_here", "test_missing"], filed=ok), (0, 1, 0), True),
+            ("a test field that is not a name", row(test=["test_here", 3]), (0, 1, 0), True),
+            ("a test field that is a mapping, not a list", row(test={"test_here": "ran"}), (0, 1, 0), True),
         ]
         for name, r, ver, refused in cases:
-            got = gate_findings([r], ver, {"test_here"})
+            got = gate_findings([r], ver, {"test_here", "test_also"})
             self.assertEqual(bool(got), refused, f"{name}: {got}")
 
 
