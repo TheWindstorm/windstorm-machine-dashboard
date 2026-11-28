@@ -421,6 +421,54 @@ class Usage(Planted):
         v = self.read(now=T0 + 600).value
         self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], len(parsed)), (22, 2))
 
+    def _plant_grouped(self):
+        """Three folders of four transcripts, two replies each, each folder's files together in time."""
+        paths, k = [], 0
+        for p in ("-a", "-b", "-c"):
+            for f in range(4):
+                sid = f"sid{p}{f}"
+                path = self.transcript(p, sid, [assistant(T0 + k, out=10, mid=f"m{p}{f}x", sid=sid),
+                                                assistant(T0 + k + 1, out=10, mid=f"m{p}{f}y", sid=sid)])
+                os.utime(path, (T0 + k, T0 + k))
+                paths.append(path)
+                k += 2
+        return paths
+
+    def _index_lost_then_bounded(self, lose):
+        day = time.strftime("%Y-%m-%d", time.localtime(T0))
+        paths = self._plant_grouped()
+        self.assertEqual(self.read().value["days"][day]["claude-opus-5-5"]["output"], 240)
+        lose(os.path.join(self.state, "usage.json"))
+        self._bounded(int(os.path.getsize(paths[0]) * 2.5))
+        v, looks = self._until_caught_up(T0 + 600)
+        self.assertIsNotNone(looks)
+        self.assertGreater(looks, 2)
+        return v["days"][day]["claude-opus-5-5"]["output"]
+
+    def test_G7_4_an_index_that_is_gone_counts_everything_again_though_the_ids_stay(self):
+        self.assertEqual(self._index_lost_then_bounded(os.remove), 240)
+
+    def test_G7_4_an_index_that_does_not_parse_counts_everything_again(self):
+        def damage(path):
+            with open(path, "w") as f:
+                f.write("{not json")
+        self.assertEqual(self._index_lost_then_bounded(damage), 240)
+
+    def test_G7_4_an_index_there_that_could_not_be_read_counts_nothing_and_writes_nothing(self):
+        self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1")])
+        self.read()
+        index = os.path.join(self.state, "usage.json")
+        os.remove(index)
+        os.mkdir(index)  # there, and its read fails
+        self.transcript("-p", "sid-1", [assistant(T0 + 1, out=5, mid="m2")], append=True)
+        before = {n: os.stat(os.path.join(w, n)).st_mtime_ns for w, _, ns in os.walk(self.state) for n in ns}
+        a = self.read(now=T0 + 600)
+        self.assertEqual(a.kind, d.UNREADABLE)
+        self.assertEqual(a.why, "the index of the transcripts could not be read")
+        after = {n: os.stat(os.path.join(w, n)).st_mtime_ns for w, _, ns in os.walk(self.state) for n in ns}
+        self.assertEqual(after, before)
+        self.assertTrue(os.path.isdir(index))
+
     def test_G7_4_a_sessions_context_is_its_own_files_last_reply_even_when_counted_elsewhere(self):
         history = [assistant(T0 + i, out=10, cr=1000 * (i + 1), mid=f"h{i}") for i in range(3)]
         self.transcript("-p", "sid-1", history)
@@ -435,6 +483,15 @@ class Usage(Planted):
         v = self.read().value
         self.assertEqual((len(v["sessions"]), v["sessions_more"]), (50, 3))
         self.assertNotIn("sid-0", v["sessions"])  # the oldest are the ones left out
+
+    def test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer(self):
+        self.transcript("-p", "sid-quiet", [assistant(T0 - 5 * 86400, sid="sid-quiet")])
+        for i in range(60):
+            self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
+        v = d.read_usage(self.root, ME, self.state, T0 + 60, ["sid-quiet", "sid-59", "not-in-transcripts"]).value
+        self.assertIn("sid-quiet", v["sessions"])
+        self.assertEqual((len(v["sessions"]), v["sessions_more"]), (51, 10))
+        self.assertNotIn("not-in-transcripts", v["sessions"])
 
     def test_G7_3_no_read_opens_a_secret_file(self):
         self.transcript("-p", "sid-1", [assistant(T0)])
@@ -511,6 +568,41 @@ class Views(Planted):
         bad = {"answer": d.UNREADABLE, "value": None, "why": "the read failed (OSError)", "at": T0}
         self.assertIn("fuel could not be read (the read failed (OSError))",
                       "\n".join(d.draw(self.snap(bad), "full", 200, T0 + 62)))
+
+    def hundred(self):
+        sessions = [{"name": f"s{i:03d}", "status": "idle", "window": True, "folder": "/home/me/a", "started_at": None,
+                     "updated_at": None, "session_id": f"sid-{i}"} for i in range(100)]
+        fuel = {"answer": d.VALUE, "at": T0, "why": "", "value": {
+            "sessions": {f"sid-{i}": {"model": "m", "context_tokens": 1000 * (i + 1), "at": T0} for i in range(97)},
+            "sessions_more": 0, "days": {}, "all": {}, "first_at": None, "behind_bytes": 0, "not_read_lines": 0}}
+        return self.snap(fuel, {"sessions": sessions, "down": [], "counts": {"running": 100}, "answered_by": d.BY_OWN,
+                                "census_at": None, "census_why": ""})
+
+    def test_G7_5_a_hundred_running_sessions_the_largest_that_fit_then_how_many_more(self):
+        snap = self.hundred()
+        for size, width in (("compact", 80), ("compact", 200), ("full", 200), ("full", 2000)):
+            row = [ln for ln in d.draw(snap, size, width, T0 + 62) if "context at last reply" in ln]
+            self.assertEqual(len(row), 1, (size, width))
+            names = [p.split()[0] for p in row[0].split("context at last reply: ")[1].split(" · ") if p[0] == "s"]
+            self.assertEqual(names, [f"s{i:03d}" for i in range(96, 96 - len(names), -1)])  # the largest first
+            self.assertLessEqual(len(names), 10)
+            self.assertTrue(row[0].endswith(f"+{97 - len(names)} more"), row[0])  # never "on the page": not shown there
+        self.assertEqual(len(d.views(snap, T0 + 62)["compact"][-1]["items"]), 10)  # the snapshot carries ten, not 97
+        full = "\n".join(d.draw(snap, "full", 200, T0 + 62))
+        self.assertIn("3 running sessions with no context figure yet", full)
+        self.assertNotIn("no context figure", "\n".join(d.draw(snap, "compact", 200, T0 + 62)))
+
+    def test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size(self):
+        v = self.planted()
+        v["value"]["behind_bytes"] = 2 ** 30
+        snap = self.snap(v)
+        self.assertIn("tokens today 5.1 M in · 52 k out (still counting)", d.draw(snap, "line", 300, T0 + 62)[0])
+        for size in ("compact", "full"):
+            self.assertIn("today 5.1 M tokens in · 52 k out (still counting) ·",
+                          "\n".join(d.draw(snap, size, 300, T0 + 62)), size)
+        v["value"]["behind_bytes"] = 0
+        for size in ("line", "compact", "full"):
+            self.assertNotIn("still counting", "\n".join(d.draw(self.snap(v), size, 300, T0 + 62)), size)
 
     def test_G7_4_the_answer_holds_every_days_total(self):
         v = self.planted()["value"]

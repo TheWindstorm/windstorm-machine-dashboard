@@ -25,7 +25,9 @@ ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
     "env.get": "HOME and XDG_DATA_HOME: where the state folder is",
     "session.info": "the platform: the state folder's place on a Mac",
-    "fs.read": "the snapshot and page.json of the state folder, nothing else",
+    "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
+    "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
+    "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
     "process.run": "the collector, by one fixed line (G10.2)",
     "clock.every": "the mod's own timer",
     "ui.open": "the pane",
@@ -74,11 +76,17 @@ class Mod(unittest.TestCase):
         self.assertEqual(sorted({m for _, m in imported}), ["../types", "claude-code"])
 
     def test_G10_5_every_write_of_the_mod_is_under_the_state_folder(self):
-        """The mod writes no file at all: no write, no store across sessions, no settings (row D15)."""
-        for bad in ("$.fs.write", "$.fs.mkdir", "$.fs.remove", "$.fs.rename", "$.store", "$.settings", "hookEnv",
-                    "$.process.spawn"):
+        """The mod writes one file, the mark of failed starts in the state folder; no other write, no store across
+        sessions, no settings (row D15)."""
+        for bad in ("$.fs.mkdir", "$.fs.remove", "$.fs.rename", "$.store", "$.settings", "hookEnv", "$.process.spawn"):
             self.assertNotIn(bad, self.code, bad)
-        self.assertEqual(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code), ["read"])
+        self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["read", "write"])
+        self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
+        self.assertEqual(self.code.count("$.fs.write("), 1)
+        body = self.code[self.code.index("async function markFailed("):]
+        self.assertTrue(body.startswith("async function markFailed($: EngineInterface, folder: string)"))
+        self.assertEqual(re.findall(r"markFailed\(\$, (\w+)\)", self.code), ["folder"])
+        self.assertIn("const folder = await stateFolder($)", self.code)
 
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
         self.assertEqual(self.code.count("$.process."), 1)
@@ -88,11 +96,13 @@ class Mod(unittest.TestCase):
         self.assertEqual(line.group(1), "['python3', '-I', `${$.plugin.root}/scripts/dashboard.py`, 'collect']")
         self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))  # the command it names exists
         call = re.search(r"(\S+)\s+\$\.process\.run\(collectorLine\(\$\), \{ cwd: \$\.plugin\.root, timeoutMs: \d+ \}\)"
-                         r"\s*\.catch\(", self.code)
-        self.assertIsNotNone(call, "the call is not the fixed line, or a failure of it is not caught")
+                         r"\s*\.then\(", self.code)
+        self.assertIsNotNone(call, "the call is not the fixed line")
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
-        guard = self.code[:call.start()].rsplit("if (", 1)[1]
-        self.assertTrue(guard.startswith("age > INTERVAL_S && !started)"), guard[:60])
+        chain = self.code[call.end():self.code.index(".finally(", call.end())]
+        self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
+        self.assertIn("if (age > INTERVAL_S && !started) await maybeStart($, folder, now)", self.code)
+        self.assertEqual(self.code.count("maybeStart("), 2)  # the guarded call and the function
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
 
@@ -106,9 +116,10 @@ class Mod(unittest.TestCase):
         said = re.findall(r"[`'\"][^`'\"]*http://[^`'\"]*[`'\"]", self.code)
         self.assertEqual(said, ["`page: http://127.0.0.1:${page.port}/${page.key}/`"])  # drawn as text, never asked
 
-    def test_G10_6_the_mod_reads_only_the_two_files_of_the_state_folder(self):
-        self.assertEqual(sorted(re.findall(r"readJson\(\$, (`[^`]*`)\)", self.code)),
-                         ["`${folder}/page.json`", "`${folder}/snapshot.json`"])
+    def test_G10_6_the_mod_reads_only_its_three_files_of_the_state_folder(self):
+        self.assertEqual(sorted(set(re.findall(r"readJson\(\$, (`[^`]*`)\)", self.code))),
+                         ["`${folder}/page.json`", "`${folder}/starts.json`", "`${folder}/views.json`"])
+        self.assertNotIn("snapshot.json", self.code)  # G10.13: a session reads the small rows file, never the snapshot
         self.assertEqual(self.code.count("$.fs.read("), 1)  # inside readJson alone
         for bad in ("/proc", "/sys", "nvidia", "crontab", "sysctl", "ioreg", "/dev/"):
             self.assertNotIn(bad, self.code, bad)
@@ -121,13 +132,48 @@ class Mod(unittest.TestCase):
         self.assertIn("const NAME = 'windstorm-machine-dashboard'", self.code)
 
     def test_G10_10_an_unchanged_snapshot_writes_nothing(self):
-        self.assertEqual(self.code.count("await update($, view"), 1)
         body = self.code[self.code.index("async function tick("):]
-        self.assertLess(body.index("if (text === held) return"), body.index("await update($, view"))
-        self.assertLess(body.index("held = text"), body.index("await update($, view"))
+        for atom, held in (("band", "heldBand"), ("pane", "heldPane")):
+            self.assertEqual(self.code.count(f"await update($, {atom}"), 1, atom)
+            self.assertLess(body.index(f"if (text !== {held})"), body.index(f"await update($, {atom}"))
+            self.assertLess(body.index(f"{held} = text"), body.index(f"await update($, {atom}"))
+        self.assertEqual(self.code.count("await update($"), 2)
         self.assertIn("const EVERY_MS = 5000", self.code)
         self.assertIn("Math.max(SLOWEST_FIRST_MS, EVERY_MS)", self.code)
         self.assertIn("const SLOWEST_FIRST_MS = 2000", self.code)
+
+    def test_G10_14_the_band_is_looked_at_every_10_s_and_the_pane_only_while_placed(self):
+        self.assertIn("const BAND_EVERY = 2", self.code)  # every second tick of 5 s
+        body = self.code[self.code.index("async function tick("):]
+        self.assertIn("const bandDue = ticks++ % BAND_EVERY === 0", body)
+        self.assertIn("const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)", body)
+        self.assertLess(body.index("if (!bandDue && !placed) return"), body.index("`${folder}/page.json`"))
+        self.assertLess(body.index("if (bandDue) {"), body.index("await update($, band"))
+        self.assertLess(body.index("if (placed) {"), body.index("await update($, pane"))
+        self.assertLess(body.index("await update($, band"), body.index("if (placed) {"))
+        self.assertIn("views.line as Row[]", body)
+        self.assertIn("views.compact as Row[]", body)
+        self.assertIn("`as of ${settledAge(age)} ago, old`", body)  # the age in settled minutes, and only when old
+        self.assertIn("age > 3 * INTERVAL_S", body)
+        self.assertNotIn("humanTime", self.code)
+
+    def test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so(self):
+        self.assertIn("const RETRY_FIRST_S = 5", self.code)
+        self.assertIn("const RETRY_MOST_S = 300", self.code)
+        self.assertIn("const STUCK_AFTER = 3", self.code)
+        self.assertIn("const STUCK_SAID = 'not updating: dashboard.py collect shows why'", self.code)
+        self.assertIn("const wait = Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** failed)", self.code)
+        start = self.code[self.code.index("async function maybeStart("):]
+        self.assertLess(start.index("if (now < count(mark?.next_at)) return"), start.index("started = true"))
+        self.assertIn(".then(r => r.exitCode === 0, () => false)", start)  # an exit not 0, or a start that rejected
+        self.assertIn(".then(ok => (ok ? undefined : markFailed($, folder)))", start)
+        tick = self.code[self.code.index("async function tick("):]
+        self.assertIn("if (age <= INTERVAL_S) failedSeen = 0", tick)
+        self.assertIn("old: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
+        self.assertIn("said: failedSeen >= STUCK_AFTER ? STUCK_SAID", tick)
+        self.assertEqual([min(300, 5 * 2 ** f) for f in range(1, 7)], [10, 20, 40, 80, 160, 300])
+        self.assertIn('print({"refused"', d.__loader__.get_source("dashboard"))  # the command named says why
+        self.assertEqual(d.STARTS_FILE, "starts.json")
 
     def test_G10_12_the_band_shows_the_link_only_while_the_page_program_renews_it(self):
         self.assertIn(f"const PAGE_BEAT_S = {d.PAGE_BEAT_S:g}", self.code)
@@ -149,7 +195,7 @@ class Fit(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "fit.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(_plain_js(block) + "\nconst cases = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
-                    "process.stdout.write(JSON.stringify(cases.map(c => fit(c[0], c[1], c[2], c[3]))));\n")
+                    "process.stdout.write(JSON.stringify(cases.map(c => fit(c[0], c[1], c[2], c[3], c[4]))));\n")
         heads = ["", "Machine   ", "          ", "Listening "]
         lists = [["Machine Dashboard"], ["up 2h 3m", "CPU 12%", "load 0.42", "memory 40%", "/ 71%", "hottest 54 C warm"],
                  ["日本語のプロセス 3", "école 1", "plain words here", "x"], ["one-very-long-item-that-will-not-fit-anywhere-narrow"],
@@ -159,9 +205,10 @@ class Fit(unittest.TestCase):
         for h in heads:
             for items in lists:
                 for t in tails:
-                    for w in range(1, 121):
-                        cases.append([h, [[i, d.cells(i)] for i in items], w, t])
-                        want.append(d.fit(h, items, w, t))
+                    for more in (0, 1, 87):
+                        for w in range(1, 121):
+                            cases.append([h, [[i, d.cells(i)] for i in items], w, t, more])
+                            want.append(d.fit(h, items, w, t, more))
         data = os.path.join(os.path.dirname(js), "cases.json")
         with open(data, "w", encoding="utf-8") as f:
             json.dump(cases, f, ensure_ascii=False)
@@ -184,8 +231,8 @@ class Fit(unittest.TestCase):
         self.assertEqual(sorted(v), ["compact", "full", "line"])
         for size in v:
             for w in (20, 40, 80, 120):
-                again = [d.fit(r["head"], [i[0] for i in r["items"]], w, d._age(snap, now, d.INTERVAL) if r["age"] else "")
-                         for r in v[size]]
+                again = [d.fit(r["head"], [i[0] for i in r["items"]], w, d._age(snap, now, d.INTERVAL) if r["age"] else "",
+                               r.get("more", 0)) for r in v[size]]
                 self.assertEqual([ln for ln in again if ln.strip()], d.draw(snap, size, w, now), (size, w))
             for r in v[size]:
                 for text, n in r["items"]:

@@ -1475,6 +1475,33 @@ def collect_machine(root, saved, now, state=None, path=None):
     return rows, keep, win
 
 
+BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
+STARTS_FILE = "starts.json"  # G10.15: the mod's mark of failed starts, in the state folder; a good run removes it
+
+
+def _band_shape(items):
+    """What of the band shows at once: every word, the number of items, and the agents item whole (its count); the
+    other numbers are held."""
+    import re
+    return [i if i.startswith("agents ") else re.sub(r"\d+(?:\.\d+)?", "#", i) for i in items]
+
+
+def settle_line(folder, items, now):
+    """G10.14: the band's items as drawn. The kept items stand while their shape is the same and they are younger
+    than BAND_HOLD_S, so a session redraws its band only when it changes: at most every 30 s for numbers, at once for
+    a word, a colour class, a count of agents or an item come or gone. Anything else (no kept band, one that does not
+    read, a clock moved back) makes the band anew."""
+    path = os.path.join(folder, "band.json")
+    clear_litter(path)
+    shape, kept = _band_shape(items), read_json(path)
+    if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
+            and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("items"), list) \
+            and len(kept["items"]) == len(items) and all(isinstance(i, str) for i in kept["items"]):
+        return kept["items"]
+    write_whole(path, json.dumps({"made_at": now, "shape": shape, "items": items}, ensure_ascii=False))
+    return items
+
+
 def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None):
     """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
     written whole. Returns one word: "fresh", "busy", "written", "refused" (the state folder is not the person's own,
@@ -1528,7 +1555,10 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         listening = fenced(read_listening, root, os.getuid(), folder, now)
         jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
         agents = fenced(read_agents, root, os.getuid(), folder, now, path)
-        usage = fenced(read_usage, root, os.getuid(), folder, now)
+        running = [x["session_id"] for x in agents.value.get("sessions", [])
+                   if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
+            if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
+        usage = fenced(read_usage, root, os.getuid(), folder, now, running)
         heat = {"temperatures": fenced(read_temperatures, root),
                 "drives": fenced(read_drive_temperatures, root, folder, now),
                 "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
@@ -1546,9 +1576,29 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         except Exception as e:  # a drawing that fails costs the band its rows, never the snapshot (G2.9)
             snap["views"] = None
             log(folder, f"the views could not be drawn ({type(e).__name__})")
+        line = (snap["views"] or {}).get("line")
+        if line:
+            try:
+                texts = [i[0] for i in line[0]["items"]]
+                held = settle_line(folder, texts, now)
+                if held != texts:
+                    line[0]["items"] = [[i, cells(i)] for i in held]
+            except Exception as e:  # noqa: BLE001  a hold that fails costs the band its hold, never the run (G2.9)
+                log(folder, f"the band could not be held ({type(e).__name__}); it is drawn as read")
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
+        # G10.13: the rows alone, small, for the mod: a session reads this file, never the whole snapshot
+        views_path = os.path.join(folder, "views.json")
+        clear_litter(views_path)
+        write_whole(views_path, json.dumps({"tool": NAME, "format": FORMAT, "at": now, "views": snap["views"]},
+                                           ensure_ascii=False, separators=(",", ":")))
+        try:
+            os.unlink(os.path.join(folder, STARTS_FILE))  # G10.15: a good run clears the mark of failed starts
+        except FileNotFoundError:
+            pass
+        except OSError as e:
+            log(folder, f"the mark of failed starts could not be removed ({type(e).__name__})")
         os.ftruncate(fd, 0)
         return "written"
     finally:
@@ -1826,7 +1876,7 @@ def _project_ids(state, project):
     return path, ids
 
 
-def read_usage(root, uid, state, now):
+def read_usage(root, uid, state, now, running=()):
     """G7.2, G7.4: the person's Claude Code transcripts as numbers. Between looks the last answer stands, from a small
     file, so the index is read only when a look is due. A look reads only what was added since the last, whole lines
     only, within USAGE_SECONDS_PER_LOOK and USAGE_BYTES_PER_RUN, the newest transcripts first; only a line that names
@@ -1847,8 +1897,32 @@ def read_usage(root, uid, state, now):
             and not last["value"].get("behind_bytes") and 0 <= now - last["asked_at"] < USAGE_EVERY_S:
         return Answer(VALUE, last["value"], at=last["asked_at"])
     clear_litter(index_path)
-    saved = read_json(index_path)
-    saved = saved if isinstance(saved, dict) else {}
+    # An index that is gone, or there and not JSON (ours, damaged), means nothing is counted yet: the folders' ids
+    # kept from before stand for no counted reply, so they go before anything is read. An index there whose read
+    # failed may be whole: this look counts nothing and writes nothing.
+    try:
+        with open(index_path, "rb") as f:
+            raw = f.read()
+    except FileNotFoundError:
+        raw = None
+    except OSError:
+        return Answer(UNREADABLE, why="the index of the transcripts could not be read")
+    try:
+        saved = json.loads(raw) if raw is not None else None
+    except ValueError:
+        saved = None
+    if not isinstance(saved, dict):
+        saved = {}
+        ids_folder = os.path.join(state, "usage-ids")
+        try:
+            gone = os.listdir(ids_folder)
+        except FileNotFoundError:
+            gone = []
+        for n in gone:
+            try:
+                os.unlink(os.path.join(ids_folder, n))
+            except FileNotFoundError:
+                pass
     files = saved.get("files") if isinstance(saved.get("files"), dict) else {}
     not_read = saved.get("not_read_lines", 0)
     not_read = not_read if isinstance(not_read, int) and not isinstance(not_read, bool) else 0
@@ -1993,7 +2067,9 @@ def read_usage(root, uid, state, now):
             sessions[s["id"]] = {k: s[k] for k in ("model", "context_tokens", "at")}
         if isinstance(f.get("first_at"), (int, float)):
             firsts.append(f["first_at"])
+    # the latest 50, and beside them every running session (its context matters most when it wakes after days)
     latest = sorted(sessions, key=lambda k: -sessions[k]["at"])[:USAGE_SESSIONS_SHOWN]
+    latest += sorted({k for k in running if k in sessions} - set(latest))
     value = {"sessions": {k: sessions[k] for k in latest}, "sessions_more": len(sessions) - len(latest), "days": days,
              "all": every.get("all", {}),
              "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read}
@@ -2046,15 +2122,16 @@ def _words_fit(text, width):
     return out
 
 
-def fit(head, items, width, tail=""):
+def fit(head, items, width, tail="", more=0):
     """G8.3: one line no wider than width. Items are dropped whole from the end, and the line then says how many
-    went; the tail (the snapshot's age) is dropped last; a word is never cut."""
+    went; the tail (the snapshot's age) is dropped last; a word is never cut. `more` counts items the row does not
+    carry (shown nowhere): they are added to the count, and the line then says "+N more", never "on the page"."""
     items = [i for i in items if i]
     for k in range(len(items), -1, -1):
-        dropped = len(items) - k
+        dropped = len(items) - k + more
         body = SEP.join(items[:k])
-        for more in ([""] if not dropped else [m.format(n=dropped) for m in _MORE]):
-            parts = [p for p in (body, more, tail) if p]
+        for more_said in ([""] if not dropped else [m.format(n=dropped) for m in (_MORE if not more else _MORE[1:])]):
+            parts = [p for p in (body, more_said, tail) if p]
             line = (head + SEP.join(parts)) if head.endswith(" ") or not head else head + " " + SEP.join(parts)
             if cells(line) <= width:
                 return line.rstrip()
@@ -2108,13 +2185,16 @@ class _Drawing:
     def __init__(self, width, full):
         self.width, self.full, self.rows = width, full, []
 
-    def add(self, label, items, tail=""):
+    def add(self, label, items, tail="", more=0):
         head = f"{label:<10}" if label else " " * 10
-        self.rows.append({"head": head, "items": [i for i in items if i], "age": False})
+        row = {"head": head, "items": [i for i in items if i], "age": False}
+        if more:
+            row["more"] = more  # items the row does not carry, counted in its "+N more"
+        self.rows.append(row)
 
     def lines(self, snap, now, interval):
         age = _age(snap, now, interval)
-        out = [fit(r["head"], r["items"], self.width, age if r["age"] else "") for r in self.rows]
+        out = [fit(r["head"], r["items"], self.width, age if r["age"] else "", r.get("more", 0)) for r in self.rows]
         return [ln for ln in out if ln.strip()]
 
     def each(self, label, items, none=""):
@@ -2424,6 +2504,10 @@ def _fuel_today(r, now):
     return (r["value"].get("days") or {}).get(time.strftime("%Y-%m-%d", time.localtime(now)), {})
 
 
+CONTEXT_SHOWN = 10  # running sessions named in the context row, the largest first; the rest are counted
+STILL_COUNTING = " (still counting)"  # after a token figure while earlier transcripts wait to be read (G7.5)
+
+
 def _fuel(panels, dr, size, now):
     """G7.5: panel 5 for Claude Code, in the maintainer's ruled words."""
     full = size == "full"
@@ -2435,7 +2519,7 @@ def _fuel(panels, dr, size, now):
         return
     v, today = r["value"], _fuel_today(r, now)
     i, o, c = _sum_in(today)
-    items = [f"today {human_count(i)} tokens in", f"{human_count(o)} out"]
+    items = [f"today {human_count(i)} tokens in", f"{human_count(o)} out" + (STILL_COUNTING if v.get("behind_bytes") else "")]
     if i:
         items.append(f"{_num(100 * c / i)}% of the input read from cache")
         most = max(today, key=lambda m: sum(today[m].values()))
@@ -2450,8 +2534,10 @@ def _fuel(panels, dr, size, now):
             ctx.append((u["context_tokens"], clean(sn.get("name") or "no name")))
     if ctx:
         ctx.sort(key=lambda x: -x[0])
-        parts = [f"{name} {human_count(n)}" for n, name in ctx]
-        dr.add("", [f"context at last reply: {parts[0]}"] + parts[1:])
+        parts = [f"{name} {human_count(n)}" for n, name in ctx[:CONTEXT_SHOWN]]
+        dr.add("", [f"context at last reply: {parts[0]}"] + parts[1:], more=len(ctx) - len(parts))
+    if full and len(running) > len(ctx):
+        dr.add("", [f"{len(running) - len(ctx)} running sessions with no context figure yet"])
     if not full:
         return
     for model in sorted(today or {}):
@@ -2516,7 +2602,8 @@ def _one_line(snap, width, now, interval):
     today = _fuel_today(_row(snap.get("panels", {}).get("fuel", {}), "claude_code"), now)
     if today:
         i, o, _ = _sum_in(today)
-        items.append(f"tokens today {human_count(i)} in · {human_count(o)} out")
+        behind = (_row(snap.get("panels", {}).get("fuel", {}), "claude_code") or {}).get("value", {}).get("behind_bytes")
+        items.append(f"tokens today {human_count(i)} in · {human_count(o)} out" + (STILL_COUNTING if behind else ""))
     p = _row(b, "processes")
     if p and p["answer"] == VALUE and p["value"].get("mine"):
         top = p["value"]["mine"][0]
@@ -2552,7 +2639,8 @@ def views(snap, now):
     columns it takes in a terminal, so the mod fits a row to its width with no reading and no table of characters."""
     out = {"line": None, "compact": None, "full": None}
     for size in out:
-        out[size] = [{"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]}
+        out[size] = [dict({"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]},
+                          **({"more": r["more"]} if r.get("more") else {}))
                      for r in _rows(snap, size, now) if r["head"].strip() or r["items"]]
     return out
 
