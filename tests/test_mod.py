@@ -139,6 +139,11 @@ class Mod(unittest.TestCase):
                      "Machine Dashboard pane: whether it opened could not be read."):
             self.assertIn(said, body)
         self.assertNotIn("ctrl", body.lower())  # the person's keys may differ: the line names only the command
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            readme = " ".join(f.read().split())
+        # the form the engine lists it in, seen on a stock guest (bare, the plugin's name not before it)
+        self.assertIn("the pane opens only when you type `/machine-dashboard`, and the same command closes it", readme)
 
     def test_G10_4_the_mod_calls_no_network(self):
         for bad in ("$.http", "fetch(", "WebSocket", "XMLHttpRequest", "socketPath", "https://", "import("):

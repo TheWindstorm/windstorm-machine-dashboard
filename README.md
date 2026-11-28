@@ -9,7 +9,9 @@ has no install lines, and the plan below is all there is.
 
 You point your AI agent at this repository. The agent looks at what your machine has and what is running on it,
 and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser tab you can
-keep open on another screen. Only what your machine answers is shown, so there are no empty boxes.
+keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In Claude Code, a
+pane beside the chat shows more of it; the pane opens only when you type `/machine-dashboard`, and the same command
+closes it.
 
 - **Machine**: CPU with a map of every core, GPU, memory, swap, disks, network, battery, uptime.
 - **Heat**: every temperature your machine reports, coloured against that part's own limit; fans; throttling.
@@ -47,7 +49,7 @@ words: the band costs an open session no more than the session costs sitting idl
   together. With forty sessions open it cost about 2% of one core in all, started 15 to 17 times a minute (many of
   those starts find a run already under way and end at once); with ten, about 0.75% of one core, started 6 times a
   minute.
-- **The pane, while it is shown:** about 0.28% of one core more a session (measured once, with ten sessions).
+- **The pane, while it is shown** (after you typed `/machine-dashboard`): about 0.28% of one core more a session (measured once, with ten sessions).
 
 How these were measured: a stock Ubuntu 24.04 virtual machine with 4 cores and 8 GB, Claude Code 2.1.332 with no
 account signed in, sessions at 120 columns; each figure over 5 minutes (the pane's over 1 minute), against the same
