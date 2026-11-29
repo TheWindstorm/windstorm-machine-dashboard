@@ -745,6 +745,19 @@ class Account(Planted):
         again = d.read_account(self.root, ME, state, T0 + 60)
         self.assertEqual((again.kind, again.why), (d.UNREADABLE, "the account file is not JSON"))
         self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+        # a failure that is not a fact of the bytes (a refused read) is believed inside the window only, never by the
+        # file's size and time alone: put right with the same size and time, it is read again after five minutes
+        if os.getuid() != 0:
+            state = os.path.join(tempfile.mkdtemp(), "state")
+            os.makedirs(state, mode=0o700)
+            os.utime(p, (T0 + 2, T0 + 2))
+            os.chmod(p, 0)
+            try:
+                self.assertIn("permission refused", d.read_account(self.root, ME, state, T0).why)
+            finally:
+                os.chmod(p, 0o600)
+            self.assertIn("permission refused", d.read_account(self.root, ME, state, T0 + 60).why)
+            self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
 
 
 if __name__ == "__main__":

@@ -267,11 +267,15 @@ async function paneCommand($: EngineInterface): Promise<string> {
   if (placed) {
     try {
       await $.ui.close({ id: PANE })
+    } catch {
+      return 'Machine Dashboard pane: it could not be closed.'
+    }
+    try {
       return (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
         ? 'Machine Dashboard pane: it could not be closed.'
         : `Machine Dashboard pane closed; /${COMMAND} opens it again.`
     } catch {
-      return 'Machine Dashboard pane: it could not be closed.'
+      return 'Machine Dashboard pane: whether it closed could not be read.'
     }
   }
   try {

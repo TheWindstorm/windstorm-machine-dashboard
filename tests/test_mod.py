@@ -142,7 +142,9 @@ class Mod(unittest.TestCase):
         # "closed" only after the panes are read again and this one is not placed, as "open" only on isPlaced
         self.assertIn("return (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)\n"
                       "        ? 'Machine Dashboard pane: it could not be closed.'\n"
-                      "        : `Machine Dashboard pane closed; /${COMMAND} opens it again.`", body)
+                      "        : `Machine Dashboard pane closed; /${COMMAND} opens it again.`\n"
+                      "    } catch {\n"
+                      "      return 'Machine Dashboard pane: whether it closed could not be read.'", body)  # three answers
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
             readme = " ".join(f.read().split())

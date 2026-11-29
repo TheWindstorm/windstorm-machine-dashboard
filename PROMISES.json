@@ -889,7 +889,7 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the cold-start case: an agent given only the repository's address, on a machine it has not seen, with the collector failing"
+      "proof_owed": "the cold-start case: on a machine the agent has not seen, given only the repository's address, with the collector failing, the question the band names is typed, and the agent runs collect and pastes its word, whole"
     },
     {
       "id": "D50",
@@ -903,6 +903,35 @@
         "test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing"
       ],
       "proven": "By the maintainer's word, 2026-11-28, as seen in two sittings on a stock Ubuntu 24.04.5 guest, Claude Code 2.1.332 with no account signed in, head 7f9801c, the sitting typing the command into its own lab sessions (STEERED; presets steered): the list after \"/machine\" shows the command bare beside the skill under the plugin's name; typing it ran the command, not the skill; the pane placed at 160, 120 and 80 columns (at 80 the answer wraps onto two lines); typed again it closed, a third time it opened; a new session started while the first pane was open placed none; the session's record keeps the answer as a display-only system row (sitting logs sha256 e15bb672ae5e674f and 93093d31ea1ed34d; the walker's sum was not yet logged in them). Not seen by us: a request to the model after the command (owed to the signed-in sighting, D19). After it, \"closed\" waits for a second read of the panes: that line is held by its test, not seen.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": ""
+    },
+    {
+      "id": "D51",
+      "seen": "the maintainer's ruling of 2026-11-28 on the cost line, after reading one real transcript's key names: every cache write there was the 1-hour kind, so the lower write rate would under-say most writes; model id forms read once in a real session record by the maintainer (2026-11-28, ids only): the bare ids claude-fable-5-2 and claude-opus-5-5, no date ending, no bracket mark, and <synthetic> with null counts",
+      "promise": "Cost at API rates is said from the tool's own dated price table, every rate and model id written out, never fetched; every figure says \"at API rates (list prices of DATE)\"; what the table has no rate for is said, never priced as if it were standard; a part that is a lower bound is said \"at least\"; \"since\" names the oldest record read; no money owed.",
+      "codon": "G7.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_6_the_table_is_written_out_per_model_and_dated",
+        "test_G7_6_a_table_that_does_not_read_is_could_not_be_read",
+        "test_G7_6_costs_from_planted_counts",
+        "test_G7_6_a_model_whose_counted_tokens_are_all_zero_says_nothing",
+        "test_G7_6_a_table_that_does_not_read_leaves_the_tokens_and_says_the_cost_could_not_be_read",
+        "test_G7_6_an_index_of_an_older_format_is_counted_anew_never_mixed",
+        "test_G7_6_every_figure_is_said_at_api_rates_with_the_tables_date",
+        "test_G7_6_at_least_and_what_has_no_price_are_said",
+        "test_G7_6_web_searches_are_said_only_when_there_were_some",
+        "test_G7_6_the_plan_and_the_first_start_are_plain_facts_and_older_records_are_said_gone",
+        "test_G7_6_a_cost_that_could_not_be_read_is_said_and_the_tokens_stay",
+        "test_G7_6_an_id_the_table_lacks_is_never_matched_by_its_beginning"
+      ],
+      "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",

@@ -1898,7 +1898,32 @@ def _usage_record(line):
     sid = sid if isinstance(sid, str) and sid_re.fullmatch(sid) else None
     mid = m.get("id") if isinstance(m.get("id"), str) else None
     mid = hashlib.sha256(mid.encode("utf-8", "replace")).hexdigest()[:16] if mid else None
-    return at, model, sid, nums, mid, bool(r.get("isSidechain"))
+    return at, model, sid, nums, mid, bool(r.get("isSidechain")), _usage_extra(u, nums)
+
+
+def _count(v):
+    return v if isinstance(v, int) and not isinstance(v, bool) and v >= 0 else None
+
+
+def _usage_extra(u, nums):
+    """G7.6: what a price needs beyond the four counts: the cache writes by how long they were kept (where the line
+    says), the web searches, and the three words a price may hang on (speed, service tier, inference geography).
+    Only these named fields; nothing is added from iterations or output_tokens_details."""
+    import re
+    cc = u.get("cache_creation")
+    w5 = _count(cc.get("ephemeral_5m_input_tokens")) if isinstance(cc, dict) else None
+    w1 = _count(cc.get("ephemeral_1h_input_tokens")) if isinstance(cc, dict) else None
+    if w5 is None or w1 is None:
+        w5 = w1 = 0
+    wu = max(0, nums["cache_write"] - w5 - w1)
+    stu = u.get("server_tool_use")
+    web = (_count(stu.get("web_search_requests")) or 0) if isinstance(stu, dict) else 0
+    words = []
+    for key in PRICE_WORDS:
+        v = u.get(key)
+        words.append("" if v is None or v == "" else v if isinstance(v, str) and re.fullmatch(r"[a-z0-9_-]{1,24}", v)
+                     else "other")
+    return {"w5m": w5, "w1h": w1, "wu": wu, "web_search": web, "words": "|".join(words)}
 
 
 def _transcripts(projects):
@@ -1959,6 +1984,149 @@ def _project_ids(state, project):
     return path, ids
 
 
+USAGE_INDEX_FORMAT = 2  # G7.6: the index keeps the cache writes by kind and the price words; an older one is counted anew
+PRICE_WORDS = ("speed", "service_tier", "inference_geo")
+PRICE_RATES = ("input", "write_5m", "write_1h", "read", "output")
+PRICES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prices.json")
+MONTH_DAYS = 365.25 / 12
+
+
+def read_prices(path=None):
+    """G7.6: the tool's own price table, shipped with it and changed by hand in a release, never fetched. Every rate is
+    written out per model as the page gives it, every model id it stands for written out (no match by prefix). A
+    table that is missing or does not read in every part is could not be read, whole."""
+    path = path or PRICES_PATH
+    try:
+        with open(path, "rb") as f:
+            raw = f.read(READ_CAP + 1)
+        doc = json.loads(raw.decode("utf-8")) if len(raw) <= READ_CAP else None
+    except (OSError, ValueError):
+        doc = None
+    bad = Answer(UNREADABLE, why="the price table does not read")
+    import re
+
+    def rates(e):
+        return all(isinstance(e.get(k), (int, float)) and not isinstance(e.get(k), bool) and e[k] >= 0 for k in PRICE_RATES)
+    if not isinstance(doc, dict) or doc.get("format") != 1 or not isinstance(doc.get("models"), list) or \
+            not isinstance(doc.get("read_on"), str) or not re.fullmatch(r"\d{4}-\d\d-\d\d", doc["read_on"]) or \
+            not isinstance(doc.get("source"), str):
+        return bad
+    seen = set()
+    for e in doc["models"]:
+        if not isinstance(e, dict) or not isinstance(e.get("name"), str) or not rates(e) or \
+                not isinstance(e.get("ids"), list) or not e["ids"]:
+            return bad
+        for i in e["ids"]:
+            if not isinstance(i, str) or not i or i in seen:
+                return bad
+            seen.add(i)
+        over = e.get("over")
+        if over is not None and not (isinstance(over, dict) and rates(over) and _count(over.get("prompt_tokens_over"))):
+            return bad
+    for k in ("standard_words", "dearer_words"):
+        w = doc.get(k, {})
+        if not isinstance(w, dict) or not all(isinstance(v, list) and all(isinstance(x, str) for x in v) for v in w.values()):
+            return bad
+    return Answer(VALUE, doc)
+
+
+def price_of(table, model):
+    """The table's entry for this model id, matched whole; None where the table has no price for it."""
+    for e in table["models"]:
+        if model in e["ids"]:
+            return e
+    return None
+
+
+def _thresholds(table):
+    if table.kind != VALUE:
+        return {}
+    return {i: e["over"]["prompt_tokens_over"] for e in table.value["models"] if e.get("over") for i in e["ids"]}
+
+
+def _add_priced(into, day, model, nums, extra, over):
+    """G7.6: a reply's tokens in the bins a price needs, per local day, model and the reply's three words; a reply
+    whose prompt (all of its input: input, cache reads, cache writes) is over its model's threshold goes in bins
+    of its own, every token of it."""
+    prompt = nums["input"] + nums["cache_read"] + nums["cache_write"]
+    p = "over_" if over is not None and prompt > over else ""
+    row = into.setdefault(day, {}).setdefault(model, {}).setdefault(extra["words"], {})
+    for k, v in (("input", nums["input"]), ("output", nums["output"]), ("read", nums["cache_read"]),
+                 ("w5m", extra["w5m"]), ("w1h", extra["w1h"]), ("wu", extra["wu"])):
+        if v:
+            row[p + k] = row.get(p + k, 0) + v
+    if extra["web_search"]:
+        row["web_search"] = row.get("web_search", 0) + extra["web_search"]
+
+
+def _merge(into, src):
+    for k, v in src.items():
+        if isinstance(v, dict):
+            _merge(into.setdefault(k, {}), v)
+        elif isinstance(v, int) and not isinstance(v, bool):
+            into[k] = into.get(k, 0) + v
+
+
+def _words_kind(table, words):
+    """standard, dearer (a word the page prices above the standard rate: priced at it, so the figure is at least),
+    or no word (a word the table has no price for: not priced)."""
+    std, dear, kind = table.get("standard_words", {}), table.get("dearer_words", {}), "standard"
+    for key, v in zip(PRICE_WORDS, (words.split("|") + ["", "", ""])[:3]):
+        if v == "" or v in std.get(key, []):
+            continue
+        if v in dear.get(key, []):
+            kind = "dearer"
+            continue
+        return "no word"
+    return kind
+
+
+def cost_of(table, priced, oldest, first_at):
+    """G7.6: the cost at API rates per local day (the days shown), since the oldest record read, and the averages.
+    "At least" wherever a part is a lower bound, and why; models with counted tokens and no price are named."""
+    if table.kind != VALUE:
+        return table
+    t = table.value
+    days, total, no_price, web = {}, {"usd": 0.0, "at_least": False, "why": []}, set(), 0
+    for day in sorted(priced):
+        out = {"usd": 0.0, "at_least": False, "why": []}
+        for model, variants in priced[day].items():
+            e = price_of(t, model)
+            for words, bins in variants.items():
+                web += bins.get("web_search", 0)
+                tokens = sum(v for k, v in bins.items() if k != "web_search")
+                if not tokens:
+                    continue
+                kind = _words_kind(t, words)
+                why = set()
+                if e is None:
+                    no_price.add(model)
+                    why.add("no price")
+                elif kind == "no word":
+                    why.add("no word")
+                else:
+                    if kind == "dearer":
+                        why.add("dearer")
+                    for p, r in (("", e), ("over_", e.get("over"))):
+                        if r is None:
+                            continue
+                        out["usd"] += (bins.get(p + "input", 0) * r["input"] + bins.get(p + "output", 0) * r["output"]
+                                       + bins.get(p + "read", 0) * r["read"] + bins.get(p + "w5m", 0) * r["write_5m"]
+                                       + bins.get(p + "w1h", 0) * r["write_1h"] + bins.get(p + "wu", 0) * r["write_5m"]) / 1e6
+                        if bins.get(p + "wu"):
+                            why.add("unsplit")
+                out["why"] = sorted(set(out["why"]) | why)
+        out["at_least"] = bool(out["why"])
+        total["usd"] += out["usd"]
+        total["why"] = sorted(set(total["why"]) | set(out["why"]))
+        if day >= oldest:
+            days[day] = out
+    total["at_least"] = bool(total["why"])
+    since = time.strftime("%Y-%m-%d", time.localtime(first_at)) if isinstance(first_at, (int, float)) else None
+    return Answer(VALUE, {"read_on": t["read_on"], "source": t["source"], "days": days, "all": total,
+                          "since": since, "since_at": first_at, "no_price": sorted(no_price), "web_searches": web})
+
+
 ACCOUNT_EVERY_S = 300.0         # Claude Code's account file is read again only when it changed, and at most this often
 ACCOUNT_CAP = 32 << 20          # bytes: the file keeps every folder's history, so it is far longer than READ_CAP
 
@@ -2008,7 +2176,9 @@ def read_account(root, uid, state, now):
     if isinstance(last, dict) and isinstance(last.get("asked_at"), (int, float)) \
             and last.get("answer") in (VALUE, UNREADABLE) and isinstance(last.get("why"), str) \
             and (last["answer"] != VALUE or isinstance(last.get("value"), dict)) \
-            and (last.get("mark") == mark or 0 <= now - last["asked_at"] < ACCOUNT_EVERY_S):
+            and ((last["answer"] == VALUE and last.get("mark") == mark) or 0 <= now - last["asked_at"] < ACCOUNT_EVERY_S):
+        # a value stands while the bytes are the same; a failure only inside the window, since a refused read is not
+        # a fact of the bytes and may be put right with the same size and time
         return Answer(last["answer"], last.get("value"), why=last["why"], at=last["asked_at"])
     answer = _account_answer(root, rel)
     try:  # a failed read is kept and paced as a good one: a long file is not read again at every run
@@ -2033,7 +2203,7 @@ def _account_answer(root, rel):
     return Answer(VALUE, _account_fields(doc))
 
 
-def read_usage(root, uid, state, now, running=()):
+def read_usage(root, uid, state, now, running=(), prices=None):
     """G7.2, G7.4: the person's Claude Code transcripts as numbers. Between looks the last answer stands, from a small
     file, so the index is read only when a look is due. A look reads only what was added since the last, whole lines
     only, within USAGE_SECONDS_PER_LOOK and USAGE_BYTES_PER_RUN, the newest transcripts first; only a line that names
@@ -2067,6 +2237,12 @@ def read_usage(root, uid, state, now, running=()):
     try:
         saved = json.loads(raw) if raw is not None else None
     except ValueError:
+        saved = None
+    # G7.6: the table's thresholds decide which bins a reply's tokens go in, so an index made under other ones, or of
+    # an older format (with no write kinds), is counted anew, never mixed with what is counted now
+    table = read_prices(prices)
+    thresholds = _thresholds(table)
+    if isinstance(saved, dict) and (saved.get("format") != USAGE_INDEX_FORMAT or saved.get("thresholds") != thresholds):
         saved = None
     # a usage-ids that is a link is never written through: it goes, and the count starts over as for a lost index
     if not isinstance(saved, dict) or os.path.islink(os.path.join(state, "usage-ids")):
@@ -2208,7 +2384,7 @@ def read_usage(root, uid, state, now, running=()):
                 continue
             if rec is None:
                 continue
-            at, model, sid, nums, mid, side = rec
+            at, model, sid, nums, mid, side, extra = rec
             if top and not side and (f.get("session") is None or at >= f["session"]["at"]):
                 # a fact of this session's own file, also when the reply was counted in another file
                 f["session"] = {"id": sid or os.path.basename(rel)[:-len(".jsonl")][:80], "model": model, "at": at,
@@ -2218,11 +2394,14 @@ def read_usage(root, uid, state, now, running=()):
                     continue
                 ids[mid] = f["n"]
                 changed.add(project)
-            _add(f["days"], time.strftime("%Y-%m-%d", time.localtime(at)), model, nums)
+            when = time.strftime("%Y-%m-%d", time.localtime(at))
+            _add(f["days"], when, model, nums)
+            _add_priced(f.setdefault("priced", {}), when, model, nums, extra, thresholds.get(model))
             f["first_at"] = at if not isinstance(f.get("first_at"), (int, float)) else min(f["first_at"], at)
-    days, sessions, firsts, every = {}, {}, [], {}
+    days, sessions, firsts, every, priced = {}, {}, [], {}, {}
     oldest = time.strftime("%Y-%m-%d", time.localtime(now - (USAGE_DAYS_SHOWN - 1) * 86400))
     for f in files.values():
+        _merge(priced, f.get("priced") or {})
         for day, models in (f.get("days") or {}).items():
             for model, nums in models.items():
                 _add(every, "all", model, nums)
@@ -2239,10 +2418,12 @@ def read_usage(root, uid, state, now, running=()):
     value = {"sessions": {k: sessions[k] for k in latest}, "sessions_more": len(sessions) - len(latest), "days": days,
              "all": every.get("all", {}),
              "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read}
+    value["cost"] = cost_of(table, priced, oldest, min(firsts) if firsts else None).as_dict()
     # The index first, then the folders' ids, then the answer: a look ended between them can count a reply twice
     # (one cut at an offset, or a copy in another file), never lose one.
     if dirty or not os.path.exists(index_path):
-        write_whole(index_path, json.dumps({"files": files, "not_read_lines": not_read}, separators=(",", ":")))
+        write_whole(index_path, json.dumps({"format": USAGE_INDEX_FORMAT, "thresholds": thresholds, "files": files,
+                                            "not_read_lines": not_read}, separators=(",", ":")))
     if changed:
         os.makedirs(os.path.join(state, "usage-ids"), mode=0o700, exist_ok=True)
         for path, ids in (ids_of[p] for p in sorted(changed)):
@@ -2731,6 +2912,68 @@ def _fuel(panels, dr, size, now):
     dr.add("", [QUOTA_SAID])
 
 
+def money(v):
+    return f"${v:,.2f}" if v < 100 else f"${v:,.0f}"
+
+
+COST_WHY = {"unsplit": "some cache writes do not say how long they were kept, so they are priced at the 5-minute rate",
+            "dearer": "some replies ran at a speed or a place the page prices above the standard rate; they are priced "
+                      "at the standard rate",
+            "no word": "some replies carry a word the table has no price for; they are not priced",
+            "no price": "some models have no price in the table; their tokens are counted, their cost is not"}
+
+
+def _cost(panels, dr, size, now):
+    """G7.6: the cost at API rates, every figure on the line that says so and the table's date; never money owed."""
+    import datetime
+    full = size == "full"
+    r = _row(panels.get("fuel", {}), "claude_code")
+    if not r or r["answer"] != VALUE or not isinstance(r["value"].get("cost"), dict):
+        return
+    c = r["value"]["cost"]
+    if c["answer"] != VALUE:
+        dr.add("Cost", [f"cost at API rates could not be read ({c['why']})"])
+        return
+    v = c["value"]
+    at_least = lambda x: "at least " if x["at_least"] else ""  # noqa: E731
+    items = [f"at API rates (list prices of {v['read_on']})"]
+    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    if today in v["days"]:
+        items.append(f"today {at_least(v['days'][today])}{money(v['days'][today]['usd'])}")
+    if v.get("since"):
+        a = v["all"]
+        items.append(f"since {v['since']}, the oldest record this dashboard has read: {at_least(a)}{money(a['usd'])}")
+        span = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["since"])).days + 1
+        if span > 0:
+            per = a["usd"] / span
+            items.append(f"{at_least(a)}{money(per)} a day, {money(per * MONTH_DAYS)} a month on average")
+    dr.add("Cost", items)
+    if not full:
+        return
+    for m in v.get("no_price", []):
+        dr.add("", [f"no price for {clean(m)} in the table of {v['read_on']}"])
+    for w in v["all"]["why"]:
+        if w in COST_WHY:
+            dr.add("", [f"at least: {COST_WHY[w]}"])
+    if v.get("web_searches"):
+        n = v["web_searches"]
+        dr.add("", [f"{n} web search{'' if n == 1 else 'es'}, charged apart"])
+    acc = panels.get("fuel", {}).get("account")
+    if isinstance(acc, dict) and acc.get("answer") == VALUE and isinstance(acc.get("value"), dict):
+        plan, first = acc["value"].get("plan") or {}, acc["value"].get("first_start") or {}
+        facts = []
+        if plan.get("answer") == VALUE:
+            facts.append(f"plan {clean(plan['value'])}")
+        first_day = time.strftime("%Y-%m-%d", time.localtime(first["value"])) if first.get("answer") == VALUE else None
+        if first_day:
+            facts.append(f"first start {first_day}")
+        if facts:
+            dr.add("", facts)
+        if first_day and v.get("since") and first_day < v["since"]:
+            dr.add("", [f"Claude Code was first started here on {first_day}; records older than {v['since']} are no "
+                        "longer on this machine"])
+
+
 def _age(snap, now, interval):
     age = now - snap.get("at", now)
     return f"last read {human_time(age)} ago"  # G10.14: the same words fresh or old; the time says which
@@ -2790,6 +3033,7 @@ def _rows(snap, size, now):
     _burning(panels.get("burning", {}), dr, size, now)
     _agents(panels.get("agents", {}), dr, size, now)
     _fuel(panels, dr, size, now)
+    _cost(panels, dr, size, now)
     return dr.rows
 
 

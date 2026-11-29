@@ -1,0 +1,248 @@
+"""G7.6: cost at API rates. The tool's own price table, written out per model and dated, times the transcripts' counts;
+nothing is fetched; what the table has no rate for is said, never priced as if it were standard."""
+import json
+import os
+import re
+import sys
+import tempfile
+import time
+import unittest
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+from test_usage import HOME, ME, T0, Planted  # noqa: E402
+
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+import dashboard as d  # noqa: E402
+
+M = 1_000_000
+
+
+def stamp(t):
+    return time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(t))
+
+
+def reply(t, mid, model="claude-opus-5-5", inp=0, out=0, cr=0, w5=None, w1=None, cw=None, **extra):
+    """A reply's line as Claude Code writes it (key names as read in a real transcript, 2026-11-28)."""
+    u = {"input_tokens": inp, "output_tokens": out, "cache_read_input_tokens": cr,
+         "cache_creation_input_tokens": cw if cw is not None else (w5 or 0) + (w1 or 0),
+         "service_tier": "standard", "speed": "standard", "inference_geo": "global",
+         "iterations": [{"input_tokens": 9 * M, "output_tokens": 9 * M}],
+         "output_tokens_details": {"thinking_tokens": 9 * M},
+         "server_tool_use": {"web_search_requests": 0, "web_fetch_requests": 0}}
+    if w5 is not None or w1 is not None:
+        u["cache_creation"] = {"ephemeral_5m_input_tokens": w5 or 0, "ephemeral_1h_input_tokens": w1 or 0}
+    u.update(extra)
+    return {"type": "assistant", "timestamp": stamp(t), "sessionId": "sid-1",
+            "message": {"model": model, "id": mid, "role": "assistant", "usage": u, "content": []}}
+
+
+def day(t):
+    return time.strftime("%Y-%m-%d", time.localtime(t))
+
+
+class Table(unittest.TestCase):
+    def test_G7_6_the_table_is_written_out_per_model_and_dated(self):
+        t = d.read_prices()
+        self.assertEqual(t.kind, d.VALUE, t.why)
+        v = t.value
+        self.assertRegex(v["read_on"], r"^\d{4}-\d\d-\d\d$")
+        self.assertEqual(v["source"], "https://platform.claude.com/docs/en/about-claude/pricing.md")
+        seen = set()
+        for m in v["models"]:
+            for k in ("input", "write_5m", "write_1h", "read", "output"):  # every rate as the page gives it
+                self.assertIsInstance(m[k], (int, float), (m["name"], k))
+            self.assertTrue(m["ids"], m["name"])
+            for i in m["ids"]:
+                self.assertRegex(i, r"^claude-[a-z0-9-]+$")
+                self.assertNotIn(i, seen)
+                seen.add(i)
+        self.assertEqual(d.price_of(v, "claude-opus-5-5")["name"], "Claude Opus 5.5")
+        self.assertIsNone(d.price_of(v, "claude-opus-5-5-20990101"))  # no match by prefix
+        self.assertIsNone(d.price_of(v, "claude-opus-5"[:-1]))
+        self.assertEqual(d.price_of(v, "claude-haiku-5-5")["over"]["prompt_tokens_over"], 100_000)
+
+    def test_G7_6_a_table_that_does_not_read_is_could_not_be_read(self):
+        bad = os.path.join(tempfile.mkdtemp(), "prices.json")
+        for text in ("{not json", json.dumps({"format": 1, "read_on": "2026-11-29", "source": "x", "models": [
+                {"name": "A", "ids": ["claude-a"], "input": 1, "write_5m": 1, "write_1h": 1, "read": 1}]}),  # no output
+                     json.dumps({"format": 2, "read_on": "2026-11-29", "source": "x", "models": []}),
+                     json.dumps({"format": 1, "read_on": "2026-11-29", "source": "x", "models": [
+                         {"name": "A", "ids": ["claude-a"], "input": 1, "write_5m": 1, "write_1h": 1, "read": 1, "output": 1},
+                         {"name": "B", "ids": ["claude-a"], "input": 1, "write_5m": 1, "write_1h": 1, "read": 1, "output": 1}]})):
+            with open(bad, "w") as f:
+                f.write(text)
+            a = d.read_prices(bad)
+            self.assertEqual(a.kind, d.UNREADABLE, text)
+            self.assertNotIn("not json", a.why)
+        self.assertEqual(d.read_prices(os.path.join(tempfile.mkdtemp(), "none.json")).kind, d.UNREADABLE)
+
+
+class Cost(Planted):
+    def put(self, records, sid="sid-1"):
+        self.transcript("-home-me-work", sid, records)
+
+    def cost(self, now=T0 + 2 * 86400, prices=None):
+        a = d.read_usage(self.root, ME, self.state, now, prices=prices)
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        return a.value
+
+    def test_G7_6_costs_from_planted_counts(self):
+        self.put([
+            # day 1, exact: 4 + 20 + 0.20 + 5 + 8 dollars
+            reply(T0, "a", inp=M, out=M, cr=M, w5=M, w1=M),
+            # day 2: a cache write that does not say how long it was kept: the lower write rate, "at least"
+            reply(T0 + 86400, "b", cw=M),
+            # a prompt over the table's threshold for its model: every token at the higher rates
+            reply(T0 + 86400 + 1, "c", model="claude-haiku-5-5", inp=150_000, out=M),
+            reply(T0 + 86400 + 2, "d", model="claude-haiku-5-5", inp=50_000),
+            # a speed the page prices above standard: priced at standard, "at least"
+            reply(T0 + 86400 + 3, "e", inp=M, speed="fast"),
+            # a tier the table has no word for: not priced, "at least"
+            reply(T0 + 86400 + 4, "f", inp=M, service_tier="priority"),
+            # a model with no price: its tokens counted, its cost not
+            reply(T0 + 86400 + 5, "g", model="claude-new-9", inp=M),
+            reply(T0 + 86400 + 6, "h", inp=0, server_tool_use={"web_search_requests": 3, "web_fetch_requests": 5}),
+        ])
+        v = self.cost()
+        c = v["cost"]
+        self.assertEqual(c["answer"], d.VALUE, c["why"])
+        days = c["value"]["days"]
+        self.assertAlmostEqual(days[day(T0)]["usd"], 37.20, places=6)
+        self.assertFalse(days[day(T0)]["at_least"])
+        self.assertAlmostEqual(days[day(T0 + 86400)]["usd"], 5 + 0.075 + 2.5 + 0.005 + 4, places=6)
+        self.assertTrue(days[day(T0 + 86400)]["at_least"])
+        self.assertEqual(sorted(days[day(T0 + 86400)]["why"]), ["dearer", "no price", "no word", "unsplit"])
+        self.assertAlmostEqual(c["value"]["all"]["usd"], 37.20 + 11.58, places=6)
+        self.assertTrue(c["value"]["all"]["at_least"])
+        self.assertEqual(c["value"]["no_price"], ["claude-new-9"])
+        self.assertEqual(c["value"]["web_searches"], 3)
+        self.assertEqual(c["value"]["read_on"], "2026-11-29")
+        self.assertEqual(c["value"]["since"], day(T0))
+        # the tokens are counted as before, whatever the price: only the four top-level counts, never iterations
+        self.assertEqual(v["days"][day(T0)]["claude-opus-5-5"],
+                         {"input": M, "output": M, "cache_write": 2 * M, "cache_read": M})
+        self.assertEqual(v["days"][day(T0 + 86400)]["claude-new-9"]["input"], M)
+
+    def test_G7_6_an_id_the_table_lacks_is_never_matched_by_its_beginning(self):
+        self.put([reply(T0, "a", model="claude-opus-5-5-20990101", inp=M), reply(T0 + 1, "b", model="claude-opus-5-5[1m]", inp=M),
+                  reply(T0 + 2, "c", inp=M)])
+        v = self.cost()
+        c = v["cost"]["value"]
+        self.assertEqual(c["no_price"], ["claude-opus-5-5-20990101", "claude-opus-5-5[1m]"])
+        self.assertAlmostEqual(c["days"][day(T0)]["usd"], 4.0, places=6)  # only the bare id is priced
+        self.assertTrue(c["days"][day(T0)]["at_least"])
+        self.assertEqual(v["days"][day(T0)]["claude-opus-5-5[1m]"]["input"], M)  # its tokens are shown
+
+    def test_G7_6_a_model_whose_counted_tokens_are_all_zero_says_nothing(self):
+        self.put([reply(T0, "a", model="claude-new-9"), reply(T0 + 1, "b", inp=M)])
+        c = self.cost()["cost"]["value"]
+        self.assertEqual(c["no_price"], [])
+        self.assertFalse(c["all"]["at_least"])
+
+    def test_G7_6_a_table_that_does_not_read_leaves_the_tokens_and_says_the_cost_could_not_be_read(self):
+        self.put([reply(T0, "a", inp=M)])
+        bad = os.path.join(tempfile.mkdtemp(), "prices.json")
+        with open(bad, "w") as f:
+            f.write("{not json")
+        v = self.cost(prices=bad)
+        self.assertEqual(v["cost"]["answer"], d.UNREADABLE)
+        self.assertEqual(v["days"][day(T0)]["claude-opus-5-5"]["input"], M)
+
+    def test_G7_6_an_index_of_an_older_format_is_counted_anew_never_mixed(self):
+        self.put([reply(T0, "a", inp=M, w5=M)])
+        index = os.path.join(self.state, "usage.json")
+        rel = "-home-me-work/sid-1.jsonl"
+        full = os.path.join(self.root, HOME.lstrip("/"), ".claude", "projects", rel)
+        st = os.stat(full)
+        with open(full, "rb") as f:
+            head = f.read(4096)
+        import hashlib
+        old = {"files": {rel: {"n": 1, "ino": st.st_ino, "offset": st.st_size, "session": None,
+                               "head": [len(head), hashlib.sha256(head).hexdigest()[:16]],
+                               "days": {day(T0): {"claude-opus-5-5": {"input": 7, "output": 0, "cache_write": 0,
+                                                                     "cache_read": 0}}}}},
+               "not_read_lines": 0}  # the index before G7.6: no format, no write kinds
+        with open(index, "w") as f:
+            json.dump(old, f)
+        v = self.cost()
+        self.assertEqual(v["days"][day(T0)]["claude-opus-5-5"]["input"], M)
+        self.assertAlmostEqual(v["cost"]["value"]["all"]["usd"], 4 + 5, places=6)
+        with open(index) as f:
+            self.assertEqual(json.load(f)["format"], d.USAGE_INDEX_FORMAT)
+
+
+class Words(Planted):
+    def snap(self, fuel, account=None):
+        a = {"answer": d.VALUE, "at": T0, "why": "", "value": {"sessions": [], "down": [], "counts": {"running": 0},
+                                                              "answered_by": d.BY_OWN, "census_at": None, "census_why": ""}}
+        fuel_panel = {"claude_code": fuel}
+        if account is not None:
+            fuel_panel["account"] = account
+        return {"tool": d.NAME, "format": d.FORMAT, "at": T0 + 86400 + 60,
+                "panels": {"agents": {"claude_code": a}, "fuel": fuel_panel}}
+
+    def fuel(self, records):
+        self.transcript("-home-me-work", "sid-1", records)
+        return d.read_usage(self.root, ME, self.state, T0 + 86400 + 60).as_dict()
+
+    def text(self, size, records, account=None):
+        return "\n".join(d.draw(self.snap(self.fuel(records), account), size, 220, T0 + 86400 + 62))
+
+    def test_G7_6_every_figure_is_said_at_api_rates_with_the_tables_date(self):
+        recs = [reply(T0, "a", inp=M, out=M), reply(T0 + 86400, "b", inp=M)]
+        compact = self.text("compact", recs)
+        line = [x for x in compact.split("\n") if x.startswith("Cost")][0]
+        self.assertIn("at API rates (list prices of 2026-11-29)", line)
+        self.assertIn("today $4.00", line)
+        self.assertIn(f"since {day(T0)}, the oldest record this dashboard has read: $28.00", line)
+        self.assertIn("$14.00 a day, $426 a month on average", line)
+        for n in re.findall(r"\$[0-9][0-9,.]*", compact):
+            self.assertIn("at API rates (list prices of 2026-11-29)", line, n)  # every figure on the line that says it
+        self.assertNotIn("owe", compact.lower())
+        self.assertNotIn("$", self.text("line", recs))  # the band says no cost
+
+    def test_G7_6_at_least_and_what_has_no_price_are_said(self):
+        recs = [reply(T0 + 86400, "a", cw=M), reply(T0 + 86400 + 1, "b", model="claude-new-9", inp=M),
+                reply(T0 + 86400 + 2, "c", inp=M, speed="fast"), reply(T0 + 86400 + 3, "d", inp=M, service_tier="priority")]
+        compact = self.text("compact", recs)
+        self.assertIn("today at least $9.00", compact)
+        full = self.text("full", recs)
+        self.assertIn("no price for claude-new-9 in the table of 2026-11-29", full)
+        self.assertIn("at least: some cache writes do not say how long they were kept, so they are priced at the "
+                      "5-minute rate", full)
+        self.assertIn("at least: some replies ran at a speed or a place the page prices above the standard rate; "
+                      "they are priced at the standard rate", full)
+        self.assertIn("at least: some replies carry a word the table has no price for; they are not priced", full)
+
+    def test_G7_6_web_searches_are_said_only_when_there_were_some(self):
+        none = self.text("full", [reply(T0 + 86400, "a", inp=M)])
+        self.assertNotIn("web search", none)
+        self.setUp()
+        some = self.text("full", [reply(T0 + 86400, "a", inp=M, server_tool_use={"web_search_requests": 2})])
+        self.assertIn("2 web searches, charged apart", some)
+
+    def test_G7_6_the_plan_and_the_first_start_are_plain_facts_and_older_records_are_said_gone(self):
+        first = T0 - 200 * 86400
+        account = {"answer": d.VALUE, "at": T0, "why": "", "value": {
+            "plan": {"answer": d.VALUE, "value": "Max", "why": "", "at": T0},
+            "first_start": {"answer": d.VALUE, "value": first, "why": "", "at": T0}}}
+        full = self.text("full", [reply(T0, "a", inp=M)], account)
+        self.assertIn(f"plan Max · first start {day(first)}", full)
+        self.assertIn(f"Claude Code was first started here on {day(first)}; records older than {day(T0)} are no "
+                      "longer on this machine", full)
+        self.assertNotIn("%", [x for x in full.split("\n") if "plan Max" in x][0])  # no plan arithmetic
+
+    def test_G7_6_a_cost_that_could_not_be_read_is_said_and_the_tokens_stay(self):
+        bad = os.path.join(tempfile.mkdtemp(), "prices.json")
+        with open(bad, "w") as f:
+            f.write("{not json")
+        self.transcript("-home-me-work", "sid-1", [reply(T0 + 86400, "a", inp=M)])
+        fuel = d.read_usage(self.root, ME, self.state, T0 + 86400 + 60, prices=bad).as_dict()
+        compact = "\n".join(d.draw(self.snap(fuel), "compact", 220, T0 + 86400 + 62))
+        self.assertIn("cost at API rates could not be read (the price table does not read)", compact)
+        self.assertIn("today 1.0 M tokens in", compact)
+
+
+if __name__ == "__main__":
+    unittest.main()
