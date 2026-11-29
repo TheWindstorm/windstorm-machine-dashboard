@@ -18,7 +18,12 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line",
+        "test_G10_5_every_write_of_the_mod_is_under_the_state_folder",
+        "test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing",
+        "test_INV1_no_code_ends_signals_or_renices_a_process_and_every_write_is_in_the_state_folders_writers"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -33,7 +38,11 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G5_7_no_command_line_environment_or_open_file_is_ever_opened",
+        "test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment",
+        "test_G5_3_the_marker_of_an_open_file_reaches_no_snapshot_counter_log_or_error"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -48,7 +57,10 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G5_6_another_accounts_processes_are_counted_by_name_and_nothing_else_is_read",
+        "test_G5_3_ports_and_scopes_the_persons_own_named_and_another_accounts_counted"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -63,7 +75,9 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_INV4_no_read_names_a_browsers_profile"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -78,7 +92,12 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G10_4_the_mod_calls_no_network",
+        "test_G9_1_a_host_that_is_not_the_loopback_gets_nothing",
+        "test_G9_2_the_server_listens_on_the_loopback_address_only",
+        "test_INV5_the_tool_opens_no_connection_but_its_own_pages_check_on_the_loopback_address"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -93,7 +112,10 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_INV6_no_drawn_line_says_safe_clean_protected_or_the_like",
+        "test_G8_7_facts_not_verdicts"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -108,7 +130,9 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G7_1_a_planted_account_file_leaves_only_plan_and_start"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -123,7 +147,12 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G1_1_every_read_has_three_answers",
+        "test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out",
+        "test_G3_4_busy_needs_two_readings_and_never_shows_a_made_up_zero",
+        "test_G4_1_a_sensor_that_refuses_is_could_not_be_read_never_zero"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -341,7 +370,10 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G10_7_the_skill_says_trust_once_and_never_writes_it",
+        "test_INV13_no_code_names_claude_codes_own_settings_or_login_files"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",

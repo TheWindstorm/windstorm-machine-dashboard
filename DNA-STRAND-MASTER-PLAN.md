@@ -113,21 +113,21 @@ scanner and never reads as one (INV6). It sends nothing anywhere (INV5).
 
 ## Part 3. Invariants that are never broken
 
-| ID | Invariant |
-|---|---|
-| INV1 | READ ONLY. No code ends, signals, restarts, renices or cleans a process, and changes no setting, file or service of the machine or of another program. No button or line of the page acts on the machine. The tool says in words what a person can ask their agent. |
-| INV2 | Program names, never command lines or environments. Of a process's open files the tool reads only the socket entries of the person's own processes, to name a listening server; no path of an open file is kept, logged or shown. |
-| INV3 | Another account's processes are counted by program name; nothing else of them is read or shown. |
-| INV4 | A browser is its processes' CPU and memory. Tab titles, addresses and history are never read. |
-| INV5 | Nothing leaves the machine. The page listens on the loopback address only, on demand, and answers only requests that name the loopback address as their host. No network call is made by the tool. |
-| INV6 | A health or security row names the program whose answer it shows and quotes its words. No line says "safe", "clean", "protected", "no issues", "zombie", "rogue" or "malware" unless the system's own tool used that word. "Could not be read" is an answer of its own. |
-| INV7 | No account email is shown unless the person switches it on in the layout. |
-| INV8 | Three answers per read. An error is never an absence: "could not be read" is never shown as zero, empty, off or "none". |
-| INV9 | A view never collects. The views read the snapshot only, so a view that is cut off at any moment leaves nothing behind (the status line rule). |
-| INV10 | 0.1.0 holds no code that reads, writes or wraps Claude Code's `statusLine` setting (the maintainer's ruling of 2026-11-28: under the terminal is a mod). It comes back only if a later release wants a status line segment, and then only on the maintainer's ruling. |
-| INV11 | Standard library only. An optional helper is used only when already on the machine, by its own name on the PATH; nothing LGPL, GPL or MPL is bundled or required. |
-| INV12 | Running where you cannot see it is a list of facts with their numbers, never a verdict: a hidden program may be exactly what its owner wants. |
-| INV13 | The skill never writes Claude Code's own files: not the home's `.claude.json` (first-run choices, theme, a folder's trust), not its settings. Presetting first-run choices was a trial's tool on a lab account only and appears in no setup, no line given to a person or an agent. |
+| ID | Invariant | Tests (a source scan is a floor: the row claims no more than these hold) |
+|---|---|---|
+| INV1 | READ ONLY. No code ends, signals, restarts, renices or cleans a process, and changes no setting, file or service of the machine or of another program. No button or line of the page acts on the machine. The tool says in words what a person can ask their agent. | `test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line`, `test_G10_5_every_write_of_the_mod_is_under_the_state_folder`, `test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing`, `test_INV1_no_code_ends_signals_or_renices_a_process_and_every_write_is_in_the_state_folders_writers` |
+| INV2 | Program names, never command lines or environments. Of a process's open files the tool reads only the socket entries of the person's own processes, to name a listening server; no path of an open file is kept, logged or shown. | `test_G5_7_no_command_line_environment_or_open_file_is_ever_opened`, `test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment`, `test_G5_3_the_marker_of_an_open_file_reaches_no_snapshot_counter_log_or_error` |
+| INV3 | Another account's processes are counted by program name; nothing else of them is read or shown. | `test_G5_6_another_accounts_processes_are_counted_by_name_and_nothing_else_is_read`, `test_G5_3_ports_and_scopes_the_persons_own_named_and_another_accounts_counted` |
+| INV4 | A browser is its processes' CPU and memory. Tab titles, addresses and history are never read. | `test_INV4_no_read_names_a_browsers_profile` |
+| INV5 | Nothing leaves the machine. The page listens on the loopback address only, on demand, and answers only requests that name the loopback address as their host. No network call is made by the tool. | `test_G10_4_the_mod_calls_no_network`, `test_G9_1_a_host_that_is_not_the_loopback_gets_nothing`, `test_G9_2_the_server_listens_on_the_loopback_address_only`, `test_INV5_the_tool_opens_no_connection_but_its_own_pages_check_on_the_loopback_address` |
+| INV6 | A health or security row names the program whose answer it shows and quotes its words. No line says "safe", "clean", "protected", "no issues", "zombie", "rogue" or "malware" unless the system's own tool used that word. "Could not be read" is an answer of its own. | `test_INV6_no_drawn_line_says_safe_clean_protected_or_the_like` |
+| INV7 | No account email is shown unless the person switches it on in the layout. | `test_G7_1_a_planted_account_file_leaves_only_plan_and_start` |
+| INV8 | Three answers per read. An error is never an absence: "could not be read" is never shown as zero, empty, off or "none". | `test_G1_1_every_read_has_three_answers`, `test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out`, `test_G3_4_busy_needs_two_readings_and_never_shows_a_made_up_zero`, `test_G4_1_a_sensor_that_refuses_is_could_not_be_read_never_zero` |
+| INV9 | A view never collects. The views read the snapshot only, so a view that is cut off at any moment leaves nothing behind (the status line rule). | none yet |
+| INV10 | 0.1.0 holds no code that reads, writes or wraps Claude Code's `statusLine` setting (the maintainer's ruling of 2026-11-28: under the terminal is a mod). It comes back only if a later release wants a status line segment, and then only on the maintainer's ruling. | none yet |
+| INV11 | Standard library only. An optional helper is used only when already on the machine, by its own name on the PATH; nothing LGPL, GPL or MPL is bundled or required. | none yet |
+| INV12 | Running where you cannot see it is a list of facts with their numbers, never a verdict: a hidden program may be exactly what its owner wants. | `test_G8_7_facts_not_verdicts` |
+| INV13 | The skill never writes Claude Code's own files: not the home's `.claude.json` (first-run choices, theme, a folder's trust), not its settings. Presetting first-run choices was a trial's tool on a lab account only and appears in no setup, no line given to a person or an agent. | `test_G10_7_the_skill_says_trust_once_and_never_writes_it`, `test_INV13_no_code_names_claude_codes_own_settings_or_login_files` |
 
 ---
 
