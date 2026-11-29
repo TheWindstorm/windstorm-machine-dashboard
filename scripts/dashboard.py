@@ -13,6 +13,15 @@ import subprocess
 import sys
 import time
 
+# G13.1: the floor is Python's, and its check is every command's first act. Below it the tool says the version found
+# and what it runs on, makes nothing and ends. The whole file is kept readable by Python 3.6's grammar, so an older
+# Python reaches these words and not a SyntaxError (tests/test_floor.py).
+if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
+    sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.\n"
+                     "The Python running it is %s (%s).\nNothing was made or changed.\n"
+                     % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
+    sys.exit(7)
+
 try:
     import fcntl  # Linux and macOS; the tool runs on nothing else
 except ImportError:  # pragma: no cover

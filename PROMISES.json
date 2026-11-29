@@ -349,13 +349,16 @@
     },
     {
       "id": "D21",
-      "seen": "2026-11-28: the only version seen to draw the mod is 2.1.332; an older floor is a page's claim (the maintainer's ruling of 2026-11-28 on the mod trial's log).",
-      "promise": "Setup reads the Claude Code version first; below the floor it says the band and pane need that version or newer and sets up the page and the terminal command, which work without it. The README names the oldest version seen to work.",
+      "seen": "2026-11-28: the only version seen to draw the mod is 2.1.332; an older floor is a page's claim (the maintainer's ruling of 2026-11-28 on the mod trial's log). Its words changed on 2026-11-29 by the maintainer's ruling on what 0.1.0 holds: no setup in it; the floor is Python's, checked as every command's first act; Claude Code's version is a README sentence.",
+      "promise": "Every command's first act reads the Python running it; below 3.9 it says the version found and what the tool runs on, makes nothing and ends. The README names the oldest Claude Code version seen to work.",
       "codon": "G13.1",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": [
+        "test_G13_1_below_pythons_floor_every_command_says_so_and_makes_nothing",
+        "test_G13_1_the_whole_file_reads_under_the_older_grammar"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
