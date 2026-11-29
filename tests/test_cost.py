@@ -245,4 +245,5 @@ class Words(Planted):
 
 
 if __name__ == "__main__":
-    unittest.main()
+    import finish
+    finish.main()
