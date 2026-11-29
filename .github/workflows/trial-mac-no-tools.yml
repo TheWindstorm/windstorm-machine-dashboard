@@ -1,0 +1,20 @@
+name: trial-mac-no-tools
+# A trial on this branch only, never merged: what a Mac without Apple's developer tools does when python3 is started.
+# Each image runs once; nothing is installed and no installer is run; no secrets.
+on:
+  push:
+    branches: [trial-mac-no-tools]
+permissions:
+  contents: read
+jobs:
+  trial:
+    strategy:
+      fail-fast: false
+      matrix:
+        image: [macos-26, macos-15-intel]
+    runs-on: ${{ matrix.image }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - name: The developer tools, then without them (moved aside in this throwaway machine)
+        run: bash .github/trial/mac-no-tools.sh
