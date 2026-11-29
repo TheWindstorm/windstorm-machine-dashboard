@@ -559,6 +559,9 @@ MAC_ASKS = {
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),
+    "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,comm=")),
+    "lsof": ("/usr/sbin/lsof", ("-nP", "-iTCP", "-sTCP:LISTEN", "-F", "n")),
+    "crontab": ("/usr/bin/crontab", ("-l",)),
 }
 MAC_BUSY = "iostat"  # G3.17: the one that answered in time on both hosted images
 
@@ -1706,6 +1709,209 @@ def read_listening(root, uid, state=None, now=None, limit=NAME_LIMIT_S):
     return Answer(VALUE, {"mine": rows, "others": len(others)})
 
 
+# ---------------------------------------------------------------- G5.8 to G5.10 Burning now on a Mac
+
+def _mac_seconds(text):
+    """ps's `time` ([[dd-]hh:]mm:ss.cc, minutes may pass 59) and `etime` ([[dd-]hh:]mm:ss) in seconds; None if not."""
+    days, _, rest = text.rpartition("-")
+    parts = rest.split(":")
+    try:
+        n = float(parts[-1])
+        for i, p in enumerate(reversed(parts[:-1])):
+            n += int(p) * (60 if i == 0 else 3600)
+        return n + (int(days) * 86400 if days else 0)
+    except ValueError:
+        return None
+
+
+def mac_processes(root, uid, now, before=None, seconds=None):
+    """G5.8: what is running on a Mac, from one start of ps, grouped as on Linux. Of `comm` only its last part is
+    kept, in this function; a line that is not the form is passed over, its words nowhere. Who started a process,
+    and whether its starter left it, are not read on a Mac. Returns (Answer, ticks to keep for the next run)."""
+    a = mac_ask(root, "ps")
+    if a.kind != VALUE:
+        return a, {}
+    groups, others, accounts, zombies, total, ticks = {}, {}, set(), 0, 0, {}
+    rate_ok = before is not None and seconds is not None and seconds >= MIN_WINDOW
+    for line in a.value.split("\n"):
+        f = line.split(None, 8)
+        if len(f) < 9 or not (f[0].isdigit() and f[1].isdigit() and f[2].isdigit() and f[7].isdigit()):
+            continue
+        cpu, age = _mac_seconds(f[5]), _mac_seconds(f[6])
+        if cpu is None or age is None:
+            continue
+        prog = f[8].strip().rstrip("/").rsplit("/", 1)[-1] or "?"  # the last part only: the path is dropped here
+        total += 1
+        if int(f[2]) != uid:
+            others[prog] = others.get(prog, 0) + 1
+            accounts.add(int(f[2]))
+            continue
+        if f[4].startswith("Z"):
+            zombies += 1
+        key = f"{f[0]}:{prog}"
+        ticks[key] = [round(cpu * 100)]
+        tty = f[3] not in ("??", "-")
+        g = groups.setdefault(prog, {"program": prog, "count": 0, "cpu_now": 0.0 if rate_ok else None,
+                                     "cpu_since_start": 0.0, "memory": 0, "oldest_s": 0.0, "with_terminal": 0,
+                                     "started_by": None, "long_with_no_terminal": 0, "left_by_starter": None})
+        g["count"] += 1
+        g["memory"] += int(f[7]) * 1024
+        g["oldest_s"] = max(g["oldest_s"], round(age, 1))
+        g["cpu_since_start"] += cpu / age * 100.0 if age > 0 else 0.0
+        if rate_ok and key in before:
+            g["cpu_now"] += max(0, cpu * 100 - before[key][0]) / 100 / seconds * 100.0
+        if tty:
+            g["with_terminal"] += 1
+        elif age >= LONG_RUN_S:
+            g["long_with_no_terminal"] += 1
+    if not total:
+        return Answer(UNREADABLE, why="ps: no line in its form"), {}
+    mine = sorted(groups.values(), key=lambda g: (-(g["cpu_now"] or 0), -g["cpu_since_start"], -g["memory"], g["program"]))
+    for g in mine:
+        g["cpu_since_start"] = round(g["cpu_since_start"], 1)
+        if g["cpu_now"] is not None:
+            g["cpu_now"] = round(g["cpu_now"], 1)
+    value = {"total": total, "zombies": zombies, "mine": mine[:TOP_PROGRAMS], "mine_more": max(0, len(mine) - TOP_PROGRAMS),
+             "others": {"accounts": len(accounts), "by_program": dict(sorted(others.items(), key=lambda kv: (-kv[1], kv[0])))}}
+    why = "" if rate_ok else "CPU now needs two readings at least three seconds apart"
+    return Answer(VALUE, value, why=why), ticks
+
+
+def _saved_read(cache, now, every):
+    saved = read_json(cache) if cache else None
+    if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
+            0 <= now - saved["at"] < every and isinstance(saved.get("value"), dict):
+        return saved
+    return None
+
+
+MAC_NAMES_SAID = "program names are not read on a Mac"
+
+
+def mac_listening(root, state, now):
+    """G5.9: the person's own listening TCP servers on a Mac, from lsof at most once a minute: of each name field
+    only the port and the scope; nothing of any process. Another account's are not seen without admin rights."""
+    cache = os.path.join(state, "listening-mac.json") if state else None
+    saved = _saved_read(cache, now, NAME_EVERY_S)
+    if saved:
+        return Answer(VALUE, saved["value"], at=saved["at"])
+    a = mac_ask(root, "lsof")
+    if a.kind == UNREADABLE and a.why == "lsof exit 1":  # lsof's own word for "found nothing": no server of yours
+        text = ""
+    elif a.kind != VALUE:
+        return a
+    else:
+        text = a.value
+    seen = set()
+    for line in text.split("\n"):
+        if not line.startswith("n"):
+            continue  # the process's id line, and anything else, dropped here
+        addr, _, port = line[1:].rpartition(":")
+        if not port.isdigit() or not addr:
+            continue
+        scope = "all interfaces" if addr == "*" else "loopback" if addr in ("127.0.0.1", "[::1]", "localhost") \
+            else "one address"
+        seen.add((int(port), scope))
+    value = {"mine": [{"port": p, "scope": sc, "program": None, "why": MAC_NAMES_SAID} for p, sc in sorted(seen)],
+             "others": None}
+    if cache and now is not None:
+        write_whole(cache, json.dumps({"at": now, "value": value}))
+    return Answer(VALUE, value, at=now)
+
+
+MAC_JOB_FOLDERS = (("~/Library/LaunchAgents", "your launch agents", "mine"),
+                   ("/Library/LaunchAgents", "launch agents", "system"),
+                   ("/Library/LaunchDaemons", "launch daemons", "system"))
+_CALENDAR_KEYS = ("Month", "Day", "Weekday", "Hour", "Minute")
+
+
+def _read_bytes(root, path):
+    """A file's bytes up to the cap, in three answers; over the cap is could not be read, never parsed in part."""
+    full = os.path.join(root, path.lstrip("/"))
+    try:
+        with open(full, "rb") as f:
+            data = f.read(READ_CAP + 1)
+    except FileNotFoundError:
+        return Answer(NOT_PRESENT, why="not there")
+    except OSError as e:
+        return Answer(UNREADABLE, why=type(e).__name__)
+    if len(data) > READ_CAP:
+        return Answer(UNREADABLE, why="over 1 MiB")
+    return Answer(VALUE, data)
+
+
+def _launchd_job(data):
+    """G5.10: the label, the schedule and the program's last part; every other key is dropped here."""
+    import plistlib
+    d = plistlib.loads(data)
+    if not isinstance(d, dict):
+        raise ValueError("not a dict")
+    every, cal = d.get("StartInterval"), d.get("StartCalendarInterval")
+    if not isinstance(every, int) and not isinstance(cal, (dict, list)):
+        return None  # no schedule: not a job on a schedule
+    if isinstance(every, int):
+        schedule = f"every {human_time(every)}"
+    else:
+        cals = cal if isinstance(cal, list) else [cal]
+        words = []
+        for c in cals[:3]:
+            if isinstance(c, dict):
+                words.append(" ".join(f"{k} {c[k]}" for k in _CALENDAR_KEYS if isinstance(c.get(k), int)))
+        schedule = ("calendar " + "; ".join(w for w in words if w)).strip()
+    prog = d.get("Program")
+    if not isinstance(prog, str):
+        args = d.get("ProgramArguments")
+        prog = args[0] if isinstance(args, list) and args and isinstance(args[0], str) else None
+    label = d.get("Label") if isinstance(d.get("Label"), str) else None
+    return {"schedule": schedule, "program": prog.rstrip("/").rsplit("/", 1)[-1] if prog else None,
+            "label": clean(label)[:120] if label else None}
+
+
+def mac_jobs(root, state, now):
+    """G5.10: jobs on a schedule on a Mac, from the launchd files of three folders (never launchctl), at most once a
+    minute; the person's crontab at most once an hour, kept as its exit and its count of job lines only."""
+    cache = os.path.join(state, "jobs-mac.json") if state else None
+    saved = read_json(cache) if cache else None
+    fresh = _saved_read(cache, now, JOBS_EVERY_S)
+    if fresh:
+        return Answer(VALUE, fresh["value"], at=fresh["at"])
+    out = {"mine": [], "system": [], "others": None}
+    for folder, said, side in MAC_JOB_FOLDERS:
+        where = os.path.expanduser(folder) if folder.startswith("~") else folder
+        names = list_dir(root, where) or []
+        for n in sorted(names):
+            if not n.endswith(".plist"):
+                continue
+            b = _read_bytes(root, f"{where}/{n}")
+            if b.kind != VALUE:
+                if b.kind == UNREADABLE:
+                    out[side].append({"schedule": None, "program": None, "label": None, "from": said,
+                                      "why": f"{clean(n)[:80]} could not be read ({b.why})"})
+                continue
+            try:
+                job = _launchd_job(b.value)
+            except Exception as e:  # noqa: BLE001  a file that does not parse is named by the error's class only
+                out[side].append({"schedule": None, "program": None, "label": None, "from": said,
+                                  "why": f"{clean(n)[:80]} could not be read ({type(e).__name__})"})
+                continue
+            if job:
+                out[side].append(dict(job, **{"from": said}))
+    tab = saved.get("value", {}).get("crontab") if isinstance(saved, dict) and isinstance(saved.get("value"), dict) else None
+    if not (isinstance(tab, dict) and isinstance(tab.get("at"), (int, float)) and now is not None and
+            0 <= now - tab["at"] < CRONTAB_EVERY_S):
+        c = mac_ask(root, "crontab")
+        code = 0 if c.kind == VALUE else None
+        if c.kind == UNREADABLE and c.why.startswith("crontab exit "):
+            code = int(c.why.rsplit(" ", 1)[-1]) if c.why.rsplit(" ", 1)[-1].isdigit() else None
+        lines = sum(1 for x in c.value.split("\n") if x.strip() and not x.lstrip().startswith("#")) \
+            if c.kind == VALUE else None
+        tab = {"exit": code, "lines": lines, "at": now} if c.kind != NOT_PRESENT else None
+    out["crontab"] = tab
+    if cache and now is not None:
+        write_whole(cache, json.dumps({"at": now, "value": out}))
+    return Answer(VALUE, out, at=now)
+
+
 # ---------------------------------------------------------------- G2 The collector and its snapshot
 
 NAME = "windstorm-machine-dashboard"
@@ -2023,7 +2229,7 @@ def settle_line(folder, items, now):
     return items
 
 
-def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False):
+def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False, platform=None):
     """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
     written whole. Returns one word: "fresh", "busy", "written", "refused" (the state folder is not the person's own,
     G2.10) or "unlocked" (the lock could not be taken for another reason than another run, G2.11). `path` is where
@@ -2083,24 +2289,32 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         counters_path = os.path.join(folder, "counters.json")
         clear_litter(counters_path)
         started = time.monotonic()
-        rows, keep, window = collect_machine(root, read_json(counters_path), now, folder, path)
+        mac = (platform or sys.platform) == "darwin"
+        rows, keep, window = collect_machine(root, read_json(counters_path), now, folder, path, platform)
         procs_before = (read_json(counters_path) or {}).get("procs")
+        procs_before = procs_before if isinstance(procs_before, dict) else None
         try:
-            procs, procs_ticks = read_processes(root, os.getuid(), procs_before if isinstance(procs_before, dict) else None,
-                                                window, os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"))
+            if mac:  # G5.8: one start of ps, by its fixed path
+                procs, procs_ticks = mac_processes(root, os.getuid(), now, procs_before, window)
+            else:
+                procs, procs_ticks = read_processes(root, os.getuid(), procs_before, window,
+                                                    os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"))
         except Exception as e:  # noqa: BLE001  G2.9: its own row's answer, never the run's end
             procs, procs_ticks = Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})"), {}
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
-        listening = fenced(read_listening, root, os.getuid(), folder, now)
-        jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
+        if mac:  # G5.9, G5.10
+            listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
+        else:
+            listening = fenced(read_listening, root, os.getuid(), folder, now)
+            jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
         agents = fenced(read_agents, root, os.getuid(), folder, now, path)
         running = [x["session_id"] for x in agents.value.get("sessions", [])
                    if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
             if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
         usage = fenced(read_usage, root, os.getuid(), folder, now, running)
         try:
-            heat = collect_heat(root, folder, now, rows, path=path)
+            heat = collect_heat(root, folder, now, rows, platform, path)
         except Exception as e:  # noqa: BLE001  G2.9: the panel's failure is its row's answer, never the run's end
             heat = {"temperatures": Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})")}
             rows.pop("throttling", None)
@@ -3217,6 +3431,17 @@ def _heat(h, dr, size):
         dr.add("Heat", items + tail)
 
 
+def _mac_crontab_words(tab, now):
+    """G5.10: on a Mac the person's crontab is its exit and its count of job lines; no line of it is kept."""
+    at, n, code = tab.get("at"), tab.get("lines"), tab.get("exit")
+    ago = f", read {human_time(now - at)} ago" if isinstance(at, (int, float)) and now is not None else ""
+    if isinstance(n, int) and not isinstance(n, bool):
+        return f"your crontab: {n} job line{'' if n == 1 else 's'}, only counted on a Mac{ago}"
+    if isinstance(code, int) and not isinstance(code, bool):
+        return f"your crontab: crontab ended with exit {code} (no table, or it could not be listed){ago}"
+    return f"your crontab could not be read{ago}"
+
+
 def _burning(b, dr, size, now):
     full = size == "full"
     procs = _row(b, "processes")
@@ -3276,12 +3501,16 @@ def _burning(b, dr, size, now):
                 dr.add("", [f"{v['others']} of other accounts"])
             if isinstance(v.get("crontab_at"), (int, float)):
                 dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
+            if isinstance(v.get("crontab"), dict):
+                dr.add("", [_mac_crontab_words(v["crontab"], now)])
         else:
             items = [f"{len(v.get('mine', []))} of yours", f"{len(v.get('system', []))} of the system"]
             if v.get("others"):
                 items.append(f"{v['others']} of other accounts")
             if isinstance(v.get("crontab_at"), (int, float)):
                 items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
+            if isinstance(v.get("crontab"), dict):
+                items.append(_mac_crontab_words(v["crontab"], now))
             dr.add("Jobs", items)
     elif jobs and jobs["answer"] == UNREADABLE:
         dr.add("Jobs", [_said(jobs, full, "jobs")])
@@ -3984,7 +4213,7 @@ class PageServer:
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
-    "listening-names.json"))
+    "listening-names.json", "jobs-mac.json", "listening-mac.json"))
 LOCK_NAME = "collector.lock"
 UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
 UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded

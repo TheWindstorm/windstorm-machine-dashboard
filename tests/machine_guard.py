@@ -57,7 +57,7 @@ FORBIDDEN = frozenset({
     "gh", "docker", "podman", "tmux", "claude",
     # this machine's hardware and its other programs' answers: a test hands the tool a stand-in instead
     "nvidia-smi", "sensors", "smartctl", "nvme", "ioreg", "system_profiler", "powermetrics", "macmon", "fastfetch",
-    "lsof", "virsh", "tardigrade", "mount", "top"})
+    "lsof", "virsh", "tardigrade", "mount", "top", "ps"})
 _FILES = "a file tool: acts only on the path a test hands it, and the default home is the temporary one"
 _READS = "reads only"
 _ON_PURPOSE = "the tests run it on purpose, inside the temporary home"

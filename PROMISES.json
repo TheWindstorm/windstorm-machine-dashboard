@@ -41,7 +41,9 @@
       "test": [
         "test_G5_7_no_command_line_environment_or_open_file_is_ever_opened",
         "test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment",
-        "test_G5_3_the_marker_of_an_open_file_reaches_no_snapshot_counter_log_or_error"
+        "test_G5_3_the_marker_of_an_open_file_reaches_no_snapshot_counter_log_or_error",
+        "test_G5_8_mac_processes_grouped_from_ps_by_the_last_part_of_comm",
+        "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only"
       ],
       "proven": "",
       "issue": null,
@@ -59,7 +61,8 @@
       "ship_in": "0.1.0",
       "test": [
         "test_G5_6_another_accounts_processes_are_counted_by_name_and_nothing_else_is_read",
-        "test_G5_3_ports_and_scopes_the_persons_own_named_and_another_accounts_counted"
+        "test_G5_3_ports_and_scopes_the_persons_own_named_and_another_accounts_counted",
+        "test_G5_8_mac_cpu_now_needs_two_readings_and_others_are_counts"
       ],
       "proven": "",
       "issue": null,
@@ -417,7 +420,9 @@
         "test_G5_2_the_collector_puts_jobs_in_burning_now_and_no_line_anywhere",
         "test_G5_2_a_program_is_named_past_tests_wrappers_and_assignments",
         "test_G5_2_a_crontab_that_fails_is_said_by_its_kind_only",
-        "test_G5_2_a_timer_link_is_never_followed_to_the_machine"
+        "test_G5_2_a_timer_link_is_never_followed_to_the_machine",
+        "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only",
+        "test_G5_10_mac_crontab_is_its_exit_and_count_only"
       ],
       "proven": "",
       "issue": null,
@@ -428,14 +433,15 @@
     {
       "id": "D25",
       "seen": "the maintainer's ruling of 2026-11-28 on the panel list",
-      "promise": "A listening server shows its port and scope, loopback, all interfaces or one address, and its program's name for the person's own processes; another account's are a count.",
+      "promise": "A listening server shows its port and scope, loopback, all interfaces or one address, and its program's name for the person's own processes; another account's are a count. On a Mac a server's program is not read, and the row says so; another account's servers are not seen without admin rights.",
       "codon": "G5.3",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G5_3_ports_and_scopes_the_persons_own_named_and_another_accounts_counted",
-        "test_G5_3_no_table_is_not_present"
+        "test_G5_3_no_table_is_not_present",
+        "test_G5_9_mac_listening_ports_and_scope_only_once_a_minute"
       ],
       "proven": "",
       "issue": null,
@@ -680,7 +686,8 @@
         "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_its_age",
         "test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one",
         "test_G1_7_any_other_list_starts_nothing",
-        "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed"
+        "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed",
+        "test_G5_10_mac_crontab_is_its_exit_and_count_only"
       ],
       "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest at head 269f64d: two collector runs in one hour left one crontab LIST line in the guest's system log (sitting log sha256 77223ce6f7aeb530, its second run).",
       "issue": null,
@@ -1195,6 +1202,29 @@
       "moved_by_person": "",
       "filed": "",
       "proof_owed": "the Mac proving sitting: the real programs' output on a Mac read, and no name of the machine, a link, a battery or a volume in the snapshot"
+    },
+    {
+      "id": "D60",
+      "seen": "2026-11-29, nothing seen on a Mac: built and tested with planted programs and planted launchd files whose output carries a planted name, a planted path and a planted key in each place a person's own words would stand (the maintainer's notes of 2026-11-29 on the Mac half).",
+      "promise": "On a Mac the Burning panel keeps of ps only each process's counts, times, memory and the last part of its program's name; of lsof only each listening port and its scope; of a launchd file only its label, its schedule and the last part of its program's path; of the person's crontab only its exit and its count of job lines. No path, argument, environment or crontab line is kept, logged or shown (a process's id is kept only in the counters, for the next run's CPU now).",
+      "codon": "G5.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_8_mac_processes_grouped_from_ps_by_the_last_part_of_comm",
+        "test_G5_8_a_whole_run_on_a_mac_fills_the_burning_panel_from_the_mac_reads",
+        "test_G5_9_mac_listening_ports_and_scope_only_once_a_minute",
+        "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only",
+        "test_G5_10_mac_crontab_is_its_exit_and_count_only",
+        "test_G5_10_the_view_draws_the_mac_burning_panel_with_the_crontab_as_its_count"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the macOS CI leg (each reader on the real programs' output and the image's own launchd files, as counts) and the Mac proving sitting (the panel drawn on a person's Mac, no path or argument in the snapshot)"
     }
   ],
   "declined": []

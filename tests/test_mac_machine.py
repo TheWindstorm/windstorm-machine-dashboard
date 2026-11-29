@@ -1,6 +1,7 @@
 """G3.11 to G3.17 and G4.5: the Machine and Heat panels' reads on a Mac, each from a stand-in program of the test's own, planted at its
 fixed path under a temporary root (G1.6). No test here starts a program of the machine it runs on."""
 import ast
+import json
 import os
 import stat
 import sys
@@ -29,6 +30,9 @@ PINNED_MAC = {
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),
+    "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,comm=")),
+    "lsof": ("/usr/sbin/lsof", ("-nP", "-iTCP", "-sTCP:LISTEN", "-F", "n")),
+    "crontab": ("/usr/bin/crontab", ("-l",)),
 }
 SECRET = "PLANTED-NAME-Q7"  # stands for a host name, a serial, an address or a volume's name: never in any answer
 
@@ -142,7 +146,7 @@ class Asks(PlantedMac):
         self.program("/usr/bin/top", "Processes: 1 total\n")
         self.collect()
         asked = self.asked()
-        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("therm",)}
+        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("therm", "ps", "lsof", "crontab")}
         self.assertEqual(set(asked), want, "each list once, by its fixed path")
         self.assertFalse([x for x in asked if x.startswith("/usr/bin/top")], "top is never started")
         self.assertEqual(len(asked), len(want))
@@ -367,6 +371,149 @@ class Heat(PlantedMac):
         self.assertIn("no thermal warning recorded", "\n".join(d.draw(snap, size="compact", width=120, now=T0 + 2)))
 
 
+ME = os.getuid()
+PS = f"""  101     1 {ME} ??       Ss     0:10.00    01-00:00:00   20480 /Applications/{SECRET} App.app/Contents/MacOS/Planted App
+  102   101 {ME} ttys001  S+     0:01.50       02:00:00    1024 /Users/{SECRET}/bin/worker
+  103   101 {ME} ttys002  S+     0:00.50          10:00    1024 /usr/local/bin/worker
+  104     1 {ME} ??       Z      0:00.00          00:05       0 <defunct>
+  201     1     0 ??       Ss   1:02:03.04    05-00:00:00   4096 /usr/sbin/{SECRET}d
+  202     1    88 ??       Ss     0:00.10    05-00:00:00   2048 /usr/sbin/{SECRET}d
+  203     1    88 ??       Ss     0:00.10    05-00:00:00   2048 /usr/libexec/logd
+"""
+LSOF = f"p501\nn127.0.0.1:8080\np502\nn*:3000\nn[::1]:5432\np503\nn192.168.1.5:22{SECRET}\nn10.0.0.2:7000\n"
+PLIST_SCHEDULED = f"""<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0"><dict>
+<key>Label</key><string>com.planted.backup</string>
+<key>ProgramArguments</key><array><string>/Users/{SECRET}/bin/backup.sh</string><string>--token={SECRET}</string></array>
+<key>EnvironmentVariables</key><dict><key>TOKEN</key><string>{SECRET}</string></dict>
+<key>StartCalendarInterval</key><dict><key>Hour</key><integer>3</integer><key>Minute</key><integer>15</integer></dict>
+</dict></plist>
+"""
+PLIST_EVERY = """<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>com.planted.sync</string>
+<key>Program</key><string>/opt/planted/sync</string><key>StartInterval</key><integer>3600</integer></dict></plist>
+"""
+PLIST_NO_SCHEDULE = """<?xml version="1.0" encoding="UTF-8"?>
+<plist version="1.0"><dict><key>Label</key><string>com.planted.daemon</string>
+<key>Program</key><string>/opt/planted/d</string><key>KeepAlive</key><true/></dict></plist>
+"""
+
+
+class Burning(PlantedMac):
+    def put(self, path, text, mode="w"):
+        full = os.path.join(self.root, path.lstrip("/"))
+        os.makedirs(os.path.dirname(full), exist_ok=True)
+        with open(full, mode) as f:
+            f.write(text)
+
+    def test_G5_8_mac_processes_grouped_from_ps_by_the_last_part_of_comm(self):
+        self.program("/bin/ps", PS)
+        a, ticks = d.mac_processes(self.root, ME, T0)
+        self.assertEqual(a.kind, d.VALUE)
+        v = a.value
+        self.assertEqual((v["total"], v["zombies"]), (7, 1))
+        self.assertEqual(v["others"], {"accounts": 2, "by_program": {f"{SECRET}d": 2, "logd": 1}})
+        groups = {g["program"]: g for g in v["mine"]}
+        self.assertEqual(sorted(groups), ["<defunct>", "Planted App", "worker"])
+        w = groups["worker"]
+        self.assertEqual((w["count"], w["with_terminal"], w["memory"], w["oldest_s"]), (2, 2, 2048 * 1024, 7200.0))
+        self.assertEqual(w["cpu_since_start"], round(1.5 / 7200 * 100 + 0.5 / 600 * 100, 1))
+        self.assertIsNone(w["cpu_now"])
+        app = groups["Planted App"]
+        self.assertEqual((app["with_terminal"], app["long_with_no_terminal"]), (0, 1))
+        self.assertEqual((app["started_by"], app["left_by_starter"]), (None, None))  # not read on a Mac: never guessed
+        self.assertNotIn(SECRET, repr(v)[:repr(v).index("others")])  # the path before the last part is never kept
+        self.assertNotIn("/", "".join(groups))
+        self.program("/bin/ps", PS + f"  xx  yy {SECRET} broken line\n")
+        a, _ = d.mac_processes(self.root, ME, T0)
+        self.assertEqual(a.value["total"], 7)  # a line that is not the form is passed over, its words nowhere
+        self.program("/bin/ps", "", code=1)
+        a, _ = d.mac_processes(self.root, ME, T0)
+        self.assertEqual((a.kind, a.why), (d.UNREADABLE, "ps exit 1"))
+
+    def test_G5_8_a_whole_run_on_a_mac_fills_the_burning_panel_from_the_mac_reads(self):
+        self.laptop()
+        self.program("/bin/ps", PS)
+        self.program("/usr/sbin/lsof", LSOF)
+        self.program("/usr/bin/crontab", "no crontab for planted\n", code=1)
+        state = os.path.join(self.root, "state")
+        self.assertEqual(d.collect(self.root, state, path="", now=T0, platform="darwin"), "written")
+        with open(os.path.join(state, "snapshot.json")) as f:
+            b = json.load(f)["panels"]["burning"]
+        self.assertEqual((b["processes"]["answer"], b["processes"]["value"]["total"]), (d.VALUE, 7))
+        self.assertEqual([x["port"] for x in b["listening"]["value"]["mine"]], [3000, 5432, 7000, 8080])
+        self.assertEqual(b["jobs"]["value"]["crontab"], {"exit": 1, "lines": None, "at": T0})
+        self.assertNotIn("/proc", " ".join(self.asked()))
+        self.assertNotIn(SECRET, json.dumps(b)[:json.dumps(b).index('"others"')])
+
+    def test_G5_8_mac_cpu_now_needs_two_readings_and_others_are_counts(self):
+        self.program("/bin/ps", PS)
+        _, before = d.mac_processes(self.root, ME, T0)
+        later = PS.replace("0:01.50", "0:04.50")
+        self.program("/bin/ps", later)
+        a, _ = d.mac_processes(self.root, ME, T0 + 10, before=before, seconds=10.0)
+        w = {g["program"]: g for g in a.value["mine"]}["worker"]
+        self.assertEqual(w["cpu_now"], 30.0)  # 3 s of CPU in 10 s
+        a, _ = d.mac_processes(self.root, ME, T0 + 2, before=before, seconds=2.0)
+        self.assertIsNone({g["program"]: g for g in a.value["mine"]}["worker"]["cpu_now"])
+
+    def test_G5_9_mac_listening_ports_and_scope_only_once_a_minute(self):
+        self.program("/usr/sbin/lsof", LSOF)
+        state = tempfile.mkdtemp()
+        a = d.mac_listening(self.root, state, T0)
+        self.assertEqual(a.value, {"mine": [
+            {"port": 3000, "scope": "all interfaces", "program": None, "why": "program names are not read on a Mac"},
+            {"port": 5432, "scope": "loopback", "program": None, "why": "program names are not read on a Mac"},
+            {"port": 7000, "scope": "one address", "program": None, "why": "program names are not read on a Mac"},
+            {"port": 8080, "scope": "loopback", "program": None, "why": "program names are not read on a Mac"}],
+            "others": None})
+        self.assertNotIn(SECRET, repr(a.value))
+        self.assertNotIn("10.0.0.2", repr(a.value))
+        n = len(self.asked())
+        b = d.mac_listening(self.root, state, T0 + 30)
+        self.assertEqual((b.value, b.at, len(self.asked())), (a.value, T0, n))  # inside the minute: the saved read
+        d.mac_listening(self.root, state, T0 + 61)
+        self.assertEqual(len(self.asked()), n + 1)
+        self.program("/usr/sbin/lsof", "", code=1)  # lsof ends with 1 when it finds nothing
+        c = d.mac_listening(self.root, tempfile.mkdtemp(), T0)
+        self.assertEqual((c.kind, c.value), (d.VALUE, {"mine": [], "others": None}))
+
+    def test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only(self):
+        home = os.path.expanduser("~")
+        self.put(f"{home}/Library/LaunchAgents/com.planted.backup.plist", PLIST_SCHEDULED)
+        self.put(f"{home}/Library/LaunchAgents/broken.plist", f"<plist>{SECRET}")
+        self.put("/Library/LaunchDaemons/com.planted.sync.plist", PLIST_EVERY)
+        self.put("/Library/LaunchAgents/com.planted.daemon.plist", PLIST_NO_SCHEDULE)
+        self.put("/Library/LaunchAgents/big.plist", "x" * (d.READ_CAP + 1))
+        self.program("/usr/bin/crontab", "# a comment\n15 3 * * * /x/y\n\n*/5 * * * * z\n")
+        a = d.mac_jobs(self.root, tempfile.mkdtemp(), T0)
+        v = a.value
+        self.assertEqual(v["mine"], [{"schedule": None, "program": None, "label": None, "from": "your launch agents",
+                                      "why": "broken.plist could not be read (ExpatError)"},
+                                     {"schedule": "calendar Hour 3 Minute 15", "program": "backup.sh",
+                                      "label": "com.planted.backup", "from": "your launch agents"}])
+        self.assertEqual(v["system"], [{"schedule": None, "program": None, "label": None,
+                                        "from": "launch agents", "why": "big.plist could not be read (over 1 MiB)"},
+                                       {"schedule": "every 1h 0m", "program": "sync", "label": "com.planted.sync",
+                                        "from": "launch daemons"}])
+        self.assertEqual(v["crontab"], {"exit": 0, "lines": 2, "at": T0})
+        self.assertNotIn(SECRET, repr(v))
+        self.assertNotIn("launchctl", " ".join(self.asked()))
+
+    def test_G5_10_mac_crontab_is_its_exit_and_count_only(self):
+        self.program("/usr/bin/crontab", f"crontab: no crontab for {SECRET}", code=1)
+        state = tempfile.mkdtemp()
+        a = d.mac_jobs(self.root, state, T0)
+        self.assertEqual(a.value["crontab"], {"exit": 1, "lines": None, "at": T0})
+        self.assertNotIn(SECRET, repr(a.value))
+        n = len(self.asked())
+        d.mac_jobs(self.root, state, T0 + 120)  # the jobs again after a minute; the crontab not before an hour
+        self.assertEqual(len(self.asked()), n)
+        d.mac_jobs(self.root, state, T0 + 3601)
+        self.assertEqual(len(self.asked()), n + 1)
+
+
 class View(PlantedMac):
     def test_G3_14_the_view_names_a_mac_volume_by_its_type_and_draws_the_mac_rows(self):
         self.laptop()
@@ -383,6 +530,34 @@ class View(PlantedMac):
         compact = "\n".join(d.draw(snap, size="compact", width=100, now=T0 + 2))
         self.assertNotIn("None", compact)
 
+
+    def test_G5_10_the_view_draws_the_mac_burning_panel_with_the_crontab_as_its_count(self):
+        self.laptop()
+        self.program("/bin/ps", PS)
+        self.program("/usr/sbin/lsof", LSOF)
+        self.program("/usr/bin/crontab", "# a comment\n0 3 * * * /x/y\n", code=0)
+        Burning.put(self, "/Library/LaunchDaemons/com.planted.backup.plist", PLIST_SCHEDULED)
+        state = os.path.join(self.root, "state")
+        d.collect(self.root, state, path="", now=T0, platform="darwin")
+        with open(os.path.join(state, "snapshot.json")) as f:
+            snap = json.load(f)
+        full = "\n".join(d.draw(snap, size="full", width=110, now=T0 + 2))
+        for words in ("7 processes", "1 defunct", "8080 loopback program names are not read on a Mac",
+                      "3000 all interfaces", "calendar Hour 3 Minute 15 backup.sh (launch daemons, the system's)",
+                      "your crontab: 1 job line, only counted on a Mac, read 2 s ago"):
+            self.assertIn(words, full)
+        self.assertNotIn("None", full)
+        self.assertNotIn("/x/y", full)
+        compact = "\n".join(d.draw(snap, size="compact", width=110, now=T0 + 2))
+        self.assertIn("your crontab: 1 job line", compact)
+        self.assertNotIn("None", compact)
+        self.program("/usr/bin/crontab", "no crontab for planted\n", code=1)
+        os.remove(os.path.join(state, "jobs-mac.json"))
+        d.collect(self.root, state, path="", now=T0 + 120, platform="darwin")
+        with open(os.path.join(state, "snapshot.json")) as f:
+            snap = json.load(f)
+        full = "\n".join(d.draw(snap, size="full", width=110, now=T0 + 122))
+        self.assertIn("your crontab: crontab ended with exit 1 (no table, or it could not be listed), read 2 s ago", full)
 
 def Answer_with(value):
     return d.Answer(d.VALUE, value)

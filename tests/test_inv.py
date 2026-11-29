@@ -139,7 +139,7 @@ class Invariants(unittest.TestCase):
             self.assertIsNone(re.search(r"status_?line", src, re.I), name)
 
     def test_INV11_every_import_is_on_the_written_out_list_of_the_standard_library(self):
-        allowed = {"base64", "calendar", "datetime", "errno", "fcntl", "hashlib", "hmac", "ipaddress", "json", "os",
+        allowed = {"base64", "calendar", "datetime", "errno", "fcntl", "hashlib", "hmac", "ipaddress", "json", "os", "plistlib",
                    "pwd", "re", "secrets", "shlex", "shutil", "signal", "socket", "socketserver", "stat", "subprocess",
                    "sys", "threading", "time", "unicodedata"}  # each read in the standard library's own list
         imported = {v.split(".")[0] for v in aliases(ast.parse(self.py)).values()}

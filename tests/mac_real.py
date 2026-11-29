@@ -13,7 +13,7 @@ import dashboard as d  # noqa: E402
 
 # A list that may fail on a machine of one kind, said so: the levels are listed on Apple silicon only, and a virtual
 # machine may list one level or none (then the core split is could not be read, G3.12).
-MAY_FAIL = {"perflevels"}
+MAY_FAIL = {"perflevels", "lsof", "crontab"}  # lsof and crontab end with exit 1 where nothing listens or no table is kept
 
 
 def shape(v):
@@ -79,11 +79,37 @@ def main():
     took = time.monotonic() - t
     print(f"  busy by iostat: {b.kind}{' (' + b.why + ')' if b.why else ''}; {took:.2f} s")
     need(b.kind == d.VALUE and 0 <= b.value["total"] <= 100, "busy by iostat: a total from 0 to 100")
+    state = tempfile.mkdtemp()  # G5.8 to G5.10: the Burning panel's Mac reads, their counts only
+    t = time.monotonic()
+    p, _ = d.mac_processes("/", os.getuid(), time.time())
+    lines = d.mac_ask("/", "ps")
+    n = len([x for x in lines.value.split("\n") if x.strip()]) if lines.kind == d.VALUE else -1
+    print(f"  processes: {p.kind}{' (' + p.why + ')' if p.why else ''}; {shape(p.value)}; {time.monotonic() - t:.2f} s")
+    pv = p.value if p.kind == d.VALUE else None
+    if pv:
+        print(f"    {pv['total']} read as processes of {n} lines; {len(pv['mine'])} groups of this account's")
+    need(pv and pv["total"] == n and pv["mine"], "processes: every line of ps read, and groups of this account's own")
+    t = time.monotonic()
+    li = d.mac_listening("/", state, time.time())
+    print(f"  listening: {li.kind}{' (' + li.why + ')' if li.why else ''}; {shape(li.value)}; {time.monotonic() - t:.2f} s")
+    if li.kind == d.VALUE:
+        print(f"    {len(li.value['mine'])} of this account's; scopes: {sorted({r['scope'] for r in li.value['mine']})}")
+    need(li.kind == d.VALUE, "listening: a value")
+    t = time.monotonic()
+    jo = d.mac_jobs("/", state, time.time())
+    print(f"  jobs: {jo.kind}{' (' + jo.why + ')' if jo.why else ''}; {shape(jo.value)}; {time.monotonic() - t:.2f} s")
+    jv = jo.value if jo.kind == d.VALUE else None
+    if jv:
+        bad_files = [j for j in jv["mine"] + jv["system"] if j.get("why")]
+        tab = jv["crontab"]
+        print(f"    {len(jv['mine'])} of this account's, {len(jv['system'])} of the system's on a schedule, "
+              f"{len(bad_files)} could not be read; crontab exit {tab and tab['exit']}, lines {tab and tab['lines']}")
+    need(jv and isinstance(jv["crontab"], dict) and isinstance(jv["crontab"]["exit"], int), "jobs: the crontab's exit")
     for b in bad:
         print("NOT GREEN: " + b)
     if bad:
         return 1
-    print(f"mac_real: {len(d.MAC_ASKS)} lists asked by their fixed paths; the Machine and Heat rows hold their shapes")
+    print(f"mac_real: {len(d.MAC_ASKS)} lists asked by their fixed paths; the Machine, Heat and Burning rows hold their shapes")
     return 0
 
 
