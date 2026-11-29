@@ -472,7 +472,7 @@ const BUSY = BUSY_EXIT, FAIL = 2;
   out.order = PAIRS.map(([a, b]) => { const x = versionParts(a), y = versionParts(b);
     return x === null || y === null ? null : Math.sign(compareVersions(x, y)); });
   // fresh rows: wanted when an older version wrote them, or one whose version is no version; not for this one or newer
-  out.wanted = [wanted(1, '0.0'), wanted(1, VERSION), wanted(1, '0.0.1'), wanted(1, '9.0'), wanted(1, null),
+  out.wanted = [wanted(1, '0.0'), wanted(1, VERSION), wanted(1, VERSION + '.1'), wanted(1, '9.0'), wanted(1, null),
                 wanted(1, 'x'), wanted(1, '9'.repeat(5000)), wanted(6, VERSION), wanted(6, '9.0')]; }
 { // G13.2: refused first looks keep the first form and ask the question at the third; set up seen, by any proof
   let own = { ...CLEAR }, seen = false; const forms = [];
@@ -704,7 +704,8 @@ class Decide(unittest.TestCase):
         self.assertEqual(len(self.out["order"]), len(VERSION_PAIRS))
 
     def test_G2_12_fresh_rows_of_an_older_version_make_a_start_due(self):
-        self.assertEqual(d.VERSION, "0.0.0")  # '0.0' is the one version older than it: a prefix
+        old, new = d.version_key("0.0"), d.version_key(d.VERSION + ".1")  # whatever the version: one older, one newer
+        self.assertTrue(old < d.version_key(d.VERSION) < new, d.VERSION)
         self.assertEqual(self.out["wanted"], [True, False, False, False, True, True, True, True, True])
         code = code_of(source())
         self.assertIn("const want = wanted(age, ours ? rows.version : null)", code)

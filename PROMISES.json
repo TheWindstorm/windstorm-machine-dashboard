@@ -1272,6 +1272,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D63",
+      "seen": "2026-11-29: on a stock virtual machine one snapshot drew a program's CPU as 0% in the terminal's full size and as 1% on the page (seen once).",
+      "promise": "A number drawn in the terminal's sizes and on the page comes out in the same digits for the same stored value.",
+      "codon": "G9.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G9_9_a_stored_figure_is_drawn_in_the_same_digits_in_the_terminal_and_on_the_page",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

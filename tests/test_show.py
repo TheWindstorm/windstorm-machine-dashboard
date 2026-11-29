@@ -143,7 +143,7 @@ class Show(unittest.TestCase):
         snap = planted()
         one, compact, full = (draw(snap, s, 120) for s in ("line", "compact", "full"))
         self.assertEqual(len(one), 1)
-        self.assertIn("CPU 12%", one[0])
+        self.assertIn("CPU 13%", one[0])  # 12.5 stored: a tie away from zero, as the page draws it (G9.9)
         self.assertTrue(4 < len(compact) < 30, len(compact))
         self.assertGreater(len(full), len(compact))
         c, f = "\n".join(compact), "\n".join(full)
@@ -261,6 +261,24 @@ class Show(unittest.TestCase):
 
 
 class NoEmptyPanel(unittest.TestCase):
+    def test_G9_9_a_stored_figure_is_drawn_in_the_same_digits_in_the_terminal_and_on_the_page(self):
+        """G9.9: one stored value, one set of digits: a tie (a half) goes the same way in the terminal and on the page."""
+        import re
+        for cpu in (0.5, 1.5, 2.5, 3.5, 49.5):
+            with self.subTest(cpu=cpu):
+                snap = planted()
+                snap["panels"] = {"burning": {"processes": snap["panels"]["burning"]["processes"]}}  # the harness has no meter
+                g = snap["panels"]["burning"]["processes"]["value"]["mine"][0]
+                g.update(program="tieprog", cpu_now=cpu, memory=2359296, long_with_no_terminal=0, left_by_starter=0)  # 2.25 MiB: a tie
+                full = "\n".join(draw(snap, "full", 200))
+                line = next(x for x in full.splitlines() if "tieprog" in x)
+                tool_cpu = re.search(r"([0-9.]+)% CPU", line).group(1)
+                tool_mem = re.search(r"([0-9.]+ [KMG]iB)", line).group(1)
+                texts = page_texts(snap)
+                i = texts.index("tieprog")
+                self.assertEqual(texts[i + 2], tool_cpu + "%", (texts[i:i + 5], line))
+                self.assertEqual(texts[i + 3], tool_mem, (texts[i:i + 5], line))
+
     def test_G1_3_a_panel_whose_rows_are_all_not_present_draws_no_line_in_any_size(self):
         """G1.3: no box is ever empty. For every panel, every row of it not present: the drawing in each size is the
         drawing of a snapshot with no panels at all, so nothing of that panel shows, not even its head."""
@@ -275,6 +293,28 @@ class NoEmptyPanel(unittest.TestCase):
             for size in ("line", "compact", "full"):
                 with self.subTest(panel=panel, size=size):
                     self.assertEqual(draw(snap, size, 120), draw(empty, size, 120))
+            with self.subTest(panel=panel, size="page"):  # the page's half: no card of that panel
+                self.assertEqual(page_texts(snap), page_texts(empty))
+
+
+def page_texts(snap):
+    """The page's own script run on the served form of this snapshot (node, as the page test runs it): its texts."""
+    import json
+    import subprocess
+    import tempfile
+    here = os.path.dirname(os.path.abspath(__file__))
+    with open(os.path.join(here, "..", "page", "index.html"), encoding="utf-8") as f:
+        html = f.read()
+    folder = tempfile.mkdtemp()
+    script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+    with open(script, "w") as f:
+        f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
+    with open(path, "w") as f:
+        json.dump(d.served_snapshot(snap), f)
+    r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
+                       capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+    assert r.returncode == 0, r.stderr
+    return json.loads(r.stdout)["texts"]
 
 
 def tearDownModule():

@@ -50,6 +50,8 @@ const bytes = n => { if (typeof n !== "number") return "?"; const u = [["TiB", 2
 const ago = s => { s = Math.max(0, Math.floor(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
   m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s} s`; };
 const pct = (a, b) => b ? Math.round(100 * a / b) : null;
+const fix0 = x => Number(x).toFixed(0);  // G9.9: as the tool draws it, a tie away from zero
+const pctText = (a, b) => b ? fix0(100 * a / b) : null;
 const band = (c, max, crit) => { const lim = max || crit; if (lim) { if (crit && c >= crit) return ["critical", "its own limit"];
   if (c >= lim) return ["hot", "its own limit"]; return [c >= lim - 10 ? "warm" : "ok", "its own limit"]; }
   return [c >= 85 ? "hot" : c >= 70 ? "warm" : "ok", "our bands"]; };
@@ -72,15 +74,15 @@ function machine(m, sec) {
   answer(m, "identity", "Machine", v => row(sec, "Machine", [v.system, v.kernel].filter(Boolean).join(" · "),
     [v.maker, v.model, v.kind, v.virtual ? "virtual" : ""].filter(Boolean).join(" · ")), sec);
   answer(m, "uptime", "Up", v => row(sec, "Up", ago(v)), sec);
-  answer(m, "cpu_busy", "CPU busy", v => { const c = row(sec, "CPU busy", Math.round(v.total) + "%"); c.append(meter(v.total)); }, sec);
+  answer(m, "cpu_busy", "CPU busy", v => { const c = row(sec, "CPU busy", fix0(v.total) + "%"); c.append(meter(v.total)); }, sec);
   answer(m, "cpu", "CPU", v => row(sec, "CPU", (v.models || []).join(", "), v.logical + " logical"), sec);
   answer(m, "load", "Load", v => row(sec, "Load", v.map(x => x.toFixed(2)).join("  ")), sec);
-  answer(m, "memory", "Memory", v => { const c = row(sec, "Memory", `${bytes(v.used)} of ${bytes(v.total)} (${pct(v.used, v.total)}%)`,
+  answer(m, "memory", "Memory", v => { const c = row(sec, "Memory", `${bytes(v.used)} of ${bytes(v.total)} (${pctText(v.used, v.total)}%)`,
     v.swap_total ? `swap ${bytes(v.swap_used)} of ${bytes(v.swap_total)}` : ""); c.append(meter(pct(v.used, v.total))); }, sec);
   answer(m, "filesystems", "Disks", v => { for (const f of v) {
     if (f.network) row(sec, f.mount, "network share, not measured");
     else if (f.answer !== "value") row(sec, f.mount, "could not be read", "", "unread");
-    else if (f.size) { const used = f.size - (f.free || 0); const c = row(sec, f.mount, `${pct(used, f.size)}% of ${bytes(f.size)}`, f.type);
+    else if (f.size) { const used = f.size - (f.free || 0); const c = row(sec, f.mount, `${pctText(used, f.size)}% of ${bytes(f.size)}`, f.type);
       c.append(meter(pct(used, f.size))); } } }, sec);
   answer(m, "disk_rates", "Drives", v => { for (const [n, [r, w]] of Object.entries(v)) row(sec, n, `read ${bytes(r)}/s · write ${bytes(w)}/s`); }, sec);
   answer(m, "links", "Network", v => { const rates = ((m.net_rates || {}).value) || {};
@@ -89,10 +91,10 @@ function machine(m, sec) {
   answer(m, "power", "Power", v => { for (const b of v.batteries || []) row(sec, b.name || "Battery", b.percent + "%" + (b.charging ? " · charging" : ""));
     if (v.mains !== undefined && v.mains !== null) row(sec, "Mains", v.mains ? "on" : "off"); }, sec);
   answer(m, "gpus", "GPUs", (v, r) => { for (const g of v) { const parts = [];
-    if (g.busy !== null && g.busy !== undefined) parts.push(Math.round(g.busy) + "% busy");
+    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy");
     if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
-    if (g.temp_c !== null && g.temp_c !== undefined) parts.push(Math.round(g.temp_c) + " C");
-    if (g.power_w !== null && g.power_w !== undefined) parts.push(Math.round(g.power_w) + " W");
+    if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
+    if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");
     row(sec, g.name || g.vendor || "GPU", parts.join(" · "), "from " + g.source); }
     for (const x of (r.why || "").split("; ")) if (x) row(sec, "Not read", `part could not be read (${x})`); }, sec);
 }
@@ -103,9 +105,9 @@ function heat(h, sec) {
     v => { for (const t of v) if (t.answer === "value" && typeof t.c === "number") temps.push(t); }, sec);
   temps.sort((a, b) => b.c - a.c);
   for (const t of temps) { const [b, whose] = band(t.c, t.max, t.crit);
-    const c = row(sec, t.label || t.chip, ""); c.append($("span", b, `${Math.round(t.c)} C ${b}`), $("span", "sub", ` (${whose})`)); }
-  answer(h, "fans", "Fans", v => { for (const f of v) if (f.answer === "value") row(sec, f.label, Math.round(f.rpm) + " rpm",
-    f.share !== null && f.share !== undefined ? Math.round(f.share) + "% of its range" : ""); }, sec);
+    const c = row(sec, t.label || t.chip, ""); c.append($("span", b, `${fix0(t.c)} C ${b}`), $("span", "sub", ` (${whose})`)); }
+  answer(h, "fans", "Fans", v => { for (const f of v) if (f.answer === "value") row(sec, f.label, fix0(f.rpm) + " rpm",
+    f.share !== null && f.share !== undefined ? fix0(f.share) + "% of its range" : ""); }, sec);
   answer(h, "throttling", "Throttling", v => row(sec, "Throttling", v.throttled ? "throttled since the last run" : "not throttled since the last run"), sec);
 }
 
@@ -120,7 +122,7 @@ function burning(b, sec, at) {
       if (g.long_with_no_terminal) facts.push(`${g.long_with_no_terminal} running a day or more with no terminal`);
       if (g.left_by_starter) facts.push(`${g.left_by_starter} left running by what started them`);
       if (facts.length) name.append($("div", "sub", facts.join(" · ")));
-      tr.append(name, $("td", "n", g.count), $("td", "n", g.cpu_now === null ? "not yet" : Math.round(g.cpu_now) + "%"),
+      tr.append(name, $("td", "n", g.count), $("td", "n", g.cpu_now === null ? "not yet" : fix0(g.cpu_now) + "%"),
         $("td", "n", bytes(g.memory)), $("td", "n", ago(g.oldest_s || 0))); t.append(tr); }
     sec.append(t); if (v.mine_more) sec.append($("div", "sub", `${v.mine_more} more not listed`)); }, sec);
   answer(b, "listening", "Listening", v => { for (const r of v.mine || []) row(sec, String(r.port), r.scope,

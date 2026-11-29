@@ -3314,14 +3314,26 @@ def fit(head, items, width, tail="", more=0):
     return _words_fit(head.strip(), width)
 
 
+def _fixed(v, digits=0):
+    """G9.9: a figure in fixed digits as the page's toFixed draws it: the float's exact value, a tie away from zero."""
+    if v != v or v in (float("inf"), float("-inf")):
+        return f"{v:.{digits}f}"
+    p, q = float(v).as_integer_ratio()  # exact: q is a power of two
+    whole, rest = divmod(abs(p) * 10 ** digits, q)
+    whole += 2 * rest >= q
+    text = str(whole).rjust(digits + 1, "0")
+    text = text[:-digits] + "." + text[-digits:] if digits else text
+    return ("-" if p < 0 else "") + text  # as toFixed: a sign only below zero, so -0.4 is "-0" and -0.0 is "0"
+
+
 def human_bytes(n):
     if n is None:
         return "?"
     for unit, size in (("TiB", 2 ** 40), ("GiB", 2 ** 30), ("MiB", 2 ** 20), ("KiB", 2 ** 10)):
         if abs(n) >= size:
             v = n / size
-            return f"{v:.1f} {unit}" if v < 100 else f"{v:.0f} {unit}"
-    return f"{n:.0f} B"
+            return f"{_fixed(v, 1)} {unit}" if v < 100 else f"{_fixed(v)} {unit}"
+    return f"{_fixed(n)} B"
 
 
 def human_time(s):
@@ -3337,7 +3349,7 @@ def human_time(s):
 
 
 def _num(v, digits=0):
-    return f"{v:.{digits}f}" if isinstance(v, (int, float)) else "?"
+    return _fixed(v, digits) if isinstance(v, (int, float)) else "?"
 
 
 def _row(panel, name):
@@ -3700,8 +3712,8 @@ def human_count(n):
     for unit, size in (("G", 1e9), ("M", 1e6), ("k", 1e3)):
         if abs(n) >= size:
             v = n / size
-            return f"{v:.1f} {unit}" if v < 10 else f"{v:.0f} {unit}"
-    return f"{n:.0f}"
+            return f"{_fixed(v, 1)} {unit}" if v < 10 else f"{_fixed(v)} {unit}"
+    return _fixed(n)
 
 
 FUEL_SAID = ("Tokens as Claude Code wrote them in its transcripts on this machine; use on another machine or on the web "
