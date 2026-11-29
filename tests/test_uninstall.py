@@ -114,6 +114,16 @@ class Uninstall(unittest.TestCase):
         self.assertEqual((code, listing(self.folder)), (d.REFUSED_EXIT, before))
         self.assertTrue(lines[0].startswith(f"refused: the state folder {self.folder} is not yours"), lines)
 
+    def test_G13_3_a_state_folder_that_is_a_link_is_refused_and_nothing_is_taken_through_it(self):
+        self.every_own_name()
+        real = os.path.join(self.top, "elsewhere")
+        os.rename(self.folder, real)
+        os.symlink(real, self.folder)
+        before = listing(real)
+        code, lines = self.run_it()
+        self.assertEqual((code, listing(real), os.path.islink(self.folder)), (d.REFUSED_EXIT, before, True))
+        self.assertTrue(lines[0].startswith(f"refused: the state folder {self.folder} is a link"), lines)
+
     def test_G13_3_with_no_state_folder_it_says_so_with_one_next_step_and_exit_0(self):
         os.rmdir(self.folder)
         code, lines = self.run_it()

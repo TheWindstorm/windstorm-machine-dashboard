@@ -3613,6 +3613,10 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             f"off with: {PLUGIN_LINE}"]
     if not os.path.lexists(folder):
         return 0, gone
+    if os.path.islink(folder):  # its files would be elsewhere: nothing is taken through a link
+        return REFUSED_EXIT, [f"refused: the state folder {folder} is a link to another place, so nothing was taken "
+                              "away.",
+                              "Next: nothing to do for the dashboard here; it takes away nothing through a link."]
     try:
         own_folder(folder, make=False)
     except TakenOff:
