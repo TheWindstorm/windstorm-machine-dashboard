@@ -411,7 +411,7 @@
     {
       "id": "D24",
       "seen": "the maintainer's ruling of 2026-11-28 on the panel list",
-      "promise": "A job on a schedule shows its schedule and its program's name; its line (a crontab entry, a service's start line, a launch job's arguments) is dropped at the read.",
+      "promise": "A job on a schedule shows its schedule and its program's name; its line (a crontab entry, a service's start line, a launch job's arguments) is dropped at the read. The person's crontab is not read on a Mac in 0.1.0.",
       "codon": "G5.2",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -423,7 +423,7 @@
         "test_G5_2_a_crontab_that_fails_is_said_by_its_kind_only",
         "test_G5_2_a_timer_link_is_never_followed_to_the_machine",
         "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only",
-        "test_G5_10_mac_crontab_is_its_exit_and_count_only"
+        "test_G5_10_the_persons_crontab_is_not_read_on_a_mac"
       ],
       "proven": "",
       "issue": null,
@@ -434,7 +434,7 @@
     {
       "id": "D25",
       "seen": "the maintainer's ruling of 2026-11-28 on the panel list",
-      "promise": "A listening server shows its port and scope, loopback, all interfaces or one address, and its program's name for the person's own processes; another account's are a count. On a Mac a server's program is not read, and the row says so; another account's servers are not seen without admin rights.",
+      "promise": "A listening server shows its port and scope, loopback, all interfaces or one address, and its program's name for the person's own processes; another account's are a count. On a Mac a server's program is not read, and the row says so; only this account's servers are asked for, and an lsof exit 1 is none only where nothing was said on either stream.",
       "codon": "G5.3",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -678,7 +678,7 @@
     {
       "id": "D39",
       "seen": "2026-11-28, Ubuntu 24.04: each listing of a person's crontab makes the system's cron program write one line to the system log, so asked once a minute it would write 1,440 lines a day; and the argument check held only the program's name (the maintainer's read of the jobs push, 2026-11-28).",
-      "promise": "The person's crontab is asked at most once an hour, and once by look, and shown with its age. A helper is started only with an argument list written in the tool for it, crontab with the listing alone, its standard input closed; any other list starts nothing.",
+      "promise": "The person's crontab is asked at most once an hour, and once by look, and shown with its age. A helper is started only with an argument list written in the tool for it, crontab with the listing alone, its standard input closed; any other list starts nothing. The person's crontab is not read on a Mac in 0.1.0.",
       "codon": "G1.7",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -688,7 +688,7 @@
         "test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one",
         "test_G1_7_any_other_list_starts_nothing",
         "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed",
-        "test_G5_10_mac_crontab_is_its_exit_and_count_only"
+        "test_G5_10_the_persons_crontab_is_not_read_on_a_mac"
       ],
       "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest at head 269f64d: two collector runs in one hour left one crontab LIST line in the guest's system log (sitting log sha256 77223ce6f7aeb530, its second run).",
       "issue": null,
@@ -1167,7 +1167,7 @@
     {
       "id": "D58",
       "seen": "2026-11-29, nothing seen on a Mac: built and tested with planted programs at their fixed paths (the maintainer's ruling of 2026-11-29 on the Mac half's list: each program by its fixed path, its list written out, standard input closed, a time limit and an output cap, never looked for on the PATH).",
-      "promise": "On a Mac the dashboard starts only the system's own programs at their fixed places, each with an argument list written in its source; it never looks a program up on the PATH, never reads a program's error words, and a program is said to be not there only where its name reads as absent; a place that could not be read is said so.",
+      "promise": "On a Mac the dashboard starts only the system's own programs at their fixed places, each with an argument list written in its source; it never looks a program up on the PATH, never keeps or shows a program's error words (lsof's alone are counted in bytes), and a program is said to be not there only where its name reads as absent; a place that could not be read is said so.",
       "codon": "G3.11",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1210,7 +1210,7 @@
     {
       "id": "D60",
       "seen": "2026-11-29, nothing seen on a Mac: built and tested with planted programs and planted launchd files whose output carries a planted name, a planted path and a planted key in each place a person's own words would stand (the maintainer's notes of 2026-11-29 on the Mac half).",
-      "promise": "On a Mac the Burning panel keeps of ps only each process's counts, times, memory and the last part of its program's name; of lsof only each listening port and its scope; of a launchd file only its label, its schedule and the last part of its program's path; of the person's crontab only its exit and its count of job lines. No path, argument, environment or crontab line is kept, logged or shown (a process's id is kept only in the counters, for the next run's CPU now).",
+      "promise": "On a Mac the Burning panel keeps of ps only each process's counts, times, memory and the last part of its program's name; of lsof only each listening port and its scope; of a launchd file only its label, its schedule and the last part of its program's path. No path, argument or environment is kept, logged or shown (a process's id is kept only in the counters, for the next run's CPU now). The person's crontab is not read on a Mac in 0.1.0.",
       "codon": "G5.8",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1220,8 +1220,8 @@
         "test_G5_8_a_whole_run_on_a_mac_fills_the_burning_panel_from_the_mac_reads",
         "test_G5_9_mac_listening_ports_and_scope_only_once_a_minute",
         "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only",
-        "test_G5_10_mac_crontab_is_its_exit_and_count_only",
-        "test_G5_10_the_view_draws_the_mac_burning_panel_with_the_crontab_as_its_count",
+        "test_G5_10_the_persons_crontab_is_not_read_on_a_mac",
+        "test_G5_10_the_view_draws_the_mac_burning_panel_and_says_the_crontab_is_not_read",
         "test_G6_4_on_a_mac_the_own_read_takes_claude_processes_from_the_one_ps_start",
         "test_G6_4_a_whole_run_on_a_mac_starts_ps_once_for_burning_and_agents"
       ],

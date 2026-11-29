@@ -560,10 +560,12 @@ MAC_ASKS = {
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),
     "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,comm=")),
-    "lsof": ("/usr/sbin/lsof", ("-nP", "-iTCP", "-sTCP:LISTEN", "-F", "n")),
-    "crontab": ("/usr/bin/crontab", ("-l",)),
+    "lsof": ("/usr/sbin/lsof", ("-nP", "-a", "-u", "{uid}", "-iTCP", "-sTCP:LISTEN", "-F", "n")),  # G5.9: ANDed
     "macmon": ("/opt/homebrew/bin/macmon", ("pipe", "-s", "1", "-i", "1000")),  # G4.8: at any of MACMON_PLACES
 }
+MAC_QUIET = " and nothing on either stream"
+MAC_UID_SLOT = "{uid}"  # G5.9: the one slot in a list: the account's own number, from the tool's own process
+MAC_ERR_COUNTED = ("lsof",)  # G5.9: its error stream's bytes are counted, never kept: exit 1 is two answers
 # G4.8: macmon's three fixed places (Homebrew's two prefixes, MacPorts'), never the PATH, never the home.
 MACMON_PLACES = ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon", "/opt/local/bin/macmon")
 MAC_BUSY = "iostat"  # G3.17: the one that answered in time on both hosted images
@@ -605,17 +607,21 @@ def mac_ask(root, key, place=None):
             return Answer(UNREADABLE, why=f"macmon at {path} can be changed by other accounts, so it is not started")
     env = dict(os.environ, LC_ALL="C")
     env.pop("LANGUAGE", None)
+    args = [str(os.getuid()) if x == MAC_UID_SLOT else x for x in args]
+    counted = key in MAC_ERR_COUNTED
     try:
-        r = subprocess.run([exe] + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.DEVNULL, timeout=HELPER_TIMEOUT_S)
+        r = subprocess.run([exe] + args, env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.PIPE if counted else subprocess.DEVNULL, timeout=HELPER_TIMEOUT_S)
     except subprocess.TimeoutExpired:
         return Answer(UNREADABLE, why=f"{name} did not answer in {HELPER_TIMEOUT_S:g} s")
     except OSError as e:
         return Answer(UNREADABLE, why=f"{name} could not be started ({e.errno})")
     if len(r.stdout) > READ_CAP:
         return Answer(UNREADABLE, why=f"{name}: more than 1 MiB of output, not read")
+    err_bytes = len(r.stderr) if counted else 0  # only counted: not a byte of it is kept
     if r.returncode != 0:
-        return Answer(UNREADABLE, why=f"{name} exit {r.returncode}")
+        quiet = counted and not err_bytes and not r.stdout
+        return Answer(UNREADABLE, why=f"{name} exit {r.returncode}" + (MAC_QUIET if quiet else ""))
     return Answer(VALUE, r.stdout.decode("utf-8", "replace"))
 
 
@@ -1881,13 +1887,13 @@ MAC_NAMES_SAID = "program names are not read on a Mac"
 
 def mac_listening(root, state, now):
     """G5.9: the person's own listening TCP servers on a Mac, from lsof at most once a minute: of each name field
-    only the port and the scope; nothing of any process. Another account's are not seen without admin rights."""
+    only the port and the scope; nothing of any process. Only this account's are asked for (-a -u, its own number)."""
     cache = os.path.join(state, "listening-mac.json") if state else None
     saved = _saved_read(cache, now, NAME_EVERY_S)
     if saved:
         return Answer(VALUE, saved["value"], at=saved["at"])
     a = mac_ask(root, "lsof")
-    if a.kind == UNREADABLE and a.why == "lsof exit 1":  # lsof's own word for "found nothing": no server of yours
+    if a.kind == UNREADABLE and a.why == "lsof exit 1" + MAC_QUIET:  # exit 1 that said nothing: none listed
         text = ""
     elif a.kind != VALUE:
         return a
@@ -1960,9 +1966,8 @@ def _launchd_job(data):
 
 def mac_jobs(root, state, now):
     """G5.10: jobs on a schedule on a Mac, from the launchd files of three folders (never launchctl), at most once a
-    minute; the person's crontab at most once an hour, kept as its exit and its count of job lines only."""
+    minute. The person's crontab is not read on a Mac in 0.1.0."""
     cache = os.path.join(state, "jobs-mac.json") if state else None
-    saved = read_json(cache) if cache else None
     fresh = _saved_read(cache, now, JOBS_EVERY_S)
     if fresh:
         return Answer(VALUE, fresh["value"], at=fresh["at"])
@@ -1987,17 +1992,7 @@ def mac_jobs(root, state, now):
                 continue
             if job:
                 out[side].append(dict(job, **{"from": said}))
-    tab = saved.get("value", {}).get("crontab") if isinstance(saved, dict) and isinstance(saved.get("value"), dict) else None
-    if not (isinstance(tab, dict) and isinstance(tab.get("at"), (int, float)) and now is not None and
-            0 <= now - tab["at"] < CRONTAB_EVERY_S):
-        c = mac_ask(root, "crontab")
-        code = 0 if c.kind == VALUE else None
-        if c.kind == UNREADABLE and c.why.startswith("crontab exit "):
-            code = int(c.why.rsplit(" ", 1)[-1]) if c.why.rsplit(" ", 1)[-1].isdigit() else None
-        lines = sum(1 for x in c.value.split("\n") if x.strip() and not x.lstrip().startswith("#")) \
-            if c.kind == VALUE else None
-        tab = {"exit": code, "lines": lines, "at": now} if c.kind != NOT_PRESENT else None
-    out["crontab"] = tab
+    out["crontab"] = None  # G5.10: the person's crontab is not read on a Mac in 0.1.0
     if cache and now is not None:
         write_whole(cache, json.dumps({"at": now, "value": out}))
     return Answer(VALUE, out, at=now)
@@ -3541,17 +3536,6 @@ def _heat(h, dr, size):
         dr.add("Heat", items + tail)
 
 
-def _mac_crontab_words(tab, now):
-    """G5.10: on a Mac the person's crontab is its exit and its count of job lines; no line of it is kept."""
-    at, n, code = tab.get("at"), tab.get("lines"), tab.get("exit")
-    ago = f", read {human_time(now - at)} ago" if isinstance(at, (int, float)) and now is not None else ""
-    if isinstance(n, int) and not isinstance(n, bool):
-        return f"your crontab: {n} job line{'' if n == 1 else 's'}, only counted on a Mac{ago}"
-    if isinstance(code, int) and not isinstance(code, bool):
-        return f"your crontab: crontab ended with exit {code} (no table, or it could not be listed){ago}"
-    return f"your crontab could not be read{ago}"
-
-
 def _burning(b, dr, size, now):
     full = size == "full"
     procs = _row(b, "processes")
@@ -3611,16 +3595,14 @@ def _burning(b, dr, size, now):
                 dr.add("", [f"{v['others']} of other accounts"])
             if isinstance(v.get("crontab_at"), (int, float)):
                 dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
-            if isinstance(v.get("crontab"), dict):
-                dr.add("", [_mac_crontab_words(v["crontab"], now)])
+            if "crontab" in v and v["crontab"] is None:  # G5.10: a Mac's
+                dr.add("", ["your crontab is not read on a Mac in 0.1.0"])
         else:
             items = [f"{len(v.get('mine', []))} of yours", f"{len(v.get('system', []))} of the system"]
             if v.get("others"):
                 items.append(f"{v['others']} of other accounts")
             if isinstance(v.get("crontab_at"), (int, float)):
                 items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
-            if isinstance(v.get("crontab"), dict):
-                items.append(_mac_crontab_words(v["crontab"], now))
             dr.add("Jobs", items)
     elif jobs and jobs["answer"] == UNREADABLE:
         dr.add("Jobs", [_said(jobs, full, "jobs")])

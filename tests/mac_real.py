@@ -1,10 +1,13 @@
 """G14.7, the macOS CI leg: on GitHub's hosted macOS machine, run by Apple's own /usr/bin/python3, never by the suite (its
 name is not test_*). Every list of MAC_ASKS is asked by its fixed path, and the Machine panel's Mac readers run on the
-real programs' output. It checks shapes and counts only and prints no value of the machine's: each list's answer
-kind, its size in bytes and lines and its time; each row's answer kind and shape. A hosted image is not a person's Mac:
-this shows the programs' forms, never what a person's Mac shows (rows D58, D59)."""
+real programs' output. It checks shapes and counts only and prints no value of the machine's but in its first line
+(the Python's version, its file and the processor kind): each list's answer kind, its size in bytes and lines and its
+time; each row's answer kind and shape. A hosted image is not a person's Mac: this shows the programs' forms, never
+what a person's Mac shows (rows D58, D59). main() takes the root it reads, so the suite runs it over a planted Mac
+first; the two reads only a real Mac can show (the lsof control, the ucomm count) run at the machine's own root only."""
 import os
 import platform
+import subprocess
 import sys
 import time
 
@@ -13,8 +16,8 @@ import dashboard as d  # noqa: E402
 
 # A list that may fail on a machine of one kind, said so: the levels are listed on Apple silicon only, and a virtual
 # machine may list one level or none (then the core split is could not be read, G3.12).
-MAY_FAIL = {"perflevels", "lsof", "crontab", "macmon"}  # lsof and crontab end with exit 1 where nothing listens or no
-# table is kept; macmon is the person's own choice, not on a hosted image
+MAY_FAIL = {"perflevels", "lsof", "macmon"}  # lsof ends with exit 1 where it lists nothing; macmon is the person's own
+# choice, not on a hosted image
 
 
 def shape(v):
@@ -25,15 +28,73 @@ def shape(v):
     return type(v).__name__
 
 
-def main():
-    if sys.platform != "darwin":
-        print("NOT GREEN: mac_real.py is for a Mac; this is " + sys.platform)
+def comm_counts(ps, real):
+    """Counts only, from the reader's own ps answer: comm values that begin with a slash or a dash, or hold a colon or
+    a space after the last slash; at the machine's own root, one more start of ps for ucomm, and how many ids both
+    starts list whose comm's last part does not begin with the system's own short name."""
+    if not ps or ps.kind != d.VALUE:
+        print("  comm: no ps answer to count")
+        return
+    comms = {}
+    for line in ps.value.split("\n"):
+        f = line.split(None, 8)
+        if len(f) == 9 and f[0].isdigit():
+            comms[int(f[0])] = f[8].strip()
+    last = {pid: c.rstrip("/").rsplit("/", 1)[-1] for pid, c in comms.items()}
+    print(f"  comm: {len(comms)} values; {sum(c.startswith('/') for c in comms.values())} begin with a slash, "
+          f"{sum(c.startswith('-') for c in comms.values())} with a dash, "
+          f"{sum((':' in x or ' ' in x) for x in last.values())} hold a colon or a space after the last slash")
+    if not real:
+        return
+    r = subprocess.run(["/bin/ps", "-A", "-o", "pid=,ucomm="], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                       stderr=subprocess.DEVNULL, timeout=10, env=dict(os.environ, LC_ALL="C"))
+    short = {}
+    for line in r.stdout.decode("utf-8", "replace").split("\n"):
+        f = line.split(None, 1)
+        if len(f) == 2 and f[0].isdigit():
+            short[int(f[0])] = f[1].strip()
+    both = [pid for pid in last if pid in short]
+    print(f"  ucomm (exit {r.returncode}): {len(both)} ids in both starts; "
+          f"{sum(not last[pid].startswith(short[pid]) for pid in both)} whose comm's last part does not begin with ucomm")
+
+
+def lsof_control(need):
+    """The leg's own control for G5.9: one listening socket of the check's own on the loopback, made and closed here,
+    must be among the reader's rows with scope loopback; then one start with it closed, its exit and byte counts."""
+    import socket
+    import tempfile
+    s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
+    try:
+        s.bind(("127.0.0.1", 0))
+        s.listen(1)
+        port = s.getsockname()[1]
+        c = d.mac_listening("/", tempfile.mkdtemp(), time.time())
+    finally:
+        s.close()
+    hit = [r for r in (c.value["mine"] if c.kind == d.VALUE else []) if r["port"] == port]
+    print(f"  listening control: {c.kind}{' (' + c.why + ')' if c.why else ''}; the check's own loopback socket "
+          f"{'among the rows, scope ' + hit[0]['scope'] if hit else 'NOT among the rows'}")
+    need(hit and hit[0]["scope"] == "loopback", "listening control: the check's own socket, scope loopback")
+    path, args = d.MAC_ASKS["lsof"]
+    args = [str(os.getuid()) if x == d.MAC_UID_SLOT else x for x in args]
+    r = subprocess.run([path] + args, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE,
+                       timeout=10, env=dict(os.environ, LC_ALL="C"))
+    print(f"  lsof with the check's socket closed: exit {r.returncode}; {len(r.stdout)} bytes out, "
+          f"{len(r.stderr)} bytes on its error stream")
+
+
+def main(root="/", machine=None, plat=None, now=None):
+    plat, machine = plat or sys.platform, machine or platform.machine()
+    clock = (lambda: now) if now is not None else time.time
+    if plat != "darwin":
+        print("NOT GREEN: mac_real.py is for a Mac; this is " + plat)
         return 1
+    real = root == "/"
     bad = []
-    print(f"mac_real: Python {sys.version.split()[0]} at {sys.executable}; {platform.machine()}")
+    print(f"mac_real: Python {sys.version.split()[0]} at {sys.executable}; {machine}")
     for key, (path, args) in d.MAC_ASKS.items():
         t = time.monotonic()
-        a = d.mac_ask("/", key)
+        a = d.mac_ask(root, key)
         took = time.monotonic() - t
         text = a.value if a.kind == d.VALUE else ""
         print(f"  {key}: {path} {' '.join(args)} -> {a.kind}{' (' + a.why + ')' if a.why else ''}; "
@@ -41,7 +102,7 @@ def main():
         if a.kind != d.VALUE and key not in MAY_FAIL:
             bad.append(f"{key}: {a.kind} ({a.why})")
     t = time.monotonic()
-    rows, keep, win = d.collect_machine("/", None, time.time(), platform="darwin")
+    rows, keep, win = d.collect_machine(root, None, clock(), platform="darwin")
     print(f"  the Machine panel's rows: {time.monotonic() - t:.2f} s")
     for k in sorted(rows):
         a = rows[k]
@@ -67,7 +128,7 @@ def main():
     need(rows["power"].kind in (d.VALUE, d.NOT_PRESENT), "power: a value or not present")
     need(busy and 0 <= busy["total"] <= 100 and busy["cores"] == [], "cpu_busy: a total from 0 to 100")
     import tempfile
-    heat = d.collect_heat("/", tempfile.mkdtemp(), time.time(), dict(rows), platform="darwin")  # as collect hands them
+    heat = d.collect_heat(root, tempfile.mkdtemp(), clock(), dict(rows), platform="darwin")  # as collect hands them
     for k in sorted(heat):
         a = heat[k]
         print(f"  heat row {k}: {a.kind}{' (' + a.why + ')' if a.why else ''}; {shape(a.value)}")
@@ -76,11 +137,11 @@ def main():
          "thermal: pmset's state read in one of its forms")
     apple = d._apple_silicon(rows)  # G4.8: macmon only on Apple silicon, by the CPU model the Machine row read
     print(f"  Apple silicon by the CPU model: {apple}")
-    need(apple is (platform.machine() == "arm64"), "the CPU model names Apple on arm64 only")
+    need(apple is (machine == "arm64"), "the CPU model names Apple on arm64 only")
     mm = heat.get("macmon")
     need(mm is not None and mm.kind == d.VALUE if apple else mm is None, "macmon: looked at on Apple silicon only")
     t = time.monotonic()  # G3.17: iostat, measured with its time
-    b = d.mac_busy("/")
+    b = d.mac_busy(root)
     took = time.monotonic() - t
     print(f"  busy by iostat: {b.kind}{' (' + b.why + ')' if b.why else ''}; {took:.2f} s")
     need(b.kind == d.VALUE and 0 <= b.value["total"] <= 100, "busy by iostat: a total from 0 to 100")
@@ -94,7 +155,7 @@ def main():
     d.mac_ask = keep
     t = time.monotonic()
     try:
-        p, _ = d.mac_processes("/", os.getuid(), time.time())
+        p, _ = d.mac_processes(root, os.getuid(), clock())
     finally:
         d.mac_ask = asked
     lines = seen.get("ps")
@@ -104,28 +165,30 @@ def main():
     if pv:
         print(f"    {pv['total']} read as processes of {n} lines; {len(pv['mine'])} groups of this account's")
     need(pv and pv["total"] == n and pv["mine"], "processes: every line of ps read, and groups of this account's own")
-    ag = d.read_agents("/", os.getuid(), state, time.time(), path="", ps=lines)  # G6.4: the same ps answer
+    comm_counts(lines, real)
+    ag = d.read_agents(root, os.getuid(), state, clock(), path="", ps=lines)  # G6.4: the same ps answer
     print(f"  agents: {ag.kind}{' (' + ag.why + ')' if ag.why else ''}; {shape(ag.value)}")
     need(ag.kind == d.VALUE and isinstance(ag.value["counts"]["running"], int), "agents: the own read from ps's answer")
     t = time.monotonic()
-    li = d.mac_listening("/", state, time.time())
+    li = d.mac_listening(root, state, clock())
     print(f"  listening: {li.kind}{' (' + li.why + ')' if li.why else ''}; {shape(li.value)}; {time.monotonic() - t:.2f} s")
     if li.kind == d.VALUE:
         print(f"    {len(li.value['mine'])} of this account's; scopes: {sorted({r['scope'] for r in li.value['mine']})}")
     need(li.kind == d.VALUE, "listening: a value")
+    if real:
+        lsof_control(need)
     t = time.monotonic()
-    jo = d.mac_jobs("/", state, time.time())
+    jo = d.mac_jobs(root, state, clock())
     print(f"  jobs: {jo.kind}{' (' + jo.why + ')' if jo.why else ''}; {shape(jo.value)}; {time.monotonic() - t:.2f} s")
     jv = jo.value if jo.kind == d.VALUE else None
     if jv:
         bad_files = [j for j in jv["mine"] + jv["system"] if j.get("why")]
-        tab = jv["crontab"]
         print(f"    {len(jv['mine'])} of this account's, {len(jv['system'])} of the system's on a schedule, "
-              f"{len(bad_files)} could not be read; crontab exit {tab and tab['exit']}, lines {tab and tab['lines']}")
-    need(jv and isinstance(jv["crontab"], dict) and isinstance(jv["crontab"]["exit"], int), "jobs: the crontab's exit")
+              f"{len(bad_files)} could not be read")
+    need(jv and jv["crontab"] is None, "jobs: the crontab not read on a Mac")
     folder = os.path.join(tempfile.mkdtemp(), "state")  # one whole run, as `collect` makes it, drawn at each size
     t = time.monotonic()
-    word = d.collect("/", folder, now=time.time(), path="")
+    word = d.collect(root, folder, now=clock(), path="", platform="darwin")
     print(f"  a whole run: {word}; {time.monotonic() - t:.2f} s")
     need(word == "written", "a whole run: the snapshot written")
     if word == "written":
@@ -138,7 +201,7 @@ def main():
                 kinds[r.get("answer")] = kinds.get(r.get("answer"), 0) + 1
             print(f"    panel {panel}: " + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())))
         for size in ("line", "compact", "full"):
-            lines = d.draw(snap, size=size, width=100, now=time.time())
+            lines = d.draw(snap, size=size, width=100, now=clock())
             text = "\n".join(lines)
             print(f"    drawn {size}: {len(lines)} lines, widest {max(len(x) for x in lines)}")
             need(all(len(x) <= 100 for x in lines) and "None" not in text, f"drawn {size}: within 100 columns, no None")
@@ -146,7 +209,8 @@ def main():
         print("NOT GREEN: " + b)
     if bad:
         return 1
-    print(f"mac_real: {len(d.MAC_ASKS)} lists asked by their fixed paths; the Machine, Heat and Burning rows hold their shapes")
+    print(f"mac_real: {len(d.MAC_ASKS)} lists asked by their fixed paths; the Machine, Heat, Burning and Agents rows "
+          "hold their shapes")
     return 0
 
 
