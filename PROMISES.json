@@ -350,14 +350,15 @@
     {
       "id": "D21",
       "seen": "2026-11-28: the only version seen to draw the mod is 2.1.332; an older floor is a page's claim (the maintainer's ruling of 2026-11-28 on the mod trial's log). Its words changed on 2026-11-29 by the maintainer's ruling on what 0.1.0 holds: no setup in it; the floor is Python's, checked as every command's first act; Claude Code's version is a README sentence.",
-      "promise": "Every command's first act reads the Python running it; below 3.9 it says the version found and what the tool runs on, makes nothing and ends. The README names the oldest Claude Code version seen to work.",
+      "promise": "Every command's first act reads the Python running it; under a real Python 3.8 it says the version found, what the tool runs on and that it stays off until python3 is 3.9 or newer, makes nothing and ends. The file is kept to Python 3.6's grammar as far as Python's parser and the listed scans check it; 3.6 and 3.7 were not run. The README names the oldest Claude Code version seen to work.",
       "codon": "G13.1",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G13_1_below_pythons_floor_every_command_says_so_and_makes_nothing",
-        "test_G13_1_the_whole_file_reads_under_the_older_grammar"
+        "test_G13_1_the_whole_file_reads_under_the_older_grammar",
+        "test_G13_1_ci_runs_the_tools_commands_under_a_real_python_below_the_floor"
       ],
       "proven": "",
       "issue": null,

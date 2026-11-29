@@ -25,3 +25,13 @@ jobs:
           python-version: ${{ matrix.python }}
       - name: Every test file in a process of its own; green only from each file's own finish line (G14.4)
         run: python -I tests/run_all.py
+  floor:
+    # G13.1: a real Python below the floor, by name, running only the tool's commands (never the suite)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.8.18"
+      - name: The tool's commands under a real Python 3.8 say its floor and make nothing (G13.1)
+        run: python -I tests/floor_real.py

@@ -19,6 +19,8 @@ import time
 if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
     sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.\n"
                      "The Python running it is %s (%s).\nNothing was made or changed.\n"
+                     "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
+                     "newer. The system's own python3 is never to be replaced for it.\n"
                      % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
     sys.exit(7)
 

@@ -35,8 +35,10 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   its log.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
-- **Python 3.9 or newer.** With Python 3.6 to 3.8 every command says which Python it found and ends, making nothing;
-  a Python older than 3.6 stops with its own error before it can say so.
+- **Python 3.9 or newer.** Under a real Python 3.8 every command says which Python it found and that the dashboard
+  stays off until python3 here is 3.9 or newer, and ends, making nothing. The file is kept to Python 3.6's grammar as
+  far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by us. A Python too old
+  to read the file stops with its own error.
 
 ## What it costs
 

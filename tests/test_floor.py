@@ -52,6 +52,9 @@ class Floor(unittest.TestCase):
             self.assertIn("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.", said, args)
             self.assertIn("The Python running it is 3.8.10 (" + sys.executable + ").", said, args)
             self.assertIn("Nothing was made or changed.", said, args)
+            self.assertEqual(said.strip().splitlines()[-1], "Next: nothing to do now; the dashboard stays off here until "
+                             "python3 on this machine is 3.9 or newer. The system's own python3 is never to be replaced "
+                             "for it.", args)  # the one next step, last
             self.assertEqual(out.stderr, "", args)
             self.assertEqual(made(home), [], args)  # no state folder, no log, nothing at all
             shutil.rmtree(home)
@@ -60,6 +63,16 @@ class Floor(unittest.TestCase):
         out = run(["--version"], home, old=False)
         self.assertEqual((out.returncode, out.stdout.split()[0]), (0, "windstorm-machine-dashboard"))
         self.assertNotIn("Python 3.9 or newer", out.stdout)
+
+    def test_G13_1_ci_runs_the_tools_commands_under_a_real_python_below_the_floor(self):
+        with open(os.path.join(ROOT, ".github", "workflows", "tests.yml"), encoding="utf-8") as f:
+            wf = f.read()
+        job = wf.split("\n  floor:\n", 1)
+        self.assertEqual(len(job), 2, "no floor job")
+        self.assertRegex(job[1], r'python-version: "3\.8\.[0-9]+"')
+        self.assertRegex(job[1], r"(?m)^\s*run: python -I tests/floor_real\.py\s*$")
+        with open(os.path.join(ROOT, "tests", "floor_real.py"), encoding="utf-8") as f:
+            ast.parse(f.read(), feature_version=(3, 8))
 
     def test_G13_1_the_whole_file_reads_under_the_older_grammar(self):
         with open(TOOL, encoding="utf-8") as f:
