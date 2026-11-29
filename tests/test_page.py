@@ -261,6 +261,62 @@ class Key(unittest.TestCase):
         self.assertIn('fetch("snapshot.json"', body)  # relative: under the key's own path
 
 
+class PageJsonInTurns(unittest.TestCase):
+    """G9.8: a page never renews, and never clears, a page.json that carries another start's key."""
+
+    def setUp(self):
+        self.folder = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(self.folder, mode=0o700)
+        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            json.dump({"tool": d.NAME, "format": d.FORMAT, "at": time.time(), "panels": {}}, f)
+        self.said = []
+        self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, owner_of=OWN,
+                                   say=self.said.append)
+        self.server.start()
+        self.page_json = os.path.join(self.folder, "page.json")
+
+    def tearDown(self):
+        self.server.stop()
+
+    def read(self):
+        with open(self.page_json) as f:
+            return json.load(f)
+
+    def test_G9_8_a_page_never_renews_or_clears_a_page_json_of_another_start(self):
+        first = self.read()
+        self.assertEqual(first["key"], self.server.key)
+        time.sleep(0.01)
+        self.assertTrue(self.server._renew())  # its own: renewed
+        self.assertGreater(self.read()["alive_at"], first["alive_at"])
+        other = {"key": "another-start-key", "port": 1, "alive_at": time.time()}
+        with open(self.page_json, "w") as f:
+            json.dump(other, f)
+        before = len(self.said)
+        for _ in range(3):
+            self.assertFalse(self.server._renew())
+        self.assertEqual(self.read(), other)
+        self.assertEqual(self.said[before:], [d.SAID_PAGE_TAKEN] * 3)  # said at each refusal the beat makes
+        page = get(self.server.port, f"/{self.server.key}/")
+        self.assertTrue(page.startswith(b"HTTP/1.1 200"), page[:40])  # the tab it opened is still answered
+        self.server.stop()
+        self.assertEqual(self.read(), other)  # its stop leaves the other start's key in place
+
+    def test_G9_8_the_beat_stops_at_the_first_refusal_so_the_words_are_said_once(self):
+        with open(self.page_json, "w") as f:
+            json.dump({"key": "another-start-key", "port": 1, "alive_at": time.time()}, f)
+        kept, d.PAGE_BEAT_S = d.PAGE_BEAT_S, 0.05
+        self.addCleanup(setattr, d, "PAGE_BEAT_S", kept)
+        self.server.stop()
+        self.said.clear()
+        self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600,
+                                   owner_of=OWN, say=self.said.append)
+        self.server.start()  # its start writes page.json: its own again
+        with open(self.page_json, "w") as f:
+            json.dump({"key": "a-later-start", "port": 2, "alive_at": time.time()}, f)
+        time.sleep(0.5)  # ten beats
+        self.assertEqual(self.said.count(d.SAID_PAGE_TAKEN), 1)
+        self.assertEqual(self.read()["key"], "a-later-start")
+
 class PanelsFourAndFive(unittest.TestCase):
     """G9.7: the page's Agents and Fuel are the full size's own rows; their values never reach the page."""
     tearDown = Key.tearDown

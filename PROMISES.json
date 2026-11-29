@@ -997,6 +997,24 @@
       "moved_by_person": "",
       "filed": "",
       "proof_owed": "seen on a stock guest in a browser, with the two panels drawn beside a full-size show of the same snapshot"
+    },
+    {
+      "id": "D53",
+      "seen": "2026-11-29, read in the page's own code: two running page programs renewed page.json in turns every 5 seconds, so the band's link changed between them, and the one that ended wrote page.json without the other's key, so the band lost a link that still worked.",
+      "promise": "A page's program renews or clears page.json only while it holds that start's own key; once another start holds it, this one says so once and keeps answering its own tab.",
+      "codon": "G9.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G9_8_a_page_never_renews_or_clears_a_page_json_of_another_start",
+        "test_G9_8_the_beat_stops_at_the_first_refusal_so_the_words_are_said_once"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

@@ -3196,6 +3196,8 @@ SAID_COUNTS = ("Answered nothing this run: {other} connection(s) from another ac
 SAID_NOT_STARTED = ("The page did not start: the page's program could not read its own connection as yours, so the "
                     "page cannot be kept for you only. Nothing is listening. The terminal view shows the same: "
                     "dashboard.py show.")
+SAID_PAGE_TAKEN = ("Another start of the page's program now holds the link the band shows; this one keeps answering the tab "
+                   "it opened and no longer renews that link. End it with Ctrl-C when that tab is closed.")
 SAID_MAC = ("On a Mac that other people also log in to, the page is not promised to be for you only; the terminal view "
             "(dashboard.py show) shows the same.")
 
@@ -3387,7 +3389,8 @@ class PageServer:
         def beat():  # G10.12: the band shows the link only while this stamp is young
             while not self.ending.wait(PAGE_BEAT_S):
                 try:
-                    self._beat()
+                    if not self._renew():
+                        return
                 except OSError:
                     pass
         self.beat = threading.Thread(target=beat, daemon=True)
@@ -3430,6 +3433,20 @@ class PageServer:
         write_whole(os.path.join(self.folder, "page.json"),
                     json.dumps({"key": self.key, "port": self.port, "alive_at": time.time()}))
 
+    def _ours(self):
+        """Whether page.json still carries this start's key (it may hold another start's, of any version)."""
+        kept = read_json(os.path.join(self.folder, "page.json"))
+        return not (isinstance(kept, dict) and isinstance(kept.get("key"), str) and kept["key"] != self.key)
+
+    def _renew(self):
+        """G9.8: the stamp is renewed only while page.json is this start's own. Once another start holds it, this one
+        writes it no more, says so once, and keeps answering the tab it opened. False: renew no more."""
+        if not self._ours():
+            self.say(SAID_PAGE_TAKEN)
+            return False
+        self._beat()
+        return True
+
     def stop(self):
         """Ends the server; page.json then keeps the port and no key (a key is good for one start only)."""
         if self.ending is not None:
@@ -3441,7 +3458,7 @@ class PageServer:
                 self.server.shutdown()  # waits for serve_forever: only once its thread was started
             self.server.server_close()
             self.server = None
-        if self.key is not None:
+        if self.key is not None and self._ours():  # another start's page.json is left as it is (G9.8)
             try:
                 write_whole(os.path.join(self.folder, "page.json"), json.dumps({"port": self.port}))
             except OSError:
