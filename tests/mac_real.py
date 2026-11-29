@@ -67,7 +67,7 @@ def main():
     need(rows["power"].kind in (d.VALUE, d.NOT_PRESENT), "power: a value or not present")
     need(busy and 0 <= busy["total"] <= 100 and busy["cores"] == [], "cpu_busy: a total from 0 to 100")
     import tempfile
-    heat = d.collect_heat("/", tempfile.mkdtemp(), time.time(), {}, platform="darwin")
+    heat = d.collect_heat("/", tempfile.mkdtemp(), time.time(), dict(rows), platform="darwin")  # as collect hands them
     for k in sorted(heat):
         a = heat[k]
         print(f"  heat row {k}: {a.kind}{' (' + a.why + ')' if a.why else ''}; {shape(a.value)}")
@@ -77,7 +77,8 @@ def main():
     apple = d._apple_silicon(rows)  # G4.8: macmon only on Apple silicon, by the CPU model the Machine row read
     print(f"  Apple silicon by the CPU model: {apple}")
     need(apple is (platform.machine() == "arm64"), "the CPU model names Apple on arm64 only")
-    need(heat["macmon"].kind == d.VALUE if apple else "macmon" not in heat, "macmon: looked at on Apple silicon only")
+    mm = heat.get("macmon")
+    need(mm is not None and mm.kind == d.VALUE if apple else mm is None, "macmon: looked at on Apple silicon only")
     t = time.monotonic()  # G3.17: iostat, measured with its time
     b = d.mac_busy("/")
     took = time.monotonic() - t
