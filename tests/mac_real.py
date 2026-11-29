@@ -13,7 +13,8 @@ import dashboard as d  # noqa: E402
 
 # A list that may fail on a machine of one kind, said so: the levels are listed on Apple silicon only, and a virtual
 # machine may list one level or none (then the core split is could not be read, G3.12).
-MAY_FAIL = {"perflevels", "lsof", "crontab"}  # lsof and crontab end with exit 1 where nothing listens or no table is kept
+MAY_FAIL = {"perflevels", "lsof", "crontab", "macmon"}  # lsof and crontab end with exit 1 where nothing listens or no
+# table is kept; macmon is the person's own choice, not on a hosted image
 
 
 def shape(v):
@@ -73,7 +74,10 @@ def main():
     th = heat["thermal"].value if heat["thermal"].kind == d.VALUE else None
     need(th is not None and set(th) == {"thermal_level", "performance_level", "speed_limit"},
          "thermal: pmset's state read in one of its forms")
-    need(heat["macmon"].kind == d.VALUE, "macmon: looked at its fixed places")
+    apple = d._apple_silicon(rows)  # G4.8: macmon only on Apple silicon, by the CPU model the Machine row read
+    print(f"  Apple silicon by the CPU model: {apple}")
+    need(apple is (platform.machine() == "arm64"), "the CPU model names Apple on arm64 only")
+    need(heat["macmon"].kind == d.VALUE if apple else "macmon" not in heat, "macmon: looked at on Apple silicon only")
     t = time.monotonic()  # G3.17: iostat, measured with its time
     b = d.mac_busy("/")
     took = time.monotonic() - t

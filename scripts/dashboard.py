@@ -562,7 +562,10 @@ MAC_ASKS = {
     "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,comm=")),
     "lsof": ("/usr/sbin/lsof", ("-nP", "-iTCP", "-sTCP:LISTEN", "-F", "n")),
     "crontab": ("/usr/bin/crontab", ("-l",)),
+    "macmon": ("/opt/homebrew/bin/macmon", ("pipe", "-s", "1", "-i", "1000")),  # G4.8: at any of MACMON_PLACES
 }
+# G4.8: macmon's three fixed places (Homebrew's two prefixes, MacPorts'), never the PATH, never the home.
+MACMON_PLACES = ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon", "/opt/local/bin/macmon")
 MAC_BUSY = "iostat"  # G3.17: the one that answered in time on both hosted images
 
 
@@ -581,19 +584,25 @@ def mac_place(root, path):
     return Answer(VALUE, st)
 
 
-def mac_ask(root, key):
+def mac_ask(root, key, place=None):
     """G3.11: one of the lists above, by its fixed path under the root (G1.6), never looked for on the PATH. Its
     standard input is closed and its standard error never read; LC_ALL=C; a time limit, and output over the cap is
     not read. Its failure is named by the program and its exit alone: an error's words can carry the account's or
     the Mac's name."""
-    if key not in MAC_ASKS:
+    if key not in MAC_ASKS or (place is not None and (key != "macmon" or place not in MACMON_PLACES)):
         return Answer(UNREADABLE, why="not one of the lists this tool asks; nothing was started")
     path, args = MAC_ASKS[key]
+    path = place or path
     name = os.path.basename(path)
     exe = os.path.join(root, path.lstrip("/"))
     there = mac_place(root, path)
     if there.kind != VALUE:
         return there
+    if key == "macmon":  # G4.8: never start, unattended, a program another account can replace
+        if there.value.st_uid not in (0, os.getuid()):
+            return Answer(UNREADABLE, why=f"macmon at {path} belongs to another account, so it is not started")
+        if there.value.st_mode & 0o022:
+            return Answer(UNREADABLE, why=f"macmon at {path} can be changed by other accounts, so it is not started")
     env = dict(os.environ, LC_ALL="C")
     env.pop("LANGUAGE", None)
     try:
@@ -877,23 +886,77 @@ MACMON_ITEMS = ("temperatures come from macmon, your own choice to have", "its o
 MACMON_SAID = " · ".join(MACMON_ITEMS)  # G4.5: a choice named, never a command
 
 
-MACMON_PLACES = ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon")  # G4.5: looked at, never on the PATH
+MACMON_EVERY_S = 120.0  # G4.8: each start waits about a second for its one sample
+
+
+def _apple_silicon(rows):
+    """G4.8: by the CPU model the Machine panel read (machdep.cpu.brand_string); None where it could not be read."""
+    cpu = rows.get("cpu") if isinstance(rows, dict) else None
+    models = cpu.value.get("models") if cpu is not None and cpu.kind == VALUE and isinstance(cpu.value, dict) else None
+    if not models or not isinstance(models[0], str):
+        return None
+    return models[0].startswith("Apple ")
+
+
+def _macmon_temps(text):
+    """G4.8: one JSON line; of it only temp.cpu_temp_avg and temp.gpu_temp_avg, every other key dropped here."""
+    lines = [x for x in text.split("\n") if x.strip()]
+    try:
+        if len(lines) != 1:
+            raise ValueError
+        d = json.loads(lines[0])
+    except ValueError:
+        return Answer(UNREADABLE, why="macmon: not one JSON line")
+    temp = d.get("temp") if isinstance(d, dict) else None
+    if not isinstance(temp, dict) or not ({"cpu_temp_avg", "gpu_temp_avg"} & set(temp)):
+        return Answer(UNREADABLE, why="macmon: no temperatures in the form this version reads")
+    out = []
+    for key, label in (("cpu_temp_avg", "CPU average"), ("gpu_temp_avg", "GPU average")):
+        c = temp.get(key)
+        if isinstance(c, (int, float)) and not isinstance(c, bool) and -50 < c < 200:
+            out.append({"chip": "macmon", "label": label, "answer": VALUE, "c": round(float(c), 1)})
+        else:  # null, or a form not known: could not be read, never a guess
+            out.append({"chip": "macmon", "label": label, "answer": UNREADABLE, "c": None})
+    return Answer(VALUE, out)
+
+
+def mac_macmon(root, folder, now, place):
+    """G4.8: macmon's two temperatures, at most every two minutes (the saved read answers inside them, with its time)."""
+    cache = os.path.join(folder, "macmon.json") if folder else None
+    saved = read_json(cache) if cache else None
+    if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
+            0 <= now - saved["at"] < MACMON_EVERY_S and isinstance(saved.get("answer"), dict):
+        a = saved["answer"]
+        return Answer(a.get("answer", UNREADABLE), a.get("value"), a.get("why", ""), at=saved["at"])
+    r = mac_ask(root, "macmon", place)
+    a = _macmon_temps(r.value) if r.kind == VALUE else Answer(UNREADABLE, why=r.why)
+    a.at = now if now is not None else a.at
+    if cache and now is not None:
+        write_whole(cache, json.dumps({"at": now, "answer": a.as_dict()}))
+    return a
 
 
 def collect_heat(root, folder, now, rows, platform=None, path=None):
     """G4: the Heat panel's rows. On a Mac (G4.5): the thermal state, and whether macmon is at one of its fixed
     places under the root (looked at, never started); the rest is not present there in 0.1.0."""
     if (platform or sys.platform) == "darwin":
-        looks = [mac_place(root, p) for p in MACMON_PLACES]
-        found = [a for a in looks if a.kind == VALUE]
-        failed = [a for a in looks if a.kind == UNREADABLE]
-        if found:
-            mm, temps = Answer(VALUE, {"here": True}), Answer(NOT_PRESENT, why="macmon is here; this version does not read it yet")
-        elif failed:  # a place that could not be read is never said to be empty
-            mm, temps = failed[0], Answer(UNREADABLE, why=failed[0].why)
+        heat = {"thermal": fenced(mac_thermal, root)}
+        apple = _apple_silicon(rows)
+        if not apple:  # G4.8: macmon is for Apple silicon; on an Intel Mac, or one whose CPU was not read, nothing of it
+            heat["temperatures"] = Answer(NOT_PRESENT, why="not read on an Intel Mac" if apple is False
+                                          else "not read: the CPU's kind could not be read")
         else:
-            mm, temps = Answer(VALUE, {"here": False}), Answer(NOT_PRESENT, why="no macmon on this Mac")
-        heat = {"thermal": fenced(mac_thermal, root), "macmon": mm, "temperatures": temps}
+            looks = [(p, mac_place(root, p)) for p in MACMON_PLACES]
+            found = [p for p, a in looks if a.kind == VALUE]
+            failed = [a for _, a in looks if a.kind == UNREADABLE]
+            if found:
+                heat["macmon"] = Answer(VALUE, {"here": True})
+                heat["temperatures"] = fenced(mac_macmon, root, folder, now, found[0])
+            elif failed:  # a place that could not be read is never said to be empty
+                heat["macmon"], heat["temperatures"] = failed[0], Answer(UNREADABLE, why=failed[0].why)
+            else:
+                heat["macmon"] = Answer(VALUE, {"here": False})
+                heat["temperatures"] = Answer(NOT_PRESENT, why="no macmon on this Mac")
         for k in ("drives", "zones", "fans", "throttling"):
             heat[k] = Answer(NOT_PRESENT, why="not read on a Mac in 0.1.0")
         rows.pop("throttling", None)
@@ -4241,7 +4304,7 @@ class PageServer:
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
-    "listening-names.json", "jobs-mac.json", "listening-mac.json"))
+    "listening-names.json", "jobs-mac.json", "listening-mac.json", "macmon.json"))
 LOCK_NAME = "collector.lock"
 UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
 UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded

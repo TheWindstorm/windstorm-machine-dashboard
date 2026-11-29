@@ -8,6 +8,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -33,7 +34,9 @@ PINNED_MAC = {
     "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,comm=")),
     "lsof": ("/usr/sbin/lsof", ("-nP", "-iTCP", "-sTCP:LISTEN", "-F", "n")),
     "crontab": ("/usr/bin/crontab", ("-l",)),
+    "macmon": ("/opt/homebrew/bin/macmon", ("pipe", "-s", "1", "-i", "1000")),
 }
+PINNED_MACMON_PLACES = ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon", "/opt/local/bin/macmon")
 SECRET = "PLANTED-NAME-Q7"  # stands for a host name, a serial, an address or a volume's name: never in any answer
 
 SYSCTL = f"""hw.model: MacBookPro18,3
@@ -101,7 +104,7 @@ class PlantedMac(unittest.TestCase):
                     + (f"sleep {wait}\n" if wait else "")
                     + (f'echo "{err}" >&2\n' if err else "")
                     + f'cat "{text}"\nexit {code}\n')
-        os.chmod(full, os.stat(full).st_mode | stat.S_IXUSR)
+        os.chmod(full, 0o755)  # closed to others, as an installed program is (G4.8)
 
     def sysctl(self, main=SYSCTL, perf=PERF, perf_code=0):
         """One stand-in sysctl that answers each of the tool's two lists with its own text."""
@@ -114,7 +117,7 @@ class PlantedMac(unittest.TestCase):
             f.write(f'#!/bin/sh\necho "/usr/sbin/sysctl $*" >> "{self.calls}"\n'
                     f'if [ "$1" = hw.nperflevels ]; then cat "{self.root}/perf.txt"; exit {perf_code}; fi\n'
                     f'cat "{self.root}/main.txt"\n')
-        os.chmod(full, os.stat(full).st_mode | stat.S_IXUSR)
+        os.chmod(full, 0o755)  # closed to others, as an installed program is (G4.8)
 
     def laptop(self):
         self.sysctl()
@@ -146,7 +149,7 @@ class Asks(PlantedMac):
         self.program("/usr/bin/top", "Processes: 1 total\n")
         self.collect()
         asked = self.asked()
-        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("therm", "ps", "lsof", "crontab")}
+        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("therm", "ps", "lsof", "crontab", "macmon")}
         self.assertEqual(set(asked), want, "each list once, by its fixed path")
         self.assertFalse([x for x in asked if x.startswith("/usr/bin/top")], "top is never started")
         self.assertEqual(len(asked), len(want))
@@ -344,13 +347,16 @@ class Machine(PlantedMac):
 
 THERM_NONE = ("Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\n"
               "Note: No CPU power status has been recorded\n")
+MACMON_LINE = ('{"temp": {"cpu_temp_avg": 47.31, "gpu_temp_avg": 41.0}, "memory": {"ram_total": 1, "owner": "%s"}, '
+               '"all_power": 3.2, "processes": ["%s"]}\n' % (SECRET, SECRET))
 THERM_SET = ("Thermal warning level set to 2.\nPerformance warning level set to 0.\nCPU Power notify\n"
              "\tCPU_Scheduler_Limit \t= 100\n\tCPU_Available_CPUs \t= 10\n\tCPU_Speed_Limit \t= 70\n")
 
 
 class Heat(PlantedMac):
-    def heat(self, path=""):
-        return d.collect_heat(self.root, tempfile.mkdtemp(), T0, {}, platform="darwin", path=path)
+    def heat(self, path="", model="Apple M1 Pro", state=None, now=T0):
+        rows = {"cpu": d.Answer(d.VALUE, {"models": [model], "logical": 10, "split": None})} if model else {}
+        return d.collect_heat(self.root, state or tempfile.mkdtemp(), now, rows, platform="darwin", path=path)
 
     def test_G4_5_a_mac_without_macmon_shows_the_thermal_state_and_one_line(self):
         self.laptop()
@@ -380,20 +386,13 @@ class Heat(PlantedMac):
         compact = "\n".join(d.draw(snap, size="compact", width=120, now=T0 + 2))
         self.assertIn("thermal warning level 2", compact)
         self.assertNotIn("macmon", compact)
-        self.assertEqual(d.MACMON_PLACES, ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon"))
+        self.assertEqual(d.MACMON_PLACES, PINNED_MACMON_PLACES)
         b = tempfile.mkdtemp()  # macmon first on the PATH only: never looked for there
         with open(os.path.join(b, "macmon"), "w") as f:
             f.write(f'#!/bin/sh\necho "macmon $*" >> "{self.calls}"\n')
         os.chmod(os.path.join(b, "macmon"), 0o755)
         self.assertEqual(self.heat(path=b)["macmon"].value, {"here": False})
-        # macmon at one of its fixed places: looked at, never started; this version says it does not read it yet
-        self.program("/usr/local/bin/macmon", "")
-        h = self.heat(path=b)
-        self.assertEqual(h["macmon"].value, {"here": True})
-        self.assertEqual(h["temperatures"].why, "macmon is here; this version does not read it yet")
-        self.assertFalse([c for c in self.asked() if c.startswith("macmon")], "macmon is never started")
-        snap["panels"]["heat"] = {k: v.as_dict() for k, v in h.items()}
-        self.assertNotIn(d.MACMON_SAID, "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2)))
+        self.assertFalse([c for c in self.asked() if c.startswith("macmon")], "never started from the PATH")
 
     def test_G4_5_a_macmon_place_that_cannot_be_read_draws_no_macmon_line(self):
         self.laptop()
@@ -412,6 +411,78 @@ class Heat(PlantedMac):
         full = "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2))
         self.assertNotIn(d.MACMON_SAID, full)
         self.assertNotIn("no macmon", full)
+
+    def test_G4_8_macmon_is_started_by_its_pinned_list_and_only_two_temperatures_are_kept(self):
+        self.program("/usr/bin/pmset", THERM_NONE)
+        self.program("/opt/local/bin/macmon", MACMON_LINE)
+        state = tempfile.mkdtemp()
+        h = self.heat(state=state)
+        self.assertEqual(h["macmon"].value, {"here": True})
+        self.assertEqual(h["temperatures"].value, [
+            {"chip": "macmon", "label": "CPU average", "answer": d.VALUE, "c": 47.3},
+            {"chip": "macmon", "label": "GPU average", "answer": d.VALUE, "c": 41.0}])
+        self.assertEqual([c for c in self.asked() if "macmon" in c], ["/opt/local/bin/macmon pipe -s 1 -i 1000"])
+        self.assertNotIn(SECRET, repr({k: v.as_dict() for k, v in h.items()}))
+        self.assertNotIn(SECRET, open(os.path.join(state, "macmon.json")).read())
+        h = self.heat(state=state, now=T0 + 119)  # inside two minutes: the saved read, with its own time
+        self.assertEqual((h["temperatures"].value[0]["c"], h["temperatures"].at), (47.3, T0))
+        self.assertEqual(len([c for c in self.asked() if "macmon" in c]), 1)
+        self.heat(state=state, now=T0 + 121)
+        self.assertEqual(len([c for c in self.asked() if "macmon" in c]), 2)
+        snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                "panels": {"machine": {}, "heat": {k: v.as_dict() for k, v in h.items()}}}
+        full = "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2))
+        self.assertIn("CPU average 47 C ok (our bands)", full)
+        self.assertNotIn(d.MACMON_SAID, full)
+        self.assertIn("CPU average 47 C", "\n".join(d.draw(snap, size="compact", width=120, now=T0 + 2)))
+
+    def test_G4_8_macmon_is_started_only_where_its_file_is_root_s_or_the_person_s_and_closed_to_others(self):
+        self.program("/usr/bin/pmset", THERM_NONE)
+        self.program("/opt/homebrew/bin/macmon", MACMON_LINE)
+        full = os.path.join(self.root, "opt/homebrew/bin/macmon")
+        os.chmod(full, 0o777)
+        h = self.heat()
+        self.assertEqual((h["temperatures"].kind, h["temperatures"].why), (d.UNREADABLE,
+                         "macmon at /opt/homebrew/bin/macmon can be changed by other accounts, so it is not started"))
+        os.chmod(full, 0o775)
+        self.assertEqual(self.heat()["temperatures"].why,
+                         "macmon at /opt/homebrew/bin/macmon can be changed by other accounts, so it is not started")
+        os.chmod(full, 0o755)
+        with mock.patch.object(d.os, "getuid", return_value=os.getuid() + 1):
+            h = self.heat()
+        self.assertEqual(h["temperatures"].why, "macmon at /opt/homebrew/bin/macmon belongs to another account, "
+                                                "so it is not started")
+        self.assertFalse([c for c in self.asked() if "macmon" in c], "not started")
+        for words in ("chmod", "chown", "sudo", "change its"):
+            self.assertNotIn(words, h["temperatures"].why)
+        self.assertEqual(self.heat()["temperatures"].kind, d.VALUE)  # the person's own and closed: started
+
+    def test_G4_8_a_form_macmon_does_not_give_by_its_page_is_could_not_be_read(self):
+        self.program("/usr/bin/pmset", THERM_NONE)
+        for out, why in (("not json\n", "macmon: not one JSON line"),
+                         (MACMON_LINE + MACMON_LINE, "macmon: not one JSON line"),
+                         ('{"memory": {}}\n', "macmon: no temperatures in the form this version reads"),
+                         ('{"temp": [1, 2]}\n', "macmon: no temperatures in the form this version reads")):
+            self.program("/opt/homebrew/bin/macmon", out)
+            t = self.heat()["temperatures"]
+            self.assertEqual((t.kind, t.why), (d.UNREADABLE, why), out)
+        self.program("/opt/homebrew/bin/macmon", '{"temp": {"cpu_temp_avg": null, "gpu_temp_avg": true}}\n')
+        t = self.heat()["temperatures"]
+        self.assertEqual([x["answer"] for x in t.value], [d.UNREADABLE, d.UNREADABLE])
+        self.program("/opt/homebrew/bin/macmon", MACMON_LINE, code=2)
+        self.assertEqual(self.heat()["temperatures"].why, "macmon exit 2")
+
+    def test_G4_8_an_intel_mac_draws_nothing_of_macmon(self):
+        self.program("/usr/bin/pmset", THERM_NONE)
+        self.program("/usr/local/bin/macmon", MACMON_LINE)
+        for model in ("Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", None):
+            h = self.heat(model=model)
+            self.assertNotIn("macmon", h)
+            self.assertEqual(h["temperatures"].kind, d.NOT_PRESENT)
+            snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                    "panels": {"machine": {}, "heat": {k: v.as_dict() for k, v in h.items()}}}
+            self.assertNotIn("macmon", "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2)))
+        self.assertFalse([c for c in self.asked() if "macmon" in c], "never started on an Intel Mac")
 
     def test_G4_5_the_thermal_state_in_its_forms_and_a_level_that_is_no_number(self):
         self.program("/usr/bin/pmset", THERM_NONE)

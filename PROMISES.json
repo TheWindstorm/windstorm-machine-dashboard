@@ -391,21 +391,22 @@
     {
       "id": "D23",
       "seen": "2026-11-28, pages read, no Mac seen: Apple Silicon temperatures without root are only in a private interface whose keys change with each chip (the maintainer's ruling of 2026-11-28 on the panel list).",
-      "promise": "Mac temperatures come only from macmon when the person already has it; the tool never reads Apple's private sensor interface and never installs a helper; without macmon, Heat shows the system's thermal state and one line naming macmon as the person's own choice.",
+      "promise": "Mac temperatures come only from macmon when the person already has it; the tool never reads Apple's private sensor interface and never installs a helper; without macmon on Apple silicon, Heat shows the system's thermal state and one line naming macmon as the person's own choice.",
       "codon": "G4.5",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G4_5_a_mac_without_macmon_shows_the_thermal_state_and_one_line",
-        "test_G4_5_the_thermal_state_in_its_forms_and_a_level_that_is_no_number"
+        "test_G4_5_the_thermal_state_in_its_forms_and_a_level_that_is_no_number",
+        "test_G4_5_a_macmon_place_that_cannot_be_read_draws_no_macmon_line"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the Mac proving sitting: pmset's thermal state read on a Mac and the macmon line drawn there; reading macmon where it is there, with its own form at a pinned version, comes to the maintainer first"
+      "proof_owed": "the Mac proving sitting: pmset's thermal state read on a Mac and the macmon line drawn there (macmon's own read is row D61)"
     },
     {
       "id": "D24",
@@ -1226,6 +1227,28 @@
       "moved_by_person": "",
       "filed": "",
       "proof_owed": "the macOS CI leg (each reader on the real programs' output and the image's own launchd files, as counts) and the Mac proving sitting (the panel drawn on a person's Mac, no path or argument in the snapshot)"
+    },
+    {
+      "id": "D61",
+      "seen": "2026-11-29, macmon's own page read (github.com/vladkens/macmon, MIT, v0.12.1), no Mac seen: built and tested with a planted macmon whose line carries a planted name in keys the read drops (the maintainer's ruling of 2026-11-29 on the macmon read).",
+      "promise": "On a Mac with Apple silicon the dashboard starts macmon only from one of its three fixed places, only where its file is root's or the person's own and closed to other accounts, with one argument list written in its source, at most every two minutes; of its answer it keeps the CPU and GPU average temperatures alone, and a form it does not know is could not be read. On an Intel Mac nothing of macmon is looked at, started or drawn.",
+      "codon": "G4.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G4_8_macmon_is_started_by_its_pinned_list_and_only_two_temperatures_are_kept",
+        "test_G4_8_macmon_is_started_only_where_its_file_is_root_s_or_the_person_s_and_closed_to_others",
+        "test_G4_8_a_form_macmon_does_not_give_by_its_page_is_could_not_be_read",
+        "test_G4_8_an_intel_mac_draws_nothing_of_macmon"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": "the real macmon at v0.12.1 seen on an Apple silicon Mac: its line's shape, its exit and its time, and the two temperatures drawn"
     }
   ],
   "declined": []
