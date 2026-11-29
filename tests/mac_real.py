@@ -123,6 +123,25 @@ def main():
         print(f"    {len(jv['mine'])} of this account's, {len(jv['system'])} of the system's on a schedule, "
               f"{len(bad_files)} could not be read; crontab exit {tab and tab['exit']}, lines {tab and tab['lines']}")
     need(jv and isinstance(jv["crontab"], dict) and isinstance(jv["crontab"]["exit"], int), "jobs: the crontab's exit")
+    folder = os.path.join(tempfile.mkdtemp(), "state")  # one whole run, as `collect` makes it, drawn at each size
+    t = time.monotonic()
+    word = d.collect("/", folder, now=time.time(), path="")
+    print(f"  a whole run: {word}; {time.monotonic() - t:.2f} s")
+    need(word == "written", "a whole run: the snapshot written")
+    if word == "written":
+        import json
+        with open(os.path.join(folder, "snapshot.json")) as f:
+            snap = json.load(f)
+        for panel, rows in sorted(snap["panels"].items()):
+            kinds = {}
+            for r in rows.values():
+                kinds[r.get("answer")] = kinds.get(r.get("answer"), 0) + 1
+            print(f"    panel {panel}: " + ", ".join(f"{n} {k}" for k, n in sorted(kinds.items())))
+        for size in ("line", "compact", "full"):
+            lines = d.draw(snap, size=size, width=100, now=time.time())
+            text = "\n".join(lines)
+            print(f"    drawn {size}: {len(lines)} lines, widest {max(len(x) for x in lines)}")
+            need(all(len(x) <= 100 for x in lines) and "None" not in text, f"drawn {size}: within 100 columns, no None")
     for b in bad:
         print("NOT GREEN: " + b)
     if bad:
