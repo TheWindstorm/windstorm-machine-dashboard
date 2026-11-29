@@ -324,6 +324,24 @@ class Promises(unittest.TestCase):
             self.assertEqual(bool(got), refused, f"{name}: {got}")
 
 
+class SeenOnce(unittest.TestCase):
+    """G10.9 (row D19): until its proven line is in, the public words say the band and the pane as seen once,
+    unsigned, steered."""
+    README_WORDS = ("**The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed "
+                    "in, with its first-run choices set before it started; a signed-in session has not shown them yet.")
+    PLAN_WORDS = '"seen once, on a stock guest, unsigned, steered by preset first-run choices"'
+
+    def test_G10_9_the_band_and_pane_are_said_as_seen_once_unsigned_steered_until_the_row_is_proven(self):
+        row = next(r for r in jload(os.path.join(ROOT, "PROMISES.json"))["rows"] if r["id"] == "D19")
+        if is_proven(row):
+            return  # proven: the words may then say what the signed-in sighting showed
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            readme = " ".join(f.read().split())
+        self.assertIn(self.README_WORDS, readme)
+        g109 = next(l for l in plan_text().splitlines() if l.startswith("| G10.9 |"))
+        self.assertIn(self.PLAN_WORDS, g109)
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()

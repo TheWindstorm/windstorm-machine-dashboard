@@ -35,13 +35,15 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   its log.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
+- **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its
+  first-run choices set before it started; a signed-in session has not shown them yet.
 - **Python 3.9 or newer.** Under a real Python 3.8 every command says which Python it found and that the dashboard
   stays off until python3 here is 3.9 or newer, and ends, making nothing. The file is kept to Python 3.6's grammar as
   far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by us. A Python too old
   to read the file stops with its own error.
 - **Taking it off.** Ask your agent to take the machine dashboard off. Its own uninstall takes away only the
-  dashboard's own files and then its folder, keeps and names anything else, and ends with the two steps left: taking
-  the plugin off, then running the uninstall once more. A Claude Code session started or resumed before the plugin is
+  dashboard's own files and then its folder, keeps and names anything else, and ends with the steps left: taking
+  the plugin off, then, where it took something away, running the uninstall once more. A Claude Code session started or resumed before the plugin is
   taken off can make the folder again; the second run takes it away. Taking the plugin off left the plugin's own
   files in Claude Code's plugin folder (seen once, on Claude Code 2.1.332); that folder is Claude Code's, and the
   dashboard never touches it.

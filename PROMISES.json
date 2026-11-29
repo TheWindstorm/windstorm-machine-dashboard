@@ -324,7 +324,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
+      "test": "test_G10_9_the_band_and_pane_are_said_as_seen_once_unsigned_steered_until_the_row_is_proven",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -926,7 +926,8 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the cold-start case: on a machine the agent has not seen, given only the repository's address, with the collector failing, the question the band names is typed, and the agent runs collect and pastes its word, whole"
+      "proof_owed": "the cold-start case: on a machine the agent has not seen, given only the repository's address, with the collector failing, the question the band names is typed, and the agent runs collect and pastes its word, whole",
+      "proof_due": "0.1.0"
     },
     {
       "id": "D50",
@@ -999,7 +1000,8 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock guest in a browser, with the two panels drawn beside a full-size show of the same snapshot"
+      "proof_owed": "seen on a stock guest in a browser, with the two panels drawn beside a full-size show of the same snapshot",
+      "proof_due": "0.1.0"
     },
     {
       "id": "D53",
@@ -1111,7 +1113,8 @@
         "test_G13_3_an_error_is_never_an_absence_in_its_own_first_check",
         "test_G13_3_a_run_that_took_nothing_does_not_ask_for_another",
         "test_G13_3_another_accounts_file_under_its_names_is_kept",
-        "test_G13_3_beside_a_newer_versions_files_with_nothing_fresh_it_names_that_version"
+        "test_G13_3_beside_a_newer_versions_files_with_nothing_fresh_it_names_that_version",
+        "test_G13_3_every_stop_ends_on_its_one_next_step_its_command_last_on_the_line"
       ],
       "proven": "",
       "issue": null,

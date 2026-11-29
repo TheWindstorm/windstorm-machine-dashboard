@@ -59,6 +59,10 @@ class Uninstall(unittest.TestCase):
             self.put(os.path.join(ids, "0123456789abcdef"), "a 1\n")
             self.put(os.path.join(ids, ".fedcba9876543210.77.tmp"), "")
 
+    def no_folder_next(self):
+        return (f"Next: nothing more to do once the plugin is taken off; if your plugin list still shows {d.NAME}, take "
+                f"it off with: {d.PLUGIN_LINE}")
+
     def run_it(self, **k):
         k.setdefault("now", time.time())
         return d.uninstall(self.folder, script=SCRIPT, **k)
@@ -123,9 +127,10 @@ class Uninstall(unittest.TestCase):
         code, lines = self.run_it()
         self.assertEqual((code, listing(real), os.path.islink(self.folder)), (d.REFUSED_EXIT, before, True))
         self.assertTrue(lines[0].startswith(f"refused: the state folder {self.folder} is a link"), lines)
-        self.assertEqual(lines, [f"refused: the state folder {self.folder} is a link to another place; the dashboard's "
-                                 "files, if any, are in the folder it leads to and were left as they are; this uninstall "
-                                 "takes nothing through a link."])  # what is true, and no command for it
+        self.assertEqual(lines[0], f"refused: the state folder {self.folder} is a link to another place; the dashboard's "
+                                   "files, if any, are in the folder it leads to and were left as they are; this uninstall "
+                                   "takes nothing through a link.")  # what is true, and no command for the files there
+        self.assertEqual(lines[1:], [self.no_folder_next()])  # the one next step: the plugin's line, the person's own
 
     def test_G13_3_an_error_is_never_an_absence_in_its_own_first_check(self):
         self.every_own_name()
@@ -137,9 +142,12 @@ class Uninstall(unittest.TestCase):
         code, lines = self.run_it()
         os.chmod(self.parent, 0o700)
         self.assertEqual((code, listing(self.folder)), (d.REFUSED_EXIT, before), lines)
-        self.assertEqual(lines[0], f"refused: the state folder {self.folder} could not be read (PermissionError); "
-                                   "nothing was taken away.")
+        self.assertEqual(lines, [f"refused: the state folder {self.folder} could not be read (PermissionError), so this "
+                                 "uninstall could not look and does not say whether the dashboard's files are there; "
+                                 "nothing was taken away.",
+                                 f"Next: ask for the uninstall again once that place can be read: {AGAIN}"])
         self.assertNotIn("not there", " ".join(lines))
+        self.assertNotIn("nothing for the dashboard", " ".join(lines))
         # a regular file in the folder's place: what was read is said, and it is left as it is
         for n in os.listdir(self.folder):
             p = os.path.join(self.folder, n)
@@ -149,10 +157,73 @@ class Uninstall(unittest.TestCase):
             f.write("the person's")
         code, lines = self.run_it()
         self.assertEqual(code, d.REFUSED_EXIT, lines)
-        self.assertEqual(lines[0], f"refused: the state folder {self.folder} is there and is no folder "
-                                   "(NotADirectoryError); nothing was taken away.")
+        self.assertEqual(lines, [f"refused: the state folder {self.folder} is there and is no folder "
+                                 "(NotADirectoryError); nothing was taken away, and what is at that place is left as it "
+                                 "is.", self.no_folder_next()])
         with open(self.folder) as f:
             self.assertEqual(f.read(), "the person's")
+
+    def test_G13_3_every_stop_ends_on_its_one_next_step_its_command_last_on_the_line(self):
+        def fresh():
+            if os.path.lexists(self.folder):
+                if os.path.islink(self.folder) or os.path.isfile(self.folder):
+                    os.unlink(self.folder)
+                else:
+                    for w, ds, fs in os.walk(self.folder):
+                        for n in ds:
+                            os.chmod(os.path.join(w, n), 0o700)
+                    __import__("shutil").rmtree(self.folder)
+            os.mkdir(self.folder, 0o700)
+            self.every_own_name()
+        now = time.time()
+        worlds = {}
+        os.rmdir(self.folder)
+        worlds["absent"] = self.run_it()
+        fresh(); os.chmod(self.parent, 0)
+        if not os.access(self.parent, os.X_OK):
+            worlds["could not be read"] = self.run_it()
+        os.chmod(self.parent, 0o700)
+        fresh(); __import__("shutil").rmtree(self.folder)
+        with open(self.folder, "w") as f:
+            f.write("x")
+        worlds["no folder"] = self.run_it()
+        os.unlink(self.folder)
+        real = os.path.join(self.top, "elsewhere"); os.mkdir(real); os.symlink(real, self.folder)
+        worlds["a link"] = self.run_it()
+        os.unlink(self.folder)
+        fresh(); owner = d._owner; d._owner = lambda p: os.getuid() + 1
+        try:
+            worlds["not yours"] = self.run_it()
+        finally:
+            d._owner = owner
+        fresh(); self.put("snapshot.json", json.dumps({"tool": d.NAME, "version": "9.0", "format": 3, "at": now - 2}))
+        worlds["newer at work"] = self.run_it(now=now)
+        fresh(); self.put("page.json", json.dumps({"key": "k", "port": 1, "alive_at": now - 2}))
+        worlds["a page running"] = self.run_it(now=now)
+        fresh(); fd = os.open(os.path.join(self.folder, d.LOCK_NAME), os.O_RDWR); fcntl.flock(fd, fcntl.LOCK_EX)
+        worlds["busy"] = self.run_it(wait_s=0.2)
+        os.close(fd)
+        fresh()
+        worlds["took all"] = self.run_it()
+        fresh(); self.put("my-notes.txt", "the person's"); self.run_it()
+        worlds["nothing left of its own"] = self.run_it()
+        fresh(); os.chmod(os.path.join(self.folder, "usage-ids-9"), 0)
+        if not os.access(os.path.join(self.folder, "usage-ids-9"), os.R_OK):
+            worlds["could not take"] = self.run_it()
+        fresh(); self.put("snapshot.json", json.dumps({"tool": d.NAME, "version": "9.0", "at": now - 1000}))
+        self.put("usage-index-9.json")
+        worlds["beside a newer version's files"] = self.run_it(now=now)
+        commands = (AGAIN, d.PLUGIN_LINE)
+        for world, (code, lines) in worlds.items():
+            last = lines[-1]
+            self.assertRegex(last, r"^(Next: |[0-9]\. )", f"{world}: {lines}")
+            for line in lines:  # a command, where one stands, is last on its line
+                for c in commands:
+                    if c in line:
+                        self.assertTrue(line.endswith(": " + c), f"{world}: {line}")
+            if code == d.REFUSED_EXIT:  # a refusal never asks for this uninstall once more, and never says "not there"
+                self.assertFalse(any("once more" in x or "not there" in x for x in lines), f"{world}: {lines}")
+        self.assertGreaterEqual(len(worlds), 11)
 
     def test_G13_3_a_run_that_took_nothing_does_not_ask_for_another(self):
         self.every_own_name()

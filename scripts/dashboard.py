@@ -3650,24 +3650,25 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
     read = _gone(folder)  # the folder's own name, three answers: an error is never an absence
     if read == "off":
         return 0, gone
+    if read is not None and read.why != "NotADirectoryError":  # it could not look: it says nothing of what is there
+        return REFUSED_EXIT, [f"refused: the state folder {folder} could not be read ({read.why}), so this uninstall "
+                              "could not look and does not say whether the dashboard's files are there; nothing was "
+                              "taken away.",
+                              f"Next: ask for the uninstall again once that place can be read: {again}"]
     if read is not None:
-        what = "is there and is no folder" if read.why == "NotADirectoryError" else "could not be read"
-        return REFUSED_EXIT, [f"refused: the state folder {folder} {what} ({read.why}); nothing was taken away.",
-                              "Next: nothing for the dashboard to take away here; what is at that place is left as it "
-                              "is."]
+        return REFUSED_EXIT, [f"refused: the state folder {folder} is there and is no folder ({read.why}); nothing "
+                              "was taken away, and what is at that place is left as it is.", gone[1]]
     if os.path.islink(folder):  # its files would be elsewhere: nothing is taken through a link
         return REFUSED_EXIT, [f"refused: the state folder {folder} is a link to another place; the dashboard's files, "
                               "if any, are in the folder it leads to and were left as they are; this uninstall takes "
-                              "nothing through a link."]
+                              "nothing through a link.", gone[1]]
     try:
         own_folder(folder, make=False)
     except TakenOff:
         return 0, gone
     except NotOurs:
         return REFUSED_EXIT, [f"refused: the state folder {folder} is not yours, or whose it is could not be read; "
-                              "nothing was taken away.",
-                              "Next: nothing to do for the dashboard here; it never takes away a folder that is not "
-                              "yours."]
+                              "nothing was taken away; it never takes away a folder that is not yours.", gone[1]]
 
     def newer_said(newer):
         version, age = newer
