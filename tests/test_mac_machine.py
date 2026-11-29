@@ -664,7 +664,7 @@ def plant_agents(self):
     self.program("/bin/ps", PS_AGENTS)
     for pid in (701, 702):
         Burning.put(self, f"/Users/you/.claude/sessions/{pid}.json", json.dumps(
-            {"sessionId": f"s-{pid}", "name": f"lane {pid}", "status": "idle", "cwd": f"/Users/you/w{pid}",
+            {"sessionId": f"s-{pid}", "name": f"session {pid}", "status": "idle", "cwd": f"/Users/you/w{pid}",
              "startedAt": (T0 - 600) * 1000, "kind": "interactive", "token": SECRET}))
     Burning.put(self, "/Users/you/.claude/sessions/704.json", json.dumps({"name": SECRET}))
 
@@ -680,7 +680,7 @@ class Agents(PlantedMac):
         a = d.read_agents(self.root, ME, tempfile.mkdtemp(), T0, path="", ps=d.mac_ask(self.root, "ps"))
         self.assertEqual(a.kind, d.VALUE, a.why)
         v = a.value
-        self.assertEqual([x["name"] for x in v["sessions"]], ["lane 701", "lane 702"])
+        self.assertEqual([x["name"] for x in v["sessions"]], ["session 701", "session 702"])
         self.assertEqual(v["counts"]["running"], 2)
         self.assertEqual((v["counts"]["other_accounts"], v["counts"]["no_session_file"]), (1, 1))
         self.assertNotIn(SECRET, repr(v))
@@ -782,7 +782,7 @@ class View(PlantedMac):
         for word in ("None", "null C", "/proc", "/sys/", "systemd", "cgroup", "hwmon", "nvidia", SECRET, "/x/y"):
             self.assertNotIn(word, text, word)
         full = drawn[8]
-        for words in ("CPU average 47 C", "lane 701", "your crontab is not read on a Mac", "3000 all interfaces",
+        for words in ("CPU average 47 C", "session 701", "your crontab is not read on a Mac", "3000 all interfaces",
                       "macOS 15.7.9", "battery 76%"):
             self.assertIn(words, full)
 
