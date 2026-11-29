@@ -330,7 +330,8 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command; and, in the same sighting, today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides this sighting, no sitting of its own)"
+      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command; and, in the same sighting, today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides this sighting, no sitting of its own)",
+      "proof_due": "0.1.0"
     },
     {
       "id": "D20",
@@ -976,7 +977,8 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "a real sighting, in the signed-in sighting of row D19: today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides D19, no sitting of its own)"
+      "proof_owed": "a real sighting, in the signed-in sighting of row D19: today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides D19, no sitting of its own)",
+      "proof_due": "0.1.0"
     },
     {
       "id": "D52",
@@ -1073,14 +1075,16 @@
         "test_G13_2_the_later_form_only_once_this_session_has_seen_the_dashboard_set_up",
         "test_G13_2_taken_off_with_no_rows_of_this_tool_the_band_passes",
         "test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused",
-        "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off"
+        "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off",
+        "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "on the release walk at the release head (0.1.0's tag waits for it): a session open across the tool's own uninstall; the folder stays gone for several minutes and through a /clear; that session's row goes, with no blank row and no engine line. An earlier sitting is an early look, never this proof."
+      "proof_owed": "on the release walk at the release head (0.1.0's tag waits for it): a session open across the tool's own uninstall; the folder stays gone for several minutes and through a /clear; that session's row goes, with no blank row and no engine line. An earlier sitting is an early look, never this proof.",
+      "proof_due": "0.1.0"
     },
     {
       "id": "D56",
@@ -1103,14 +1107,19 @@
         "test_G13_3_the_last_words_are_one_numbered_block_each_command_last_on_its_line",
         "test_G13_3_every_name_the_tool_writes_in_its_folder_is_one_uninstall_knows",
         "test_G13_3_the_skill_runs_uninstall_only_when_asked_and_deletes_nothing_by_hand",
-        "test_G13_3_a_state_folder_that_is_a_link_is_refused_and_nothing_is_taken_through_it"
+        "test_G13_3_a_state_folder_that_is_a_link_is_refused_and_nothing_is_taken_through_it",
+        "test_G13_3_an_error_is_never_an_absence_in_its_own_first_check",
+        "test_G13_3_a_run_that_took_nothing_does_not_ask_for_another",
+        "test_G13_3_another_accounts_file_under_its_names_is_kept",
+        "test_G13_3_beside_a_newer_versions_files_with_nothing_fresh_it_names_that_version"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock guest: the tool's uninstall, then the plugin's line, then the uninstall once more saying nothing of the dashboard is here; the folder gone and its neighbours untouched"
+      "proof_owed": "seen on a stock guest: the tool's uninstall, then the plugin's line, then the uninstall once more saying nothing of the dashboard is here; the folder gone and its neighbours untouched",
+      "proof_due": "0.1.0"
     }
   ],
   "declined": []

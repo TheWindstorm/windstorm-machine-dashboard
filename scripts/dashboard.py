@@ -1403,17 +1403,27 @@ def own_folder(folder, make=True):
             raise TakenOff(folder)
         if word is not None:
             raise NotOurs(folder, made=word.why)
-    try:
-        os.makedirs(folder, mode=0o700, exist_ok=True)
-    except OSError as e:  # a parent that refuses, a file where the folder should be: nothing is written
-        raise NotOurs(folder, made=type(e).__name__)
+    if make:  # under make False no making call is reached at all: never makes, by construction (G13.2)
+        try:
+            os.makedirs(folder, mode=0o700, exist_ok=True)
+        except OSError as e:  # a parent that refuses, a file where the folder should be: nothing is written
+            raise NotOurs(folder, made=type(e).__name__)
     try:
         mine = _owner(folder) == os.getuid()
+    except FileNotFoundError:
+        if not make:
+            raise TakenOff(folder)  # gone right after the read: off, as at the two places midway
+        mine = False
     except OSError:
         mine = False
     if not mine:
         raise NotOurs(folder)
-    os.chmod(folder, 0o700)
+    try:
+        os.chmod(folder, 0o700)
+    except FileNotFoundError:
+        if make:
+            raise
+        raise TakenOff(folder)
 
 
 def _gone(folder):
@@ -3631,18 +3641,24 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
     import shlex
     import stat as st_
     folder = folder or state_folder()
-    again = f"python3 {shlex.quote(script or os.path.abspath(__file__))} uninstall"
+    again = f"python3 -I {shlex.quote(script or os.path.abspath(__file__))} uninstall"
     now = time.time() if now is None else now
     gone = [f"uninstall: nothing of the dashboard is here: the state folder {folder} is not there; nothing was taken "
             "away.",
             f"Next: nothing more to do once the plugin is taken off; if your plugin list still shows {NAME}, take it "
             f"off with: {PLUGIN_LINE}"]
-    if not os.path.lexists(folder):
+    read = _gone(folder)  # the folder's own name, three answers: an error is never an absence
+    if read == "off":
         return 0, gone
+    if read is not None:
+        what = "is there and is no folder" if read.why == "NotADirectoryError" else "could not be read"
+        return REFUSED_EXIT, [f"refused: the state folder {folder} {what} ({read.why}); nothing was taken away.",
+                              "Next: nothing for the dashboard to take away here; what is at that place is left as it "
+                              "is."]
     if os.path.islink(folder):  # its files would be elsewhere: nothing is taken through a link
-        return REFUSED_EXIT, [f"refused: the state folder {folder} is a link to another place, so nothing was taken "
-                              "away.",
-                              "Next: nothing to do for the dashboard here; it takes away nothing through a link."]
+        return REFUSED_EXIT, [f"refused: the state folder {folder} is a link to another place; the dashboard's files, "
+                              "if any, are in the folder it leads to and were left as they are; this uninstall takes "
+                              "nothing through a link."]
     try:
         own_folder(folder, make=False)
     except TakenOff:
@@ -3660,9 +3676,16 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                 f"1. Ask for the uninstall again in a session started since the update: that session runs version "
                 f"{clean(version)}."]
     snap_path = os.path.join(folder, "snapshot.json")
-    newer = newer_at_work(read_json(snap_path), now)
+    head = read_json(snap_path)  # read before anything is taken: the version that wrote here last
+    newer = newer_at_work(head, now)
     if newer:
         return NEWER_EXIT, newer_said(newer)
+    theirs = version_key(head.get("version")) if isinstance(head, dict) and head.get("tool") == NAME else None
+    later = None  # a newer version that wrote here and is not at work: (version, age), its age unknown as None
+    if theirs is not None and version_key(VERSION) is not None and theirs > version_key(VERSION):
+        at = head.get("at")
+        later = (head["version"], now - at if isinstance(at, (int, float)) and not isinstance(at, bool) else None)
+    me = os.getuid()
     removed, kept, unread, done = 0, [], [], False
     for _ in range(UNINSTALL_PASSES):
         kept, unread = [], []
@@ -3710,7 +3733,7 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                 except OSError as e:
                     unread.append(f"{name} ({type(e).__name__})")
                     continue
-                if st_.S_ISREG(st.st_mode) and own_entry(name, False):
+                if st_.S_ISREG(st.st_mode) and st.st_uid == me and own_entry(name, False):  # another account's: kept
                     try:
                         os.unlink(path)
                         removed += 1
@@ -3727,7 +3750,8 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                     for sub in inside:
                         p = os.path.join(path, sub)
                         try:
-                            ok = st_.S_ISREG(os.lstat(p).st_mode) and own_id(sub)
+                            sub_st = os.lstat(p)
+                            ok = st_.S_ISREG(sub_st.st_mode) and sub_st.st_uid == me and own_id(sub)
                         except FileNotFoundError:
                             continue
                         except OSError as e:
@@ -3777,6 +3801,23 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
         except OSError as e:
             unread = [f"the folder's list ({type(e).__name__})"]
     took = f"took away the dashboard's own {removed} file{'' if removed == 1 else 's'}"
+    if kept and later:  # beside a newer version's files: what is kept may be that version's own
+        version, age = later
+        when = f" {human_time(max(0, age))} ago" if age is not None else ""
+        out = [f"uninstall: {took} from {folder}." if removed else f"uninstall: nothing was taken away from {folder}.",
+               f"Kept, as not this copy's own: {_names(kept)}; the folder stays for them."]
+        if unread:
+            out.append(f"Kept, as it could not be read or taken away: {_names(unread)}.")
+        out += [f"newer: version {clean(version)} of this dashboard wrote here{when}; this copy is version {VERSION}, "
+                f"and what is kept may be that version's own.",
+                f"1. Ask for the uninstall again in a session started since the update: that session runs version "
+                f"{clean(version)}."]
+        return NEWER_EXIT, out
+    if kept and not removed and not done and not unread:  # took nothing, read everything: no second run is asked for
+        return 0, [f"uninstall: nothing of the dashboard's own is left in {folder}; nothing was taken away.",
+                   f"Kept, as not the dashboard's own: {_names(kept)}; they are yours or another program's, so the "
+                   "folder stays for them.",
+                   gone[1]]
     out = [f"uninstall: {took} and its state folder {folder}." if done else f"uninstall: {took} from {folder}."]
     if kept:
         out.append(f"Kept, as not the dashboard's own: {_names(kept)}; the folder stays for them.")

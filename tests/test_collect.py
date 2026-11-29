@@ -485,6 +485,10 @@ class FixedForever(unittest.TestCase):
             self.assertIn(f'os.path.join(folder, "{name}")', src, f"{name}: {CHANGED}")
         self.assertEqual((d.REFUSED_EXIT, d.BUSY_EXIT, d.OFF_EXIT, d.NEWER_EXIT, d.FLOOR_EXIT), (3, 4, 5, 6, 7), CHANGED)
         self.assertEqual(d.STALE_S, 120.0, CHANGED)
+        # the uninstall beside a newer version's files: the head read before anything is taken, the newer exit
+        self.assertIn("head = read_json(snap_path)  # read before anything is taken", src, CHANGED)
+        self.assertIn("if kept and later:", src, CHANGED)
+        self.assertIn("return NEWER_EXIT, out", src, CHANGED)
         self.assertEqual(d.VERSION_MOST, 32, CHANGED)
         n = d.USAGE_INDEX_FORMAT
         self.assertEqual((d.USAGE_INDEX, d.USAGE_IDS, d.USAGE_ANSWER),
@@ -542,6 +546,20 @@ class IfMade(unittest.TestCase):
         before = [n for n in self.above() if n != os.path.basename(self.folder)]
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True), "off")
         self.assertEqual((self.above(), os.path.exists(self.folder)), (before, False))
+
+    def test_G13_2_gone_right_after_the_read_nothing_makes_the_folder(self):
+        # the name read answers "a folder is there" while the folder is gone (the uninstall took it in between)
+        self.assertFalse(os.path.lexists(self.folder))
+        real = d._gone
+        d._gone = lambda folder: None
+        self.addCleanup(setattr, d, "_gone", real)
+        before = self.above() if os.path.isdir(os.path.dirname(self.folder)) else None
+        with self.assertRaises(d.TakenOff):
+            d.own_folder(self.folder, make=False)
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, if_made=True), "off")
+        self.assertFalse(os.path.lexists(self.folder))  # never made: no making call is reached under --if-made
+        if before is not None:
+            self.assertEqual(self.above(), before)
 
     def test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused(self):
         parent = os.path.dirname(self.folder)

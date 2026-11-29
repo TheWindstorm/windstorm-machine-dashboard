@@ -19,7 +19,7 @@ import dashboard as d  # noqa: E402
 import fcntl  # noqa: E402
 
 SCRIPT = "/the plugin/scripts/dashboard.py"  # a path with a space: the command says it quoted
-AGAIN = "python3 '/the plugin/scripts/dashboard.py' uninstall"
+AGAIN = "python3 -I '/the plugin/scripts/dashboard.py' uninstall"  # -I, as the skill's line and the mod's
 
 
 def listing(top):
@@ -123,6 +123,87 @@ class Uninstall(unittest.TestCase):
         code, lines = self.run_it()
         self.assertEqual((code, listing(real), os.path.islink(self.folder)), (d.REFUSED_EXIT, before, True))
         self.assertTrue(lines[0].startswith(f"refused: the state folder {self.folder} is a link"), lines)
+        self.assertEqual(lines, [f"refused: the state folder {self.folder} is a link to another place; the dashboard's "
+                                 "files, if any, are in the folder it leads to and were left as they are; this uninstall "
+                                 "takes nothing through a link."])  # what is true, and no command for it
+
+    def test_G13_3_an_error_is_never_an_absence_in_its_own_first_check(self):
+        self.every_own_name()
+        before = listing(self.folder)
+        os.chmod(self.parent, 0)  # the folder above cannot be searched: the state folder is still there behind it
+        self.addCleanup(os.chmod, self.parent, 0o700)
+        if os.access(self.parent, os.X_OK):
+            self.skipTest("this account searches a folder of mode 000")
+        code, lines = self.run_it()
+        os.chmod(self.parent, 0o700)
+        self.assertEqual((code, listing(self.folder)), (d.REFUSED_EXIT, before), lines)
+        self.assertEqual(lines[0], f"refused: the state folder {self.folder} could not be read (PermissionError); "
+                                   "nothing was taken away.")
+        self.assertNotIn("not there", " ".join(lines))
+        # a regular file in the folder's place: what was read is said, and it is left as it is
+        for n in os.listdir(self.folder):
+            p = os.path.join(self.folder, n)
+            (os.unlink if os.path.isfile(p) else __import__("shutil").rmtree)(p)
+        os.rmdir(self.folder)
+        with open(self.folder, "w") as f:
+            f.write("the person's")
+        code, lines = self.run_it()
+        self.assertEqual(code, d.REFUSED_EXIT, lines)
+        self.assertEqual(lines[0], f"refused: the state folder {self.folder} is there and is no folder "
+                                   "(NotADirectoryError); nothing was taken away.")
+        with open(self.folder) as f:
+            self.assertEqual(f.read(), "the person's")
+
+    def test_G13_3_a_run_that_took_nothing_does_not_ask_for_another(self):
+        self.every_own_name()
+        self.put("my-notes.txt", "the person's")
+        os.symlink(os.path.join(self.beside, "keep.txt"), os.path.join(self.folder, "a-link"))
+        first = self.run_it()
+        self.assertEqual(first[0], 0, first)
+        self.assertTrue(first[1][-1].startswith("2. Then run this uninstall once more"), first)  # it took something
+        code, lines = self.run_it()
+        self.assertEqual(code, 0, lines)
+        self.assertEqual(lines[0], f"uninstall: nothing of the dashboard's own is left in {self.folder}; nothing was "
+                                   "taken away.")
+        self.assertIn("a-link, my-notes.txt", lines[1])
+        self.assertTrue(lines[-1].startswith("Next: ") and lines[-1].endswith(d.PLUGIN_LINE), lines)
+        self.assertNotIn("once more", " ".join(lines))
+        self.assertEqual(self.run_it(), (code, lines))  # the third run the same: an agent that follows it ends
+
+    def test_G13_3_another_accounts_file_under_its_names_is_kept(self):
+        self.every_own_name()
+        theirs = {os.path.join(self.folder, "views.json"), os.path.join(self.folder, "usage-ids-2", "0123456789abcdef")}
+        real = os.lstat
+
+        def lstat(path, *a, **k):  # the stand-in for that read: these two read as another account's
+            st = real(path, *a, **k)
+            if path in theirs:
+                t = list(st)
+                t[4] = os.getuid() + 1
+                return os.stat_result(t)
+            return st
+        os.lstat = lstat
+        self.addCleanup(setattr, os, "lstat", real)
+        code, lines = self.run_it()
+        os.lstat = real
+        self.assertEqual(code, 0, lines)
+        self.assertEqual(sorted(listing(self.folder)), ["usage-ids-2", "usage-ids-2/0123456789abcdef", "views.json"])
+        self.assertIn("Kept, as not the dashboard's own: usage-ids-2/0123456789abcdef, views.json; the folder stays "
+                      "for them.", lines)
+
+    def test_G13_3_beside_a_newer_versions_files_with_nothing_fresh_it_names_that_version(self):
+        self.every_own_name()
+        now = time.time()
+        self.put("snapshot.json", json.dumps({"tool": d.NAME, "version": "9.0", "at": now - 1000, "format": 99}))
+        self.put("usage-index-9.json")  # a name this copy does not know
+        code, lines = self.run_it(now=now)
+        self.assertEqual(code, d.NEWER_EXIT, lines)
+        self.assertEqual(sorted(listing(self.folder)), ["usage-index-9.json"])  # its own names taken, the rest kept
+        self.assertIn("Kept, as not this copy's own: usage-index-9.json; the folder stays for them.", lines)
+        self.assertIn(f"newer: version 9.0 of this dashboard wrote here {d.human_time(1000)} ago; this copy is version "
+                      f"{d.VERSION}, and what is kept may be that version's own.", lines)
+        self.assertEqual(lines[-1], "1. Ask for the uninstall again in a session started since the update: that session "
+                                    "runs version 9.0.")
 
     def test_G13_3_with_no_state_folder_it_says_so_with_one_next_step_and_exit_0(self):
         os.rmdir(self.folder)

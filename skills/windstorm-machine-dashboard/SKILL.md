@@ -46,9 +46,11 @@ Only when the person asks, in their own words, to take the machine dashboard off
    `python3 -I <this skill's base directory>/../../scripts/dashboard.py uninstall`
    It takes away only the dashboard's own files from its state folder, keeps and names anything else, and ends
    nothing.
-2. Paste what it printed, whole. Its last lines are numbered steps, each command last on its line. Taking the
+2. Paste what it printed, whole. It ends on its next step: one line, or numbered steps, each command last on its
+   line. Taking the
    plugin off is the person's own step: tell them to run that line in a terminal of their own. Once they say it is
-   done, run the other step's command as it is and paste what it printed, whole.
+   done, run any other step's command as it is and paste what it printed, whole. Where it names no command of its
+   own to run, stop there.
 3. Never delete by hand anything the uninstall kept, nor its folder: what it kept is not the dashboard's own, or
    could not be read.
 4. If the shell says the command's file is not there, say plainly that the dashboard's own uninstall is no longer

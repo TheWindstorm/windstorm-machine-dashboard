@@ -232,9 +232,17 @@ def gate_findings(rows, version_now, passed) -> list:
             continue  # G14.2: an unbuilt filed row is due in no version
         if v(r["ship_in"]) <= version_now and not built:
             out.append(f"{r['id']} is due in {r['ship_in']} and has no test that ran and passed")
+        owed = (r.get("proof_owed") or "").strip()
         if v(r["ship_in"]) < version_now and not filed and not is_proven(r):
-            owed = (r.get("proof_owed") or "").strip()
             out.append(f"{r['id']} shipped in {r['ship_in']} and is not proven on a real machine"
+                       + (f"; still owed: {owed}" if owed else ""))
+        due = r.get("proof_due")  # G14.2: the version whose tag waits for this row's proof; absent, as before
+        if due is None:
+            continue
+        if not isinstance(due, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", due):
+            out.append(f"{r['id']}: its 'proof_due' is not a version")
+        elif v(due) <= version_now and not filed and not is_proven(r):
+            out.append(f"{r['id']}: the tag of {due} and every later one waits for its proof, and it is not proven"
                        + (f"; still owed: {owed}" if owed else ""))
     return out
 
@@ -299,6 +307,17 @@ class Promises(unittest.TestCase):
             ("two tests, one did not run, filed", row(test=["test_here", "test_missing"], filed=ok), (0, 1, 0), True),
             ("a test field that is not a name", row(test=["test_here", 3]), (0, 1, 0), True),
             ("a test field that is a mapping, not a list", row(test={"test_here": "ran"}), (0, 1, 0), True),
+            # proof_due: the version whose tag waits for the proof, and every later one
+            ("proof due in this version, no proven line", row(test="test_here", proof_due="0.1.0", proof_owed="the walk"), (0, 1, 0), True),
+            ("proof due in an earlier version, no proven line", row(test="test_here", ship_in="0.1.1", first_ship_in="0.1.1", proof_due="0.1.0"), (0, 1, 1), True),
+            ("proof due, proven", row(test="test_here", proof_due="0.1.0", proven="seen on the walk"), (0, 1, 0), False),
+            ("proof due, proven but still owes", row(test="test_here", proof_due="0.1.0", proven="seen", proof_owed="a part"), (0, 1, 0), True),
+            ("proof due, filed", row(test="test_here", proof_due="0.1.0", filed=ok), (0, 1, 0), False),
+            ("proof due in a later version", row(test="test_here", proof_due="0.2.0", proof_owed="the walk"), (0, 1, 0), False),
+            ("the same row without the field, as today", row(test="test_here", proof_owed="the walk"), (0, 1, 0), False),
+            ("proof due before this version is built", row(test="test_here", proof_due="0.1.0", proof_owed="the walk"), (0, 0, 9), False),
+            ("a proof_due that is no version", row(test="test_here", proof_due="soon"), (0, 1, 0), True),
+            ("a proof_due that is a number", row(test="test_here", proof_due=1), (0, 1, 0), True),
         ]
         for name, r, ver, refused in cases:
             got = gate_findings([r], ver, {"test_here", "test_also"})
