@@ -449,6 +449,21 @@ class OlderPageStart(unittest.TestCase):
                           f.read())
 
 
+class LabelBesideValue(unittest.TestCase):
+    """G9.3: a long label (a program's name) wraps or is cut in its own column and never runs into its value."""
+
+    def test_G9_3_a_label_wraps_and_never_runs_into_its_value(self):
+        import re
+        with open(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "page", "index.html"),
+                  encoding="utf-8") as f:
+            style = f.read().split("<style>", 1)[1].split("</style>", 1)[0]
+        rule = re.search(r"(?m)^\.k \{([^}]*)\}", style)
+        self.assertIsNotNone(rule, "the label's own rule")
+        body = rule.group(1)
+        self.assertIn("min-width: 0", body)  # a grid cell may shrink below its longest word
+        self.assertIn("overflow-wrap: anywhere", body)  # so the word breaks inside its own column
+
+
 class PanelsFourAndFive(unittest.TestCase):
     """G9.7: the page's Agents and Fuel are the full size's own rows; their values never reach the page."""
     tearDown = Key.tearDown
@@ -483,7 +498,7 @@ class PanelsFourAndFive(unittest.TestCase):
         self.assertEqual([(r["head"], r["items"]) for r in page["agents"]], text(rows[start:fuel_at]))
         self.assertEqual([(r["head"], r["items"]) for r in page["fuel"]], text(rows[fuel_at:]))
         said = json.dumps(page)
-        for word in ("Claude Code sessions", "waiting on you", "alpha", "Cost", "at API rates", "not a bill"):
+        for word in ("1 Claude Code session", "waiting on you", "alpha", "Cost", "at API rates", "not a bill"):
             self.assertIn(word, said)
         self.assertNotIn("sid-", said)
 

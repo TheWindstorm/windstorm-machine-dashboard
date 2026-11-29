@@ -98,7 +98,7 @@ class Gpus(unittest.TestCase):
         self.put("/sys/class/drm/card0/device/vendor", "0x10de\n")  # the kernel still sees the card
         b = d.read_gpus(self.root, self.state, T0, path=self.bin)
         self.assertEqual((b.kind, b.value[0]["vendor"], b.value[0]["busy"]), (d.VALUE, "NVIDIA", None))
-        self.assertIn("version mismatch", b.why)
+        self.assertEqual(b.why, "nvidia-smi exit 9")  # beside a GPU that answered, the kind alone (G5.11)
 
     def test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit(self):
         self.stand_in("sleep 5")
@@ -116,6 +116,54 @@ class Gpus(unittest.TestCase):
         self.assertEqual(a.value, [{"source": "kernel", "vendor": "AMD", "card": "card1", "busy": 37.0,
                                     "vram_used": 1073741824.0, "vram_total": 8589934592.0}])
         self.assertEqual(d.read_gpus(tempfile.mkdtemp(), self.state, T0, path=self.bin).kind, d.NOT_PRESENT)
+
+    def views(self, a, now):
+        """The line, compact and full sizes, and the page as its own script draws it (node, as the page test runs it)."""
+        import json
+        import shutil
+        import subprocess
+        snap = {"tool": d.NAME, "format": d.FORMAT, "at": now, "panels": {"machine": {"gpus": a.as_dict()}}}
+        out = {size: "\n".join(d.draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")}
+        here = os.path.dirname(os.path.abspath(__file__))
+        if shutil.which("node"):
+            with open(os.path.join(here, "..", "page", "index.html"), encoding="utf-8") as f:
+                html = f.read()
+            folder = tempfile.mkdtemp()
+            script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+            with open(script, "w") as f:
+                f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
+            with open(path, "w") as f:
+                json.dump(d.served_snapshot(snap), f)
+            r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
+                               capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            out["page"] = "\n".join(json.loads(r.stdout)["texts"])
+        return out
+
+    def test_G5_11_a_gpu_that_could_not_be_read_is_said_beside_the_ones_that_were(self):
+        for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
+                     ("mem_info_vram_total", "8589934592")):
+            self.put(f"/sys/class/drm/card1/device/{k}", v + "\n")
+        self.put("/sys/class/drm/card0/device/vendor", "0x10de\n")  # an NVIDIA card the kernel sees
+        cases = {"fails": ('echo "Failed to initialize NVML: Planted words"; exit 9', "nvidia-smi exit 9"),
+                 "absent": (None, "an NVIDIA GPU, and no nvidia-smi to read it")}
+        for case, (body, kind) in cases.items():
+            with self.subTest(case=case):
+                if body is not None:
+                    self.stand_in(body)
+                    path = self.bin
+                else:
+                    path = tempfile.mkdtemp()  # no nvidia-smi in this folder
+                a = d.read_gpus(self.root, self.state, T0, path=path)
+                self.assertEqual(a.kind, d.VALUE)
+                self.assertEqual(a.why, kind)  # the error's kind and the tool's fixed texts, never the tool's words
+                v = self.views(a, T0)
+                self.assertIn("part could not be read", v["compact"])
+                self.assertIn(f"part could not be read ({kind})", v["full"])
+                if "page" in v:
+                    self.assertIn(kind, v["page"])
+                for name, text in v.items():
+                    self.assertNotIn("Planted words", text, name)
 
 
 def tearDownModule():

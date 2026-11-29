@@ -1045,10 +1045,11 @@ def read_gpus(root, state=None, now=None, path=None):
     """G3.9: each GPU's busy share, memory, temperature with its own limits, power, fan and clock. NVIDIA's from
     nvidia-smi, the driver's own tool, when it is on the PATH; AMD's and Intel's from the kernel's own files. The
     row names the source that answered. The limits do not change while the machine runs: asked at most hourly."""
-    gpus, why = [], []
+    gpus, why, kinds = [], [], []  # kinds: the same, with the tool's own words cut off (G5.11)
     smi = helper("nvidia-smi", NVIDIA_QUERY, path)
     if smi.kind == UNREADABLE:
         why.append(smi.why)
+        kinds.append(smi.why.split(": ", 1)[0] if smi.why.startswith("nvidia-smi exit ") else smi.why)
     elif smi.kind == VALUE:
         limits = None
         cache = os.path.join(state, "gpu-limits.json") if state else None
@@ -1065,6 +1066,7 @@ def read_gpus(root, state=None, now=None, path=None):
             f = [x.strip() for x in line.split(",")]
             if len(f) != len(NVIDIA_FIELDS):
                 why.append("nvidia-smi: a line not of the asked shape")
+                kinds.append(why[-1])
                 continue
             v = dict(zip(NVIDIA_FIELDS, (_field(x) for x in f)))
             i = int(v["index"]) if isinstance(v["index"], float) else len(gpus)
@@ -1087,15 +1089,16 @@ def read_gpus(root, state=None, now=None, path=None):
         used = _num_file(root, dev + "/mem_info_vram_used")
         total = _num_file(root, dev + "/mem_info_vram_total")
         if busy[0] == NOT_PRESENT and total[0] == NOT_PRESENT:
-            if vendor == "NVIDIA":
+            if vendor == "NVIDIA" and smi.kind == NOT_PRESENT:  # where it is there and failed, its own fault says so
                 why.append("an NVIDIA GPU, and no nvidia-smi to read it")
+                kinds.append(why[-1])
             gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": None, "vram_used": None,
                          "vram_total": None})
             continue
         gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": busy[1], "vram_used": used[1],
                      "vram_total": total[1]})
     if gpus:
-        return Answer(VALUE, gpus, why="; ".join(why))
+        return Answer(VALUE, gpus, why="; ".join(dict.fromkeys(kinds)))  # drawn beside the GPUs (G5.11)
     if why:
         return Answer(UNREADABLE, why="; ".join(why))
     return Answer(NOT_PRESENT, why="no GPU the kernel or nvidia-smi names")
@@ -1648,8 +1651,12 @@ def _read_jobs_now(root, uid, path, tab=None, now=None):
     odd += tab["odd"]
     tab_said = tab["said"]
     value = {"mine": mine, "system": system, "others": others}
-    if tab.get("at") is not None:
+    if tab.get("at") is not None and not tab_said:  # G5.11: "read" only where the table answered (or there is none)
         value["crontab_at"] = tab["at"]
+    if tab_said:
+        value["crontab_said"] = tab_said  # one of the tool's fixed texts, with the error's kind only
+    if unread:
+        value["unread"] = unread  # the system's cron files that could not be read, by their fixed paths
     if odd:
         value["lines_not_read"] = odd
     why = "; ".join([f"{x}: could not be read" for x in unread] + ([tab_said] if tab_said else []))
@@ -2475,6 +2482,7 @@ CENSUS_TIMEOUT_S = 10.0   # and given this long
 SESSION_FIELDS = ("name", "status", "window", "folder", "started_at", "updated_at", "session_id")
 COUNT_FIELDS = ("running", "with_window", "hidden", "down", "waiting", "other_users")
 BY_CENSUS, BY_OWN = "Windstorm Tardigrade", "the dashboard's own read"
+NO_TARDIGRADE = "Windstorm Tardigrade is not set up on this machine; with it set up, the two rows above are read"
 
 
 class Shape(Exception):
@@ -2610,9 +2618,7 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     version = _tardigrade_version(root, home)
     copy = os.path.join(root, home.lstrip("/"), TARDIGRADE_COPY)
     if not os.path.isfile(copy):
-        why, good = "Tardigrade's setup has not run here, or it is not set up", None
-        if os.path.isdir(os.path.join(root, home.lstrip("/"), ".claude", "plugins")):
-            why = "Tardigrade's setup has not run here (a plugin's cache folder is never called)"
+        why, good = NO_TARDIGRADE, None  # a plugin's cache folder is never called: only the copy its setup made
     elif version is None:
         why, good = "Tardigrade's census could not be read: its version could not be read", None
     elif now is not None and isinstance(saved.get("asked_at"), (int, float)) and 0 <= now - saved["asked_at"] < CENSUS_EVERY_S:
@@ -3386,7 +3392,9 @@ def _machine(m, dr, size):
         items.append(_said(ident, full, "identity"))
     if up and up["answer"] == VALUE:
         items.insert(0, f"up {human_time(up['value'])}")
-    dr.add("Machine", items)
+    items = [x for x in items if x]
+    if items:  # G1.3: a row with nothing to say is not laid out, not even its head
+        dr.add("Machine", items)
 
     cpu, busy, load, pres = (_row(m, k) for k in ("cpu", "cpu_busy", "load", "pressure"))
     items = []
@@ -3488,7 +3496,13 @@ def _machine(m, dr, size):
             if full and g.get("power_w") is not None:
                 t += f" {_num(g['power_w'])} W"
             items.append(t)
+        parts = [x for x in (gpus.get("why") or "").split("; ") if x]
+        if parts and not full:
+            items.append("part could not be read")
         (dr.each if full else dr.add)("GPUs", items)
+        if full:
+            for x in parts:
+                dr.add("", [f"part could not be read ({clean(x)})"])
     elif gpus and gpus["answer"] == UNREADABLE:
         dr.add("GPUs", [_said(gpus, full, "GPUs")])
 
@@ -3593,23 +3607,37 @@ def _burning(b, dr, size, now):
     jobs = _row(b, "jobs")
     if jobs and jobs["answer"] == VALUE:
         v = jobs["value"]
+        said = v.get("crontab_said") if isinstance(v.get("crontab_said"), str) else ""
+        failed = said.startswith("your crontab could not be read")
+        part = bool(v.get("unread") or v.get("lines_not_read"))  # G5.11: a part of the count could not be read
         if full:
             dr.each("Jobs", [f"{clean(j.get('schedule') or 'schedule not read')} "
                              f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, yours)"
                              for j in v.get("mine", [])] +
                     [f"{clean(j.get('schedule') or 'schedule not read')} "
                      f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, the system's)"
-                     for j in v.get("system", [])], none="none of yours or the system's")
+                     for j in v.get("system", [])],
+                    none="none that could be read" if failed or part else "none of yours or the system's")
             if v.get("others"):
                 dr.add("", [f"{v['others']} of other accounts"])
+            for src in v.get("unread") or []:
+                dr.add("", [f"{clean(str(src))} could not be read"])
+            if v.get("lines_not_read"):
+                n = v["lines_not_read"]
+                dr.add("", [f"{n} cron line{'' if n == 1 else 's'} could not be read"])
             if isinstance(v.get("crontab_at"), (int, float)):
                 dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
+            if said:
+                dr.add("", [clean(said)])
             if "crontab" in v and v["crontab"] is None:  # G5.10: a Mac's
                 dr.add("", ["your crontab is not read on a Mac in 0.1.0"])
         else:
-            items = [f"{len(v.get('mine', []))} of yours", f"{len(v.get('system', []))} of the system"]
+            items = [f"{len(v.get('mine', []))} of yours"] + (["your crontab could not be read"] if failed else []) + \
+                [f"{len(v.get('system', []))} of the system"]
             if v.get("others"):
                 items.append(f"{v['others']} of other accounts")
+            if part:
+                items.append("part could not be read")
             if isinstance(v.get("crontab_at"), (int, float)):
                 items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
             dr.add("Jobs", items)
@@ -3621,13 +3649,14 @@ def _agents(a, dr, size, now):
     """G6.5: panel 4 for Claude Code: the counts, the sessions, and which read answered."""
     full = size == "full"
     r = _row(a, "claude_code")
-    if not r:
+    if not r or r["answer"] == NOT_PRESENT:  # G8.4: not present is not laid out
         return
     if r["answer"] != VALUE:
         dr.add("Agents", [_said(r, full, "agents")])
         return
     v, c = r["value"], r["value"].get("counts", {})
-    items = [f"{c.get('running', len(v.get('sessions', [])))} Claude Code sessions"]
+    n = c.get('running', len(v.get('sessions', [])))
+    items = [f"{n} Claude Code session" + ("" if n == 1 else "s")]
     if c.get("waiting"):
         items.append(f"{c['waiting']} waiting on you")
     if c.get("hidden"):

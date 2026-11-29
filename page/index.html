@@ -22,7 +22,7 @@ section { background: var(--card); border: 1px solid var(--line); border-radius:
 h2 { font-size: 13px; text-transform: uppercase; letter-spacing: .06em; color: var(--dim); margin: 0 0 8px; }
 .row { display: grid; grid-template-columns: 7.5em 1fr; gap: 2px 10px; padding: 3px 0; border-top: 1px solid var(--line); }
 .row:first-of-type { border-top: 0; }
-.k { color: var(--dim); }
+.k { color: var(--dim); min-width: 0; overflow-wrap: anywhere; }
 .v { overflow-wrap: anywhere; }
 .sub { color: var(--dim); font-size: 12px; }
 .ok { color: var(--ok); } .warm { color: var(--warm); } .hot, .critical { color: var(--hot); font-weight: 600; }
@@ -88,12 +88,13 @@ function machine(m, sec) {
       const r = rates[l.name]; row(sec, l.name, t, r ? `in ${bytes(r[0])}/s · out ${bytes(r[1])}/s` : ""); } }, sec);
   answer(m, "power", "Power", v => { for (const b of v.batteries || []) row(sec, b.name || "Battery", b.percent + "%" + (b.charging ? " · charging" : ""));
     if (v.mains !== undefined && v.mains !== null) row(sec, "Mains", v.mains ? "on" : "off"); }, sec);
-  answer(m, "gpus", "GPUs", v => { for (const g of v) { const parts = [];
+  answer(m, "gpus", "GPUs", (v, r) => { for (const g of v) { const parts = [];
     if (g.busy !== null && g.busy !== undefined) parts.push(Math.round(g.busy) + "% busy");
     if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
     if (g.temp_c !== null && g.temp_c !== undefined) parts.push(Math.round(g.temp_c) + " C");
     if (g.power_w !== null && g.power_w !== undefined) parts.push(Math.round(g.power_w) + " W");
-    row(sec, g.name || g.vendor || "GPU", parts.join(" · "), "from " + g.source); } }, sec);
+    row(sec, g.name || g.vendor || "GPU", parts.join(" · "), "from " + g.source); }
+    for (const x of (r.why || "").split("; ")) if (x) row(sec, "Not read", `part could not be read (${x})`); }, sec);
 }
 
 function heat(h, sec) {
@@ -127,7 +128,10 @@ function burning(b, sec, at) {
   answer(b, "jobs", "Jobs", v => { for (const j of v.mine || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, yours`);
     for (const j of v.system || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, the system's`);
     if (v.others) row(sec, "Others", `${v.others} of other accounts`);
-    if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${ago(at - v.crontab_at)} before this snapshot`); }, sec);
+    for (const f of v.unread || []) row(sec, "Not read", `${f} could not be read`);
+    if (v.lines_not_read) row(sec, "Not read", `${v.lines_not_read} cron line${v.lines_not_read === 1 ? "" : "s"} could not be read`);
+    if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${ago(at - v.crontab_at)} before this snapshot`);
+    if (typeof v.crontab_said === "string") row(sec, "Crontab", v.crontab_said); }, sec);
 }
 
 // G9.7: panels 4 and 5 are the collector's own full-size rows, drawn as text: one set of words with the terminal's

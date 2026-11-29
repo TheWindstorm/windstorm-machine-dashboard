@@ -259,6 +259,24 @@ class Show(unittest.TestCase):
             self.assertNotIn(word, text.lower())
 
 
+
+class NoEmptyPanel(unittest.TestCase):
+    def test_G1_3_a_panel_whose_rows_are_all_not_present_draws_no_line_in_any_size(self):
+        """G1.3: no box is ever empty. For every panel, every row of it not present: the drawing in each size is the
+        drawing of a snapshot with no panels at all, so nothing of that panel shows, not even its head."""
+        rows = {"machine": planted()["panels"]["machine"], "heat": dict(planted()["panels"]["heat"], thermal=row(), macmon=row()),
+                "burning": planted()["panels"]["burning"], "agents": {"claude_code": row()},
+                "fuel": {"claude_code": row(), "account": row()}}
+        empty = {"tool": d.NAME, "format": d.FORMAT, "at": T0, "panels": {}}
+        for size in ("compact", "full"):  # with no panel at all, only the title row
+            self.assertEqual(len(draw(empty, size, 120)), 1, (size, draw(empty, size, 120)))
+        for panel, names in rows.items():
+            snap = dict(empty, panels={panel: {k: row(None, "not present", "nothing here") for k in names}})
+            for size in ("line", "compact", "full"):
+                with self.subTest(panel=panel, size=size):
+                    self.assertEqual(draw(snap, size, 120), draw(empty, size, 120))
+
+
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 

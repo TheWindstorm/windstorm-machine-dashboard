@@ -147,7 +147,7 @@ class Census(Planted):
         a = self.read()
         self.assertEqual(self.asked(cache), [])  # a plugin cache folder is no contract
         self.assertEqual(a.value["answered_by"], "the dashboard's own read")
-        self.assertIn("Tardigrade's setup has not run", a.value["census_why"])
+        self.assertEqual(a.value["census_why"], d.NO_TARDIGRADE)
 
     def test_G6_2_a_planted_census_leaves_no_account_or_token_field_in_the_snapshot(self):
         self.copy()
@@ -254,6 +254,28 @@ class Views(Planted):
     def snap(self, value=None, answer=d.VALUE, why=""):
         a = {"answer": answer, "value": value, "why": why}
         return {"tool": d.NAME, "format": d.FORMAT, "at": T0, "panels": {"agents": {"claude_code": a}}}
+
+    def test_G6_5_one_session_is_said_in_the_singular_in_every_view(self):
+        self.proc(20, "claude", ME)
+        self.session_file(20)
+        snap = self.snap(self.read().value)
+        for size in ("line", "compact", "full"):
+            text = "\n".join(d.draw(snap, size, 200, T0 + 5))
+            self.assertNotIn("1 Claude Code sessions", text, size)
+            if size != "line":
+                self.assertIn("1 Claude Code session", text, size)
+
+    def test_G6_1_no_tardigrade_is_said_in_plain_words_in_the_full_size(self):
+        for where in (None, ".claude/plugins/cache/windstorm/windstorm-tardigrade/0.1.10.3/scripts"):
+            with self.subTest(where=where):
+                if where:
+                    self.copy(where=where)
+                self.proc(20, "claude", ME)
+                self.session_file(20)
+                text = "\n".join(d.draw(self.snap(self.read().value), "full", 200, T0 + 5))
+                self.assertIn("Windstorm Tardigrade is not set up on this machine; with it set up, the two rows above "
+                              "are read", text)
+                self.assertNotIn("cache folder", text)
 
     def test_G6_5_the_views_say_the_sessions_and_who_answered(self):
         self.copy()

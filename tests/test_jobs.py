@@ -191,7 +191,83 @@ class Jobs(unittest.TestCase):
 
     def test_G5_2_nothing_planted_is_no_job_at_all(self):
         v = d.read_jobs(tempfile.mkdtemp(), ME, path="").value
-        self.assertEqual(v, {"mine": [], "system": [], "others": 0})
+        self.assertEqual(v, {"mine": [], "system": [], "others": 0, "crontab_said": "no crontab program on this machine"})
+
+
+class NeverReadWhereNotRead(unittest.TestCase):
+    """G5.11 (row D62): no view says "read" of a read that did not answer, and no count stands alone where a part of it
+    could not be read. Every size and the page, on planted roots with a crontab of the test's own."""
+    HARNESS = os.path.join(os.path.dirname(os.path.abspath(__file__)), "js", "page_harness.js")
+    setUp, put, crontab = Jobs.setUp, Jobs.put, Jobs.crontab
+
+    def views(self, a, now):
+        snap = {"tool": d.NAME, "format": d.FORMAT, "at": now, "panels": {"burning": {"jobs": a.as_dict()}}}
+        out = {size: "\n".join(d.draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")}
+        import shutil
+        import subprocess
+        if shutil.which("node"):  # the page's own script, run as the page test runs it
+            with open(os.path.join(os.path.dirname(self.HARNESS), "..", "..", "page", "index.html"), encoding="utf-8") as f:
+                html = f.read()
+            folder = tempfile.mkdtemp()
+            script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+            with open(script, "w") as f:
+                f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
+            with open(path, "w") as f:
+                json.dump(d.served_snapshot(snap), f)
+            r = subprocess.run(["node", self.HARNESS, script, json.dumps(["ok"]), path], capture_output=True, text=True,
+                               timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(r.returncode, 0, r.stderr)
+            out["page"] = "\n".join(json.loads(r.stdout)["texts"])
+        return out
+
+    def test_G5_11_a_crontab_that_did_not_answer_is_never_said_read(self):
+        cases = {"no crontab program": ("", None),
+                 "refused": ('echo "crontab: your account is not allowed" >&2; exit 1', 1),
+                 "failed": (f'echo "0 1 * * * /bin/x {MARK}: bad minute" >&2; exit 2', 2)}
+        for name, (body, code) in cases.items():
+            with self.subTest(name):
+                self.setUp()
+                if body:
+                    self.crontab(body)
+                a = d.read_jobs(self.root, ME, self.state, T0, path=self.bin if body else "")
+                for t in (T0 + 12, T0 + 72):  # and a minute on, the failed ask kept for the hour like any other (D39)
+                    if t > T0:
+                        a = d.read_jobs(self.root, ME, self.state, t, path=self.bin if body else "")
+                    seen = self.views(a, t)
+                    for where, text in seen.items():
+                        self.assertNotIn("crontab read", text, (where, t))
+                        self.assertNotRegex(text, r"Crontab\s+read", (where, t))
+                        self.assertNotIn(MARK, text, (where, t))
+                        if code is not None:  # where the table did not answer, no count stands as whole
+                            self.assertNotIn("none of yours or the system's", text, (where, t))
+                        if code is None:
+                            if where in ("full", "page"):
+                                self.assertIn("no crontab program on this machine", text, (where, t))
+                        elif where != "line":
+                            self.assertIn("your crontab could not be read", text, (where, t))
+                            if where in ("full", "page"):
+                                self.assertIn(f"your crontab could not be read (crontab exit {code})", text, (where, t))
+                            if where == "compact":
+                                jobs = next(x for x in text.split("\n") if x.startswith("Jobs"))
+                                self.assertIn("of yours", jobs)
+                                self.assertIn("your crontab could not be read", jobs)  # beside the count, never apart
+                if body:
+                    with open(self.calls) as f:
+                        self.assertEqual(f.read().split("\n"), ["-l", ""], name)  # asked once in the hour (D39)
+
+    def test_G5_11_a_system_file_and_lines_that_could_not_be_read_are_said(self):
+        self.crontab('echo "no crontab for me" >&2; exit 1')  # none: read, and nothing in it
+        self.put("/etc/crontab", "0 5 * * * root /usr/bin/ok\nthis is no cron line\n")
+        os.makedirs(os.path.join(self.root, "etc/cron.d/broken"))  # a cron.d name that is no file: could not be read
+        a = d.read_jobs(self.root, ME, self.state, T0, path=self.bin)
+        seen = self.views(a, T0 + 12)
+        for where in ("full", "page"):
+            if where in seen:
+                self.assertIn("/etc/cron.d/broken could not be read", seen[where], where)
+                self.assertIn("1 cron line could not be read", seen[where], where)
+        jobs = next(x for x in seen["compact"].split("\n") if x.startswith("Jobs"))
+        self.assertIn("part could not be read", jobs)
+        self.assertIn("your crontab read 12 s ago", seen["compact"])  # a crontab that answered "none" was read
 
 
 def tearDownModule():
