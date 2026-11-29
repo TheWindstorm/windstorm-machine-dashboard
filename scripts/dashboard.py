@@ -2239,10 +2239,17 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     except ValueError:
         saved = None
     # G7.6: the table's thresholds decide which bins a reply's tokens go in, so an index made under other ones, or of
-    # an older format (with no write kinds), is counted anew, never mixed with what is counted now
+    # an older format (with no write kinds), is counted anew, never mixed with what is counted now. A table that does
+    # not read is an error, not an absence: the index stands, new replies go in the bins by the thresholds it was
+    # made under, and only the cost says could not be read.
     table = read_prices(prices)
     thresholds = _thresholds(table)
-    if isinstance(saved, dict) and (saved.get("format") != USAGE_INDEX_FORMAT or saved.get("thresholds") != thresholds):
+    if isinstance(saved, dict) and saved.get("format") != USAGE_INDEX_FORMAT:
+        saved = None
+    if isinstance(saved, dict) and table.kind != VALUE and isinstance(saved.get("thresholds"), dict) and \
+            all(_count(v) is not None for v in saved["thresholds"].values()):
+        thresholds = saved["thresholds"]
+    if isinstance(saved, dict) and saved.get("thresholds") != thresholds:
         saved = None
     # a usage-ids that is a link is never written through: it goes, and the count starts over as for a lost index
     if not isinstance(saved, dict) or os.path.islink(os.path.join(state, "usage-ids")):
@@ -2923,6 +2930,10 @@ COST_WHY = {"unsplit": "some cache writes do not say how long they were kept, so
             "no price": "some models have no price in the table; their tokens are counted, their cost is not"}
 
 
+COST_NOT_A_BILL = ("These figures are list prices times the tokens counted on this machine. They are not a bill; "
+                   "a subscription plan is billed differently.")
+
+
 def _cost(panels, dr, size, now):
     """G7.6: the cost at API rates, every figure on the line that says so and the table's date; never money owed."""
     import datetime
@@ -2935,21 +2946,27 @@ def _cost(panels, dr, size, now):
         dr.add("Cost", [f"cost at API rates could not be read ({c['why']})"])
         return
     v = c["value"]
+    # while earlier transcripts wait to be read, every figure says so and no average is drawn (an average over a
+    # history half read is no average)
+    waiting = bool(r["value"].get("behind_bytes"))
+    more = STILL_COUNTING if waiting else ""
     at_least = lambda x: "at least " if x["at_least"] else ""  # noqa: E731
     items = [f"at API rates (list prices of {v['read_on']})"]
     today = time.strftime("%Y-%m-%d", time.localtime(now))
     if today in v["days"]:
-        items.append(f"today {at_least(v['days'][today])}{money(v['days'][today]['usd'])}")
+        items.append(f"today {at_least(v['days'][today])}{money(v['days'][today]['usd'])}{more}")
     if v.get("since"):
         a = v["all"]
-        items.append(f"since {v['since']}, the oldest record this dashboard has read: {at_least(a)}{money(a['usd'])}")
+        items.append(f"since {v['since']}, the oldest record this dashboard has read: {at_least(a)}{money(a['usd'])}"
+                     f"{more}")
         span = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["since"])).days + 1
-        if span > 0:
+        if span > 0 and not waiting:
             per = a["usd"] / span
             items.append(f"{at_least(a)}{money(per)} a day, {money(per * MONTH_DAYS)} a month on average")
     dr.add("Cost", items)
     if not full:
         return
+    dr.add("", [COST_NOT_A_BILL])
     for m in v.get("no_price", []):
         dr.add("", [f"no price for {clean(m)} in the table of {v['read_on']}"])
     for w in v["all"]["why"]:
@@ -2969,9 +2986,10 @@ def _cost(panels, dr, size, now):
             facts.append(f"first start {first_day}")
         if facts:
             dr.add("", facts)
-        if first_day and v.get("since") and first_day < v["since"]:
-            dr.add("", [f"Claude Code was first started here on {first_day}; records older than {v['since']} are no "
-                        "longer on this machine"])
+        # said only once nothing waits, and of what was read, never of what happened to older records
+        if first_day and v.get("since") and first_day < v["since"] and not waiting:
+            dr.add("", [f"Claude Code was first started here on {first_day}; this dashboard found no record older "
+                        f"than {v['since']} on this machine"])
 
 
 def _age(snap, now, interval):

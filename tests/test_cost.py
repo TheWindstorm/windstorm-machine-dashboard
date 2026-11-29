@@ -134,6 +134,15 @@ class Cost(Planted):
         self.assertTrue(c["days"][day(T0)]["at_least"])
         self.assertEqual(v["days"][day(T0)]["claude-opus-5-5[1m]"]["input"], M)  # its tokens are shown
 
+    def test_G7_6_a_reply_carrying_none_of_the_three_words_is_priced_as_standard(self):
+        r = reply(T0, "a", inp=M)
+        for k in ("speed", "service_tier", "inference_geo"):
+            del r["message"]["usage"][k]
+        self.put([r])
+        c = self.cost()["cost"]["value"]
+        self.assertAlmostEqual(c["days"][day(T0)]["usd"], 4.0, places=6)
+        self.assertEqual((c["days"][day(T0)]["at_least"], c["days"][day(T0)]["why"]), (False, []))
+
     def test_G7_6_a_model_whose_counted_tokens_are_all_zero_says_nothing(self):
         self.put([reply(T0, "a", model="claude-new-9"), reply(T0 + 1, "b", inp=M)])
         c = self.cost()["cost"]["value"]
@@ -148,6 +157,43 @@ class Cost(Planted):
         v = self.cost(prices=bad)
         self.assertEqual(v["cost"]["answer"], d.UNREADABLE)
         self.assertEqual(v["days"][day(T0)]["claude-opus-5-5"]["input"], M)
+
+    def test_G7_6_a_table_that_does_not_read_never_throws_the_index_away(self):
+        """An error is not an absence: while the table does not read, the index stands, new replies go in the bins by
+        the thresholds it was made under, and only the cost says could not be read. Over several looks, each smaller
+        than the history, with the bad table once while history waits and once after it is caught up."""
+        d.USAGE_BYTES_PER_RUN, kept = 4000, d.USAGE_BYTES_PER_RUN
+        self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", kept)
+        bad = os.path.join(tempfile.mkdtemp(), "prices.json")
+        with open(bad, "w") as f:
+            f.write("{not json")
+        # prompts over Haiku 5.5's threshold: under no thresholds they would be priced at the lower rates
+        for i in range(12):
+            self.transcript("-home-me-work", f"sid-{i}", [reply(T0 + i, f"r{i}-{k}", model="claude-haiku-5-5", inp=150_000)
+                                                         for k in range(4)])
+        now, behind, looks = T0 + 86400, [], []
+        for table in (None, bad) + (None,) * 40:
+            a = d.read_usage(self.root, ME, self.state, now, prices=table)
+            self.assertEqual(a.kind, d.VALUE, a.why)
+            behind.append(a.value["behind_bytes"])
+            looks.append(a.value)
+            now += 60
+            if not a.value["behind_bytes"] and table is None and len(looks) > 2:
+                break
+        self.assertGreater(behind[0], 0)  # the history is bigger than a look
+        self.assertEqual(looks[1]["cost"]["answer"], d.UNREADABLE)
+        self.assertTrue(all(a > b for a, b in zip(behind, behind[1:])), "the history was counted anew: " + str(behind))
+        self.assertAlmostEqual(looks[-1]["cost"]["value"]["all"]["usd"], 48 * 0.075, places=6)
+        # caught up: new replies under a table that does not read, then the good table again
+        self.transcript("-home-me-work", "sid-0", [reply(T0 + 50, "late", model="claude-haiku-5-5", inp=150_000)],
+                        append=True)
+        a = d.read_usage(self.root, ME, self.state, now, prices=bad).value
+        self.assertEqual((a["cost"]["answer"], a["behind_bytes"]), (d.UNREADABLE, 0))
+        self.assertEqual(a["all"]["claude-haiku-5-5"]["input"], 49 * 150_000)
+        a = d.read_usage(self.root, ME, self.state, now + 60, prices=None).value
+        self.assertEqual(a["behind_bytes"], 0)
+        self.assertAlmostEqual(a["cost"]["value"]["all"]["usd"], 49 * 0.075, places=6)
+        self.assertEqual(a["all"]["claude-haiku-5-5"]["input"], 49 * 150_000)
 
     def test_G7_6_an_index_of_an_older_format_is_counted_anew_never_mixed(self):
         self.put([reply(T0, "a", inp=M, w5=M)])
@@ -222,16 +268,56 @@ class Words(Planted):
         some = self.text("full", [reply(T0 + 86400, "a", inp=M, server_tool_use={"web_search_requests": 2})])
         self.assertIn("2 web searches, charged apart", some)
 
-    def test_G7_6_the_plan_and_the_first_start_are_plain_facts_and_older_records_are_said_gone(self):
+    def test_G7_6_the_plan_and_the_first_start_are_plain_facts_and_older_records_are_said_as_read(self):
         first = T0 - 200 * 86400
         account = {"answer": d.VALUE, "at": T0, "why": "", "value": {
             "plan": {"answer": d.VALUE, "value": "Max", "why": "", "at": T0},
             "first_start": {"answer": d.VALUE, "value": first, "why": "", "at": T0}}}
         full = self.text("full", [reply(T0, "a", inp=M)], account)
         self.assertIn(f"plan Max · first start {day(first)}", full)
-        self.assertIn(f"Claude Code was first started here on {day(first)}; records older than {day(T0)} are no "
-                      "longer on this machine", full)
+        self.assertIn(f"Claude Code was first started here on {day(first)}; this dashboard found no record older "
+                      f"than {day(T0)} on this machine", full)
+        self.assertNotIn("no longer", full)
         self.assertNotIn("%", [x for x in full.split("\n") if "plan Max" in x][0])  # no plan arithmetic
+
+    def test_G7_6_while_history_waits_every_figure_says_still_counting_and_no_average_or_older_sentence(self):
+        d.USAGE_BYTES_PER_RUN, kept = 4000, d.USAGE_BYTES_PER_RUN
+        self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", kept)
+        first = T0 - 200 * 86400
+        account = {"answer": d.VALUE, "at": T0, "why": "", "value": {
+            "plan": {"answer": d.VALUE, "value": "Max", "why": "", "at": T0},
+            "first_start": {"answer": d.VALUE, "value": first, "why": "", "at": T0}}}
+        for i in range(12):
+            self.transcript("-home-me-work", f"sid-{i}", [reply(T0 + 86400 + i, f"r{i}-{k}", inp=M) for k in range(4)])
+        now = T0 + 86400 + 60
+        fuel = d.read_usage(self.root, ME, self.state, now).as_dict()
+        self.assertGreater(fuel["value"]["behind_bytes"], 0)
+        for size in ("compact", "full"):
+            text = "\n".join(d.draw(self.snap(fuel, account), size, 400, now + 2))
+            line = [x for x in text.split("\n") if x.startswith("Cost")][0]
+            self.assertRegex(line, r"today \$[0-9.,]+ \(still counting\)")
+            self.assertRegex(line, r"the oldest record this dashboard has read: \$[0-9.,]+ \(still counting\)")
+            self.assertNotIn("on average", text)
+            self.assertNotIn("this dashboard found no record older", text)
+        while fuel["value"]["behind_bytes"]:
+            now += 1
+            fuel = d.read_usage(self.root, ME, self.state, now).as_dict()
+        text = "\n".join(d.draw(self.snap(fuel, account), "full", 400, now + 2))
+        self.assertNotIn("still counting", text)
+        self.assertIn("a month on average", text)
+        self.assertIn(f"Claude Code was first started here on {day(first)}; this dashboard found no record older "
+                      f"than {day(T0 + 86400)} on this machine", text)
+
+    def test_G7_6_the_full_size_says_once_that_the_figures_are_not_a_bill(self):
+        recs = [reply(T0 + 86400, "a", inp=M)]
+        full = self.text("full", recs)
+        sentence = ("These figures are list prices times the tokens counted on this machine. They are not a bill; "
+                    "a subscription plan is billed differently.")
+        self.assertEqual(full.count(sentence), 1)
+        self.setUp()
+        self.assertNotIn("not a bill", self.text("compact", recs))
+        for word in ("owe", "you pay", "charged to you"):
+            self.assertNotIn(word, full.lower())
 
     def test_G7_6_a_cost_that_could_not_be_read_is_said_and_the_tokens_stay(self):
         bad = os.path.join(tempfile.mkdtemp(), "prices.json")

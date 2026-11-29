@@ -330,7 +330,7 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command"
+      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command; and, in the same sighting, today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides this sighting, no sitting of its own)"
     },
     {
       "id": "D20",
@@ -959,16 +959,20 @@
         "test_G7_6_every_figure_is_said_at_api_rates_with_the_tables_date",
         "test_G7_6_at_least_and_what_has_no_price_are_said",
         "test_G7_6_web_searches_are_said_only_when_there_were_some",
-        "test_G7_6_the_plan_and_the_first_start_are_plain_facts_and_older_records_are_said_gone",
+        "test_G7_6_the_plan_and_the_first_start_are_plain_facts_and_older_records_are_said_as_read",
         "test_G7_6_a_cost_that_could_not_be_read_is_said_and_the_tokens_stay",
-        "test_G7_6_an_id_the_table_lacks_is_never_matched_by_its_beginning"
+        "test_G7_6_an_id_the_table_lacks_is_never_matched_by_its_beginning",
+        "test_G7_6_a_table_that_does_not_read_never_throws_the_index_away",
+        "test_G7_6_while_history_waits_every_figure_says_still_counting_and_no_average_or_older_sentence",
+        "test_G7_6_the_full_size_says_once_that_the_figures_are_not_a_bill",
+        "test_G7_6_a_reply_carrying_none_of_the_three_words_is_priced_as_standard"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": ""
+      "proof_owed": "a real sighting, in the signed-in sighting of row D19: today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides D19, no sitting of its own)"
     }
   ],
   "declined": []
