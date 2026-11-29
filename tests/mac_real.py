@@ -31,14 +31,20 @@ def shape(v):
 def name_control(need, root, uid):
     """G5.8's control, at the machine's own root only: one child of the check's own, /bin/sleep by its fixed path with a
     first argument of the check's own making; the made word must be in no group the reader returns and sleep among
-    them. One more start of ps by the check, for that one id, prints whether comm showed the made word (yes or no)."""
+    them. The reader keeps only the busiest TOP_PROGRAMS groups and counts the rest, and an idle sleep can fall past
+    them: for this one read the check lifts that cap, so every group is looked at; the tool is not changed. One more
+    start of ps by the check, for that one id, prints whether comm showed the made word (yes or no)."""
     import tempfile
     made = "wmdmadename"
     child = subprocess.Popen([made, "30"], executable="/bin/sleep", stdin=subprocess.DEVNULL,
                              stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
     try:
         time.sleep(0.3)
-        p, _ = d.mac_processes(root, uid, time.time())
+        cap, d.TOP_PROGRAMS = d.TOP_PROGRAMS, 10 ** 6
+        try:
+            p, _ = d.mac_processes(root, uid, time.time())
+        finally:
+            d.TOP_PROGRAMS = cap
         r = subprocess.run(["/bin/ps", "-o", "comm=", "-p", str(child.pid)], stdin=subprocess.DEVNULL,
                            stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10, env=dict(os.environ, LC_ALL="C"))
     finally:
@@ -46,7 +52,7 @@ def name_control(need, root, uid):
         child.wait()
     names = [g["program"] for g in p.value["mine"]] + list(p.value["others"]["by_program"]) if p.kind == d.VALUE else []
     print(f"  name control: the check's own /bin/sleep with a made first argument: the made word in the reader's "
-          f"groups: {'yes' if made in names else 'no'}; sleep among them: {'yes' if 'sleep' in names else 'no'}; "
+          f"{len(names)} groups, the cap lifted: {'yes' if made in names else 'no'}; sleep among them: {'yes' if 'sleep' in names else 'no'}; "
           f"ps's comm for that id showed the made word: {'yes' if made in r.stdout.decode('utf-8', 'replace') else 'no'}"
           f" (exit {r.returncode})")
     need(p.kind == d.VALUE and made not in names and "sleep" in names,
