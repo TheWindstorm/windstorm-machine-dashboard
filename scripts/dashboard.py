@@ -558,10 +558,9 @@ MAC_ASKS = {
     "netstat": ("/usr/sbin/netstat", ("-ib",)),
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
-    "top": ("/usr/bin/top", ("-l", "2", "-n", "0", "-s", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),
 }
-MAC_BUSY = "iostat"  # G3.17: chosen after both are measured on a Mac (the maintainer's ruling of 2026-11-29)
+MAC_BUSY = "iostat"  # G3.17: the one that answered in time on both hosted images
 
 
 def mac_ask(root, key):
@@ -812,19 +811,11 @@ def mac_net_counters(root, said=None):
     return Answer(VALUE, {n: (i, o) for n, _, i, o in rows})
 
 
-def mac_busy(root, which=None):
-    """G3.17: CPU busy, total only, from iostat's second report or top's second sample (each waits about a second).
-    Per core is not read."""
-    import re
-    which = which or MAC_BUSY
-    a = mac_ask(root, which)
+def mac_busy(root):
+    """G3.17: CPU busy, total only, from iostat's second report (it waits about a second). Per core is not read."""
+    a = mac_ask(root, MAC_BUSY)
     if a.kind != VALUE:
         return a
-    if which == "top":
-        idle = re.findall(r"CPU usage: .*?([\d.]+)% idle", a.value)
-        if len(idle) < 2:
-            return Answer(UNREADABLE, why="top: no second sample")
-        return Answer(VALUE, {"total": round(100.0 - float(idle[-1]), 1), "cores": []})
     lines = [x.split() for x in a.value.split("\n") if x.strip()]
     head = next((i for i, f in enumerate(lines) if "id" in f and "us" in f), None)
     if head is None or len(lines) < head + 3:

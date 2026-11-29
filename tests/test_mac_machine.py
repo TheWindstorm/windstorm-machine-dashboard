@@ -28,7 +28,6 @@ PINNED_MAC = {
     "netstat": ("/usr/sbin/netstat", ("-ib",)),
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
-    "top": ("/usr/bin/top", ("-l", "2", "-n", "0", "-s", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),
 }
 SECRET = "PLANTED-NAME-Q7"  # stands for a host name, a serial, an address or a volume's name: never in any answer
@@ -80,18 +79,6 @@ IOSTAT = """              cpu    load average
      7  4 89  1.50 2.25 3.00
     20 10 70  1.50 2.25 3.00
 """
-TOP = """Processes: 512 total, 3 running, 509 sleeping, 2000 threads
-2026/11/29 03:00:00
-Load Avg: 1.50, 2.25, 3.00
-CPU usage: 9.50% user, 4.50% sys, 86.0% idle
-Processes: 512 total, 3 running, 509 sleeping, 2000 threads
-2026/11/29 03:00:01
-Load Avg: 1.50, 2.25, 3.00
-CPU usage: 25.25% user, 12.25% sys, 62.50% idle
-PhysMem: 15G used (2G wired, 1G compressor), 900M unused.
-"""
-
-
 class PlantedMac(unittest.TestCase):
     """A root of the test's own with a stand-in at each fixed path: it logs its arguments and prints as told."""
 
@@ -152,11 +139,12 @@ class Asks(PlantedMac):
     def test_G3_11_a_mac_program_is_asked_only_by_its_fixed_path_and_list(self):
         self.assertEqual({k: (p, tuple(a)) for k, (p, a) in d.MAC_ASKS.items()}, PINNED_MAC)
         self.laptop()
-        self.program("/usr/bin/top", TOP)
+        self.program("/usr/bin/top", "Processes: 1 total\n")
         self.collect()
         asked = self.asked()
-        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("top", "therm")}
-        self.assertEqual(set(asked), want, "each list once, by its fixed path; top only when it is the one chosen")
+        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("therm",)}
+        self.assertEqual(set(asked), want, "each list once, by its fixed path")
+        self.assertFalse([x for x in asked if x.startswith("/usr/bin/top")], "top is never started")
         self.assertEqual(len(asked), len(want))
         self.assertEqual(d.mac_ask(self.root, "no-such").kind, d.UNREADABLE)  # a list the tool does not hold starts nothing
         self.assertEqual(len(self.asked()), len(want))
@@ -292,13 +280,13 @@ class Machine(PlantedMac):
                                        "0:00 remaining present: true\n")
         self.assertEqual(self.collect()["power"].value["mains"], True)
 
-    def test_G3_17_mac_busy_total_from_iostat_or_top_and_no_per_core(self):
+    def test_G3_17_mac_busy_total_from_iostat_and_no_per_core(self):
         self.laptop()
         rows = self.collect()
         self.assertEqual(rows["cpu_busy"].value, {"total": 30.0, "cores": []})
         self.assertEqual(d.MAC_BUSY, "iostat")
-        self.program("/usr/bin/top", TOP)
-        self.assertEqual(d.mac_busy(self.root, "top").value, {"total": 37.5, "cores": []})
+        self.assertFalse(hasattr(d, "MAC_TOP"))
+        self.assertNotIn("top", d.MAC_ASKS)
         self.program("/usr/sbin/iostat", "nothing like it\n")
         b = self.collect()["cpu_busy"]
         self.assertEqual((b.kind, b.why), (d.UNREADABLE, "iostat: no idle column"))

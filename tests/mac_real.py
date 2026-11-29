@@ -74,12 +74,11 @@ def main():
     need(th is not None and set(th) == {"thermal_level", "performance_level", "speed_limit"},
          "thermal: pmset's state read in one of its forms")
     need(heat["macmon"].kind == d.VALUE, "macmon: looked at its fixed places")
-    for which in ("iostat", "top"):  # G3.17: both measured, each said with its time
-        t = time.monotonic()
-        b = d.mac_busy("/", which)
-        took = time.monotonic() - t
-        print(f"  busy by {which}: {b.kind}{' (' + b.why + ')' if b.why else ''}; {took:.2f} s")
-        need(b.kind == d.VALUE and 0 <= b.value["total"] <= 100, f"busy by {which}: a total from 0 to 100")
+    t = time.monotonic()  # G3.17: iostat, measured with its time
+    b = d.mac_busy("/")
+    took = time.monotonic() - t
+    print(f"  busy by iostat: {b.kind}{' (' + b.why + ')' if b.why else ''}; {took:.2f} s")
+    need(b.kind == d.VALUE and 0 <= b.value["total"] <= 100, "busy by iostat: a total from 0 to 100")
     for b in bad:
         print("NOT GREEN: " + b)
     if bad:
