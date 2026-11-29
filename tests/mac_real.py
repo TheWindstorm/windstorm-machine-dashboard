@@ -65,6 +65,15 @@ def main():
     need(rows["links"].kind in (d.VALUE, d.NOT_PRESENT), "links: a value or not present")
     need(rows["power"].kind in (d.VALUE, d.NOT_PRESENT), "power: a value or not present")
     need(busy and 0 <= busy["total"] <= 100 and busy["cores"] == [], "cpu_busy: a total from 0 to 100")
+    import tempfile
+    heat = d.collect_heat("/", tempfile.mkdtemp(), time.time(), {}, platform="darwin")
+    for k in sorted(heat):
+        a = heat[k]
+        print(f"  heat row {k}: {a.kind}{' (' + a.why + ')' if a.why else ''}; {shape(a.value)}")
+    th = heat["thermal"].value if heat["thermal"].kind == d.VALUE else None
+    need(th is not None and set(th) == {"thermal_level", "performance_level", "speed_limit"},
+         "thermal: pmset's state read in one of its forms")
+    need(heat["macmon"].kind == d.VALUE, "macmon: looked at its fixed places")
     for which in ("iostat", "top"):  # G3.17: both measured, each said with its time
         t = time.monotonic()
         b = d.mac_busy("/", which)
@@ -75,7 +84,7 @@ def main():
         print("NOT GREEN: " + b)
     if bad:
         return 1
-    print(f"mac_real: {len(d.MAC_ASKS)} lists asked by their fixed paths; the Machine panel's rows hold their shapes")
+    print(f"mac_real: {len(d.MAC_ASKS)} lists asked by their fixed paths; the Machine and Heat rows hold their shapes")
     return 0
 
 

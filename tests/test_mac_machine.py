@@ -1,4 +1,4 @@
-"""G3.11 to G3.17: the Machine panel's reads on a Mac, each from a stand-in program of the test's own, planted at its
+"""G3.11 to G3.17 and G4.5: the Machine and Heat panels' reads on a Mac, each from a stand-in program of the test's own, planted at its
 fixed path under a temporary root (G1.6). No test here starts a program of the machine it runs on."""
 import ast
 import os
@@ -29,6 +29,7 @@ PINNED_MAC = {
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "top": ("/usr/bin/top", ("-l", "2", "-n", "0", "-s", "1")),
+    "therm": ("/usr/bin/pmset", ("-g", "therm")),
 }
 SECRET = "PLANTED-NAME-Q7"  # stands for a host name, a serial, an address or a volume's name: never in any answer
 
@@ -154,7 +155,7 @@ class Asks(PlantedMac):
         self.program("/usr/bin/top", TOP)
         self.collect()
         asked = self.asked()
-        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k != "top"}
+        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("top", "therm")}
         self.assertEqual(set(asked), want, "each list once, by its fixed path; top only when it is the one chosen")
         self.assertEqual(len(asked), len(want))
         self.assertEqual(d.mac_ask(self.root, "no-such").kind, d.UNREADABLE)  # a list the tool does not hold starts nothing
@@ -308,6 +309,74 @@ class Machine(PlantedMac):
         for k in ("identity", "cpu", "memory", "filesystems", "links", "power", "cpu_busy"):
             self.assertIn(rows[k].kind, (d.NOT_PRESENT, d.UNREADABLE), k)
         self.assertEqual(rows["power"].why, "no /usr/bin/pmset on this Mac")
+
+
+THERM_NONE = ("Note: No thermal warning level has been recorded\nNote: No performance warning level has been recorded\n"
+              "Note: No CPU power status has been recorded\n")
+THERM_SET = ("Thermal warning level set to 2.\nPerformance warning level set to 0.\nCPU Power notify\n"
+             "\tCPU_Scheduler_Limit \t= 100\n\tCPU_Available_CPUs \t= 10\n\tCPU_Speed_Limit \t= 70\n")
+
+
+class Heat(PlantedMac):
+    def heat(self, path=""):
+        return d.collect_heat(self.root, tempfile.mkdtemp(), T0, {}, platform="darwin", path=path)
+
+    def test_G4_5_a_mac_without_macmon_shows_the_thermal_state_and_one_line(self):
+        self.laptop()
+        self.program("/usr/bin/pmset", PMSET_LAPTOP)
+        therm = os.path.join(self.root, "therm.txt")
+        with open(therm, "w") as f:
+            f.write(THERM_SET)
+        with open(os.path.join(self.root, "usr/bin/pmset"), "w") as f:
+            f.write(f'#!/bin/sh\necho "/usr/bin/pmset $*" >> "{self.calls}"\n'
+                    f'if [ "$2" = therm ]; then cat "{therm}"; else printf "%s" "{PMSET_DESKTOP}"; fi\n')
+        h = self.heat(path=tempfile.mkdtemp())
+        self.assertEqual(h["thermal"].value, {"thermal_level": 2, "performance_level": 0, "speed_limit": 70})
+        self.assertEqual(h["macmon"].value, {"here": False})
+        for k in ("temperatures", "drives", "zones", "fans", "throttling"):
+            self.assertEqual(h[k].kind, d.NOT_PRESENT, k)
+        self.assertIn("/usr/bin/pmset -g therm", self.asked())
+        snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                "panels": {"machine": {}, "heat": {k: v.as_dict() for k, v in h.items()}}}
+        full = "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2))
+        self.assertIn("thermal warning level 2", full)
+        self.assertIn("CPU speed limited to 70%", full)
+        self.assertEqual(full.count("macmon"), 1, full)
+        self.assertIn(d.MACMON_SAID, full)
+        self.assertIn("its own page says it needs no admin rights", d.MACMON_SAID)
+        for word in ("brew", "install macmon", "sudo", "curl"):
+            self.assertNotIn(word, d.MACMON_SAID)  # it names a choice, never a command
+        compact = "\n".join(d.draw(snap, size="compact", width=120, now=T0 + 2))
+        self.assertIn("thermal warning level 2", compact)
+        self.assertNotIn("macmon", compact)
+        self.assertEqual(d.MACMON_PLACES, ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon"))
+        b = tempfile.mkdtemp()  # macmon first on the PATH only: never looked for there
+        with open(os.path.join(b, "macmon"), "w") as f:
+            f.write(f'#!/bin/sh\necho "macmon $*" >> "{self.calls}"\n')
+        os.chmod(os.path.join(b, "macmon"), 0o755)
+        self.assertEqual(self.heat(path=b)["macmon"].value, {"here": False})
+        # macmon at one of its fixed places: looked at, never started; this version says it does not read it yet
+        self.program("/usr/local/bin/macmon", "")
+        h = self.heat(path=b)
+        self.assertEqual(h["macmon"].value, {"here": True})
+        self.assertEqual(h["temperatures"].why, "macmon is here; this version does not read it yet")
+        self.assertFalse([c for c in self.asked() if c.startswith("macmon")], "macmon is never started")
+        snap["panels"]["heat"] = {k: v.as_dict() for k, v in h.items()}
+        self.assertNotIn(d.MACMON_SAID, "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2)))
+
+    def test_G4_5_the_thermal_state_in_its_forms_and_a_level_that_is_no_number(self):
+        self.program("/usr/bin/pmset", THERM_NONE)
+        self.assertEqual(d.mac_thermal(self.root).value,
+                         {"thermal_level": None, "performance_level": None, "speed_limit": None})
+        self.program("/usr/bin/pmset", "Thermal warning level set to many.\n")
+        t = d.mac_thermal(self.root)
+        self.assertEqual((t.kind, t.why), (d.UNREADABLE, "pmset: no thermal state in its words"))
+        self.program("/usr/bin/pmset", "something else entirely\n")
+        self.assertEqual(d.mac_thermal(self.root).kind, d.UNREADABLE)
+        snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                "panels": {"machine": {}, "heat": {"thermal": d.Answer(d.VALUE, {"thermal_level": None,
+                           "performance_level": None, "speed_limit": None}).as_dict()}}}
+        self.assertIn("no thermal warning recorded", "\n".join(d.draw(snap, size="compact", width=120, now=T0 + 2)))
 
 
 class View(PlantedMac):

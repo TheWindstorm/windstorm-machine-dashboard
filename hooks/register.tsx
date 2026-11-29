@@ -324,33 +324,40 @@ function macStart(found: Found | null, tools: string | null): string | null {
 function readAgain(lastAt: number, now: number): boolean {
   return now - lastAt >= MAC_READ_AGAIN_S || now < lastAt
 }
-// macfence:end
 
-let pyKept: string | null | undefined // G10.17: the start's first element; undefined: not read yet; null: held
+let pyKept: string | null | undefined // the start's first element; undefined: not read yet; null: held
 let pyReadAt = -Infinity
-async function look($: EngineInterface, path: string): Promise<Look> {
+let pyFound: Found | null | undefined // the walk's answer, kept while a start is named; walked again only while held
+let pyMac: boolean | undefined
+function look($: EngineInterface, path: string): Promise<Look> {
   return $.fs.stat(path, { resolve: true }).then(
     st => ({ kind: st.kind, realPath: st.realPath ?? null, error: null }),
-    (no: unknown) => ({ kind: null, realPath: null, error: String((no as Error)?.message ?? no) }))
+    no => ({ kind: null, realPath: null, error: String(no?.message ?? no) }))
 }
 
 async function pythonHere($: EngineInterface, now: number): Promise<string | null> {
-  if (pyKept !== undefined && (pyKept !== null || !readAgain(pyReadAt, now))) return pyKept
-  const { platform } = await $.session.info()
-  if (platform !== 'macos') return (pyKept = 'python3') // Linux: the line as it is
-  pyReadAt = now
-  const entries = pathEntries((await $.env.get('PATH')) ?? null)
-  const looks: Look[] = []
-  for (const entry of entries) { // in order, and no further than the first python3 there
-    const l = await look($, pythonIn(entry))
-    looks.push(l)
-    if (lookWord(l, 'file') === 'there') break
+  if (pyKept === null && !readAgain(pyReadAt, now)) return null
+  if (pyMac === undefined) pyMac = (await $.session.info()).platform === 'macos'
+  if (!pyMac) return (pyKept = 'python3') // Linux: the line as it is
+  if (pyFound === undefined || pyKept === null) { // the walk: at the first start, and again only while held
+    pyReadAt = now
+    const entries = pathEntries((await $.env.get('PATH')) ?? null)
+    const looks: Look[] = []
+    for (const entry of entries) { // in order, and no further than the first python3 there
+      const l = await look($, pythonIn(entry))
+      looks.push(l)
+      if (lookWord(l, 'file') === 'there') break
+    }
+    pyFound = firstPython(entries, looks)
   }
-  const found = firstPython(entries, looks)
-  const tools = found !== null && found.lands === APPLE_PYTHON
+  // the tools read comes before EVERY start of Apple's python3: it is never kept from an earlier start
+  const tools = pyFound !== null && pyFound.lands === APPLE_PYTHON
     ? toolsWord(await look($, TOOLS_LINK), await look($, TOOLS_PYTHON)) : null
-  return (pyKept = macStart(found, tools))
+  pyKept = macStart(pyFound, tools)
+  if (pyKept === null) pyReadAt = now
+  return pyKept
 }
+// macfence:end
 
 let heldBand = '' // what the band draws now, as text: a look that finds the same writes nothing
 let heldPane = '' // and the pane

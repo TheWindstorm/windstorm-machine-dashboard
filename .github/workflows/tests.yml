@@ -40,5 +40,12 @@ jobs:
     runs-on: macos-15
     steps:
       - uses: actions/checkout@v4
-      - name: Every list the tool asks on a Mac, by its fixed path, and the Machine panel's rows (G14.7)
+      - name: Every list the tool asks on a Mac, by its fixed path, and the Mac panels' rows (G14.7, Apple silicon)
+        run: /usr/bin/python3 -I tests/mac_real.py
+  mac-intel:
+    # G14.7: the same script on an Intel Mac, where the performance levels are not listed
+    runs-on: macos-15-intel
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every list the tool asks on a Mac, by its fixed path, and the Mac panels' rows (G14.7, Intel)
         run: /usr/bin/python3 -I tests/mac_real.py

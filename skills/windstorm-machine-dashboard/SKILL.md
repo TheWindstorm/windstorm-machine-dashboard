@@ -8,8 +8,9 @@ description: Help for the Windstorm Machine Dashboard's band and pane in Claude 
 ## On a Mac, before any python3 line here
 
 On a Mac, before the first `python3` line of this text in a session, run this one line, as it is. It is made of the
-shell's own `command -v` and file tests, so it starts no program:
-`p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ]; then echo no-tools; else echo ok; fi`
+shell's own `case`, `command -v` and file tests, so it starts no program, and it prints `ok` on a system that is not a
+Mac:
+`case "${OSTYPE:-darwin}" in darwin*) p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ]; then echo no-tools; else echo ok; fi;; *) echo ok;; esac`
 If it says `ok`, go on. If it says `none` or `no-tools`, run no `python3` line: answer as under "Why is the machine
 dashboard waiting for Python?" below. Wherever python3 itself answers with words about a licence or an install,
 stop, give the person those words, and run nothing for it.
@@ -55,10 +56,16 @@ session's PATH is Apple's own and Apple's developer tools are not there, or coul
 python3 on the PATH at all. The dashboard then starts nothing. When the person asks that:
 
 1. Run the Mac line above and say which word it printed.
-2. Tell the person the two ways, and that either one is theirs to choose: Apple's developer tools (Apple's installer
-   shows a licence, which is the person's own to accept), or another Python 3.9 or newer first on the PATH. Run
-   nothing for either: no installer, no package manager, no download.
-3. Say that once one of them is in place the band starts again by itself within five minutes, or in a new session.
+2. If it printed `none` or `no-tools`: tell the person the two ways, and that either one is theirs to choose: Apple's
+   developer tools (installing them is the person's own step, and any licence or agreement its installer shows is
+   theirs to accept), or another Python 3.9 or newer first on the PATH. Run nothing for either: no installer, no
+   package manager, no download.
+3. Say which way comes back by itself: Apple's developer tools, or a Python put into a folder already on this
+   session's PATH, within five minutes; a changed PATH only in a new session (a running session's PATH does not
+   change).
+4. If it printed `ok`: nothing needs to be added. This shell finds a python3 that the dashboard's own read did not.
+   The one next step is a new Claude Code session started from a shell where this line says `ok`; if the band says
+   it there too, it is a fault of the dashboard to report, with the word the line printed. Run nothing for it.
 
 ## Taking the machine dashboard off
 

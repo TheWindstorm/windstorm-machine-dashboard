@@ -111,8 +111,9 @@ class Mod(unittest.TestCase):
         self.assertEqual(line.groups(), ("[exe, '-I', collectorFile($), 'collect']",
                                          "[exe, '-I', collectorFile($), 'collect', '--if-made']"))
         # its first element: python3 by name on Linux, as before; on a Mac the file the fence judged (G10.17)
-        self.assertIn("if (platform !== 'macos') return (pyKept = 'python3')", self.code)
-        self.assertEqual(re.findall(r"pyKept = ([^)\n]+)\)", self.code), ["'python3'", "macStart(found, tools"])
+        self.assertIn("if (pyMac === undefined) pyMac = (await $.session.info()).platform === 'macos'", self.code)
+        self.assertIn("if (!pyMac) return (pyKept = 'python3')", self.code)  # Linux: python3 by name, as it was
+        self.assertEqual(re.findall(r"pyKept = ([^)\n]+)\)", self.code), ["'python3'", "macStart(pyFound, tools"])
         self.assertRegex(self.code, r"function collectorFile\(\$: EngineInterface\): string \{\s*"
                                     r"return `\$\{\$\.plugin\.root\}/scripts/dashboard\.py`\s*\}")
         self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))  # the command it names exists
@@ -256,6 +257,10 @@ class Mod(unittest.TestCase):
             self.assertIn(words, skill)
         # no install line: no command of the text installs anything (the words may name Apple's installer, G10.17)
         self.assertEqual([c for c in re.findall(r"`([^`]*)`", skill.lower()) if re.search(r"\binstall\b", c)], [])
+        # and in the prose: the bare word once only, in the stop sentence for python3's own words (a new install
+        # sentence in plain words turns this red)
+        self.assertEqual(len(re.findall(r"\binstall\b", skill.lower())), 1)
+        self.assertIn("words about a licence or an install", skill)
 
     def test_G10_15_the_question_is_shown_whole_or_not_at_all(self):
         said, question = stuck_said(self.code), re.search(r'"[^"]+"', stuck_said(self.code)).group(0)
@@ -508,7 +513,30 @@ out.wrapperLandsOnApple = macStart(firstPython(["/h/bin"], [L("file", "/usr/bin/
 out.unreadPassedOver = firstPython(["/a", "/b"], [EACCES, L("file", "/b/python3")])
 out.none = [macStart(firstPython(["/a"], [ENOENT]), null), macStart(firstPython([], []), null)]
 out.again = [readAgain(0, 299), readAgain(0, 300), readAgain(100, 50)]
-console.log(JSON.stringify(out))
+// the module's own start decision, against a planted engine whose answers change between starts (stats counted)
+const files = {}, CLT = "/Library/Developer/CommandLineTools/usr/bin/python3"
+let stats = 0
+const planted = {
+  session: { info: async () => ({ platform: "macos" }) },
+  env: { get: async k => (k === "PATH" ? "/usr/bin" : null) },
+  fs: { stat: async path => { stats++; const f = files[path]; if (!f) throw new Error(`stat '${path}' failed: ENOENT`); return f } },
+}
+files["/usr/bin/python3"] = { kind: "file", realPath: "/usr/bin/python3" }
+files[CLT] = { kind: "file", realPath: CLT }
+;(async () => {
+  const seq = []
+  const at = async t => { const b = stats; const r = await pythonHere(planted, t); seq.push([t, r, stats - b]) }
+  await at(0)          // the walk (1 read) and the tools read (2): Apple's, with its tools
+  delete files[CLT]    // the tools taken away, as in a repair
+  await at(20)         // the tools read again before this start: no, so held
+  await at(60)         // held: no read before 5 minutes have passed
+  files[CLT] = { kind: "file", realPath: CLT }
+  await at(200)        // put back, still inside the 5 minutes: held, no read
+  await at(320)        // read again: the walk and the tools read
+  await at(330)        // the next start of Apple's: the tools read again (2), the walk kept
+  out.sequence = seq
+  console.log(JSON.stringify(out))
+})()
 """
 
 
@@ -521,7 +549,9 @@ class MacFence(unittest.TestCase):
         text = source()
         block = text[text.index("// macfence:start"):text.index("// macfence:end")]
         block = re.sub(r"^type .*$", "", block, flags=re.M)
-        block = re.sub(r":\s*(Found \| null|string \| null|Look\[\]|Look|string\[\]|string|number|boolean)(?=[\s,)=;{])", "", block)
+        block = re.sub(r":\s*(Found \| null \| undefined|string \| null \| undefined|boolean \| undefined|EngineInterface|"
+                       r"Promise<string \| null>|Promise<Look>|Found \| null|string \| null|Look\[\]|Look|string\[\]|string|"
+                       r"number|boolean)(?=[\s,)=;{]|$)", "", block, flags=re.M)
         js = os.path.join(tempfile.mkdtemp(), "fence.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + MACFENCE_RUN)
@@ -550,6 +580,11 @@ class MacFence(unittest.TestCase):
         self.assertEqual(self.out["none"], [None, None])
         self.assertEqual(self.out["again"], [False, True, True])
 
+    def test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3(self):
+        self.assertEqual(self.out["sequence"], [[0, "/usr/bin/python3", 3], [20, None, 2], [60, None, 0],
+                                                [200, None, 0], [320, "/usr/bin/python3", 3],
+                                                [330, "/usr/bin/python3", 2]])
+
     def test_G10_17_held_is_no_failure_and_the_band_names_the_question(self):
         code = source()
         tick = code[code.index("async function tick("):code.index("// D: the pane opens")]
@@ -572,7 +607,12 @@ class MacFence(unittest.TestCase):
     def test_G10_17_the_skills_mac_line_starts_no_program(self):
         with open(SKILL, encoding="utf-8") as f:
             skill = f.read()
-        line = re.search(r"^`(p=\$\(command -v python3\);.*)`$", skill, re.M).group(1)
+        whole = re.search(r"^`(case .*)`$", skill, re.M).group(1)
+        # a Mac line by itself: on a system whose kind is not darwin it prints ok; where the shell's own variable is
+        # unset it reads as a Mac (the dialog the fence exists for is the worse harm)
+        head, tail = 'case "${OSTYPE:-darwin}" in darwin*) ', ";; *) echo ok;; esac"
+        self.assertTrue(whole.startswith(head) and whole.endswith(tail), whole)
+        line = whole[len(head):-len(tail)]
         # read, not run (running it would test this machine's own files): every simple command in it is one the shell
         # runs itself (`command`, `echo` and the test `[`), with the keywords between; no program is named to start
         words = [w.split()[0] for w in re.split(r"\$\(|\)|;|&&|\|\||\bthen\b|\belse\b|\belif\b|\bif\b|\bfi\b", line)
@@ -585,9 +625,16 @@ class MacFence(unittest.TestCase):
         self.assertEqual(re.findall(r"echo (\S+?);?(?= |$)", line), ["none", "no-tools", "ok"])
         s = skill[skill.index("## Why is the machine dashboard waiting for Python?"):skill.index("## Taking")]
         flat = " ".join(s.split())
-        for words in ("Apple's installer shows a licence, which is the person's own to accept",
-                      "another Python 3.9 or newer first on the PATH", "Run nothing for either"):
+        for words in ("installing them is the person's own step, and any licence or agreement its installer shows is "
+                      "theirs to accept", "another Python 3.9 or newer first on the PATH", "Run nothing for either",
+                      "If it printed `none` or `no-tools`", "If it printed `ok`: nothing needs to be added",
+                      "This shell finds a python3 that the dashboard's own read did not",
+                      "a new Claude Code session started from a shell where this line says `ok`",
+                      "a fault of the dashboard to report, with the word the line printed",
+                      "a Python put into a folder already on this session's PATH, within five minutes",
+                      "a changed PATH only in a new session"):
             self.assertIn(words, flat)
+        self.assertNotIn("shows a licence", flat)  # not seen: no screen was looked at
         self.assertIn("Wherever python3 itself answers with words about a licence or an install, stop",
                       " ".join(skill.split()))
 

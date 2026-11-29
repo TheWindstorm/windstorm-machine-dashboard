@@ -447,7 +447,7 @@ class Strand(unittest.TestCase):
         runs_on = re.findall(r"^\s*runs-on:\s*(.+?)\s*$", wf, re.M)
         self.assertTrue(runs_on, "no job in the workflow")
         for image in runs_on:
-            self.assertRegex(image, r"^(ubuntu-\d\d\.\d\d|macos-\d+)$", "a named standard image only")
+            self.assertRegex(image, r"^(ubuntu-\d\d\.\d\d|macos-\d+(-intel)?)$", "a named standard image only")
         self.assertIn('python: ["3.9", "3.13"]', wf)
         self.assertRegex(wf, r"(?m)^\s*run: python -I tests/run_all\.py\s*$")
         self.assertRegex(wf, r"(?m)^\s*pull_request:\s*$")
@@ -455,11 +455,16 @@ class Strand(unittest.TestCase):
 
     def test_G14_7_ci_has_a_macos_leg_on_apples_own_python(self):
         wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
-        job = re.search(r"(?ms)^  mac:\n(.*?)(?=^  \w|\Z)", wf)
-        self.assertTrue(job, "no mac job in the workflow")
-        self.assertRegex(job.group(1), r"(?m)^\s*runs-on: macos-\d+\s*$")
-        self.assertRegex(job.group(1), r"(?m)^\s*run: /usr/bin/python3 -I tests/mac_real\.py\s*$")
-        self.assertNotIn("setup-python", job.group(1), "Apple's own python3, never one the workflow brings")
+        images = []
+        for name in ("mac", "mac-intel"):  # Apple silicon and Intel: one job each, the same script (no third image)
+            job = re.search(rf"(?ms)^  {name}:\n(.*?)(?=^  \S|\Z)", wf)
+            self.assertTrue(job, f"no {name} job in the workflow")
+            images += re.findall(r"(?m)^\s*runs-on: (\S+)\s*$", job.group(1))
+            self.assertRegex(job.group(1), r"(?m)^\s*run: /usr/bin/python3 -I tests/mac_real\.py\s*$")
+            self.assertNotIn("setup-python", job.group(1), "Apple's own python3, never one the workflow brings")
+        self.assertEqual(images, ["macos-15", "macos-15-intel"])
+        self.assertEqual(len(re.findall(r"(?m)^\s*runs-on: macos", wf)), 2, "no third macOS image")
+        self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
         real = fread(os.path.join(TESTS, "mac_real.py"))
         self.assertIn("MAC_ASKS", real)  # every list the tool holds is asked there, by its fixed path
 

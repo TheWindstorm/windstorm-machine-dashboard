@@ -222,6 +222,18 @@ class Power(Planted):
                          {"batteries": [{"name": "BAT0", "percent": 81, "status": "Charging", "health": 90.0,
                                          "cycles": 312}], "mains": True})
 
+    def test_G3_8_a_charging_battery_is_drawn_charging(self):
+        for status, drawn in (("Charging", True), ("charging", True), ("Discharging", False), ("Full", False),
+                              ("discharging", False), ("charged", False), (None, False)):
+            power = d.Answer(d.VALUE, {"batteries": [{"name": "BAT0", "percent": 81, "status": status, "health": None,
+                                                      "cycles": None}], "mains": True}).as_dict()
+            snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": 1.0, "took_s": 0.05,
+                    "panels": {"machine": {"power": power}}}
+            for size in ("compact", "full"):
+                text = "\n".join(d.draw(snap, size=size, width=100, now=3.0))
+                self.assertIn("BAT0 81%", text)
+                self.assertEqual("BAT0 81% charging" in text, drawn, (status, size, text))
+
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run

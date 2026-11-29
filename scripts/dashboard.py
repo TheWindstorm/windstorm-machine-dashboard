@@ -559,6 +559,7 @@ MAC_ASKS = {
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "top": ("/usr/bin/top", ("-l", "2", "-n", "0", "-s", "1")),
+    "therm": ("/usr/bin/pmset", ("-g", "therm")),
 }
 MAC_BUSY = "iostat"  # G3.17: chosen after both are measured on a Mac (the maintainer's ruling of 2026-11-29)
 
@@ -624,8 +625,8 @@ def mac_machine_rows(root, now):
     """G3.12, G3.13, G3.16: the rows that come from sysctl, sw_vers, vm_stat and pmset."""
     import re
     rows = {}
-    a = mac_ask(root, "sysctl")
-    k = _mac_keys(a.value) if a.kind == VALUE else {}
+    a = fenced(mac_ask, root, "sysctl")
+    k = fenced(lambda: Answer(VALUE, _mac_keys(a.value)) if a.kind == VALUE else Answer(VALUE, {})).value or {}
 
     def from_sysctl(fn):
         if a.kind != VALUE:
@@ -834,11 +835,57 @@ def mac_busy(root, which=None):
     return Answer(VALUE, {"total": round(100.0 - int(last[col]), 1), "cores": []})
 
 
+def mac_thermal(root):
+    """G4.5: the system's own thermal state, from `pmset -g therm`: the thermal and performance warning levels it
+    recorded (None where it says it recorded none) and the CPU speed limit in percent where it gives one."""
+    import re
+    a = mac_ask(root, "therm")
+    if a.kind != VALUE:
+        return a
+    out, seen = {"thermal_level": None, "performance_level": None, "speed_limit": None}, False
+    for key, word in (("thermal_level", "thermal"), ("performance_level", "performance")):
+        if re.search(rf"No {word} warning level has been recorded", a.value, re.I):
+            seen = True
+            continue
+        m = re.search(rf"{word} warning level set to (\S+?)\.?\s*$", a.value, re.I | re.M)
+        if m:
+            if not m.group(1).isdigit():
+                return Answer(UNREADABLE, why="pmset: no thermal state in its words")
+            out[key], seen = int(m.group(1)), True
+    m = re.search(r"CPU_Speed_Limit\s*=\s*(\d+)", a.value)
+    if m:
+        out["speed_limit"], seen = int(m.group(1)), True
+    return Answer(VALUE, out) if seen else Answer(UNREADABLE, why="pmset: no thermal state in its words")
+
+
+MACMON_ITEMS = ("temperatures come from macmon, your own choice to have", "its own page says it needs no admin rights")
+MACMON_SAID = " · ".join(MACMON_ITEMS)  # G4.5: a choice named, never a command
+
+
+MACMON_PLACES = ("/opt/homebrew/bin/macmon", "/usr/local/bin/macmon")  # G4.5: looked at, never on the PATH
+
+
+def collect_heat(root, folder, now, rows, platform=None, path=None):
+    """G4: the Heat panel's rows. On a Mac (G4.5): the thermal state, and whether macmon is at one of its fixed
+    places under the root (looked at, never started); the rest is not present there in 0.1.0."""
+    if (platform or sys.platform) == "darwin":
+        here = any(os.path.isfile(os.path.join(root, p.lstrip("/"))) for p in MACMON_PLACES)
+        heat = {"thermal": fenced(mac_thermal, root), "macmon": Answer(VALUE, {"here": here}),
+                "temperatures": Answer(NOT_PRESENT, why="macmon is here; this version does not read it yet" if here
+                                       else "no macmon on this Mac")}
+        for k in ("drives", "zones", "fans", "throttling"):
+            heat[k] = Answer(NOT_PRESENT, why="not read on a Mac in 0.1.0")
+        rows.pop("throttling", None)
+        return heat
+    return {"temperatures": fenced(read_temperatures, root), "drives": fenced(read_drive_temperatures, root, folder, now),
+            "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
+
+
 def collect_mac_machine(root, saved, now):
     """G3 on a Mac: the same rows as on Linux, from the programs above; what is not read on a Mac says so."""
     rows = mac_machine_rows(root, now)
     rows["filesystems"] = fenced(mac_filesystems, root)
-    said = mac_ask(root, "netstat")  # once a run, for the links and their counters
+    said = fenced(mac_ask, root, "netstat")  # once a run, for the links and their counters
     rows["links"] = fenced(mac_links, root, said)
     rows["cpu_busy"] = fenced(mac_busy, root)
     for k, why in (("drives", "drives are not listed on a Mac in 0.1.0"),
@@ -2061,9 +2108,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                    if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
             if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
         usage = fenced(read_usage, root, os.getuid(), folder, now, running)
-        heat = {"temperatures": fenced(read_temperatures, root),
-                "drives": fenced(read_drive_temperatures, root, folder, now),
-                "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
+        try:
+            heat = collect_heat(root, folder, now, rows, path=path)
+        except Exception as e:  # noqa: BLE001  G2.9: the panel's failure is its row's answer, never the run's end
+            heat = {"temperatures": Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})")}
+            rows.pop("throttling", None)
         snap = {"tool": NAME, "version": VERSION, "format": FORMAT, "at": now,
                 "panels": {"machine": {k: a.as_dict() for k, a in rows.items()},
                            "heat": {k: a.as_dict() for k, a in heat.items()},
@@ -3098,7 +3147,8 @@ def _machine(m, dr, size):
     if power and power["answer"] == VALUE and power["value"]:
         v = power["value"]
         items = [f"{clean(b.get('name', 'battery'))} {_num(b.get('percent'))}%"
-                 + (" charging" if b.get("charging") else "") for b in v.get("batteries", [])]
+                 + (" charging" if str(b.get("status") or "").lower() == "charging" else "")  # G3.8: the reader's own word
+                 for b in v.get("batteries", [])]
         if v.get("mains") is not None:
             items.append("on mains" if v["mains"] else "on battery")
         dr.add("Power", items)
@@ -3140,6 +3190,16 @@ def _heat(h, dr, size):
         items.append(f"{clean(t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C {band} ({_BAND_WHOSE[whose]})")
     thr = _row(h, "throttling")
     tail = []
+    th = _row(h, "thermal")  # G4.5: a Mac's own thermal state
+    if th and th["answer"] == VALUE:
+        v = th["value"]
+        lv = [f"{w} warning level {v[k]}" for k, w in (("thermal_level", "thermal"), ("performance_level", "performance"))
+              if isinstance(v.get(k), int) and (v[k] or k == "thermal_level")]
+        tail += lv or ["no thermal warning recorded"]
+        if isinstance(v.get("speed_limit"), int) and v["speed_limit"] < 100:
+            tail.append(f"CPU speed limited to {v['speed_limit']}%")
+    elif th and th["answer"] == UNREADABLE:
+        tail.append(_said(th, full, "thermal state"))
     if thr and thr["answer"] == VALUE:
         tail.append("throttled since the last run" if thr["value"].get("throttled") else "not throttled since the last run")
     fans = _row(h, "fans")
@@ -3158,7 +3218,10 @@ def _heat(h, dr, size):
                 f" {clean(t.get('type', '?'))} at {_num(t.get('c'))} C" for t in z.get("trips", []))
                 for z in zones["value"] if z.get("answer") == VALUE])
         if tail:
-            dr.add("", tail)
+            dr.add("" if items else "Heat", tail)
+        mm = _row(h, "macmon")
+        if mm and mm["answer"] == VALUE and mm["value"].get("here") is False:
+            dr.add("", list(MACMON_ITEMS))
     elif items or tail:
         dr.add("Heat", items + tail)
 
