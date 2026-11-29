@@ -31,7 +31,7 @@ except ImportError:  # pragma: no cover
 
 sys.dont_write_bytecode = True
 
-VERSION = "0.0.0"
+VERSION = "0.1.0"
 
 VALUE, NOT_PRESENT, UNREADABLE = "value", "not present", "could not be read"
 READ_CAP = 1 << 20  # bytes: a longer file is could not be read, never parsed as if the first part were all of it

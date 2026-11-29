@@ -1,6 +1,6 @@
 ---
 name: windstorm-machine-dashboard
-description: 'Not released (0.0.0): not for installing; wait for the release tagged v0.1.0. Help for the Windstorm Machine Dashboard''s band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", when the band says "not on Windows yet", or when the person asks to take the machine dashboard off.'
+description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", when the band says "not on Windows yet", or when the person asks to take the machine dashboard off.
 ---
 
 # Windstorm Machine Dashboard

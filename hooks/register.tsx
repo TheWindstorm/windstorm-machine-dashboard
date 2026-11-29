@@ -25,7 +25,7 @@ const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, s
 const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
 const NEWER_EXIT = 6 // as the collector's own: a newer version of the tool is at work in the folder (G2.12)
 const OFF_EXIT = 5 // as the collector's own: collect --if-made found no state folder, so it was taken off (G13.2)
-const VERSION = '0.0.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
+const VERSION = '0.1.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
