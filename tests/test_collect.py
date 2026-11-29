@@ -5,6 +5,7 @@ import shutil
 import stat
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -621,6 +622,42 @@ class IfMade(unittest.TestCase):
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
+
+class Cost(unittest.TestCase):
+    """G2.6: one run on a planted machine of the stock guest's size (about 150 processes, most of other accounts; the
+    stock guest of 2026-11-28 listed 142) takes under one second of CPU, timed in this process. A run is one thread, so
+    its CPU is also the most it can hold one core; the bound is the claim's, far above the 0.03 s seen there."""
+    HZ, UPTIME = 100, 100000.0
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.folder = os.path.join(tempfile.mkdtemp(), "state")
+        put = Collector.put.__get__(self)
+        put("/proc/stat", "cpu  100 0 100 700 100 0 0 0\n" + "".join(f"cpu{i} 25 0 25 175 25 0 0 0\n" for i in range(4)))
+        put("/proc/uptime", f"{self.UPTIME} 1.0\n")
+        put("/proc/meminfo", "MemTotal: 8000000 kB\nMemFree: 4000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
+        put("/proc/loadavg", "0.10 0.20 0.30 1/150 999\n")
+        me = os.getuid()
+        for i in range(150):  # 24 of the person's own, the rest of 8 other accounts, as the stock guest listed
+            pid, uid = 1000 + i, me if i < 24 else me + 1 + i % 8
+            comm = ("claude", "python3", "tmux: server", "bash", "systemd", "sshd")[i % 6]
+            put(f"/proc/{pid}/status", f"Name:\t{comm}\nUmask:\t0022\nState:\tS\nUid:\t{uid}\t{uid}\t{uid}\t{uid}\n")
+            rest = ["S", 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 10 * i, i, 0, 0, 20, 0, 1, 0, int((self.UPTIME - 500) * self.HZ), 1000, 256]
+            put(f"/proc/{pid}/stat", f"{pid} ({comm}) " + " ".join(str(x) for x in rest) + "\n")
+            put(f"/proc/{pid}/cgroup", "0::/user.slice/user-1.slice/user@1.service/app.slice/x.scope\n")
+            os.makedirs(os.path.join(self.root, f"proc/{pid}/fd"), exist_ok=True)
+
+    def test_G2_6_one_run_costs_under_a_second_of_cpu(self):
+        for k, (force, word) in enumerate(((False, "written"), (True, "written"))):  # the first run, and one with readings kept
+            t = time.process_time()
+            self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10 * k, force=force), word)
+            cpu = time.process_time() - t
+            self.assertLess(cpu, 1.0, f"run {k + 1}: {cpu:.3f} s of CPU")
+        with open(os.path.join(self.folder, "snapshot.json")) as f:
+            procs = json.load(f)["panels"]["burning"]["processes"]
+        self.assertEqual(procs["answer"], d.VALUE)  # the planted machine was read whole, not skipped
 
 
 if __name__ == "__main__":
