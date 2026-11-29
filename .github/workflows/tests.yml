@@ -35,3 +35,10 @@ jobs:
           python-version: "3.8.18"
       - name: The tool's commands under a real Python 3.8 say its floor and make nothing (G13.1)
         run: python -I tests/floor_real.py
+  mac:
+    # G14.7: the Mac readers on a hosted Mac's real programs, run by Apple's own python3; shapes and counts only
+    runs-on: macos-15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Every list the tool asks on a Mac, by its fixed path, and the Machine panel's rows (G14.7)
+        run: /usr/bin/python3 -I tests/mac_real.py

@@ -544,6 +544,324 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
     return Answer(VALUE, out)
 
 
+# ---------------------------------------------------------------- G3.11 to G3.17 The Machine panel on a Mac
+
+# G3.11: each program by its fixed path, each list written out; nothing else on a Mac is started for panel 1.
+MAC_ASKS = {
+    "sysctl": ("/usr/sbin/sysctl", ("hw.model", "hw.memsize", "hw.logicalcpu", "machdep.cpu.brand_string",
+                                    "kern.osrelease", "kern.boottime", "kern.hv_vmm_present", "vm.loadavg",
+                                    "vm.swapusage", "kern.memorystatus_vm_pressure_level")),
+    "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu")),
+    "sw_vers": ("/usr/bin/sw_vers", ()),
+    "vm_stat": ("/usr/bin/vm_stat", ()),
+    "mount": ("/sbin/mount", ()),
+    "netstat": ("/usr/sbin/netstat", ("-ib",)),
+    "pmset": ("/usr/bin/pmset", ("-g", "batt")),
+    "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
+    "top": ("/usr/bin/top", ("-l", "2", "-n", "0", "-s", "1")),
+}
+MAC_BUSY = "iostat"  # G3.17: chosen after both are measured on a Mac (the maintainer's ruling of 2026-11-29)
+
+
+def mac_ask(root, key):
+    """G3.11: one of the lists above, by its fixed path under the root (G1.6), never looked for on the PATH. Its
+    standard input is closed and its standard error never read; LC_ALL=C; a time limit, and output over the cap is
+    not read. Its failure is named by the program and its exit alone: an error's words can carry the account's or
+    the Mac's name."""
+    if key not in MAC_ASKS:
+        return Answer(UNREADABLE, why="not one of the lists this tool asks; nothing was started")
+    path, args = MAC_ASKS[key]
+    name = os.path.basename(path)
+    exe = os.path.join(root, path.lstrip("/"))
+    if not os.path.isfile(exe):
+        return Answer(NOT_PRESENT, why=f"no {path} on this Mac")
+    env = dict(os.environ, LC_ALL="C")
+    env.pop("LANGUAGE", None)
+    try:
+        r = subprocess.run([exe] + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                           stderr=subprocess.DEVNULL, timeout=HELPER_TIMEOUT_S)
+    except subprocess.TimeoutExpired:
+        return Answer(UNREADABLE, why=f"{name} did not answer in {HELPER_TIMEOUT_S:g} s")
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"{name} could not be started ({e.errno})")
+    if len(r.stdout) > READ_CAP:
+        return Answer(UNREADABLE, why=f"{name}: more than 1 MiB of output, not read")
+    if r.returncode != 0:
+        return Answer(UNREADABLE, why=f"{name} exit {r.returncode}")
+    return Answer(VALUE, r.stdout.decode("utf-8", "replace"))
+
+
+def _mac_keys(text):
+    """`sysctl NAME...` prints "name: value" lines; a value may run over the rest of its line."""
+    out = {}
+    for line in text.split("\n"):
+        k, sep, v = line.partition(": ")
+        if sep and k and " " not in k:
+            out[k] = v.strip()
+    return out
+
+
+def _mac_int(v):
+    return int(v) if v is not None and v.strip().isdigit() else None
+
+
+def _mac_bytes(v):
+    """vm.swapusage's sizes: a number with K, M or G."""
+    mult = {"K": 2**10, "M": 2**20, "G": 2**30}
+    if not v or v[-1] not in mult:
+        return None
+    try:
+        return int(float(v[:-1]) * mult[v[-1]])
+    except ValueError:
+        return None
+
+
+_MAC_KIND = (("MacBook", "laptop"), ("iMac", "desktop"), ("Macmini", "desktop"), ("MacPro", "desktop"))
+_MAC_PRESSURE = {"1": "normal", "2": "warning", "4": "critical"}
+
+
+def mac_machine_rows(root, now):
+    """G3.12, G3.13, G3.16: the rows that come from sysctl, sw_vers, vm_stat and pmset."""
+    import re
+    rows = {}
+    a = mac_ask(root, "sysctl")
+    k = _mac_keys(a.value) if a.kind == VALUE else {}
+
+    def from_sysctl(fn):
+        if a.kind != VALUE:
+            return a
+        return fn()
+
+    def identity():
+        sw = mac_ask(root, "sw_vers")
+        if sw.kind != VALUE:
+            return sw
+        v = {}
+        for line in sw.value.split("\n"):
+            n, sep, x = line.partition(":")
+            if sep:
+                v[n.strip()] = x.strip()
+        if not v.get("ProductName") or not v.get("ProductVersion"):
+            return Answer(UNREADABLE, why="sw_vers: no name or version")
+        system = f"{v['ProductName']} {v['ProductVersion']}" + (f" ({v['BuildVersion']})" if v.get("BuildVersion") else "")
+        model = k.get("hw.model") or None
+        kind = next((w for p, w in _MAC_KIND if model and model.startswith(p)), None)
+        vmm = k.get("kern.hv_vmm_present")
+        return Answer(VALUE, {"system": system, "kernel": k.get("kern.osrelease") or None, "maker": None,
+                              "model": model, "kind": kind, "virtual": (vmm == "1") if vmm in ("0", "1") else None})
+    rows["identity"] = fenced(identity)
+
+    def uptime():
+        m = re.search(r"sec = (\d+), usec = (\d+)", k.get("kern.boottime", ""))
+        if not m:
+            return Answer(UNREADABLE, why="sysctl: no kern.boottime")
+        return Answer(VALUE, round(now - (int(m.group(1)) + int(m.group(2)) / 1e6), 3))
+    rows["uptime"] = fenced(from_sysctl, uptime)
+
+    def cpu():
+        logical = _mac_int(k.get("hw.logicalcpu"))
+        if not logical:
+            return Answer(UNREADABLE, why="sysctl: no hw.logicalcpu")
+        split = None
+        p = mac_ask(root, "perflevels")
+        if p.kind == VALUE:  # G3.1: only where the system lists both levels; never guessed from the count
+            pk = _mac_keys(p.value)
+            perf, eff = _mac_int(pk.get("hw.perflevel0.logicalcpu")), _mac_int(pk.get("hw.perflevel1.logicalcpu"))
+            if pk.get("hw.nperflevels") == "2" and perf and eff:
+                split = {"performance": perf, "efficiency": eff}
+        brand = k.get("machdep.cpu.brand_string")
+        return Answer(VALUE, {"models": [brand] if brand else [], "logical": logical, "split": split})
+    rows["cpu"] = fenced(from_sysctl, cpu)
+
+    def load():
+        m = re.fullmatch(r"\{ ([\d.]+) ([\d.]+) ([\d.]+) \}", k.get("vm.loadavg", ""))
+        if not m:
+            return Answer(UNREADABLE, why="sysctl: no vm.loadavg")
+        return Answer(VALUE, [float(x) for x in m.groups()])
+    rows["load"] = fenced(from_sysctl, load)
+
+    def memory():
+        total = _mac_int(k.get("hw.memsize"))
+        if not total:
+            return Answer(UNREADABLE, why="sysctl: no hw.memsize")
+        vm = mac_ask(root, "vm_stat")
+        if vm.kind != VALUE:
+            return vm
+        m = re.search(r"page size of (\d+) bytes", vm.value)
+        if not m:
+            return Answer(UNREADABLE, why="vm_stat: no page size")
+        pages = {}
+        for line in vm.value.split("\n"):
+            n, sep, x = line.partition(":")
+            x = x.strip().rstrip(".")
+            if sep and x.isdigit():
+                pages[n.strip()] = int(x)
+        if not all(w in pages for w in ("Pages free", "Pages inactive", "Pages speculative")):
+            return Answer(UNREADABLE, why="vm_stat: no free, inactive or speculative line")
+        avail = (pages["Pages free"] + pages["Pages inactive"] + pages["Pages speculative"]) * int(m.group(1))
+        out = {"total": total, "used": max(0, total - avail)}
+        sw = dict(re.findall(r"(total|used) = ([\d.]+[KMG])", k.get("vm.swapusage", "")))
+        st, su = _mac_bytes(sw.get("total")), _mac_bytes(sw.get("used"))
+        if st is not None and su is not None:
+            out["swap_total"], out["swap_used"] = st, su
+        return Answer(VALUE, out)
+    rows["memory"] = fenced(from_sysctl, memory)
+
+    def pressure():
+        n = k.get("kern.memorystatus_vm_pressure_level")
+        if n is None:
+            return Answer(NOT_PRESENT, why="sysctl: no pressure level")
+        if n not in _MAC_PRESSURE:
+            return Answer(UNREADABLE, why=f"sysctl: a pressure level of {clean(n)[:8]} is not one of the three")
+        return Answer(VALUE, {"level": _MAC_PRESSURE[n]})
+    rows["pressure"] = fenced(from_sysctl, pressure)
+    rows["power"] = fenced(mac_power, root)
+    return rows
+
+
+def mac_power(root):
+    """G3.16: the internal battery's percent and state word, mains from the source line. The battery's id is never
+    kept; health and cycles are not read. No battery: no power row."""
+    import re
+    a = mac_ask(root, "pmset")
+    if a.kind != VALUE:
+        return a
+    lines = a.value.split("\n")
+    m = re.search(r"Now drawing from '([^']+)'", lines[0] if lines else "")
+    mains = (m.group(1) == "AC Power") if m else None
+    batteries = []
+    for line in lines[1:]:
+        b = re.search(r"-InternalBattery-\d+\b.*?\s(\d{1,3})%;\s*([a-z ]+?)\s*;", line)
+        if b:
+            batteries.append({"name": "battery", "percent": int(b.group(1)), "status": b.group(2),
+                              "health": None, "cycles": None})
+    if not batteries:
+        return Answer(NOT_PRESENT, why="no internal battery")
+    return Answer(VALUE, {"batteries": batteries, "mains": mains})
+
+
+_MAC_SYSTEM_FS = frozenset(("devfs", "autofs"))
+
+
+def mac_filesystems(root):
+    """G3.14: the startup disk, measured; every other mount by its type only, never by its name, never measured."""
+    import re
+    a = mac_ask(root, "mount")
+    if a.kind != VALUE:
+        return a
+    disk, others = None, []
+    for line in a.value.split("\n"):
+        m = re.fullmatch(r"(.+?) on (.+) \(([^,()]+)(?:, [^()]*)?\)", line.strip())
+        if not m:
+            continue
+        where, kind = m.group(2), m.group(3).strip()
+        if where == "/":
+            try:
+                s = os.statvfs(root)
+            except OSError:
+                disk = {"mount": "/", "type": kind, "answer": UNREADABLE}
+            else:
+                disk = {"mount": "/", "type": kind, "answer": VALUE, "size": s.f_blocks * s.f_frsize,
+                        "free": s.f_bavail * s.f_frsize}
+        elif where.startswith("/System/Volumes/") or kind in _MAC_SYSTEM_FS:
+            continue
+        else:
+            row = {"mount": None, "type": kind, "answer": VALUE, "measured": False}
+            if kind in NETWORK_FS or kind in ("webdav", "afpfs"):
+                row["network"] = True
+            others.append(row)
+    if disk is None:
+        return Answer(UNREADABLE, why="mount: no line for /")
+    return Answer(VALUE, [disk] + others)
+
+
+def _mac_netstat_rows(root, a=None):
+    a = a or mac_ask(root, "netstat")
+    if a.kind != VALUE:
+        return a, None
+    out = []
+    for line in a.value.split("\n")[1:]:
+        f = line.split()
+        if len(f) < 10 or not f[2].startswith("<Link#"):
+            continue
+        name = f[0].rstrip("*")
+        if not name.startswith("en") or not name[2:].isdigit():
+            continue
+        tail = f[-7:]  # Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll: read from the right, the address never kept
+        if not (tail[2].isdigit() and tail[5].isdigit()):
+            continue
+        out.append((name, "down" if f[0].endswith("*") else "up", int(tail[2]), int(tail[5])))
+    return a, out
+
+
+def mac_links(root, said=None):
+    """G3.15: the person's `en` links, up or down by netstat's own mark; speed and Wi-Fi are not read."""
+    a, rows = _mac_netstat_rows(root, said)
+    if rows is None:
+        return a
+    out = [{"name": n, "state": s, "speed_mbps": None, "wifi": None} for n, s, _, _ in rows]
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="no en link")
+
+
+def mac_net_counters(root, said=None):
+    """G3.15: bytes in and out per `en` link, for the rates (netstat's one answer of the run, where handed it)."""
+    a, rows = _mac_netstat_rows(root, said)
+    if rows is None:
+        return a
+    return Answer(VALUE, {n: (i, o) for n, _, i, o in rows})
+
+
+def mac_busy(root, which=None):
+    """G3.17: CPU busy, total only, from iostat's second report or top's second sample (each waits about a second).
+    Per core is not read."""
+    import re
+    which = which or MAC_BUSY
+    a = mac_ask(root, which)
+    if a.kind != VALUE:
+        return a
+    if which == "top":
+        idle = re.findall(r"CPU usage: .*?([\d.]+)% idle", a.value)
+        if len(idle) < 2:
+            return Answer(UNREADABLE, why="top: no second sample")
+        return Answer(VALUE, {"total": round(100.0 - float(idle[-1]), 1), "cores": []})
+    lines = [x.split() for x in a.value.split("\n") if x.strip()]
+    head = next((i for i, f in enumerate(lines) if "id" in f and "us" in f), None)
+    if head is None or len(lines) < head + 3:
+        return Answer(UNREADABLE, why="iostat: no idle column")
+    col, last = lines[head].index("id"), lines[-1]
+    if col >= len(last) or not last[col].isdigit():
+        return Answer(UNREADABLE, why="iostat: no idle column")
+    return Answer(VALUE, {"total": round(100.0 - int(last[col]), 1), "cores": []})
+
+
+def collect_mac_machine(root, saved, now):
+    """G3 on a Mac: the same rows as on Linux, from the programs above; what is not read on a Mac says so."""
+    rows = mac_machine_rows(root, now)
+    rows["filesystems"] = fenced(mac_filesystems, root)
+    said = mac_ask(root, "netstat")  # once a run, for the links and their counters
+    rows["links"] = fenced(mac_links, root, said)
+    rows["cpu_busy"] = fenced(mac_busy, root)
+    for k, why in (("drives", "drives are not listed on a Mac in 0.1.0"),
+                   ("disk_rates", "drive rates are not read on a Mac in 0.1.0"),
+                   ("gpus", "a Mac's GPU is not read in 0.1.0"),
+                   ("throttling", "throttling is not read on a Mac in 0.1.0")):
+        rows[k] = Answer(NOT_PRESENT, why=why)
+    net = fenced(mac_net_counters, root, said)
+    then = (saved or {}).get("at")
+    window = (now - then) if isinstance(then, (int, float)) else None
+    old = window is not None and window > MAX_WINDOW
+    before = None if old else fenced(_kept, saved, "net")
+    win = None if old else window
+    rows["net_rates"] = fenced(net_rates, before, net, win, rows["links"])
+    if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
+        keep = saved
+    else:
+        keep = {"at": now}
+        if net.kind == VALUE:
+            keep["net"] = {n: list(p) for n, p in net.value.items()}
+    return rows, keep, win
+
+
 # ---------------------------------------------------------------- G3.9 GPUs
 
 NVIDIA_FIELDS = ("index", "name", "utilization.gpu", "memory.used", "memory.total", "temperature.gpu", "power.draw",
@@ -1500,8 +1818,10 @@ def fenced(fn, *args):
         return Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})")
 
 
-def collect_machine(root, saved, now, state=None, path=None):
+def collect_machine(root, saved, now, state=None, path=None, platform=None):
     """G3 rows and the counters to keep for the next run's rates (G2.3)."""
+    if (platform or sys.platform) == "darwin":
+        return collect_mac_machine(root, saved, now)
     rows = {k: fenced(fn, root) for k, fn in (
         ("identity", read_identity), ("uptime", read_uptime), ("cpu", read_cpu), ("load", read_load),
         ("memory", read_memory), ("pressure", read_pressure), ("filesystems", read_filesystems),
@@ -2705,6 +3025,9 @@ def _machine(m, dr, size):
     items = []
     if cpu and cpu["answer"] == VALUE:
         items += [clean(x) for x in cpu["value"].get("models", [])] + [f"{cpu['value'].get('logical')} logical"]
+        sp = cpu["value"].get("split")  # G3.12: only where a Mac lists both levels
+        if isinstance(sp, dict) and sp.get("performance") and sp.get("efficiency"):
+            items.append(f"{sp['performance']} performance, {sp['efficiency']} efficiency")
     if busy and busy["answer"] == VALUE:
         items.insert(0, f"{_num(busy['value']['total'])}% busy")
     elif busy and busy["answer"] == UNREADABLE:
@@ -2725,6 +3048,8 @@ def _machine(m, dr, size):
                  if v.get("total") else "?"]
         if v.get("swap_total"):
             items.append(f"swap {human_bytes(v['swap_used'])} of {human_bytes(v['swap_total'])}")
+        if pres and pres["answer"] == VALUE and pres["value"].get("level"):  # G3.13: a Mac's own pressure word
+            items.append(f"pressure {clean(pres['value']['level'])}")
         dr.add("Memory", items)
     elif mem and mem["answer"] == UNREADABLE:
         dr.add("Memory", [_said(mem, full, "").strip()])
@@ -2733,6 +3058,10 @@ def _machine(m, dr, size):
     if fs and fs["answer"] == VALUE:
         items = []
         for f in fs["value"]:
+            if f.get("mount") is None:  # G3.14: a Mac's other volume, by its type only, never its name
+                kind = clean(f.get("type") or "unknown")
+                items.append(f"a {'network share' if f.get('network') else 'volume'} of type {kind}, not measured")
+                continue
             where = clean(f.get("mount", "?"))
             if f.get("network"):
                 items.append(f"{where} network share, not measured")

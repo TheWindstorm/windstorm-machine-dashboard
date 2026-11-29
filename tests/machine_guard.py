@@ -57,7 +57,7 @@ FORBIDDEN = frozenset({
     "gh", "docker", "podman", "tmux", "claude",
     # this machine's hardware and its other programs' answers: a test hands the tool a stand-in instead
     "nvidia-smi", "sensors", "smartctl", "nvme", "ioreg", "system_profiler", "powermetrics", "macmon", "fastfetch",
-    "lsof", "virsh", "tardigrade"})
+    "lsof", "virsh", "tardigrade", "mount", "top"})
 _FILES = "a file tool: acts only on the path a test hands it, and the default home is the temporary one"
 _READS = "reads only"
 _ON_PURPOSE = "the tests run it on purpose, inside the temporary home"
@@ -66,7 +66,8 @@ LEFT_OFF = {
                            "realpath", "dirname")},
     **{n: "the hook tests use it on processes they started" for n in ("kill", "pgrep", "sleep", "setsid")},
     **{n: _READS for n in ("cat", "stat", "id", "test", "sha256sum", "systemd-detect-virt", "sysctl", "sw_vers",
-                           "netstat", "date", "awk", "seq", "df", "tail", "tr")},
+                           "netstat", "date", "awk", "seq", "df", "tail", "tr", "vm_stat",
+                           "iostat")},
     **{n: _ON_PURPOSE for n in ("bash", "env", "python3", "git", "node")},
 }
 ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))

@@ -1147,6 +1147,48 @@
       "moved_by_person": "",
       "filed": "",
       "proof_owed": "the Mac proving sitting: every answer of the engine's file calls the fence relies on, seen on a Mac (the types' claim until then), and the band's held words drawn there"
+    },
+    {
+      "id": "D58",
+      "seen": "2026-11-29, nothing seen on a Mac: built and tested with planted programs at their fixed paths (the maintainer's ruling of 2026-11-29 on the Mac half's list: each program by its fixed path, its list written out, standard input closed, a time limit and an output cap, never looked for on the PATH).",
+      "promise": "On a Mac the dashboard starts only the system's own programs at their fixed places, each with an argument list written in its source; it never looks a program up on the PATH, never reads a program's error words, and a program that is not there is said to be not there.",
+      "codon": "G3.11",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_11_a_mac_program_is_asked_only_by_its_fixed_path_and_list",
+        "test_G3_11_a_mac_program_that_fails_is_named_without_its_words",
+        "test_G3_11_a_mac_with_nothing_at_the_fixed_paths_says_not_present_row_by_row"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the macOS CI leg (the real programs' output read as shapes and counts by the same readers) and the Mac proving sitting (each program seen at its fixed path, its exit and time)"
+    },
+    {
+      "id": "D59",
+      "seen": "2026-11-29, nothing seen on a Mac: built and tested with planted programs whose output carries a planted name in each place a host name, a battery id, an address or a volume's name would stand (the maintainer's notes of 2026-11-29 on the Mac reads).",
+      "promise": "On a Mac the Machine panel never asks for or keeps the machine's host name, computer name or serial, a link's address, a battery's id or a volume's name; a volume other than the startup disk is listed by its type only and never measured.",
+      "codon": "G3.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_12_a_mac_says_what_it_is_and_asks_no_name_or_serial",
+        "test_G3_14_a_mac_measures_only_the_startup_disk_and_names_no_volume",
+        "test_G3_15_mac_links_from_netstat_without_the_address",
+        "test_G3_16_mac_power_from_pmset_and_a_desktop_has_no_row",
+        "test_G3_14_the_view_names_a_mac_volume_by_its_type_and_draws_the_mac_rows"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the Mac proving sitting: the real programs' output on a Mac read, and no name of the machine, a link, a battery or a volume in the snapshot"
     }
   ],
   "declined": []

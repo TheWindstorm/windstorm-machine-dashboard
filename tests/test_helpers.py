@@ -57,11 +57,12 @@ class Helpers(unittest.TestCase):
             self.assertIn(getattr(d, c.args[1].id), d.HELPER_LISTS[c.args[0].value])
         runs = [n for n in ast.walk(tree) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Name)
                 and n.value.id == "subprocess" and n.attr in ("run", "Popen", "call", "check_call", "check_output")]
-        helper_fn = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == "helper"][0]
-        inside = {id(n) for n in ast.walk(helper_fn)}
+        starters = [n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name in ("helper", "mac_ask")]
+        self.assertEqual(len(starters), 2)  # helper() for the helpers; mac_ask() for a Mac's fixed paths (G3.11)
+        inside = {id(n) for fn in starters for n in ast.walk(fn)}
         self.assertTrue(runs)
         for r in runs:
-            self.assertIn(id(r), inside, "a program is started only by helper()")
+            self.assertIn(id(r), inside, "a program is started only by helper() or mac_ask()")
 
     def test_G1_7_any_other_list_starts_nothing(self):
         for name, args in (("crontab", []), ("crontab", ["-l", "-u", "x"]), ("crontab", ["-e"]),

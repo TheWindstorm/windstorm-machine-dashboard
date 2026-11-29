@@ -453,6 +453,16 @@ class Strand(unittest.TestCase):
         self.assertRegex(wf, r"(?m)^\s*pull_request:\s*$")
         self.assertRegex(wf, r"(?m)^\s*branches: \[main\]\s*$")
 
+    def test_G14_7_ci_has_a_macos_leg_on_apples_own_python(self):
+        wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
+        job = re.search(r"(?ms)^  mac:\n(.*?)(?=^  \w|\Z)", wf)
+        self.assertTrue(job, "no mac job in the workflow")
+        self.assertRegex(job.group(1), r"(?m)^\s*runs-on: macos-\d+\s*$")
+        self.assertRegex(job.group(1), r"(?m)^\s*run: /usr/bin/python3 -I tests/mac_real\.py\s*$")
+        self.assertNotIn("setup-python", job.group(1), "Apple's own python3, never one the workflow brings")
+        real = fread(os.path.join(TESTS, "mac_real.py"))
+        self.assertIn("MAC_ASKS", real)  # every list the tool holds is asked there, by its fixed path
+
     def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
         """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or opens the
         machine's own tables (/proc, /sys), fails its run; the same file without that line is green."""
@@ -501,9 +511,14 @@ class Strand(unittest.TestCase):
                         first = node.args[0] if node.args else None
                         if isinstance(first, (ast.List, ast.Tuple)) and first.elts and isinstance(first.elts[0], ast.Constant):
                             names.add(first.elts[0].value)
-                        elif fn.name != "helper":
+                        elif fn.name not in ("helper", "mac_ask"):
                             loose.append(f"{fname}:{node.lineno} in {fn.name}")
+        tree = ast.parse(fread(os.path.join(scripts, "dashboard.py")))
+        asks = [n.value for n in tree.body if isinstance(n, ast.Assign) and getattr(n.targets[0], "id", "") == "MAC_ASKS"]
+        self.assertEqual(len(asks), 1)
+        names |= {os.path.basename(p) for p, _ in ast.literal_eval(asks[0]).values()}  # G3.11: a Mac's, by fixed path
         self.assertIn("nvidia-smi", names)
+        self.assertIn("vm_stat", names)
         self.assertEqual(sorted(names - set(machine_guard.FORBIDDEN) - set(machine_guard.LEFT_OFF)), [],
                          "a program the tool starts that the guard does not hold")
         self.assertEqual(loose, [], "a process started outside helper() from a list not written in the source")
