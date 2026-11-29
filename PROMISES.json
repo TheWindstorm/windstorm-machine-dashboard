@@ -1016,6 +1016,36 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D54",
+      "seen": "The maintainer's ruling of 2026-11-29 on two versions sharing one state folder: the day after every update a session open at the update keeps the version it started with (seen by us with other plugins), so old and new sessions each start their own collector on one folder; read in the code at 3a454ac, two versions would write over each other in turns and count the history anew in turns.",
+      "promise": "Two versions never write the state folder in turns: beside a newer version at work an older one makes and writes nothing and says what was read; the history is counted once per version; an older session keeps drawing rows of a format it knows.",
+      "codon": "G2.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G2_12_two_versions_in_turns_never_count_the_history_anew_after_their_first_catch_up",
+        "test_G2_12_an_older_page_serves_a_known_format_and_its_own_answer_for_an_unknown_one",
+        "test_G2_12_a_newer_version_at_work_is_no_failure_no_mark_and_its_wait_reaches_the_cap",
+        "test_G2_12_the_newer_line_says_what_was_read_in_whole_forms",
+        "test_G2_12_rows_of_a_known_format_are_drawn_whoever_wrote_them_and_the_line_only_for_an_unknown_one",
+        "test_G2_12_one_version_in_the_tool_the_mod_and_the_manifest",
+        "test_G2_12_a_version_is_dotted_numbers_of_any_length_and_a_prefix_is_older",
+        "test_G2_12_the_older_writes_nothing_while_the_newer_is_at_work_and_takes_over_after_stale_s",
+        "test_G2_12_a_snapshot_that_is_not_a_newer_versions_at_work_holds_nothing",
+        "test_G2_12_two_runs_together_end_the_same_way_through_the_check_under_the_lock",
+        "test_G2_12_the_newer_word_is_a_numbered_block_and_its_exit_is_6",
+        "test_G2_12_an_older_show_draws_a_known_format_and_says_the_block_for_an_unknown_one",
+        "test_G2_12_the_snapshot_carries_the_scripts_own_version"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "seen on a stock guest with two installed versions in two sessions at once, over several minutes: one collector at work, the older session's band drawing, the history counted once by each"
     }
   ],
   "declined": []

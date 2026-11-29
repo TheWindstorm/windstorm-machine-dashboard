@@ -188,7 +188,7 @@ class Usage(Planted):
         v = self.read().value
         self.assertEqual(sorted(v["days"]), [time.strftime("%Y-%m-%d", time.localtime(T0 - k * 86400)) for k in (20, 0)])
         self.assertEqual(v["first_at"], T0 - 40 * 86400)
-        with open(os.path.join(self.state, "usage.json")) as f:
+        with open(os.path.join(self.state, d.USAGE_INDEX)) as f:
             kept = json.load(f)["files"]["-p/sid-1.jsonl"]["days"]
         self.assertEqual(len(kept), 3)
 
@@ -239,7 +239,7 @@ class Usage(Planted):
             self.read(now=T0 + 70 + 5 * i + 5)
         finally:
             WATCH[0] = False
-        self.assertEqual(sorted({os.path.basename(p) for p in OPENED} - {"state"}), ["passwd", "usage-answer.json"])
+        self.assertEqual(sorted({os.path.basename(p) for p in OPENED} - {"state"}), ["passwd", d.USAGE_ANSWER])
         # the state folder is listed for a cut run's litter; the index and the transcripts are not opened
 
     def test_G7_4_a_look_stops_at_its_time_limit_and_says_what_waits(self):
@@ -260,7 +260,7 @@ class Usage(Planted):
         v = self.read().value
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 2)
         self.assertGreater(v["behind_bytes"], 0)
-        self.assertEqual(len(os.listdir(os.path.join(self.state, "usage-ids"))), 2)
+        self.assertEqual(len(os.listdir(os.path.join(self.state, d.USAGE_IDS))), 2)
         v = self.read(now=T0 + 65).value
         self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], v["behind_bytes"]), (3, 0))
         self.assertEqual(kept, 100)
@@ -297,7 +297,7 @@ class Usage(Planted):
         v = self.read(now=T0 + 600).value
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
         self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], len(parsed)), (5, 0))
-        with open(os.path.join(self.state, "usage.json")) as f:  # the new number is kept, so the next look is quiet
+        with open(os.path.join(self.state, d.USAGE_INDEX)) as f:  # the new number is kept, so the next look is quiet
             self.assertEqual(json.load(f)["files"]["-p/sid-1.jsonl"]["ino"], os.stat(p).st_ino)
 
     def test_G7_4_a_look_ended_at_any_write_loses_no_reply(self):
@@ -438,7 +438,7 @@ class Usage(Planted):
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
         paths = self._plant_grouped()
         self.assertEqual(self.read().value["days"][day]["claude-opus-5-5"]["output"], 240)
-        lose(os.path.join(self.state, "usage.json"))
+        lose(os.path.join(self.state, d.USAGE_INDEX))
         self._bounded(int(os.path.getsize(paths[0]) * 2.5))
         v, looks = self._until_caught_up(T0 + 600)
         self.assertIsNotNone(looks)
@@ -457,13 +457,13 @@ class Usage(Planted):
     def test_G7_4_the_ids_removed_with_a_lost_index_are_only_the_tools_own_files_in_a_real_folder(self):
         self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1")])
         self.read()
-        ids = os.path.join(self.state, "usage-ids")
+        ids = os.path.join(self.state, d.USAGE_IDS)
         (own,) = os.listdir(ids)
         self.assertRegex(own, r"^[0-9a-f]{16}$")
         foreign = os.path.join(ids, "notes.txt")
         with open(foreign, "w") as f:
             f.write("not the tool's")
-        os.remove(os.path.join(self.state, "usage.json"))
+        os.remove(os.path.join(self.state, d.USAGE_INDEX))
         self.read(now=T0 + 600)
         self.assertTrue(os.path.exists(foreign))  # a name not of the tool's form stays
         # a usage-ids that is a link is never walked: what it points at stays whole
@@ -476,7 +476,7 @@ class Usage(Planted):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
         os.symlink(elsewhere, ids)
-        os.remove(os.path.join(self.state, "usage.json"))
+        os.remove(os.path.join(self.state, d.USAGE_INDEX))
         self.read(now=T0 + 1200)
         self.assertTrue(os.path.exists(kept))
 
@@ -484,7 +484,7 @@ class Usage(Planted):
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
         self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1"), assistant(T0 + 1, out=5, mid="m2")])
         self.read()
-        ids = os.path.join(self.state, "usage-ids")
+        ids = os.path.join(self.state, d.USAGE_IDS)
         for n in os.listdir(ids):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
@@ -499,7 +499,7 @@ class Usage(Planted):
     def test_G7_4_an_index_there_that_could_not_be_read_counts_nothing_and_writes_nothing(self):
         self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1")])
         self.read()
-        index = os.path.join(self.state, "usage.json")
+        index = os.path.join(self.state, d.USAGE_INDEX)
         os.remove(index)
         os.mkdir(index)  # there, and its read fails
         self.transcript("-p", "sid-1", [assistant(T0 + 1, out=5, mid="m2")], append=True)

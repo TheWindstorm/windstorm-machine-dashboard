@@ -419,6 +419,13 @@ const BUSY = BUSY_EXIT, FAIL = 2;
   const n = ended({ ...CLEAR }, FAIL, NO_MARK, 100, -1, false);
   const ok = ended({ ...CLEAR }, 0, NO_MARK, 100, 90, true);
   out.noWrite = [r.write, r.own.failed, n.write, n.own.failed, due(n.own, NO_MARK, 105), due(n.own, NO_MARK, 110), ok.write, ok.own.failed]; }
+{ // G2.12: exit 6 beside rows of a known format, and beside none: no mark, no failure, its own wait to the cap
+  let own = { ...CLEAR }; const seen = [];
+  for (let t = 100, i = 0; i < 9; i++) { const st = ended(own, NEWER_EXIT, NO_MARK, t, 90, true); own = st.own;
+    seen.push([st.write, own.failed, own.newer, own.nextAt - t, stuck(own, NO_MARK, t)]); t = own.nextAt; }
+  const back = ended(own, 0, NO_MARK, 5000, 4990, true).own;
+  const none = ended({ ...CLEAR }, NEWER_EXIT, NO_MARK, 100, -1, false);
+  out.newer = { seen, back: [back.newer, back.nextAt, back.failed], none: [none.write, none.own.failed, none.own.newer] }; }
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -432,7 +439,7 @@ class Decide(unittest.TestCase):
         text = source()
         block = text[text.index("// decide:start"):text.index("// decide:end")]
         block = re.sub(r":\s*(Own|Mark|Step|number|boolean)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT) = \d+",
+        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT) = \d+",
                                        text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
         with open(js, "w", encoding="utf-8") as f:
@@ -462,9 +469,67 @@ class Decide(unittest.TestCase):
     def test_G10_15_a_mark_too_far_ahead_is_not_believed(self):
         self.assertEqual(self.out["far"], [True, False])
 
+    def test_G2_12_a_newer_version_at_work_is_no_failure_no_mark_and_its_wait_reaches_the_cap(self):
+        n = self.out["newer"]
+        waits = [x[3] for x in n["seen"]]
+        self.assertEqual(waits, [10, 20, 40, 80, 160, 300, 300, 300, 300])  # its own count, to the five-minute cap
+        for write, failed, _, _, stuck in n["seen"]:
+            self.assertEqual((write, failed, stuck), (None, 0, False))  # never the not-updating words
+        self.assertEqual(n["back"], [0, 0, 0])  # a run written again: the wait is gone
+        self.assertEqual(n["none"], [None, 0, 1])
+
     def test_G10_15_no_mark_after_a_refusal_or_beside_no_rows_of_this_tool(self):
         self.assertEqual(self.out["noWrite"], [None, 1, None, 1, False, True, None, 0])
 
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's words")
+class NewerLine(unittest.TestCase):
+    """G2.12: beside rows of a known format the mod draws them, whoever wrote them; the newer line only where the
+    format is unknown, saying what was read, in whole forms."""
+
+    def test_G2_12_the_newer_line_says_what_was_read_in_whole_forms(self):
+        text = source()
+        start = text.index("function newerForms(")
+        block = text[start:text.index("\nfunction lines(", start)]
+        block = re.sub(r":\s*(string\[\]\s*\|\s*null|string\[\]|string)(?=[\s,)=;{])", "", block)
+        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS) = .*$", text, re.M))
+        js = os.path.join(tempfile.mkdtemp(), "newer.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(consts + "\n" + block + """
+const out = {};
+out.good = newerForms('0.1.0.1'); out.bad = newerForms('9.9.9-evil<x>'); out.none = newerForms('');
+newerNow = out.good; out.picked = forms(out.good[0]); out.other = forms('no snapshot yet');
+newerNow = null; out.after = forms(out.good[0]);
+process.stdout.write(JSON.stringify(out));
+""")
+        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        o = json.loads(run.stdout)
+        self.assertEqual(o["good"], [f"this session's dashboard is version {d.VERSION}; version 0.1.0.1 is in use on this "
+                                     "machine; restart this session to see it",
+                                     "version 0.1.0.1 is in use here; restart this session to see it",
+                                     "restart this session to see version 0.1.0.1", "restart this session"])
+        self.assertEqual(o["bad"][2], "restart this session to see a newer version")  # a word not a version: not shown
+        self.assertEqual(o["none"], o["bad"])
+        self.assertEqual(o["picked"], o["good"])
+        self.assertEqual((o["other"], o["after"]), (["no snapshot yet"], [o["good"][0]]))
+        for f in o["good"]:
+            self.assertNotIn("another session", f)  # never where the newer one runs
+
+    def test_G2_12_rows_of_a_known_format_are_drawn_whoever_wrote_them_and_the_line_only_for_an_unknown_one(self):
+        text = source()
+        ours = re.search(r"^  const ours = (.*)$", text, re.M).group(1)
+        self.assertNotIn("version", ours)  # a known format is drawn whatever its version
+        self.assertRegex(text, r"(?m)^  newerNow = !ours && own\.newer > 0 \? ")
+        said = re.search(r"^    said: (.*),$", text, re.M).group(1)
+        self.assertLess(said.index("STUCK_SAID"), said.index("newerNow"))
+        self.assertLess(said.index("newerNow"), said.index("!ours ? 'no snapshot yet'"))
+
+    def test_G2_12_one_version_in_the_tool_the_mod_and_the_manifest(self):
+        mod = re.search(r"^const VERSION = '([^']+)'", source(), re.M).group(1)
+        with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
+            manifest = json.load(f)["version"]
+        self.assertEqual((mod, manifest), (d.VERSION, d.VERSION))
 
 class SkillText(unittest.TestCase):
     """G10.1, G10.7, G10.8: what the skill's text and the README say of where the dashboard shows."""

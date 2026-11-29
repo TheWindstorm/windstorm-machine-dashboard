@@ -197,7 +197,7 @@ class Cost(Planted):
 
     def test_G7_6_an_index_of_an_older_format_is_counted_anew_never_mixed(self):
         self.put([reply(T0, "a", inp=M, w5=M)])
-        index = os.path.join(self.state, "usage.json")
+        index = os.path.join(self.state, d.USAGE_INDEX)
         rel = "-home-me-work/sid-1.jsonl"
         full = os.path.join(self.root, HOME.lstrip("/"), ".claude", "projects", rel)
         st = os.stat(full)
@@ -217,6 +217,51 @@ class Cost(Planted):
         with open(index) as f:
             self.assertEqual(json.load(f)["format"], d.USAGE_INDEX_FORMAT)
 
+
+class TwoIndexes(Planted):
+    """G2.12: two versions in turns over one history: each keeps its index under its own number, so neither counts
+    the history anew after its first catch-up."""
+
+    def look(self, number, now):
+        names = {"USAGE_INDEX_FORMAT": number, "USAGE_INDEX": f"usage-{number}.json", "USAGE_IDS": f"usage-ids-{number}",
+                 "USAGE_ANSWER": f"usage-answer-{number}.json"}
+        kept = {k: getattr(d, k) for k in names}
+        for k, v in names.items():
+            setattr(d, k, v)
+        try:
+            a = d.read_usage(self.root, ME, self.state, now)
+        finally:
+            for k, v in kept.items():
+                setattr(d, k, v)
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        return a.value
+
+    def test_G2_12_two_versions_in_turns_never_count_the_history_anew_after_their_first_catch_up(self):
+        d.USAGE_BYTES_PER_RUN, kept = 4000, d.USAGE_BYTES_PER_RUN
+        self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", kept)
+        for i in range(10):
+            self.transcript("-home-me-work", f"sid-{i}", [reply(T0 + i, f"r{i}-{k}", inp=M) for k in range(4)])
+        now, caught = T0 + 86400, {}
+        for turn in range(60):  # in turns, a look each, until both have caught up
+            number = (2, 3)[turn % 2]
+            v = self.look(number, now)
+            now += 60
+            if number in caught:
+                self.assertEqual(v["behind_bytes"], 0, (number, turn))  # caught up once: never behind again
+            elif not v["behind_bytes"]:
+                caught[number] = turn
+            if len(caught) == 2 and turn > caught[2] + 4 and turn > caught[3] + 4:
+                break
+        self.assertEqual(sorted(caught), [2, 3])
+        for turn in range(6):  # new replies, the two still in turns: each counts only what was added
+            self.transcript("-home-me-work", "sid-0", [reply(T0 + 100 + turn, f"late-{turn}", inp=M)], append=True)
+            for number in (2, 3):
+                v = self.look(number, now)
+                now += 60
+                self.assertEqual((v["behind_bytes"], v["all"]["claude-opus-5-5"]["input"]), (0, (41 + turn) * M), number)
+        names = sorted(os.listdir(self.state))
+        for n in ("usage-2.json", "usage-3.json", "usage-ids-2", "usage-ids-3", "usage-answer-2.json", "usage-answer-3.json"):
+            self.assertIn(n, names)
 
 class Words(Planted):
     def snap(self, fuel, account=None):

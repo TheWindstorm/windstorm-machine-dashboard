@@ -317,6 +317,30 @@ class PageJsonInTurns(unittest.TestCase):
         self.assertEqual(self.said.count(d.SAID_PAGE_TAKEN), 1)
         self.assertEqual(self.read()["key"], "a-later-start")
 
+class OlderPage(unittest.TestCase):
+    """G2.12: an older page's program beside a newer version at work: a format it knows is served as it is; for one
+    it does not, its own answer says what was read, and the page keeps asking."""
+    tearDown = Key.tearDown
+
+    def setUp(self):
+        Key.setUp(self)
+
+    def put(self, fmt):
+        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            json.dump({"tool": d.NAME, "version": "0.2.0", "format": fmt, "at": time.time(), "panels": {}}, f)
+
+    def test_G2_12_an_older_page_serves_a_known_format_and_its_own_answer_for_an_unknown_one(self):
+        self.put(d.FORMAT)
+        served = json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
+        self.assertEqual((served["version"], served["format"]), ("0.2.0", d.FORMAT))
+        self.put(99)
+        served = json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
+        self.assertEqual(served, {"tool": d.NAME, "format": d.FORMAT, "newer": ["0.2.0", d.VERSION]})
+        with open(d.PAGE_FILE, encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("is in use on this machine", page)
+        self.assertIn("Array.isArray(snap.newer)", page)
+
 class PanelsFourAndFive(unittest.TestCase):
     """G9.7: the page's Agents and Fuel are the full size's own rows; their values never reach the page."""
     tearDown = Key.tearDown

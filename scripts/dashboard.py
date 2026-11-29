@@ -1489,6 +1489,30 @@ def collect_machine(root, saved, now, state=None, path=None):
 BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
 BUSY_EXIT = 4                # another run holds the lock; the mod counts it only when no newer rows follow
 REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the mod then writes nothing there
+NEWER_EXIT = 6               # G2.12: a newer version of this tool is at work in the folder; this run wrote nothing
+FLOOR_EXIT = 7               # G13.1: the Python running the tool is below its floor (said at the file's top)
+STALE_S = 120.0              # G2.12: a newer version's snapshot younger than this keeps the folder; older is taken over
+
+
+def version_key(text):
+    """G2.12: a version is a dotted run of whole numbers of any length, compared number by number, a prefix being
+    older (0.1.0 < 0.1.0.1 < 0.1.1). Anything else (a letter, a suffix, nothing) is no version: never newer."""
+    import re
+    if not isinstance(text, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", text):
+        return None
+    return tuple(int(x) for x in text.split("."))
+
+
+def newer_at_work(snap, now):
+    """G2.12: (version, age) of a newer copy of this tool at work in this folder, from the snapshot's head fields only
+    (tool, version, at; whatever its format), or None. At work: written less than STALE_S ago, and not in the future
+    (a clock put back, or a snapshot from elsewhere, never holds the folder)."""
+    if not isinstance(snap, dict) or snap.get("tool") != NAME:
+        return None
+    theirs, mine, at = version_key(snap.get("version")), version_key(VERSION), snap.get("at")
+    if theirs is None or mine is None or theirs <= mine or not isinstance(at, (int, float)) or isinstance(at, bool):
+        return None
+    return (snap["version"], now - at) if 0 <= now - at < STALE_S else None
 STARTS_FILE = "starts.json"  # G10.15: the mod's mark of failed starts, in the state folder; a good run removes it
 
 
@@ -1496,6 +1520,13 @@ def collect_said(word, folder):
     """G10.15: what `collect` prints, one line: its word, what happened, and the one next step. The skill's text tells
     a person's agent to paste it whole, so every word stands alone."""
     log_ = os.path.join(folder, "collector.log")
+    if word == "newer":
+        version, age = word.why
+        return (f"newer: version {clean(version)} of this dashboard wrote here {human_time(max(0, age))} ago; this copy is "
+                f"version {VERSION}, so it read nothing and wrote nothing.\n"
+                f"1. Restart this session to see the dashboard of version {clean(version)}.\n"
+                f"2. If a restart changes nothing, version {VERSION} is the one installed here: its rows come back by "
+                f"themselves a few minutes after the last session on version {clean(version)} ends.")
     if word == "refused" and getattr(word, "why", ""):
         return (f"refused: the state folder {folder} could not be made ({word.why}); nothing was written; "
                 f"next: put a folder of your own at {folder}")
@@ -1598,6 +1629,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
     snap_path = os.path.join(folder, "snapshot.json")
     now = time.time() if now is None else now
     old = read_json(snap_path)
+    # G2.12: after the folder check (a folder not the person's own is refused first and nothing in it believed),
+    # before anything is opened or written, also under --now: a newer version at work keeps the folder
+    newer = newer_at_work(old, now)
+    if newer:
+        return Word("newer", newer)
     if not force and isinstance(old, dict) and isinstance(old.get("at"), (int, float)) and \
             0 <= now - old["at"] < interval:
         return "fresh"
@@ -1620,6 +1656,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                 return Word("busy", holder)
             log(folder, f"the lock could not be taken ({type(e).__name__}); nothing was read")
             return "unlocked"
+        newer = newer_at_work(read_json(snap_path), now)  # G2.12 again under the lock: two runs that start together
+        if newer:
+            return Word("newer", newer)
         last = os.read(fd, 64).decode("ascii", "replace").strip()
         if last:  # a run that ended without clearing the lock file: the kernel freed its lock when it ended
             log(folder, f"the run before (process {last[:12]}) ended before it finished; this run goes on")
@@ -1690,7 +1729,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         # G10.13: the rows alone, small, for the mod: a session reads this file, never the whole snapshot
         views_path = os.path.join(folder, "views.json")
         clear_litter(views_path)
-        write_whole(views_path, json.dumps({"tool": NAME, "format": FORMAT, "at": now, "views": {k: v for k, v in (snap["views"] or {}).items() if k != "full"} if snap["views"] else None},
+        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {k: v for k, v in (snap["views"] or {}).items() if k != "full"} if snap["views"] else None},
                                            ensure_ascii=False, separators=(",", ":")))
         try:
             os.unlink(os.path.join(folder, STARTS_FILE))  # G10.15: a good run clears the mark of failed starts
@@ -1987,7 +2026,7 @@ def _project_ids(state, project):
     """The reply ids already counted in one project folder, as hashes, each with the number of the transcript that
     counted it (kept for a reader of the index; a rewrite counts the whole folder again): a reply that appears in two files of one folder (a subagent's, a session's history carried into a
     new file) is counted once. One small file per folder, read only when that folder has new lines."""
-    path = os.path.join(state, "usage-ids", hashlib.sha256(project.encode("utf-8", "replace")).hexdigest()[:16])
+    path = os.path.join(state, USAGE_IDS, hashlib.sha256(project.encode("utf-8", "replace")).hexdigest()[:16])
     ids = {}
     try:
         with open(path, encoding="ascii") as f:
@@ -2001,6 +2040,12 @@ def _project_ids(state, project):
 
 
 USAGE_INDEX_FORMAT = 2  # G7.6: the index keeps the cache writes by kind and the price words; an older one is counted anew
+# G2.12: the index's files carry its number in their names, so two versions whose indexes differ (another format, or
+# other thresholds) each keep their own and neither counts the history anew in turns. A later version whose index an
+# earlier release would count anew keeps it under a new number; uninstall knows the form with any number as ours.
+USAGE_INDEX = f"usage-{USAGE_INDEX_FORMAT}.json"
+USAGE_IDS = f"usage-ids-{USAGE_INDEX_FORMAT}"
+USAGE_ANSWER = f"usage-answer-{USAGE_INDEX_FORMAT}.json"
 PRICE_WORDS = ("speed", "service_tier", "inference_geo")
 PRICE_RATES = ("input", "write_5m", "write_1h", "read", "output")
 PRICES_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "prices.json")
@@ -2233,7 +2278,7 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     projects = os.path.join(root, home.lstrip("/"), ".claude", "projects")
     if not os.path.isdir(projects):
         return Answer(NOT_PRESENT, why="no Claude Code transcripts here")
-    answer_path, index_path = os.path.join(state, "usage-answer.json"), os.path.join(state, "usage.json")
+    answer_path, index_path = os.path.join(state, USAGE_ANSWER), os.path.join(state, USAGE_INDEX)
     clear_litter(answer_path)
     last = read_json(answer_path)
     if isinstance(last, dict) and isinstance(last.get("asked_at"), (int, float)) and isinstance(last.get("value"), dict) \
@@ -2268,13 +2313,13 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     if isinstance(saved, dict) and saved.get("thresholds") != thresholds:
         saved = None
     # a usage-ids that is a link is never written through: it goes, and the count starts over as for a lost index
-    if not isinstance(saved, dict) or os.path.islink(os.path.join(state, "usage-ids")):
+    if not isinstance(saved, dict) or os.path.islink(os.path.join(state, USAGE_IDS)):
         saved = {}
         # only the tool's own names (16 hex characters), only regular files, only in a real folder: a usage-ids that
         # is a link is taken away as a link, never walked, so what it points at stays whole
         import re
         import stat as _stat
-        ids_folder = os.path.join(state, "usage-ids")
+        ids_folder = os.path.join(state, USAGE_IDS)
         if os.path.islink(ids_folder):
             os.unlink(ids_folder)
         try:
@@ -2448,7 +2493,7 @@ def read_usage(root, uid, state, now, running=(), prices=None):
         write_whole(index_path, json.dumps({"format": USAGE_INDEX_FORMAT, "thresholds": thresholds, "files": files,
                                             "not_read_lines": not_read}, separators=(",", ":")))
     if changed:
-        os.makedirs(os.path.join(state, "usage-ids"), mode=0o700, exist_ok=True)
+        os.makedirs(os.path.join(state, USAGE_IDS), mode=0o700, exist_ok=True)
         for path, ids in (ids_of[p] for p in sorted(changed)):
             clear_litter(path)
             write_whole(path, "".join(f"{h} {n}\n" for h, n in ids.items()))
@@ -3118,13 +3163,16 @@ def show(root="/", folder=None, size="compact", width=None, now=None, path=None,
     folder = folder or state_folder()
     word = collect(root, folder, interval=interval, now=now, path=path)
     snap = read_json(os.path.join(folder, "snapshot.json"))
+    if word == "newer" and not (isinstance(snap, dict) and snap.get("format") == FORMAT):
+        return NEWER_EXIT, collect_said(word, folder).split("\n")  # G2.12: the block, the last thing printed
     if not isinstance(snap, dict):
         return 1, [f"no snapshot yet (the collector said: {word})"]
     if snap.get("format") != FORMAT:
         return 1, [f"the snapshot is in format {clean(snap.get('format'))}; this tool reads format {FORMAT}"]
     if width is None:
         width = _sh.get_terminal_size((80, 24)).columns
-    return 0, draw(snap, size, width, now, interval)
+    # G2.12: a newer version's snapshot of a format this copy knows is drawn as it is; the exit says whose it was
+    return NEWER_EXIT if word == "newer" else 0, draw(snap, size, width, now, interval)
 
 
 # ---------------------------------------------------------------- G9 The page
@@ -3331,8 +3379,11 @@ class PageServer:
             body, csp = _page_bytes()
             _answer(conn, "200 OK", "text/html; charset=utf-8", body, [f"Content-Security-Policy: {csp}"])
         elif rest == "snapshot.json":
-            collect(self.root, self.folder, interval=self.interval, path=self.path)  # G9.4: fresh or busy runs nothing
+            word = collect(self.root, self.folder, interval=self.interval, path=self.path)  # G9.4: fresh or busy runs nothing
             snap = read_json(os.path.join(self.folder, "snapshot.json"))
+            if word == "newer" and not (isinstance(snap, dict) and snap.get("format") == FORMAT):
+                # G2.12: this server's own answer, in a format the page knows: what was read, and it asks again
+                snap = {"tool": NAME, "format": FORMAT, "newer": [clean(word.why[0]), VERSION]}
             if not isinstance(snap, dict):
                 snap = {"tool": NAME, "format": FORMAT, "no snapshot": True}  # this server's own answer: ask again
             body = json.dumps(served_snapshot(snap), ensure_ascii=False).encode()
@@ -3479,7 +3530,8 @@ def main(argv):
     if argv[1:2] == ["collect"]:
         word = collect(force="--now" in argv[2:])
         print(collect_said(word, state_folder()))
-        return 0 if word in ("fresh", "written") else REFUSED_EXIT if word == "refused" else BUSY_EXIT if word == "busy" else 1
+        return 0 if word in ("fresh", "written") else REFUSED_EXIT if word == "refused" else BUSY_EXIT if word == "busy" \
+            else NEWER_EXIT if word == "newer" else 1
     if argv[1:2] == ["page"]:
         import signal
         try:

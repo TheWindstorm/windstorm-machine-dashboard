@@ -280,7 +280,7 @@ class Fences(unittest.TestCase):
 
     # The tool's own work on its own folder and files, not a read of the machine: a fault there is the run's.
     OWN = frozenset({"collect", "collect_machine", "fenced", "own_folder", "_owner", "_narrow", "clear_litter",
-                     "read_json", "write_whole"})
+                     "read_json", "write_whole", "newer_at_work", "version_key"})
 
     def test_G2_9_a_read_that_raises_is_its_own_rows_answer_and_the_rest_land(self):
         """Every function of the tool but its own folder and file work raises in turn; each time the run is written,
@@ -319,6 +319,123 @@ class Fences(unittest.TestCase):
         with open(os.path.join(self.root, "proc/diskstats"), "w") as f:
             f.write("   8 0 sda 1 0 x 0 1 0 8 0 0 0 0\n")  # a field the reader converts is not a number
         self.assertEqual(d.disk_counters(self.root).value, {})
+class TwoVersions(unittest.TestCase):
+    """G2.12: two versions of the tool, one state folder: the newer at work keeps it; the older writes nothing."""
+    setUp, put, snap = Collector.setUp, Collector.put, Collector.snap
+
+    def as_version(self, v, now, **k):
+        kept, d.VERSION = d.VERSION, v
+        try:
+            return d.collect(self.root, self.folder, path="", now=now, **k)
+        finally:
+            d.VERSION = kept
+
+    def listing(self):
+        out = {}
+        for w, ds, fs in os.walk(self.folder):
+            for n in ds + fs:
+                st = os.lstat(os.path.join(w, n))
+                out[os.path.relpath(os.path.join(w, n), self.folder)] = (st.st_size, st.st_mtime_ns, st.st_mode)
+        return out
+
+    def test_G2_12_a_version_is_dotted_numbers_of_any_length_and_a_prefix_is_older(self):
+        order = ["0.0.9", "0.1", "0.1.0", "0.1.0.1", "0.1.1", "0.2", "1.0", "10.0"]
+        keys = [d.version_key(v) for v in order]
+        self.assertEqual(keys, sorted(keys))
+        self.assertEqual(len(set(keys)), len(keys))
+        for bad in ("0.1.0rc1", "0.1.0-dev", "v0.1.0", "", "1..2", ".1", "1.", None, 3, "0.1.0 ", "١.٢"):
+            self.assertIsNone(d.version_key(bad), repr(bad))
+
+    def test_G2_12_the_older_writes_nothing_while_the_newer_is_at_work_and_takes_over_after_stale_s(self):
+        self.assertEqual(self.as_version("0.1.0.1", T0), "written")  # a four-part patch version is the newer
+        self.assertEqual(self.snap()["version"], "0.1.0.1")
+        os.unlink(os.path.join(self.folder, "collector.lock"))  # so even opening the lock would show: it makes it
+        before = self.listing()
+        for dt in (6, 30, d.STALE_S - 1):
+            w = self.as_version("0.1.0", T0 + dt)
+            self.assertEqual(w, "newer")
+            self.assertEqual(w.why[0], "0.1.0.1")
+            self.assertEqual(self.listing(), before, dt)  # no lock opened, no log, no litter cleared: nothing at all
+            w = self.as_version("0.1.0", T0 + dt, force=True)  # also when asked with --now
+            self.assertEqual((w, self.listing()), ("newer", before))
+        self.assertEqual(self.as_version("0.1.0", T0 + d.STALE_S), "written")  # stale: taken over
+        self.assertEqual(self.snap()["version"], "0.1.0")
+        self.assertEqual(self.as_version("0.1.0.1", T0 + d.STALE_S + 6), "written")  # the newer never stands down
+        self.assertEqual(self.as_version("0.1.0", T0 + d.STALE_S + 12), "newer")
+
+    def test_G2_12_a_snapshot_that_is_not_a_newer_versions_at_work_holds_nothing(self):
+        os.makedirs(self.folder, mode=0o700)
+        path = os.path.join(self.folder, "snapshot.json")
+        cases = [("a future-dated one", {"version": "9.0", "at": T0 + 3600}),
+                 ("a version with a letter", {"version": "0.2.0rc1", "at": T0 - 10}),
+                 ("another tool's", {"version": "9.0", "at": T0 - 10, "tool": "another-tool"}),
+                 ("a time that is not a number", {"version": "9.0", "at": True}),
+                 ("an older one", {"version": "0.0.1", "at": T0 - 10}),
+                 ("the same version", {"version": "0.1.0", "at": T0 - 10})]
+        for name, head in cases:
+            with open(path, "w") as f:
+                json.dump(dict({"tool": d.NAME, "format": 99}, **head), f)
+            self.assertEqual(self.as_version("0.1.0", T0), "written", name)
+
+    def test_G2_12_two_runs_together_end_the_same_way_through_the_check_under_the_lock(self):
+        self.assertEqual(self.as_version("0.1.0", T0 - 600), "written")  # an old snapshot: the first check passes
+        newer = {"tool": d.NAME, "version": "0.2.0", "format": 2, "at": T0 - 1}
+        real = d.fcntl.flock
+
+        def flock(fd, op):  # a newer run finished between this run's first check and its lock
+            with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+                json.dump(newer, f)
+            return real(fd, op)
+        d.fcntl.flock = flock
+        self.addCleanup(setattr, d.fcntl, "flock", real)
+        with open(os.path.join(self.folder, "collector.lock"), "rb") as f:
+            lock_before = f.read()
+        self.assertEqual(self.as_version("0.1.0", T0), "newer")
+        self.assertEqual(self.snap(), newer)
+        with open(os.path.join(self.folder, "collector.lock"), "rb") as f:
+            self.assertEqual(f.read(), lock_before)  # no process number written
+
+    def test_G2_12_the_newer_word_is_a_numbered_block_and_its_exit_is_6(self):
+        said = d.collect_said(d.Word("newer", ("0.2.0", 42.0)), self.folder)
+        lines = said.split("\n")
+        self.assertEqual(lines[0], f"newer: version 0.2.0 of this dashboard wrote here 42 s ago; this copy is version "
+                                   f"{d.VERSION}, so it read nothing and wrote nothing.")
+        self.assertEqual(lines[1], "1. Restart this session to see the dashboard of version 0.2.0.")
+        self.assertTrue(lines[2].startswith(f"2. If a restart changes nothing, version {d.VERSION} is the one installed"))
+        real = d.collect
+        d.collect = lambda *a, **k: d.Word("newer", ("0.2.0", 42.0))
+        self.addCleanup(setattr, d, "collect", real)
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(d.main(["dashboard.py", "collect"]), d.NEWER_EXIT)
+        self.assertEqual(d.NEWER_EXIT, 6)
+        self.assertEqual(out.getvalue().rstrip("\n").split("\n")[-1], lines[-1])  # the block is the last thing printed
+
+    def test_G2_12_an_older_show_draws_a_known_format_and_says_the_block_for_an_unknown_one(self):
+        self.assertEqual(self.as_version("0.2.0", T0), "written")  # format 1, a newer version
+        code, lines = d.show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
+        self.assertEqual(code, d.NEWER_EXIT)
+        self.assertTrue(any("Machine" in ln for ln in lines), lines)  # drawn as it is
+        with open(os.path.join(self.folder, "snapshot.json")) as f:
+            snap = json.load(f)
+        snap["format"] = 99
+        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            json.dump(snap, f)
+        code, lines = d.show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
+        self.assertEqual(code, d.NEWER_EXIT)
+        self.assertTrue(lines[0].startswith("newer: version 0.2.0 of this dashboard wrote here"), lines)
+        self.assertTrue(lines[-1].startswith("2. If a restart changes nothing"))
+
+    def test_G2_12_the_snapshot_carries_the_scripts_own_version(self):
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(self.snap()["version"], d.VERSION)
+        self.assertIsNotNone(d.version_key(d.VERSION))
+        with open(os.path.join(self.folder, "views.json")) as f:
+            self.assertEqual(json.load(f)["version"], d.VERSION)  # the head an older mod reads, whatever the format
+
+
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run

@@ -23,6 +23,8 @@ const RETRY_FIRST_S = 5 // G10.15: after a failed start the next waits 5 s times
 const RETRY_MOST_S = 300 // never more than 5 minutes
 const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, so nothing is written there
 const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
+const NEWER_EXIT = 6 // as the collector's own: a newer version of the tool is at work in the folder (G2.12)
+const VERSION = '0.0.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
@@ -123,8 +125,18 @@ async function readJson($: EngineInterface, path: string): Promise<any> {
   }
 }
 
+// G2.12: what was read, never where the newer one runs: this session's dashboard is version A, a version B is in
+// use here; whole forms, the longest that fits
+function newerForms(b: string): string[] {
+  const v = /^[0-9]+(\.[0-9]+)*$/.test(b) && b.length <= 32 ? `version ${b}` : 'a newer version'
+  return [`this session's dashboard is version ${VERSION}; ${v} is in use on this machine; restart this session to see it`,
+    `${v} is in use here; restart this session to see it`, `restart this session to see ${v}`, 'restart this session']
+}
+let newerNow: string[] | null = null // the forms of the newer line while it is drawn
+
 function forms(said: string): string[] {
-  return said === STUCK_SAID ? STUCK_FORMS : [said]
+  if (said === STUCK_SAID) return STUCK_FORMS
+  return newerNow !== null && said === newerNow[0] ? newerNow : [said]
 }
 
 function lines(v: Shown, width: number): string[] {
@@ -139,14 +151,14 @@ function count(x: any): number {
   return typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0
 }
 
-type Own = { failed: number; nextAt: number; seenAt: number; pending: boolean; pendingSeen: number }
+type Own = { failed: number; nextAt: number; seenAt: number; pending: boolean; pendingSeen: number; newer: number }
 type Mark = { failed: number; nextAt: number }
 type Step = { own: Own; write: Mark | null }
 
 // decide:start  G10.15: what a session does about starts, with no engine call in it, so a test runs it as it is.
 // `rowsAt` is the "at" of the rows of this tool read at the look (-1 for none): the time their run began.
 const NO_MARK = { failed: 0, nextAt: 0 }
-const CLEAR = { failed: 0, nextAt: 0, seenAt: -1, pending: false, pendingSeen: -1 }
+const CLEAR = { failed: 0, nextAt: 0, seenAt: -1, pending: false, pendingSeen: -1, newer: 0 }
 
 // a time further ahead than the longest wait (a clock moved back, a damaged mark) is not believed: the try is due
 function believed(at: number, now: number): number {
@@ -181,8 +193,13 @@ function due(own: Own, mark: Mark, now: number): boolean {
 
 // a start ended. Busy never touches the shared mark; the mark is written only for a failure that raised the count,
 // beside rows of this tool read at the start's look (`beside`), and never into a folder the collector refused.
+// G2.12: a newer version at work keeps the folder: no mark, no failure counted, a wait by its own count to the cap
 function ended(own: Own, code: number, mark: Mark, now: number, rowsAt: number, beside: boolean): Step {
-  if (code === 0) return { own, write: null }
+  if (code === NEWER_EXIT) {
+    const newer = own.newer + 1
+    return { own: { ...own, newer, nextAt: now + Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** newer) }, write: null }
+  }
+  if (code === 0) return { own: own.newer ? { ...own, newer: 0, nextAt: own.failed ? own.nextAt : 0 } : own, write: null }
   if (code === BUSY_EXIT) return { own: { ...own, pending: true, pendingSeen: rowsAt }, write: null }
   const next = counted(own, mark, now, rowsAt)
   const rose = next.failed > Math.max(own.failed, mark.failed)
@@ -234,8 +251,11 @@ async function tick($: EngineInterface): Promise<void> {
   const alive = page !== null && typeof page.key === 'string' && typeof page.port === 'number' &&
     typeof page.alive_at === 'number' && now - page.alive_at <= 3 * PAGE_BEAT_S
   const views = ours && rows.views ? rows.views : null
+  // G2.12: beside rows of a known format, whoever wrote them, they are drawn with the usual age words; the newer line
+  // only where the format is unknown and a newer version said it holds the folder
+  newerNow = !ours && own.newer > 0 ? newerForms(typeof rows?.version === 'string' ? rows.version : '') : null
   const common = {
-    said: stuckNow ? STUCK_SAID : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
+    said: stuckNow ? STUCK_SAID : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
     old: stuckNow ? STUCK_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
