@@ -68,21 +68,22 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 ## What it costs
 
 The band runs inside every Claude Code session you have open, so its cost is paid once per open session. In plain
-words: the band costs an open session no more than the session costs sitting idle.
+words: the band costs an open session about what the session costs sitting idle, or less.
 
 - **CPU, each session:** with forty sessions open, about 0.13% of one CPU core a session; an idle session cost
-  about 0.17% by itself. With ten sessions open, about 0.15% of one core a session.
-- **Memory, each session:** about 38 MiB more a session. On Claude Code 2.1.332, a mod that does nothing took about
-  31.5 MiB of that; about 7 MiB is this one's own.
+  about 0.17% by itself. With ten sessions open, about 0.16% of one core a session.
+- **Memory, each session:** about 37 to 41 MiB more a session. On Claude Code 2.1.332, a mod that does nothing took
+  about 31.5 MiB of that (measured once, with ten sessions); the rest is this one's own.
 - **The collector, once for the whole machine:** the program that reads the machine runs for all your sessions
-  together. With forty sessions open it cost about 2% of one core in all, started 15 to 17 times a minute (many of
-  those starts find a run already under way and end at once); with ten, about 0.75% of one core, started 6 times a
+  together. With forty sessions open it cost about 2.5% of one core in all, started 15 to 17 times a minute (many of
+  those starts find a run already under way and end at once); with ten, about 0.9% of one core, started 6 times a
   minute.
-- **The pane, while it is shown** (after you typed `/machine-dashboard`): about 0.28% of one core more a session (measured once, with ten sessions).
+- **The pane, while it is shown** (after you typed `/machine-dashboard`): about 0.23% of one core more a session
+  (measured with ten sessions, over 5 minutes).
 
 How these were measured: a stock Ubuntu 24.04 virtual machine with 4 cores and 8 GB, Claude Code 2.1.332 with no
-account signed in, sessions at 120 columns; each figure over 5 minutes (the pane's over 1 minute), against the same
-number of sessions with no mod, measured before and after.
+account signed in and its first-run choices preset, sessions at 120 columns (the pane's at 160); each figure over 5
+minutes, against the same number of sessions with no mod, measured before and after.
 
 ## How it is built
 

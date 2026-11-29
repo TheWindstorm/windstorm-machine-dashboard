@@ -292,7 +292,7 @@ class Cost(unittest.TestCase):
         part = readme[readme.index("## What it costs"):readme.index("## How it is built")]
         flat = " ".join(part.split())
         for words in ("its cost is paid once per open session",
-                      "the band costs an open session no more than the session costs sitting idle",
+                      "the band costs an open session about what the session costs sitting idle, or less",
                       "The collector, once for the whole machine", "Memory, each session", "The pane, while it is shown",
                       "against the same number of sessions with no mod, measured before and after"):
             self.assertIn(words, flat)
