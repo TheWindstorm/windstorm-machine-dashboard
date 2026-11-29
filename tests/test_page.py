@@ -48,6 +48,15 @@ def get(port, path, host=None):
     return ask(port, f"GET {path} HTTP/1.1\r\nHost: {host}\r\nConnection: close\r\n\r\n".encode())
 
 
+def as_another_start(path, text):
+    """page.json written as another start writes it: whole, by a temporary name of its own and a rename, so a beat
+    never reads it half written (a plain write leaves it empty for a moment, and the beat takes the link back)."""
+    tmp = f"{path}.another-start.tmp"
+    with open(tmp, "w") as f:
+        f.write(text)
+    os.replace(tmp, path)
+
+
 class Key(unittest.TestCase):
     def setUp(self):
         self.folder = os.path.join(tempfile.mkdtemp(), "state")
@@ -289,8 +298,7 @@ class PageJsonInTurns(unittest.TestCase):
         self.assertTrue(self.server._renew())  # its own: renewed
         self.assertGreater(self.read()["alive_at"], first["alive_at"])
         other = {"key": "another-start-key", "port": 1, "alive_at": time.time()}
-        with open(self.page_json, "w") as f:
-            json.dump(other, f)
+        as_another_start(self.page_json, json.dumps(other))
         before = len(self.said)
         for _ in range(3):
             self.assertFalse(self.server._renew())
@@ -302,8 +310,7 @@ class PageJsonInTurns(unittest.TestCase):
         self.assertEqual(self.read(), other)  # its stop leaves the other start's key in place
 
     def test_G9_8_the_beat_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free(self):
-        with open(self.page_json, "w") as f:
-            json.dump({"key": "another-start-key", "port": 1, "alive_at": time.time()}, f)
+        as_another_start(self.page_json, json.dumps({"key": "another-start-key", "port": 1, "alive_at": time.time()}))
         kept, d.PAGE_BEAT_S = d.PAGE_BEAT_S, 0.05
         self.addCleanup(setattr, d, "PAGE_BEAT_S", kept)
         self.server.stop()
@@ -311,18 +318,17 @@ class PageJsonInTurns(unittest.TestCase):
         self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600,
                                    owner_of=OWN, say=self.said.append)
         self.server.start()  # its start writes page.json: its own again
-        with open(self.page_json, "w") as f:
-            json.dump({"key": "a-later-start", "port": 2, "alive_at": time.time()}, f)
+        as_another_start(self.page_json, json.dumps({"key": "a-later-start", "port": 2, "alive_at": time.time()}))
         time.sleep(0.5)  # ten beats
         self.assertEqual(self.said.count(d.SAID_PAGE_TAKEN), 1)
         self.assertEqual(self.read()["key"], "a-later-start")
-        with open(self.page_json, "w") as f:  # the later start ended and cleared its key, as its stop does
-            json.dump({"port": 2}, f)
+        # the later start ended and cleared its key, as its stop does; every write here whole, as a start's is
+        as_another_start(self.page_json, json.dumps({"port": 2}))
         time.sleep(0.5)
         self.assertEqual(self.read()["key"], self.server.key)  # taken back: the band shows a link that answers
         self.assertGreater(self.read()["alive_at"], time.time() - 1)
-        with open(self.page_json, "w") as f:  # taken again by another start: said once more, for that taking
-            json.dump({"key": "a-third-start", "port": 3, "alive_at": time.time()}, f)
+        # taken again by another start: said once more, for that taking
+        as_another_start(self.page_json, json.dumps({"key": "a-third-start", "port": 3, "alive_at": time.time()}))
         time.sleep(0.5)
         self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (2, "a-third-start"))
 
