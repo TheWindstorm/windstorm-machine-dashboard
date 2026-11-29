@@ -686,6 +686,25 @@ class Agents(PlantedMac):
         self.assertEqual(len([c for c in self.asked() if c.startswith("/bin/ps")]), 1)
 
 
+    def test_G7_4_a_whole_run_on_a_mac_fills_fuel_from_the_same_transcripts(self):
+        self.laptop()
+        self.program("/bin/ps", PS_AGENTS)
+        rec = {"type": "assistant", "timestamp": time.strftime("%Y-%m-%dT%H:%M:%S.000Z", time.gmtime(T0 - 60)),
+               "sessionId": "s-701", "cwd": f"/Users/you/{SECRET}",
+               "message": {"model": "claude-opus-5-5", "role": "assistant", "id": "msg_1",
+                           "content": [{"type": "text", "text": SECRET}],
+                           "usage": {"input_tokens": 10, "output_tokens": 20, "cache_creation_input_tokens": 300,
+                                     "cache_read_input_tokens": 4000}}}
+        Burning.put(self, "/Users/you/.claude/projects/-Users-you-w701/s-701.jsonl", json.dumps(rec) + "\n")
+        state = os.path.join(self.root, "state")
+        d.collect(self.root, state, path="", now=T0, platform="darwin")
+        with open(os.path.join(state, "snapshot.json")) as f:
+            raw = f.read()
+        fuel = json.loads(raw)["panels"]["fuel"]["claude_code"]
+        self.assertEqual(fuel["answer"], d.VALUE, fuel["why"])
+        self.assertIn("s-701", fuel["value"]["sessions"])
+        self.assertNotIn(SECRET, raw)
+
 class View(PlantedMac):
     def test_G3_14_the_view_names_a_mac_volume_by_its_type_and_draws_the_mac_rows(self):
         self.laptop()
