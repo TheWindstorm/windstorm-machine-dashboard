@@ -80,10 +80,20 @@ def main():
     print(f"  busy by iostat: {b.kind}{' (' + b.why + ')' if b.why else ''}; {took:.2f} s")
     need(b.kind == d.VALUE and 0 <= b.value["total"] <= 100, "busy by iostat: a total from 0 to 100")
     state = tempfile.mkdtemp()  # G5.8 to G5.10: the Burning panel's Mac reads, their counts only
+    seen = {}  # the reader's own start of ps, kept here to count its lines: a second start would list other processes
+    asked = d.mac_ask
+
+    def keep(root, key, *rest):
+        seen[key] = asked(root, key, *rest)
+        return seen[key]
+    d.mac_ask = keep
     t = time.monotonic()
-    p, _ = d.mac_processes("/", os.getuid(), time.time())
-    lines = d.mac_ask("/", "ps")
-    n = len([x for x in lines.value.split("\n") if x.strip()]) if lines.kind == d.VALUE else -1
+    try:
+        p, _ = d.mac_processes("/", os.getuid(), time.time())
+    finally:
+        d.mac_ask = asked
+    lines = seen.get("ps")
+    n = len([x for x in lines.value.split("\n") if x.strip()]) if lines and lines.kind == d.VALUE else -1
     print(f"  processes: {p.kind}{' (' + p.why + ')' if p.why else ''}; {shape(p.value)}; {time.monotonic() - t:.2f} s")
     pv = p.value if p.kind == d.VALUE else None
     if pv:
