@@ -419,6 +419,7 @@ class TwoVersions(unittest.TestCase):
         code, lines = d.show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
         self.assertEqual(code, d.NEWER_EXIT)
         self.assertTrue(any("Machine" in ln for ln in lines), lines)  # drawn as it is
+        self.assertTrue(lines[-1].startswith("2. If a restart changes nothing"), lines)  # and the exit's why, last
         with open(os.path.join(self.folder, "snapshot.json")) as f:
             snap = json.load(f)
         snap["format"] = 99
@@ -429,6 +430,39 @@ class TwoVersions(unittest.TestCase):
         self.assertTrue(lines[0].startswith("newer: version 0.2.0 of this dashboard wrote here"), lines)
         self.assertTrue(lines[-1].startswith("2. If a restart changes nothing"))
 
+    def test_G2_12_the_newer_asking_one_second_after_the_olders_write_writes(self):
+        self.assertEqual(self.as_version("0.1.0", T0), "written")
+        self.assertEqual(self.as_version("0.1.0.1", T0 + 1), "written")  # an older version's snapshot is never fresh
+        self.assertEqual(self.snap()["version"], "0.1.0.1")
+        self.assertEqual(self.as_version("0.1.0.1", T0 + 2), "fresh")  # its own is
+
+    def test_G2_12_two_timers_in_phase_end_with_the_newer_holding_from_its_first_look(self):
+        seen = []
+        for k in range(12):  # the older writes every 10 s, the newer asks 3 s after each
+            seen.append((self.as_version("0.1.0", T0 + 10 * k), self.as_version("0.1.1", T0 + 10 * k + 3)))
+        self.assertEqual(seen, [("written", "written")] + [("newer", "written")] * 11)
+        self.assertEqual(self.snap()["version"], "0.1.1")
+
+    def test_G2_12_a_snapshot_whose_version_is_no_version_is_never_fresh(self):
+        os.makedirs(self.folder, mode=0o700)
+        for name, head in (("none", {}), ("a word", {"version": "x"}), ("a number", {"version": 1}),
+                           ("past the bound", {"version": "9" * 5000})):
+            with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+                json.dump(dict({"tool": d.NAME, "format": d.FORMAT, "at": T0 - 1}, **head), f)
+            self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written", name)
+            self.assertEqual(self.snap()["version"], d.VERSION, name)
+
+    def test_G2_12_a_version_past_32_characters_is_no_version_and_never_ends_a_run(self):
+        self.assertEqual(d.VERSION_MOST, 32)
+        self.assertIsNotNone(d.version_key("1." * 15 + "12"))  # 32 characters
+        self.assertIsNone(d.version_key("1." * 16 + "1"))  # 33
+        self.assertIsNone(d.version_key("9" * 5000))  # past Python's own digit limit: no error, no version
+        os.makedirs(self.folder, mode=0o700)
+        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            json.dump({"tool": d.NAME, "format": 2, "version": "9" * 5000, "at": T0 - 1}, f)
+        self.assertIsNone(d.newer_at_work(d.read_json(os.path.join(self.folder, "snapshot.json")), T0))
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+
     def test_G2_12_the_snapshot_carries_the_scripts_own_version(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
         self.assertEqual(self.snap()["version"], d.VERSION)
@@ -436,6 +470,49 @@ class TwoVersions(unittest.TestCase):
         with open(os.path.join(self.folder, "views.json")) as f:
             self.assertEqual(json.load(f)["version"], d.VERSION)  # the head an older mod reads, whatever the format
 
+
+
+CHANGED = ("a change here changes what an already released version relies on: a version beside it reads these names, "
+           "numbers and places as they are written today")
+
+
+class FixedForever(unittest.TestCase):
+    """G2.12: what 0.1.0 fixes forever, pinned wherever it is a value in today's code."""
+
+    def test_G2_12_what_0_1_0_fixes_forever_is_pinned(self):
+        src = d.__loader__.get_source("dashboard")
+        for name in ("collector.lock", "snapshot.json", "views.json", "page.json"):
+            self.assertIn(f'os.path.join(folder, "{name}")', src, f"{name}: {CHANGED}")
+        self.assertEqual((d.REFUSED_EXIT, d.BUSY_EXIT, d.OFF_EXIT, d.NEWER_EXIT, d.FLOOR_EXIT), (3, 4, 5, 6, 7), CHANGED)
+        self.assertEqual(d.STALE_S, 120.0, CHANGED)
+        self.assertEqual(d.VERSION_MOST, 32, CHANGED)
+        n = d.USAGE_INDEX_FORMAT
+        self.assertEqual((d.USAGE_INDEX, d.USAGE_IDS, d.USAGE_ANSWER),
+                         (f"usage-{n}.json", f"usage-ids-{n}", f"usage-answer-{n}.json"), CHANGED)
+        # the pair: an earlier release counts the index of its number anew if the thresholds under it differ
+        self.assertEqual((n, d._thresholds(d.read_prices())), (2, {"claude-haiku-5-5": 100000}),
+                         CHANGED + "; other thresholds need a new index number, and the older numbers' files are kept")
+        real_platform, real_env = sys.platform, dict(os.environ)
+        try:
+            os.environ["HOME"] = "/h"
+            os.environ.pop("XDG_DATA_HOME", None)
+            sys.platform = "linux"
+            self.assertEqual(d.state_folder(), "/h/.local/share/windstorm-machine-dashboard", CHANGED)
+            os.environ["XDG_DATA_HOME"] = "/x"
+            self.assertEqual(d.state_folder(), "/x/windstorm-machine-dashboard", CHANGED)
+            sys.platform = "darwin"
+            self.assertEqual(d.state_folder(), "/h/Library/Application Support/windstorm-machine-dashboard", CHANGED)
+        finally:
+            sys.platform = real_platform
+            os.environ.clear()
+            os.environ.update(real_env)
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "hooks", "register.tsx"),
+                  encoding="utf-8") as f:
+            mod = f.read()
+        for line in ("const REFUSED_EXIT = 3", "const BUSY_EXIT = 4", "const OFF_EXIT = 5", "const NEWER_EXIT = 6",
+                     "`${home}/Library/Application Support/${NAME}`", "home + '/.local/share'",
+                     "v.length > 32", "`${folder}/views.json`", "`${folder}/page.json`"):
+            self.assertIn(line, mod, f"the mod: {CHANGED}")
 
 class IfMade(unittest.TestCase):
     """G13.2: collect --if-made never makes the state folder: not at its start, not midway."""

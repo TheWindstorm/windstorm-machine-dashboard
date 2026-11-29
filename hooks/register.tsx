@@ -220,6 +220,31 @@ function ended(own: Own, code: number, mark: Mark, now: number, rowsAt: number, 
   return { own: next, write: rose && beside && code !== REFUSED_EXIT ? { failed: next.failed, nextAt: next.nextAt } : null }
 }
 
+// G2.12: a version as the collector reads one: dotted whole numbers, at most 32 characters; each number kept as its
+// digits with no leading zero, so numbers too long for a JavaScript number still compare rightly
+function versionParts(v: unknown): string[] | null {
+  if (typeof v !== 'string' || v.length > 32 || !/^[0-9]+(\.[0-9]+)*$/.test(v)) return null
+  return v.split('.').map(x => x.replace(/^0+(?=[0-9])/, ''))
+}
+
+// below 0, 0 or above 0 as a is older than, the same as or newer than b: number by number, a prefix older
+function compareVersions(a: string[], b: string[]): number {
+  for (let i = 0; i < Math.min(a.length, b.length); i++) {
+    const x = a[i] ?? '', y = b[i] ?? ''
+    if (x !== y) return x.length !== y.length ? x.length - y.length : x < y ? -1 : 1
+  }
+  return a.length - b.length
+}
+
+// a start is wanted when the rows are older than the interval, or were written by an OLDER version than this one, or
+// by one whose version is no version, whatever their age: an older session's timer never holds a newer one out
+function wanted(age: number, version: unknown): boolean {
+  if (age > INTERVAL_S) return true
+  const theirs = versionParts(version)
+  const mine = versionParts(VERSION)
+  return mine !== null && (theirs === null || compareVersions(theirs, mine) < 0)
+}
+
 // G13.2: a start that failed while the collector's own file reads as absent is the plugin taken off, not a failure
 // (`there`: what the engine answered, null when it could not be asked)
 function exitOf(code: number, there: boolean | null): number {
@@ -266,9 +291,10 @@ async function tick($: EngineInterface): Promise<void> {
   const ours = rows !== null && rows.tool === NAME && rows.format === 1 && typeof rows.at === 'number'
   const rowsAt = ours ? rows.at : -1
   const age = ours ? now - rows.at : Infinity
-  const mark = age > INTERVAL_S ? await readMark($, folder) : NO_MARK
+  const want = wanted(age, ours ? rows.version : null)
+  const mark = want ? await readMark($, folder) : NO_MARK
   own = looked(own, rowsAt, mark, now)
-  if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)
+  if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)
   firstDone = true
   const stuckNow = stuck(own, mark, now)
   const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)

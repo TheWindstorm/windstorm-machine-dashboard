@@ -52,7 +52,7 @@ class Key(unittest.TestCase):
     def setUp(self):
         self.folder = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(self.folder, mode=0o700)
-        self.snap = {"tool": d.NAME, "format": d.FORMAT, "at": time.time(), "panels": {}}  # fresh: no run
+        self.snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": time.time(), "panels": {}}  # fresh, of this version: no run
         with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
             json.dump(self.snap, f)
         os.chmod(os.path.join(self.folder, "snapshot.json"), 0o600)
@@ -268,7 +268,7 @@ class PageJsonInTurns(unittest.TestCase):
         self.folder = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(self.folder, mode=0o700)
         with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
-            json.dump({"tool": d.NAME, "format": d.FORMAT, "at": time.time(), "panels": {}}, f)
+            json.dump({"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": time.time(), "panels": {}}, f)
         self.said = []
         self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600, owner_of=OWN,
                                    say=self.said.append)
@@ -341,6 +341,39 @@ class OlderPage(unittest.TestCase):
         self.assertIn("is in use on this machine", page)
         self.assertIn("Array.isArray(snap.newer)", page)
 
+class OlderPageStart(unittest.TestCase):
+    """G2.12: beside a newer version at work an older page's program starts nothing: nothing listens, page.json is
+    untouched; it prints the block, exit 6."""
+
+    def test_G2_12_an_older_page_beside_a_newer_at_work_starts_nothing_and_says_why(self):
+        folder = os.path.join(tempfile.mkdtemp(), "state")
+        os.mkdir(folder, 0o700)
+        with open(os.path.join(folder, "snapshot.json"), "w") as f:
+            json.dump({"tool": d.NAME, "version": "0.2.0", "format": 99, "at": time.time() - 3}, f)
+        with open(os.path.join(folder, "page.json"), "w") as f:
+            f.write('{"key": "the-newer-pages", "port": 41234, "alive_at": 1}')
+        before = sorted(os.listdir(folder)), os.stat(os.path.join(folder, "page.json")).st_mtime_ns
+        real_folder, real_start = d.state_folder, d.PageServer.start
+
+        def no_start(self):
+            raise AssertionError("the page's program started")
+        d.state_folder, d.PageServer.start = (lambda: folder), no_start
+        self.addCleanup(setattr, d, "state_folder", real_folder)
+        self.addCleanup(setattr, d.PageServer, "start", real_start)
+        import contextlib
+        import io
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            self.assertEqual(d.main(["dashboard.py", "page"]), d.NEWER_EXIT)
+        said = out.getvalue().rstrip("\n").split("\n")
+        self.assertTrue(said[0].startswith("newer: version 0.2.0 of this dashboard wrote here"), said)
+        self.assertTrue(said[-1].startswith("2. If a restart changes nothing"), said)
+        self.assertEqual((sorted(os.listdir(folder)), os.stat(os.path.join(folder, "page.json")).st_mtime_ns), before)
+        with open(d.PAGE_FILE, encoding="utf-8") as f:  # a running older page's next step is one a person can do
+            self.assertIn("end this page's program (Ctrl-C where it runs), then ask for the page again in a session",
+                          f.read())
+
+
 class PanelsFourAndFive(unittest.TestCase):
     """G9.7: the page's Agents and Fuel are the full size's own rows; their values never reach the page."""
     tearDown = Key.tearDown
@@ -359,7 +392,7 @@ class PanelsFourAndFive(unittest.TestCase):
         agents = {"answer": d.VALUE, "at": T0, "why": "", "value": {
             "sessions": sessions, "down": [], "counts": {"running": 1, "hidden": 1, "waiting": 1},
             "answered_by": d.BY_OWN, "census_at": None, "census_why": ""}}
-        self.full = {"tool": d.NAME, "format": d.FORMAT, "at": time.time(),
+        self.full = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": time.time(),
                      "panels": {"agents": {"claude_code": agents}, "fuel": {"claude_code": fuel}}}
         self.full["page"] = d.page_rows(self.full, T0 + 62)
         with open(os.path.join(self.folder, "snapshot.json"), "w") as f:

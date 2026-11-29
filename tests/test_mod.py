@@ -94,7 +94,7 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
-        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
+        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
         # `ours`: rows of this tool were read in that folder at that look; the mod makes no folder (G10.15)
         self.assertIn("const folder = folderKept ?? (folderKept = await stateFolder($))", self.code)  # once a session
         self.assertEqual(self.code.count("await stateFolder($)"), 1)
@@ -117,7 +117,7 @@ class Mod(unittest.TestCase):
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
         chain = self.code[call.end():self.code.index(".finally(", call.end())]
         self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
-        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
+        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
         self.assertEqual(self.code.count("start($, folder"), 1)  # the one guarded call
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
@@ -447,8 +447,19 @@ const BUSY = BUSY_EXIT, FAIL = 2;
       said.push(stuck(own, NO_MARK, t)); t = Math.max(t + 10, own.nextAt); }
     return [said.indexOf(true), own.off, own.failed]; };
   out.gone = { absent: run(false), there: run(true), unasked: run(null), ok: exitOf(0, false) }; }
+{ // G2.12: the mod's order of versions, over the pairs the test sends in PAIRS
+  out.order = PAIRS.map(([a, b]) => { const x = versionParts(a), y = versionParts(b);
+    return x === null || y === null ? null : Math.sign(compareVersions(x, y)); });
+  // fresh rows: wanted when an older version wrote them, or one whose version is no version; not for this one or newer
+  out.wanted = [wanted(1, '0.0'), wanted(1, VERSION), wanted(1, '0.0.1'), wanted(1, '9.0'), wanted(1, null),
+                wanted(1, 'x'), wanted(1, '9'.repeat(5000)), wanted(6, VERSION), wanted(6, '9.0')]; }
 process.stdout.write(JSON.stringify(out));
 """
+VERSION_PAIRS = [["0.1.0", "0.1.0.1"], ["0.1.0.1", "0.1.1"], ["0.1", "0.1.0"], ["1.0", "0.9.9"], ["10.0", "9.0"],
+                 ["01.2", "1.2"], ["0.0", "0.0.0"], ["12345678901234567890", "12345678901234567891"],
+                 ["99999999999999999999.1", "99999999999999999999.0"], ["1." * 15 + "12", "1." * 15 + "11"],
+                 ["1." * 16 + "1", "1"], ["9" * 5000, "1"], ["0.1.0rc1", "0.1.0"], ["", "1"], ["1..2", "1.2"],
+                 ["0.2.0", "0.2.0"]]
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's decision")
@@ -459,12 +470,12 @@ class Decide(unittest.TestCase):
     def setUpClass(cls):
         text = source()
         block = text[text.index("// decide:start"):text.index("// decide:end")]
-        block = re.sub(r":\s*(Own|Mark|Step|boolean \| null|number|boolean)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT) = \d+",
+        block = re.sub(r":\s*(Own|Mark|Step|boolean \| null|string\[\] \| null|string\[\]|unknown|number|boolean)(?=[\s,)=;{])", "", block)
+        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT|INTERVAL_S) = \d+|^const VERSION = '[^']*'",
                                        text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
         with open(js, "w", encoding="utf-8") as f:
-            f.write(consts + "\n" + block + DECIDE_RUN)
+            f.write(consts + "\nconst PAIRS = " + json.dumps(VERSION_PAIRS) + ";\n" + block + DECIDE_RUN)
         run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
@@ -501,6 +512,21 @@ class Decide(unittest.TestCase):
 
     def test_G10_15_no_mark_after_a_refusal_or_beside_no_rows_of_this_tool(self):
         self.assertEqual(self.out["noWrite"], [None, 1, None, 1, False, True, None, 0])
+
+    def test_G2_12_the_mods_order_of_versions_is_the_collectors(self):
+        def py(a, b):
+            x, y = d.version_key(a), d.version_key(b)
+            return None if x is None or y is None else (x > y) - (x < y)
+        self.assertEqual(self.out["order"], [py(a, b) for a, b in VERSION_PAIRS])
+        self.assertIn(None, self.out["order"])  # the pairs hold some that are no version on either side
+        self.assertEqual(len(self.out["order"]), len(VERSION_PAIRS))
+
+    def test_G2_12_fresh_rows_of_an_older_version_make_a_start_due(self):
+        self.assertEqual(d.VERSION, "0.0.0")  # '0.0' is the one version older than it: a prefix
+        self.assertEqual(self.out["wanted"], [True, False, False, False, True, True, True, True, True])
+        code = code_of(source())
+        self.assertIn("const want = wanted(age, ours ? rows.version : null)", code)
+        self.assertIn("const mark = want ? await readMark($, folder) : NO_MARK", code)
 
     def test_G13_2_taken_off_is_no_failure_no_mark_and_its_wait_reaches_the_cap(self):
         o = self.out["off"]

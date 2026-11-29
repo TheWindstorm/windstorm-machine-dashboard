@@ -1502,11 +1502,15 @@ FLOOR_EXIT = 7               # G13.1: the Python running the tool is below its f
 STALE_S = 120.0              # G2.12: a newer version's snapshot younger than this keeps the folder; older is taken over
 
 
+VERSION_MOST = 32  # G2.12: a longer text is no version (as the mod's own bound): one file never ends every later run
+
+
 def version_key(text):
     """G2.12: a version is a dotted run of whole numbers of any length, compared number by number, a prefix being
-    older (0.1.0 < 0.1.0.1 < 0.1.1). Anything else (a letter, a suffix, nothing) is no version: never newer."""
+    older (0.1.0 < 0.1.0.1 < 0.1.1). Anything else (a letter, a suffix, nothing, more than VERSION_MOST characters)
+    is no version: never newer, and never fresh."""
     import re
-    if not isinstance(text, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", text):
+    if not isinstance(text, str) or len(text) > VERSION_MOST or not re.fullmatch(r"[0-9]+(?:\.[0-9]+)*", text):
         return None
     return tuple(int(x) for x in text.split("."))
 
@@ -1647,8 +1651,10 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
     newer = newer_at_work(old, now)
     if newer:
         return Word("newer", newer)
-    if not force and isinstance(old, dict) and isinstance(old.get("at"), (int, float)) and \
-            0 <= now - old["at"] < interval:
+    # G2.12: fresh only for a snapshot this version wrote: an older version's, or one whose version is no version, is
+    # written over at once, so an older session's timer can never hold a newer version out of the folder
+    if not force and isinstance(old, dict) and old.get("version") == VERSION and isinstance(old.get("at"), (int, float)) \
+            and 0 <= now - old["at"] < interval:
         return "fresh"
     lock_path = os.path.join(folder, "collector.lock")
     try:
@@ -3193,8 +3199,10 @@ def show(root="/", folder=None, size="compact", width=None, now=None, path=None,
         return 1, [f"the snapshot is in format {clean(snap.get('format'))}; this tool reads format {FORMAT}"]
     if width is None:
         width = _sh.get_terminal_size((80, 24)).columns
-    # G2.12: a newer version's snapshot of a format this copy knows is drawn as it is; the exit says whose it was
-    return NEWER_EXIT if word == "newer" else 0, draw(snap, size, width, now, interval)
+    # G2.12: a newer version's snapshot of a format this copy knows is drawn as it is, and the block that says why the
+    # exit is 6 follows it, the last thing printed
+    drawn = draw(snap, size, width, now, interval)
+    return (NEWER_EXIT, drawn + collect_said(word, folder).split("\n")) if word == "newer" else (0, drawn)
 
 
 # ---------------------------------------------------------------- G9 The page
@@ -3561,6 +3569,11 @@ def main(argv):
         except NotOurs:
             print("refused: the state folder is not yours, or whose it is could not be read; nothing was written")
             return 1
+        # G2.12: beside a newer version at work an older page starts nothing: nothing listens, page.json is untouched
+        newer = newer_at_work(read_json(os.path.join(server.folder, "snapshot.json")), time.time())
+        if newer:
+            print(collect_said(Word("newer", newer), server.folder))
+            return NEWER_EXIT
         signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
         try:  # the start and the link inside: a signal at any moment after the key is made still ends in finally
             server.start()

@@ -1038,14 +1038,22 @@
         "test_G2_12_two_runs_together_end_the_same_way_through_the_check_under_the_lock",
         "test_G2_12_the_newer_word_is_a_numbered_block_and_its_exit_is_6",
         "test_G2_12_an_older_show_draws_a_known_format_and_says_the_block_for_an_unknown_one",
-        "test_G2_12_the_snapshot_carries_the_scripts_own_version"
+        "test_G2_12_the_snapshot_carries_the_scripts_own_version",
+        "test_G2_12_the_newer_asking_one_second_after_the_olders_write_writes",
+        "test_G2_12_two_timers_in_phase_end_with_the_newer_holding_from_its_first_look",
+        "test_G2_12_a_snapshot_whose_version_is_no_version_is_never_fresh",
+        "test_G2_12_a_version_past_32_characters_is_no_version_and_never_ends_a_run",
+        "test_G2_12_the_mods_order_of_versions_is_the_collectors",
+        "test_G2_12_fresh_rows_of_an_older_version_make_a_start_due",
+        "test_G2_12_an_older_page_beside_a_newer_at_work_starts_nothing_and_says_why",
+        "test_G2_12_what_0_1_0_fixes_forever_is_pinned"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock guest with two installed versions in two sessions at once, over several minutes: one collector at work, the older session's band drawing, the history counted once by each"
+      "proof_owed": "owed by the release walk of the first release that has another released before it (0.1.0 has none): two installed versions seen in two sessions at once over several minutes, one collector at work, the older session's band drawing, the history counted once by each; a steered second copy on 0.1.0's walk is a part-seen line, never this proof"
     },
     {
       "id": "D55",
