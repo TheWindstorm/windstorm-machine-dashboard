@@ -15,7 +15,7 @@ changed." This holds the install and the setup only: taking it off, and reading 
 In a terminal, with Claude Code installed:
 
 ```bash
-claude plugin marketplace add TheWindstorm/windstorm-machine-dashboard
+claude plugin marketplace add TheWindstorm/windstorm-machine-dashboard@walk-0.1.0
 claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard
 ```
 
