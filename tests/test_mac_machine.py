@@ -650,18 +650,23 @@ PS_AGENTS = f"""  701     1 {ME} ttys003  S+     0:12.00       03:00:00  204800 
 """
 
 
+def plant_agents(self):
+    """The person's account, two sessions' files and one of another account's, for the agents' own read on a Mac."""
+    Burning.put(self, "/etc/passwd", f"nobody:*:-2:-2::/var/empty:/usr/bin/false\nyou:*:{ME}:20::/Users/you:/bin/zsh\n")
+    self.program("/bin/ps", PS_AGENTS)
+    for pid in (701, 702):
+        Burning.put(self, f"/Users/you/.claude/sessions/{pid}.json", json.dumps(
+            {"sessionId": f"s-{pid}", "name": f"lane {pid}", "status": "idle", "cwd": f"/Users/you/w{pid}",
+             "startedAt": (T0 - 600) * 1000, "kind": "interactive", "token": SECRET}))
+    Burning.put(self, "/Users/you/.claude/sessions/704.json", json.dumps({"name": SECRET}))
+
+
 class Agents(PlantedMac):
     """G6.4 on a Mac: the person's own Claude Code processes from the run's one start of ps (no /proc on a Mac)."""
 
     def setUp(self):
         super().setUp()
-        Burning.put(self, "/etc/passwd", f"nobody:*:-2:-2::/var/empty:/usr/bin/false\nyou:*:{ME}:20::/Users/you:/bin/zsh\n")
-        self.program("/bin/ps", PS_AGENTS)
-        for pid in (701, 702):
-            Burning.put(self, f"/Users/you/.claude/sessions/{pid}.json", json.dumps(
-                {"sessionId": f"s-{pid}", "name": f"lane {pid}", "status": "idle", "cwd": f"/Users/you/w{pid}",
-                 "startedAt": (T0 - 600) * 1000, "kind": "interactive", "token": SECRET}))
-        Burning.put(self, "/Users/you/.claude/sessions/704.json", json.dumps({"name": SECRET}))
+        plant_agents(self)
 
     def test_G6_4_on_a_mac_the_own_read_takes_claude_processes_from_the_one_ps_start(self):
         a = d.read_agents(self.root, ME, tempfile.mkdtemp(), T0, path="", ps=d.mac_ask(self.root, "ps"))
@@ -751,6 +756,34 @@ class View(PlantedMac):
             snap = json.load(f)
         full = "\n".join(d.draw(snap, size="full", width=110, now=T0 + 122))
         self.assertIn("your crontab: crontab ended with exit 1 (no table, or it could not be listed), read 2 s ago", full)
+
+    def test_G8_2_every_size_the_band_and_the_page_draw_a_whole_mac_run_with_no_linux_word(self):
+        plant_agents(self)
+        self.laptop()
+        self.program("/bin/ps", PS + PS_AGENTS)
+        self.program("/usr/sbin/lsof", LSOF)
+        self.program("/usr/bin/crontab", "0 3 * * * /x/y\n")
+        self.program("/opt/homebrew/bin/macmon", MACMON_LINE)
+        Burning.put(self, "/Library/LaunchDaemons/com.planted.backup.plist", PLIST_SCHEDULED)
+        state = os.path.join(self.root, "state")
+        self.assertEqual(d.collect(self.root, state, path="", now=T0, platform="darwin"), "written")
+        with open(os.path.join(state, "snapshot.json")) as f:
+            snap = json.load(f)
+        drawn = []
+        for size in ("line", "compact", "full"):
+            for width in (40, 80, 120):
+                lines = d.draw(snap, size=size, width=width, now=T0 + 2)
+                self.assertTrue(all(len(x) <= width for x in lines), (size, width))
+                drawn.append("\n".join(lines))
+        drawn.append(json.dumps(d.views(snap, T0 + 2)))
+        drawn.append(json.dumps(d.page_rows(snap, T0 + 2)))
+        text = "\n".join(drawn)
+        for word in ("None", "null C", "/proc", "/sys/", "systemd", "cgroup", "hwmon", "nvidia", SECRET, "/x/y"):
+            self.assertNotIn(word, text, word)
+        full = drawn[8]
+        for words in ("CPU average 47 C", "lane 701", "your crontab: 1 job line", "3000 all interfaces",
+                      "macOS 15.7.9", "battery 76%"):
+            self.assertIn(words, full)
 
 def Answer_with(value):
     return d.Answer(d.VALUE, value)
