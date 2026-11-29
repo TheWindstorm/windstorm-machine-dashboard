@@ -4270,18 +4270,21 @@ class PageServer:
         """G9.8: whose page.json is, in three answers. "free": not there, a JSON object with no key member (a start
         that ended and cleared its own), or one whose key is this start's own. "other": a JSON object whose key is a
         text and not this start's (another start, of any version). "unread": everything else (the read failed any
-        other way, bytes that are no text, not JSON, JSON that is no object, a key that is no text): nothing is
-        written over it. No content of the file makes this raise."""
+        other way, bytes that are no text, not JSON, JSON nested past the parser, JSON that is no object, a key that
+        is no text, a file longer than READ_CAP): nothing is written over it. No content of the file makes this
+        raise."""
         try:
             with open(os.path.join(self.folder, "page.json"), "rb") as f:
-                data = f.read()
+                data = f.read(READ_CAP + 1)  # bounded, as the tool's other reads
         except FileNotFoundError:
             return "free"
         except OSError:
             return "unread"
+        if len(data) > READ_CAP:
+            return "unread"
         try:
             kept = json.loads(data.decode("utf-8"))
-        except ValueError:  # UnicodeDecodeError and json's own error are both ValueErrors
+        except (ValueError, RecursionError):  # undecodable bytes and json's own error are ValueErrors; deep nesting
             return "unread"
         if not isinstance(kept, dict):
             return "unread"

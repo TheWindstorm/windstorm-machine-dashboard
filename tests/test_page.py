@@ -353,15 +353,18 @@ class PageJsonInTurns(unittest.TestCase):
 
     def test_G9_8_every_form_of_page_json_through_renew_and_stop(self):
         """free: not there, an object with no key, or this start's own key; other: an object whose key is a text and
-        not this start's; unread: everything else. No form makes renew or stop raise."""
+        not this start's; unread: everything else, a file past the read's bound among them. No form makes renew or
+        stop raise."""
         self.server.stop()
         forms = [  # (what is planted, its answer); OWN_KEY is the start's own
             (None, "free"), ('{"port": 2}', "free"), ("OWN_KEY", "free"),
             ('{"key": "another-start-key", "port": 1}', "other"),
             (b"\xff\xfe", "unread"), ("", "unread"), ('{"key": "ab', "unread"), ("[1, 2]", "unread"),
-            ('{"key": 5}', "unread"), ("null", "unread")]
+            ('{"key": 5}', "unread"), ("null", "unread"),
+            ("[" * 200000 + "]" * 200000, "unread"), ('{"":' * 200000 + "1" + "}" * 200000, "unread"),
+            ('{"port": 2, "pad": "' + "x" * d.READ_CAP + '"}', "unread")]  # nested past the parser; past the bound
         for planted, answer in forms:
-            with self.subTest(planted=planted):
+            with self.subTest(planted=planted[:40] if planted else planted):
                 self.said.clear()
                 self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600,
                                            owner_of=OWN, say=self.said.append).start()
