@@ -1093,8 +1093,12 @@ def read_gpus(root, state=None, now=None, path=None):
                 why.append("an NVIDIA GPU, and no nvidia-smi to read it")
                 kinds.append(why[-1])
             gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": None, "vram_used": None,
-                         "vram_total": None})
+                         "vram_total": None, "nothing": True})  # no figure file there: said "no figure" (D65)
             continue
+        for name, r in (("gpu_busy_percent", busy), ("mem_info_vram_used", used), ("mem_info_vram_total", total)):
+            if r[0] == UNREADABLE:  # there and refused: could not be read, by its file's name (G5.11)
+                why.append(f"{c} {name} could not be read")
+                kinds.append(why[-1])
         gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": busy[1], "vram_used": used[1],
                      "vram_total": total[1]})
     if gpus:
@@ -3538,7 +3542,7 @@ def _machine(m, dr, size):
                 t += f" {_num(g['power_w'])} W"
             if full and g.get("fan") is not None:
                 t += f" fan {_num(g['fan'])}%"
-            if g.get("source") == "kernel" and g.get("busy") is None and not g.get("vram_total"):
+            if g.get("source") == "kernel" and g.get("nothing"):
                 t += " (no figure from the kernel)"  # a card the kernel names and gives no figure of: said, never blank
             items.append(t)
         parts = [x for x in (gpus.get("why") or "").split("; ") if x]

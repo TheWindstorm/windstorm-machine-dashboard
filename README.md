@@ -84,11 +84,10 @@ words: the band costs an open session about what the session costs sitting idle,
 - **The pane, while it is shown** (after you typed `/machine-dashboard`): about 0.23% of one core more a session
   (measured with ten sessions, over 5 minutes).
 
-How these were measured: a stock Ubuntu 24.04 virtual machine with 4 cores and 8 GB, Claude Code 2.1.332 with no
-account signed in and its first-run choices preset, sessions at 120 columns (the pane's at 160); each figure over 5
-minutes, against the same number of sessions with no mod, measured before and after. Every sighting in this README
-but the one on real Linux hardware was on stock virtual machines like this one, which report no temperature, fan or
-GPU.
+How these were measured: a stock Ubuntu 24.04 virtual machine with 4 cores and 8 GB, Claude Code 2.1.332 with no account
+signed in and its first-run choices preset, sessions at 120 columns (the pane's at 160); each figure over 5 minutes,
+against the same number of sessions with no mod, measured before and after. Every Linux sighting in this README but the
+one on real Linux hardware was on stock virtual machines like this one, which report no temperature, fan or GPU.
 
 ## How it is built
 

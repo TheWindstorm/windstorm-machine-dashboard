@@ -96,7 +96,7 @@ function machine(m, sec) {
     if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
     if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");
     if (g.fan !== null && g.fan !== undefined) parts.push("fan " + fix0(g.fan) + "%");
-    if (g.source === "kernel" && (g.busy === null || g.busy === undefined) && !g.vram_total) parts.push("no figure from the kernel");
+    if (g.source === "kernel" && g.nothing) parts.push("no figure from the kernel");
     row(sec, g.name || g.vendor || "GPU", parts.join(" · "), "from " + g.source); }
     for (const x of (r.why || "").split("; ")) if (x) row(sec, "Not read", `part could not be read (${x})`); }, sec);
 }

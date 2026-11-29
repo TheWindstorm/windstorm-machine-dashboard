@@ -169,7 +169,8 @@ class Gpus(unittest.TestCase):
         gpus = [{"source": "nvidia-smi", "vendor": "NVIDIA", "name": "Planted GPU 90", "busy": 82.0,
                  "vram_used": 2.0 * 2**30, "vram_total": 32.0 * 2**30, "temp_c": 50.0, "power_w": 120.0, "fan": 41.0,
                  "clock_mhz": None, "clock_max_mhz": None},
-                {"source": "kernel", "vendor": "Intel", "card": "card1", "busy": None, "vram_used": None, "vram_total": None}]
+                {"source": "kernel", "vendor": "Intel", "card": "card1", "busy": None, "vram_used": None, "vram_total": None,
+                 "nothing": True}]
         v = self.views(d.Answer(d.VALUE, gpus), T0)
         self.assertIn("fan 41%", v["full"])
         for size in ("compact", "full"):
@@ -177,6 +178,16 @@ class Gpus(unittest.TestCase):
         if "page" in v:
             self.assertIn("fan 41%", v["page"])
             self.assertIn("no figure from the kernel", v["page"])
+        # a figure file that is there and refuses its read is could not be read, never "no figure from the kernel"
+        self.put("/sys/class/drm/card1/device/vendor", "0x8086\n")
+        os.makedirs(os.path.join(self.root, "sys/class/drm/card1/device/gpu_busy_percent"))  # there; its read fails
+        a = d.read_gpus(self.root, self.state, T0, path=tempfile.mkdtemp())
+        self.assertEqual((a.kind, a.why), (d.VALUE, "card1 gpu_busy_percent could not be read"))
+        v = self.views(a, T0)
+        self.assertIn("part could not be read", v["compact"])
+        self.assertIn("part could not be read (card1 gpu_busy_percent could not be read)", v["full"])
+        for name, text in v.items():
+            self.assertNotIn("no figure from the kernel", text, name)
 
 
 def tearDownModule():
