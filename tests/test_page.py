@@ -261,6 +261,88 @@ class Key(unittest.TestCase):
         self.assertIn('fetch("snapshot.json"', body)  # relative: under the key's own path
 
 
+class PanelsFourAndFive(unittest.TestCase):
+    """G9.7: the page's Agents and Fuel are the full size's own rows; their values never reach the page."""
+    tearDown = Key.tearDown
+
+    def setUp(self):
+        Key.setUp(self)
+        from test_cost import reply
+        from test_usage import ME, Planted
+        planted = Planted()
+        planted.setUp()
+        planted.transcript("-home-me-work", "sid-SECRET-77", [reply(T0, "a", inp=1_000_000, out=1_000_000)])
+        fuel = d.read_usage(planted.root, ME, planted.state, T0 + 60).as_dict()
+        self.assertEqual(fuel["answer"], d.VALUE, fuel["why"])
+        sessions = [{"name": "alpha", "status": "waiting", "window": False, "folder": "/home/me/work/alpha",
+                     "started_at": int(T0) - 3600, "updated_at": int(T0) - 60, "session_id": "sid-SECRET-77"}]
+        agents = {"answer": d.VALUE, "at": T0, "why": "", "value": {
+            "sessions": sessions, "down": [], "counts": {"running": 1, "hidden": 1, "waiting": 1},
+            "answered_by": d.BY_OWN, "census_at": None, "census_why": ""}}
+        self.full = {"tool": d.NAME, "format": d.FORMAT, "at": time.time(),
+                     "panels": {"agents": {"claude_code": agents}, "fuel": {"claude_code": fuel}}}
+        self.full["page"] = d.page_rows(self.full, T0 + 62)
+        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            json.dump(self.full, f)
+
+    def test_G9_7_the_pages_agents_and_fuel_are_the_full_sizes_own_rows(self):
+        rows = d._rows(self.full, "full", T0 + 62)
+        start = next(i for i, r in enumerate(rows) if r["head"].strip() == "Agents")
+        fuel_at = next(i for i, r in enumerate(rows) if r["head"].strip() == "Fuel")
+        def text(rs):
+            return [(r["head"].strip(), r["items"]) for r in rs if r["head"].strip() or r["items"]]
+        page = self.full["page"]
+        self.assertEqual([(r["head"], r["items"]) for r in page["agents"]], text(rows[start:fuel_at]))
+        self.assertEqual([(r["head"], r["items"]) for r in page["fuel"]], text(rows[fuel_at:]))
+        said = json.dumps(page)
+        for word in ("Claude Code sessions", "waiting on you", "alpha", "Cost", "at API rates", "not a bill"):
+            self.assertIn(word, said)
+        self.assertNotIn("sid-", said)
+
+    def test_G9_7_the_served_snapshot_carries_no_session_id_and_no_value_of_panels_4_and_5(self):
+        body = get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1].decode()
+        self.assertNotIn("SECRET", body)
+        served = json.loads(body)
+        self.assertEqual(sorted(served["panels"]), [])
+        self.assertEqual(served["page"], self.full["page"])
+        self.assertIn("SECRET", json.dumps(self.full))  # the snapshot itself keeps it, for the transcripts (G6.2)
+
+    def test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them(self):
+        root, folder = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "state")
+        for path, text in (("proc/stat", "cpu  100 0 100 700 100 0 0 0\ncpu0 100 0 100 700 100 0 0 0\n"),
+                           ("proc/uptime", "50.0 10.0\n")):
+            os.makedirs(os.path.join(root, os.path.dirname(path)), exist_ok=True)
+            with open(os.path.join(root, path), "w") as f:
+                f.write(text)
+        self.assertEqual(d.collect(root, folder, path="", now=T0), "written")
+        with open(os.path.join(folder, "snapshot.json")) as f:
+            snap = json.load(f)
+        self.assertEqual(snap["page"], d.page_rows(snap, T0))
+        self.assertEqual(sorted(snap["page"]), ["agents", "fuel"])
+        with open(os.path.join(folder, "views.json")) as f:
+            self.assertNotIn("page", json.load(f))
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G9_7_the_pages_script_draws_panels_4_and_5_as_text(self):
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        folder = tempfile.mkdtemp()
+        script, snap = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+        with open(snap, "w") as f:
+            json.dump(d.served_snapshot(self.full), f)
+        out = subprocess.run(["node", HARNESS, script, json.dumps(["ok"]), snap], capture_output=True, text=True,
+                             timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        texts = json.loads(out.stdout)["texts"]
+        self.assertIn("Agents", texts)
+        self.assertIn("Fuel", texts)
+        joined = "\n".join(texts)
+        for r in self.full["page"]["agents"] + self.full["page"]["fuel"]:
+            self.assertIn(" · ".join(r["items"]), joined)
+        self.assertNotIn("sid-", joined)
+
+
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 

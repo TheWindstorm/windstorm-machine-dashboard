@@ -1653,6 +1653,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         except Exception as e:  # a drawing that fails costs the band its rows, never the snapshot (G2.9)
             snap["views"] = None
             log(folder, f"the views could not be drawn ({type(e).__name__})")
+        try:
+            snap["page"] = page_rows(snap, now)  # G9.7: panels 4 and 5 for the page, apart from the mod's views
+        except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
+            snap["page"] = None
+            log(folder, f"the page's rows could not be drawn ({type(e).__name__})")
         line = (snap["views"] or {}).get("line")
         if line:
             try:
@@ -3074,6 +3079,28 @@ def views(snap, now):
     return out
 
 
+def page_rows(snap, now):
+    """G9.7: the page's panels 4 and 5 are the full size's own rows (one set of words, the terminal's), each a head and
+    its items as text; the page draws them and the panels' values never reach it (served_snapshot)."""
+    panels, out = snap.get("panels", {}), {}
+    for name, draw_into in (("agents", lambda dr: _agents(panels.get("agents", {}), dr, "full", now)),
+                            ("fuel", lambda dr: (_fuel(panels, dr, "full", now), _cost(panels, dr, "full", now)))):
+        dr = _Drawing(80, True)
+        draw_into(dr)
+        out[name] = [{"head": r["head"].strip(), "items": r["items"]} for r in dr.rows if r["head"].strip() or r["items"]]
+    return out
+
+
+PAGE_LEAVES_OUT = ("agents", "fuel")  # G9.7: drawn on the page from their rows; their values (session ids) never sent
+
+
+def served_snapshot(snap):
+    """G9.7: the snapshot as the page gets it: panels 4 and 5 only as their drawn rows."""
+    if not isinstance(snap.get("panels"), dict):
+        return snap
+    return dict(snap, panels={k: v for k, v in snap["panels"].items() if k not in PAGE_LEAVES_OUT})
+
+
 def show(root="/", folder=None, size="compact", width=None, now=None, path=None, interval=INTERVAL):
     """G8.1: one collector run (fresh or busy leaves the snapshot as it is), then the drawing. (exit code, lines)."""
     import shutil as _sh
@@ -3295,7 +3322,7 @@ class PageServer:
             snap = read_json(os.path.join(self.folder, "snapshot.json"))
             if not isinstance(snap, dict):
                 snap = {"tool": NAME, "format": FORMAT, "no snapshot": True}  # this server's own answer: ask again
-            body = json.dumps(snap, ensure_ascii=False).encode()
+            body = json.dumps(served_snapshot(snap), ensure_ascii=False).encode()
             _answer(conn, "200 OK", "application/json", body,
                     ["Content-Security-Policy: default-src 'none'; frame-ancestors 'none'"])
 

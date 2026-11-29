@@ -130,10 +130,18 @@ function burning(b, sec, at) {
     if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${ago(at - v.crontab_at)} before this snapshot`); }, sec);
 }
 
+// G9.7: panels 4 and 5 are the collector's own full-size rows, drawn as text: one set of words with the terminal's
+function drawn(rows, sec) {
+  if (!Array.isArray(rows)) return;
+  for (const r of rows) if (r && typeof r.head === "string" && Array.isArray(r.items))
+    row(sec, r.head, r.items.filter(i => typeof i === "string").join(" · "));
+}
+
 function draw(snap) {
   const main = document.getElementById("panels"); main.replaceChildren();
-  const p = snap.panels || {};
-  for (const [title, fn, panel] of [["Machine", machine, p.machine], ["Heat", heat, p.heat], ["Burning now", burning, p.burning]]) {
+  const p = snap.panels || {}, rows = snap.page || {};
+  for (const [title, fn, panel] of [["Machine", machine, p.machine], ["Heat", heat, p.heat], ["Burning now", burning, p.burning],
+                                    ["Agents", drawn, rows.agents], ["Fuel", drawn, rows.fuel]]) {
     if (!panel) continue; const sec = $("section"); sec.append($("h2", "", title)); fn(panel, sec, snap.at);
     if (sec.childNodes.length > 1) main.append(sec); }
 }

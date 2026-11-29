@@ -3,9 +3,11 @@
 "use strict";
 const fs = require("fs");
 const vm = require("vm");
-const [, , scriptPath, answersJson] = process.argv;
+const [, , scriptPath, answersJson, snapPath] = process.argv;
 const answers = JSON.parse(answersJson);
-const SNAP = { tool: "windstorm-machine-dashboard", format: 1, at: 1800000000, panels: {} };
+// a planted snapshot for "ok" when a third argument names one (G9.7), else an empty one
+const SNAP = snapPath ? JSON.parse(fs.readFileSync(snapPath, "utf8"))
+  : { tool: "windstorm-machine-dashboard", format: 1, at: 1800000000, panels: {} };
 
 function el() {
   return { textContent: "", className: "", childNodes: [], append(...k) { this.childNodes.push(...k); },
@@ -39,6 +41,7 @@ const sandbox = {
   clearTimeout: id => { const i = timers.findIndex(t => t[0] === id); if (i >= 0) timers.splice(i, 1); },
   setInterval: (fn, ms) => { const id = nextId++; intervals.set(id, fn); return id; },
   clearInterval: id => { intervals.delete(id); },
+  Node: function Node() {},  // the planted elements are not Nodes: the page's rows get text, never a node, here
   Date, Math, JSON, String, Number, Object, Array, Promise, console,
 };
 sandbox.window = sandbox;
@@ -52,5 +55,8 @@ vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox);
     for (const fn of due) { try { fn(); } catch (e) { /* the page's own fault shows as a count */ } }
   }
   await new Promise(r => setImmediate(r));
-  process.stdout.write(JSON.stringify({ fetches, badAt, age: byId.age.textContent }) + "\n");
+  const texts = [];
+  const walk = n => { if (n && typeof n === "object") { if (n.textContent) texts.push(n.textContent); (n.childNodes || []).forEach(walk); } };
+  walk(byId.panels);
+  process.stdout.write(JSON.stringify({ fetches, badAt, age: byId.age.textContent, texts }) + "\n");
 })();
