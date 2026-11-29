@@ -1157,19 +1157,48 @@ def _numbered(names, prefix, suffix):
     return sorted(out)
 
 
+def _drive_name(root, folder, chip):
+    """G4.9: the kernel's name of the drive a drive sensor belongs to, through the sensor's device link (the name the
+    Drives rows show), or None. Only folder names are read: never a drive's model or serial number."""
+    dev = f"/sys/class/hwmon/{folder}/device"
+    if chip == "drivetemp":
+        names = list_dir(root, dev + "/block") or []
+    else:  # nvme: the controller's folder holds its namespaces, nvme0n1 and so on
+        names = [n for n in list_dir(root, dev) or [] if n.startswith("nvme") and "n" in n[4:]
+                 and all(x.isdigit() for x in n[4:].split("n", 1)) and n[4:].split("n", 1)[0]]
+    return sorted(names)[0] if names else None
+
+
 def _temps_of(root, folder, chip):
     out = []
     files = list_dir(root, f"/sys/class/hwmon/{folder}") or []
-    for i in _numbered(files, "temp", "_input"):
+    inputs = _numbered(files, "temp", "_input")
+    part = (_drive_name(root, folder, chip) or chip) if chip in DRIVE_CHIPS else chip
+    for i in inputs:
         base = f"/sys/class/hwmon/{folder}/temp{i}"
         kind, c = _num_file(root, base + "_input", 1000.0)
-        row = {"chip": chip, "label": _first_line(root, base + "_label") or f"{chip} {i}", "answer": kind, "c": c}
+        own = _first_line(root, base + "_label")
+        row = {"chip": chip, "label": own or f"{chip} {i}", "answer": kind, "c": c,
+               "name": f"{part} {own}" if own else part if len(inputs) == 1 else f"{part} {i}",
+               "_folder": folder}
         for lim in ("max", "crit", "emergency"):
             if f"temp{i}_{lim}" in files:
                 k, v = _num_file(root, f"{base}_{lim}", 1000.0)
                 row[lim] = v if k == VALUE and v and v > 0 else None
         out.append(row)
     return out
+
+
+def _named(rows):
+    """G4.9: no two rows read the same: a name that still repeats is told apart by its sensor's folder."""
+    seen = {}
+    for r in rows:
+        seen[r["name"]] = seen.get(r["name"], 0) + 1
+    for r in rows:
+        folder = r.pop("_folder")
+        if seen[r["name"]] > 1:
+            r["name"] = f"{r['name']} ({folder})"
+    return rows
 
 
 def read_temperatures(root):
@@ -1183,7 +1212,7 @@ def read_temperatures(root):
     for folder, chip in chips:
         if chip not in DRIVE_CHIPS:
             out.extend(_temps_of(root, folder, chip))
-    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="no temperature in /sys/class/hwmon")
+    return Answer(VALUE, _named(out)) if out else Answer(NOT_PRESENT, why="no temperature in /sys/class/hwmon")
 
 
 def read_drive_temperatures(root, state, now):
@@ -1203,7 +1232,7 @@ def read_drive_temperatures(root, state, now):
         for folder, chip in chips:
             if chip in DRIVE_CHIPS:
                 out.extend(_temps_of(root, folder, chip))
-        a = Answer(VALUE, out, at=now) if out else Answer(NOT_PRESENT, why="no drive reports a temperature", at=now)
+        a = Answer(VALUE, _named(out), at=now) if out else Answer(NOT_PRESENT, why="no drive reports a temperature", at=now)
     write_whole(path, json.dumps({"at": now, "answer": a.as_dict()}))
     return a
 
@@ -3507,6 +3536,10 @@ def _machine(m, dr, size):
                 t += f" {_num(g['temp_c'])} C" + (f" {band} ({_BAND_WHOSE[whose]})" if band else "")
             if full and g.get("power_w") is not None:
                 t += f" {_num(g['power_w'])} W"
+            if full and g.get("fan") is not None:
+                t += f" fan {_num(g['fan'])}%"
+            if g.get("source") == "kernel" and g.get("busy") is None and not g.get("vram_total"):
+                t += " (no figure from the kernel)"  # a card the kernel names and gives no figure of: said, never blank
             items.append(t)
         parts = [x for x in (gpus.get("why") or "").split("; ") if x]
         if parts and not full:
@@ -3532,7 +3565,7 @@ def _heat(h, dr, size):
     items = []
     for t in temps if full else temps[:3]:
         band, whose = heat_band(t["c"], t.get("max"), t.get("crit"))
-        items.append(f"{clean(t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C {band} ({_BAND_WHOSE[whose]})")
+        items.append(f"{clean(t.get('name') or t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C {band} ({_BAND_WHOSE[whose]})")
     thr = _row(h, "throttling")
     tail = []
     th = _row(h, "thermal")  # G4.5: a Mac's own thermal state

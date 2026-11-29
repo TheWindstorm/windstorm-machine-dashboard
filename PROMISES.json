@@ -1287,6 +1287,36 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D64",
+      "seen": "2026-11-29: on a Linux desktop two drives' temperature rows read the same words, and an SSD's rows named no part (the maintainer's steered look on a real machine).",
+      "promise": "A person can tell which part each temperature belongs to, in the full size and on the page; no two rows of one view read the same label. Only from files already read (the chip's own name; for a drive the kernel's name of that drive through the sensor's device link, the name the Drives rows already show); no new program, nothing asked more often, never a drive's model or serial number in a temperature row.",
+      "codon": "G4.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G4_9_each_temperature_names_its_part_and_no_two_rows_read_the_same",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D65",
+      "seen": "2026-11-29: on a Linux desktop with an NVIDIA GPU beside an integrated one, the integrated GPU's row was its maker's name alone, and the NVIDIA GPU's fan share, read by the tool, was drawn nowhere (the maintainer's steered look on a real machine).",
+      "promise": "The GPU row draws every figure it read: the fan's share in the full size and on the page. A GPU the kernel names with no figure says so in words in every size and on the page, never its name alone.",
+      "codon": "G3.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G3_9_every_figure_the_gpu_row_read_is_drawn_and_a_gpu_with_none_says_so",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

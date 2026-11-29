@@ -165,6 +165,19 @@ class Gpus(unittest.TestCase):
                 for name, text in v.items():
                     self.assertNotIn("Planted words", text, name)
 
+    def test_G3_9_every_figure_the_gpu_row_read_is_drawn_and_a_gpu_with_none_says_so(self):
+        gpus = [{"source": "nvidia-smi", "vendor": "NVIDIA", "name": "Planted GPU 90", "busy": 82.0,
+                 "vram_used": 2.0 * 2**30, "vram_total": 32.0 * 2**30, "temp_c": 50.0, "power_w": 120.0, "fan": 41.0,
+                 "clock_mhz": None, "clock_max_mhz": None},
+                {"source": "kernel", "vendor": "Intel", "card": "card1", "busy": None, "vram_used": None, "vram_total": None}]
+        v = self.views(d.Answer(d.VALUE, gpus), T0)
+        self.assertIn("fan 41%", v["full"])
+        for size in ("compact", "full"):
+            self.assertIn("Intel (no figure from the kernel)", v[size], size)
+        if "page" in v:
+            self.assertIn("fan 41%", v["page"])
+            self.assertIn("no figure from the kernel", v["page"])
+
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run

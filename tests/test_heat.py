@@ -142,6 +142,52 @@ class Throttling(Planted):
         self.assertEqual(heat["throttling"]["answer"], d.NOT_PRESENT)
 
 
+class PartNames(Planted):
+    """G4.9: a person can tell which part each temperature belongs to; no two rows of one view read the same."""
+
+    def test_G4_9_each_temperature_names_its_part_and_no_two_rows_read_the_same(self):
+        self.chip(1, "coretemp", {"temp1_input": "78000", "temp1_label": "Core 24", "temp2_input": "60000",
+                                  "temp2_label": "Core 0"})
+        self.chip(2, "acpitz", {"temp1_input": "28000"})
+        self.chip(3, "acpitz", {"temp1_input": "29000"})  # a second chip of the same name, no label
+        self.chip(4, "nct6687", {"temp1_input": "60000", "temp1_label": "Thermistor 15", "temp2_input": "49000",
+                                 "temp2_label": "Thermistor 16"})
+        self.chip(5, "drivetemp", {"temp1_input": "33000"})
+        self.put("/sys/class/hwmon/hwmon5/device/block/sda/size", "1\n")
+        self.chip(6, "drivetemp", {"temp1_input": "32000"})
+        self.put("/sys/class/hwmon/hwmon6/device/block/sdb/size", "1\n")
+        self.chip(7, "nvme", {"temp1_input": "48000", "temp1_label": "Composite", "temp2_input": "47000",
+                              "temp2_label": "Sensor 1"})
+        self.put("/sys/class/hwmon/hwmon7/device/nvme0n1/size", "1\n")
+        self.chip(8, "nvme", {"temp1_input": "41000", "temp1_label": "Composite"})
+        self.put("/sys/class/hwmon/hwmon8/device/nvme1n1/size", "1\n")
+        self.chip(9, "drivetemp", {"temp1_input": "30000"})  # its drive's name cannot be read
+        self.put("/sys/class/hwmon/hwmon9/device/model", "PLANTED-MODEL-XYZ\n")
+        self.put("/sys/class/hwmon/hwmon9/device/serial", "PLANTED-SERIAL-123\n")
+        temps = d.read_temperatures(self.root)
+        drives = d.read_drive_temperatures(self.root, self.state, T0)
+        names = [r.get("name") for r in temps.value + drives.value]
+        self.assertEqual(sorted(names), sorted([
+            "coretemp Core 24", "coretemp Core 0", "acpitz (hwmon2)", "acpitz (hwmon3)", "nct6687 Thermistor 15",
+            "nct6687 Thermistor 16", "sda", "sdb", "nvme0n1 Composite", "nvme0n1 Sensor 1", "nvme1n1 Composite",
+            "drivetemp"]), names)
+        snap = {"tool": d.NAME, "format": d.FORMAT, "at": T0,
+                "panels": {"heat": {"temperatures": temps.as_dict(), "drives": drives.as_dict()}}}
+        full = "\n".join(d.draw(snap, "full", 200, now=T0))
+        rows = [x for x in full.splitlines() if " C " in x and "(" in x]
+        labels = [x[10:].split(" C ")[0].rsplit(" ", 1)[0].strip() for x in rows]
+        self.assertEqual(len(labels), len(set(labels)), labels)
+        for n in names:
+            self.assertIn(f"{n} ", full)
+        import test_show
+        page = test_show.page_texts(snap)
+        for n in names:
+            self.assertEqual(page.count(n), 1, (n, page))
+        for text in (full, "\n".join(page)):
+            self.assertNotIn("PLANTED-MODEL", text)
+            self.assertNotIn("PLANTED-SERIAL", text)
+
+
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 

@@ -48,6 +48,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   for Python. Ask your agent why, and it says the two ways; either is yours to choose.
 - **Seen on a Mac: not yet.** The Mac reads were built with planted programs and checked on GitHub's hosted macOS
   machines (Apple silicon and Intel) for their forms and counts; a person's own Mac has not shown them yet.
+- **Seen on real Linux hardware: once, in part.** The Machine and Heat rows were read and drawn once on one desktop
+  with an NVIDIA GPU, by the dashboard's own readers called on their own, not by a whole run. Not seen on a real
+  machine yet: a whole run, a battery, an AMD GPU, a laptop.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one
   line to its log.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
@@ -83,7 +86,9 @@ words: the band costs an open session about what the session costs sitting idle,
 
 How these were measured: a stock Ubuntu 24.04 virtual machine with 4 cores and 8 GB, Claude Code 2.1.332 with no
 account signed in and its first-run choices preset, sessions at 120 columns (the pane's at 160); each figure over 5
-minutes, against the same number of sessions with no mod, measured before and after.
+minutes, against the same number of sessions with no mod, measured before and after. Every sighting in this README
+but the one on real Linux hardware was on stock virtual machines like this one, which report no temperature, fan or
+GPU.
 
 ## How it is built
 

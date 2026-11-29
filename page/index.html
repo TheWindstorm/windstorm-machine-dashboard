@@ -95,6 +95,8 @@ function machine(m, sec) {
     if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
     if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
     if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");
+    if (g.fan !== null && g.fan !== undefined) parts.push("fan " + fix0(g.fan) + "%");
+    if (g.source === "kernel" && (g.busy === null || g.busy === undefined) && !g.vram_total) parts.push("no figure from the kernel");
     row(sec, g.name || g.vendor || "GPU", parts.join(" · "), "from " + g.source); }
     for (const x of (r.why || "").split("; ")) if (x) row(sec, "Not read", `part could not be read (${x})`); }, sec);
 }
@@ -105,7 +107,7 @@ function heat(h, sec) {
     v => { for (const t of v) if (t.answer === "value" && typeof t.c === "number") temps.push(t); }, sec);
   temps.sort((a, b) => b.c - a.c);
   for (const t of temps) { const [b, whose] = band(t.c, t.max, t.crit);
-    const c = row(sec, t.label || t.chip, ""); c.append($("span", b, `${fix0(t.c)} C ${b}`), $("span", "sub", ` (${whose})`)); }
+    const c = row(sec, t.name || t.label || t.chip, ""); c.append($("span", b, `${fix0(t.c)} C ${b}`), $("span", "sub", ` (${whose})`)); }
   answer(h, "fans", "Fans", v => { for (const f of v) if (f.answer === "value") row(sec, f.label, fix0(f.rpm) + " rpm",
     f.share !== null && f.share !== undefined ? fix0(f.share) + "% of its range" : ""); }, sec);
   answer(h, "throttling", "Throttling", v => row(sec, "Throttling", v.throttled ? "throttled since the last run" : "not throttled since the last run"), sec);
