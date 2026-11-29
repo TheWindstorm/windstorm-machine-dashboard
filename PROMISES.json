@@ -1069,13 +1069,18 @@
         "test_G13_2_the_off_word_and_its_exit_is_5",
         "test_G13_2_taken_off_is_no_failure_no_mark_and_its_wait_reaches_the_cap",
         "test_G13_2_with_the_collectors_file_gone_the_question_is_never_shown",
-        "test_G13_2_the_first_look_after_the_module_loads_alone_may_make_the_folder"
+        "test_G13_2_refused_first_looks_keep_the_first_form_and_the_question_at_the_third",
+        "test_G13_2_the_later_form_only_once_this_session_has_seen_the_dashboard_set_up",
+        "test_G13_2_taken_off_with_no_rows_of_this_tool_the_band_passes",
+        "test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused",
+        "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off"
       ],
       "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "on the release walk at the release head (0.1.0's tag waits for it): a session open across the tool's own uninstall; the folder stays gone for several minutes and through a /clear; that session's row goes, with no blank row and no engine line. An earlier sitting is an early look, never this proof."
     },
     {
       "id": "D56",

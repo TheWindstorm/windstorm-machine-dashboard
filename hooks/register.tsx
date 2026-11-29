@@ -32,13 +32,16 @@ const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not upd
 const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating']
 const FIT_MARGIN = 1 // cells kept free inside what the engine gives: its marks are the engine's and may change
 const COMMAND = 'machine-dashboard' // D: the one command the mod registers: it opens and closes the pane
+// the command's own answer where its handler fails: one fixed line, display only, in the handler's own kind
+const PANE_FAILED = 'Machine Dashboard pane: it could not be opened or closed just now; type /machine-dashboard again.'
 const PAGE_BEAT_S = 5 // the page's program renews page.json this often while it runs (G10.12)
 const PANE_WIDTH = 48 // the pane's rows are fitted to its body, this wide when the engine has not said
 
 // G10.2: the one program the mod starts, by one fixed line: the skill's own collector, its fixed path under the
 // plugin's own folder, fixed arguments; nothing from the snapshot, the layout or the session is in it.
-// G13.2: the first look after the module loads may make the state folder (collect); every later look never does
-// (collect --if-made), so a folder the tool's uninstall took away is not made again by a session already open.
+// G13.2: until this session has seen the dashboard set up here, every look may make the state folder (collect); once
+// it has seen it, no look does (collect --if-made), so a folder the tool's uninstall took away is not made again by a
+// session already open.
 function collectorLine($: EngineInterface, first: boolean): readonly string[] {
   return first ? ['python3', '-I', collectorFile($), 'collect'] : ['python3', '-I', collectorFile($), 'collect', '--if-made']
 }
@@ -251,6 +254,13 @@ function exitOf(code: number, there: boolean | null): number {
   return code !== 0 && there === false ? OFF_EXIT : code
 }
 
+// G13.2: whether this session has seen the dashboard set up here: rows of this tool read at a look, or a start of its
+// own that ended with 0, busy or newer (each proves the folder was there). Only then is a look's form --if-made, so
+// exit 5 comes only to a session that once saw it set up, and "taken off" is then true.
+function sawSetUp(seen: boolean, ours: boolean, code: number | null): boolean {
+  return seen || ours || code === 0 || code === BUSY_EXIT || code === NEWER_EXIT
+}
+
 // taken off: the question is never shown, whatever was counted before, until a look succeeds
 function stuck(own: Own, mark: Mark, now: number): boolean {
   if (own.off > 0) return false
@@ -261,7 +271,7 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 let heldBand = '' // what the band draws now, as text: a look that finds the same writes nothing
 let heldPane = '' // and the pane
 let started = false // a collector this mod started has not ended yet
-let firstDone = false // G13.2: the first look after the module loaded has decided about its start
+let seenHere = false // G13.2: this session has seen the dashboard set up here (a module variable: a load starts it over)
 let own: Own = { ...CLEAR }
 
 async function readMark($: EngineInterface, folder: string): Promise<Mark> {
@@ -275,6 +285,7 @@ function start($: EngineInterface, folder: string, rowsAt: number, beside: boole
     .then(r => r.exitCode, () => -1) // rejected: it could not start, or it was ended at its limit
     .then(async ran => exitOf(ran, ran === 0 ? null : await $.fs.exists(collectorFile($)).catch(() => null)))
     .then(async code => {
+      seenHere = sawSetUp(seenHere, false, code)
       const step = ended(own, code, code === 0 ? NO_MARK : await readMark($, folder), Date.now() / 1000, rowsAt, beside)
       own = step.own
       if (step.write) await $.fs.write(`${folder}/starts.json`, JSON.stringify({ failed: step.write.failed, next_at: step.write.nextAt }))
@@ -294,8 +305,8 @@ async function tick($: EngineInterface): Promise<void> {
   const want = wanted(age, ours ? rows.version : null)
   const mark = want ? await readMark($, folder) : NO_MARK
   own = looked(own, rowsAt, mark, now)
-  if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)
-  firstDone = true
+  seenHere = sawSetUp(seenHere, ours, null)
+  if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !seenHere)
   const stuckNow = stuck(own, mark, now)
   const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
   const page = await readJson($, `${folder}/page.json`)
@@ -305,12 +316,14 @@ async function tick($: EngineInterface): Promise<void> {
   // G2.12: beside rows of a known format, whoever wrote them, they are drawn with the usual age words; the newer line
   // only where the format is unknown and a newer version said it holds the folder
   newerNow = !ours && own.newer > 0 ? newerForms(typeof rows?.version === 'string' ? rows.version : '') : null
+  // G13.2: taken off, and no rows of this tool read: the band passes (no row, no blank row: seen with the engine)
+  const offNow = own.off > 0 && !ours
   const common = {
-    said: stuckNow ? STUCK_SAID : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
+    said: stuckNow ? STUCK_SAID : offNow ? 'taken off here' : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
     old: stuckNow ? STUCK_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
-  const nextBand: Shown = { rows: views ? (views.line as Row[]) : null, ...common }
+  const nextBand: Shown | null = offNow ? null : { rows: views ? (views.line as Row[]) : null, ...common }
   const textBand = JSON.stringify(nextBand)
   if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
     heldBand = textBand
@@ -368,6 +381,7 @@ export const register: Register = on => {
   })
 
   on('command.run', { command: COMMAND }, async $ => ({ text: await paneCommand($), isTextDisplayOnly: true }))
+    .catch(() => ({ text: PANE_FAILED, isTextDisplayOnly: true }))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const v = await read($, band)

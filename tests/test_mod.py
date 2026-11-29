@@ -94,7 +94,7 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
-        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
+        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !seenHere)", self.code)
         # `ours`: rows of this tool were read in that folder at that look; the mod makes no folder (G10.15)
         self.assertIn("const folder = folderKept ?? (folderKept = await stateFolder($))", self.code)  # once a session
         self.assertEqual(self.code.count("await stateFolder($)"), 1)
@@ -117,7 +117,7 @@ class Mod(unittest.TestCase):
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
         chain = self.code[call.end():self.code.index(".finally(", call.end())]
         self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
-        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
+        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !seenHere)", self.code)
         self.assertEqual(self.code.count("start($, folder"), 1)  # the one guarded call
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
@@ -128,6 +128,13 @@ class Mod(unittest.TestCase):
         # this one command only: registered once, its answer marked for display only, nothing else of $.command
         self.assertEqual(re.findall(r"\$\.command\.([a-zA-Z]+)", self.code), ["register"])
         self.assertIn("isTextDisplayOnly: true", self.code)
+
+    def test_G10_16_a_failing_command_handler_still_answers_one_fixed_display_only_line(self):
+        self.assertIn("on('command.run', { command: COMMAND }, async $ => ({ text: await paneCommand($), isTextDisplayOnly: "
+                      "true }))\n    .catch(() => ({ text: PANE_FAILED, isTextDisplayOnly: true }))", self.code)
+        self.assertIn("const PANE_FAILED = 'Machine Dashboard pane: it could not be opened or closed just now; type "
+                      "/machine-dashboard again.'", self.code)
+        self.assertEqual(self.code.count(".catch(() => ({"), 1)
 
     def test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing(self):
         self.assertEqual(self.code.count("$.command.register("), 1)
@@ -453,6 +460,15 @@ const BUSY = BUSY_EXIT, FAIL = 2;
   // fresh rows: wanted when an older version wrote them, or one whose version is no version; not for this one or newer
   out.wanted = [wanted(1, '0.0'), wanted(1, VERSION), wanted(1, '0.0.1'), wanted(1, '9.0'), wanted(1, null),
                 wanted(1, 'x'), wanted(1, '9'.repeat(5000)), wanted(6, VERSION), wanted(6, '9.0')]; }
+{ // G13.2: refused first looks keep the first form and ask the question at the third; set up seen, by any proof
+  let own = { ...CLEAR }, seen = false; const forms = [];
+  for (let t = 100, i = 0; i < 4; i++) { forms.push(!seen); const st = ended(own, REFUSED_EXIT, NO_MARK, t, -1, false);
+    own = st.own; seen = sawSetUp(seen, false, REFUSED_EXIT); forms.push(stuck(own, NO_MARK, t)); t = own.nextAt; }
+  out.unseen = forms;
+  out.seenBy = [sawSetUp(false, true, null), sawSetUp(false, false, 0), sawSetUp(false, false, BUSY_EXIT),
+                sawSetUp(false, false, NEWER_EXIT), sawSetUp(false, false, OFF_EXIT), sawSetUp(false, false, -1),
+                sawSetUp(false, false, 1), sawSetUp(false, false, REFUSED_EXIT), sawSetUp(false, false, null),
+                sawSetUp(true, false, REFUSED_EXIT)]; }
 process.stdout.write(JSON.stringify(out));
 """
 VERSION_PAIRS = [["0.1.0", "0.1.0.1"], ["0.1.0.1", "0.1.1"], ["0.1", "0.1.0"], ["1.0", "0.9.9"], ["10.0", "9.0"],
@@ -470,7 +486,7 @@ class Decide(unittest.TestCase):
     def setUpClass(cls):
         text = source()
         block = text[text.index("// decide:start"):text.index("// decide:end")]
-        block = re.sub(r":\s*(Own|Mark|Step|boolean \| null|string\[\] \| null|string\[\]|unknown|number|boolean)(?=[\s,)=;{])", "", block)
+        block = re.sub(r":\s*(Own|Mark|Step|boolean \| null|number \| null|string\[\] \| null|string\[\]|unknown|number|boolean)(?=[\s,)=;{])", "", block)
         consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT|INTERVAL_S) = \d+|^const VERSION = '[^']*'",
                                        text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
@@ -543,16 +559,32 @@ class Decide(unittest.TestCase):
         self.assertEqual(g["unasked"], g["there"])  # an engine that could not say is no proof it is gone
         self.assertEqual(g["ok"], 0)
 
-    def test_G13_2_the_first_look_after_the_module_loads_alone_may_make_the_folder(self):
+    def test_G13_2_refused_first_looks_keep_the_first_form_and_the_question_at_the_third(self):
+        # [first form?, stuck after it] for four refused starts: the first form every time, the question at the third
+        self.assertEqual(self.out["unseen"], [True, False, True, False, True, True, True, True])
+
+    def test_G13_2_the_later_form_only_once_this_session_has_seen_the_dashboard_set_up(self):
+        # rows of this tool, 0, busy, newer prove it; taken off, a failed start, another exit, a refusal, nothing do not
+        self.assertEqual(self.out["seenBy"], [True, True, True, True, False, False, False, False, False, True])
         code = code_of(source())
         tick = code[code.index("async function tick("):code.index("const stuckNow", code.index("async function tick("))]
-        self.assertIn("let firstDone = false", code)  # a module variable: a load, or a reload, starts it over
-        self.assertEqual(code.count("firstDone = true"), 1)
-        self.assertLess(tick.index("start($, folder, rowsAt, ours, !firstDone)"), tick.index("firstDone = true"))
+        self.assertIn("let seenHere = false", code)  # a module variable: a load, or a reload, starts it over
+        self.assertEqual(code.count("seenHere = "), 3)  # its start, and one place each that sets it
+        self.assertLess(tick.index("seenHere = sawSetUp(seenHere, ours, null)"),
+                        tick.index("start($, folder, rowsAt, ours, !seenHere)"))
+        chain = code[code.index("function start("):code.index("let folderKept")]
+        self.assertIn("seenHere = sawSetUp(seenHere, false, code)", chain)
         self.assertEqual(code.count("start($, folder"), 1)
         self.assertRegex(code, r"\.then\(async ran => exitOf\(ran, ran === 0 \? null : await \$\.fs\.exists\(collectorFile\(\$\)\)"
                                r"\.catch\(\(\) => null\)\)\)")
         self.assertIn(f"const OFF_EXIT = {d.OFF_EXIT}", code)
+
+    def test_G13_2_taken_off_with_no_rows_of_this_tool_the_band_passes(self):
+        code = code_of(source())
+        self.assertIn("const offNow = own.off > 0 && !ours", code)
+        self.assertIn("const nextBand: Shown | null = offNow ? null : {", code)
+        band = code[code.index("on('ui.render', { component: 'AbovePrompt' }"):]
+        self.assertIn("if (v === null) return next(e)", band[:band.index("$.ui.resolve(e)")])  # nothing of its own drawn
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's words")

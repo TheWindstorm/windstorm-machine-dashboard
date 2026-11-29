@@ -1397,8 +1397,12 @@ def own_folder(folder, make=True):
     """Make the state folder if it is not there, mode 700, and say 700 again (G2.8). A folder that is not the
     person's own, or whose owner could not be read, is refused: nothing is written into it (G2.10). With make
     False (collect --if-made, G13.2) a folder that is not there is TakenOff and nothing is made."""
-    if not make and not os.path.isdir(folder):
-        raise TakenOff(folder)
+    if not make:
+        word = _gone(folder)
+        if word == "off":
+            raise TakenOff(folder)
+        if word is not None:
+            raise NotOurs(folder, made=word.why)
     try:
         os.makedirs(folder, mode=0o700, exist_ok=True)
     except OSError as e:  # a parent that refuses, a file where the folder should be: nothing is written
@@ -1410,6 +1414,26 @@ def own_folder(folder, make=True):
     if not mine:
         raise NotOurs(folder)
     os.chmod(folder, 0o700)
+
+
+def _gone(folder):
+    """G13.2: three answers for the state folder's own name, read by lstat and never followed: "off" where the name
+    reads as absent; a refused Word with the error's class where it is there and is no folder (a file, a link that
+    leads nowhere) or the read fails any other way (a parent that cannot be searched); None where a folder is there.
+    An error is never an absence."""
+    import stat as st_
+    try:
+        st = os.lstat(folder)
+    except FileNotFoundError:
+        return "off"
+    except OSError as e:
+        return Word("refused", type(e).__name__)
+    if st_.S_ISDIR(st.st_mode):
+        return None
+    try:
+        return None if st_.S_ISLNK(st.st_mode) and os.path.isdir(folder) else Word("refused", "NotADirectoryError")
+    except OSError as e:
+        return Word("refused", type(e).__name__)
 
 
 def _narrow(fd):
@@ -1555,7 +1579,7 @@ def collect_said(word, folder):
         "refused": f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
                    f"written; next: the folder at {folder} must belong to your own account",
         "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",
-        "off": f"off: the state folder {folder} is not there, so the dashboard was taken off here; nothing was read or "
+        "off": f"off: the state folder {folder} is not there (taken off here, or never set up here); nothing was read or "
                "made; next: nothing to do; a session started from now on sets it up again only if the plugin is still "
                "installed",
     }.get(str(word), f"{word}: a word this tool does not know; next: report it as a fault of the dashboard")
@@ -1660,8 +1684,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
     try:
         fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     except OSError as e:
-        if not os.path.isdir(folder):
-            return "off"  # G13.2: the folder went before the lock: nothing made (no file is made in a missing folder)
+        gone = _gone(folder)  # G13.2: the folder went before the lock: nothing made (no file is made in a missing one)
+        if gone is not None:
+            return gone
         log(folder, f"the lock file could not be opened ({type(e).__name__}); nothing was read")
         return "unlocked"
     _narrow(fd)
@@ -1760,9 +1785,10 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             log(folder, f"the mark of failed starts could not be removed ({type(e).__name__})")
         os.ftruncate(fd, 0)
         return "written"
-    except FileNotFoundError:
-        if not os.path.isdir(folder):
-            return "off"  # G13.2: the folder went during the run (taken off): no write could make it again
+    except (FileNotFoundError, NotADirectoryError):
+        gone = _gone(folder)  # G13.2: the folder went during the run: no write could make it again
+        if gone is not None:
+            return gone
         raise
     finally:
         os.close(fd)

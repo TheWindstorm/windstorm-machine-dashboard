@@ -6,5 +6,6 @@
   "homepage": "https://github.com/TheWindstorm/windstorm-machine-dashboard",
   "repository": "https://github.com/TheWindstorm/windstorm-machine-dashboard",
   "license": "Apache-2.0",
-  "types": "./types/index.d.ts"
+  "types": "./types/index.d.ts",
+  "network": {"hosts": []}
 }

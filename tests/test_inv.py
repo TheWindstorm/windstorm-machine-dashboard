@@ -1,6 +1,7 @@
 """The invariants' own scans: each a floor, read from the source, for a part no other test holds. An invariant's row
 names these together with the tests of the genes that hold its other parts; a row claims no more than its tests hold."""
 import ast
+import json
 import os
 import re
 import sys
@@ -111,6 +112,11 @@ class Invariants(unittest.TestCase):
         made = [(fn, c) for fn, c in calls(self.py) if c.endswith("create_connection")]
         self.assertEqual(made, [("_own_check", "socket.create_connection")])
         self.assertIn('socket.create_connection(("127.0.0.1", self.port), timeout=2)', self.py)
+
+    def test_INV5_the_manifest_declares_that_the_plugin_needs_no_host(self):
+        with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
+            manifest = json.load(f)
+        self.assertEqual(manifest.get("network"), {"hosts": []})  # the author's word that no part needs a host
 
     def test_INV6_no_drawn_line_says_safe_clean_protected_or_the_like(self):
         words = re.compile(r"\b(safe|clean|protected|no issues|zombie|rogue|malware|threat|infected)\b", re.I)

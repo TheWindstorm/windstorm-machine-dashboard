@@ -543,9 +543,51 @@ class IfMade(unittest.TestCase):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True), "off")
         self.assertEqual((self.above(), os.path.exists(self.folder)), (before, False))
 
+    def test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused(self):
+        parent = os.path.dirname(self.folder)
+        os.makedirs(parent, exist_ok=True)
+        with open(self.folder, "w") as f:  # a regular file in the folder's place
+            f.write("x")
+        w = d.collect(self.root, self.folder, path="", now=T0, if_made=True)
+        self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
+        os.unlink(self.folder)
+        os.symlink(os.path.join(parent, "nowhere"), self.folder)  # a link that leads nowhere
+        w = d.collect(self.root, self.folder, path="", now=T0, if_made=True)
+        self.assertEqual((w, w.why, os.path.lexists(os.path.join(parent, "nowhere"))), ("refused", "NotADirectoryError", False))
+        os.unlink(self.folder)
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        before = sorted(os.listdir(self.folder))
+        os.chmod(parent, 0o600)  # a parent that cannot be searched: the folder and its files are still there
+        self.addCleanup(os.chmod, parent, 0o700)
+        if os.access(self.folder, os.F_OK):  # an account every folder answers (root): the case cannot be made here
+            self.skipTest("this account searches a folder of mode 600")
+        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True)
+        self.assertEqual((w, w.why), ("refused", "PermissionError"))
+        os.chmod(parent, 0o700)
+        self.assertEqual(sorted(os.listdir(self.folder)), before)
+        said = d.collect_said(w, self.folder)
+        self.assertTrue(said.startswith("refused: "), said)
+        self.assertNotIn("taken off", said)
+
+    def test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off(self):
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        real = d.collect_machine
+
+        def swapped(*a, **k):  # the folder replaced by a file while this run reads
+            out = real(*a, **k)
+            shutil.rmtree(self.folder)
+            with open(self.folder, "w") as f:
+                f.write("x")
+            return out
+        d.collect_machine = swapped
+        self.addCleanup(setattr, d, "collect_machine", real)
+        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True)
+        self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
+
     def test_G13_2_the_off_word_and_its_exit_is_5(self):
         said = d.collect_said("off", self.folder)
-        self.assertTrue(said.startswith(f"off: the state folder {self.folder} is not there"), said)
+        self.assertTrue(said.startswith(f"off: the state folder {self.folder} is not there (taken off here, or never "
+                                        "set up here); "), said)  # what was read, not why
         self.assertIn("nothing was read or made", said)
         real = d.collect
         got = {}
