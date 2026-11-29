@@ -17,17 +17,38 @@ def text(*parts):
         return f.read()
 
 
+def aliases(tree):
+    """Every name the file binds by an import, to the dotted name it stands for: `import shutil as _sh` makes _sh
+    shutil, `from os import kill` makes kill os.kill, wherever in the file the import is."""
+    out = {}
+    for n in ast.walk(tree):
+        if isinstance(n, ast.Import):
+            for a in n.names:
+                out[a.asname or a.name.split(".")[0]] = a.name if a.asname else a.name.split(".")[0]
+        elif isinstance(n, ast.ImportFrom) and n.module:
+            for a in n.names:
+                out[a.asname or a.name] = f"{n.module}.{a.name}"
+    return out
+
+
 def calls(src):
-    """(enclosing function, called name) of every call in the tool's source."""
+    """(enclosing function, called name) of every call in the tool's source, the name read through the file's own
+    import aliases, so `_sh.rmtree` is shutil.rmtree and a from-imported kill is os.kill."""
     out = []
+    tree = ast.parse(src)
+    names = aliases(tree)
+
+    def real(name):
+        head, dot, rest = name.partition(".")
+        return names[head] + dot + rest if head in names else name
 
     def walk(node, fn=None):
         for ch in ast.iter_child_nodes(node):
             f = ch.name if isinstance(ch, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef)) else fn
             if isinstance(ch, ast.Call):
-                out.append((fn, ast.unparse(ch.func)))
+                out.append((fn, real(ast.unparse(ch.func))))
             walk(ch, f)
-    walk(ast.parse(src))
+    walk(tree)
     return out
 
 
@@ -105,6 +126,19 @@ class Invariants(unittest.TestCase):
                         "hasTrustDialogAccepted", "hasCompletedOnboarding", "theme"):
                 self.assertNotIn(bad, src, bad)
 
+
+    def test_INV10_no_code_names_claude_codes_status_line_setting(self):
+        for name, src in (("dashboard.py", self.py), ("register.tsx", self.mod), ("index.html", self.page)):
+            self.assertIsNone(re.search(r"status_?line", src, re.I), name)
+
+    def test_INV11_every_import_is_on_the_written_out_list_of_the_standard_library(self):
+        allowed = {"base64", "calendar", "datetime", "errno", "fcntl", "hashlib", "hmac", "ipaddress", "json", "os",
+                   "pwd", "re", "secrets", "shlex", "shutil", "signal", "socket", "socketserver", "stat", "subprocess",
+                   "sys", "threading", "time", "unicodedata"}  # each read in the standard library's own list
+        imported = {v.split(".")[0] for v in aliases(ast.parse(self.py)).values()}
+        self.assertEqual(imported - allowed, set())
+        if hasattr(sys, "stdlib_module_names"):  # Python 3.10 and newer: the list is the library's own
+            self.assertEqual(allowed - set(sys.stdlib_module_names), set())
 
 if __name__ == "__main__":
     import finish
