@@ -24,6 +24,7 @@ const RETRY_MOST_S = 300 // never more than 5 minutes
 const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, so nothing is written there
 const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
 const NEWER_EXIT = 6 // as the collector's own: a newer version of the tool is at work in the folder (G2.12)
+const OFF_EXIT = 5 // as the collector's own: collect --if-made found no state folder, so it was taken off (G13.2)
 const VERSION = '0.0.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
@@ -36,8 +37,14 @@ const PANE_WIDTH = 48 // the pane's rows are fitted to its body, this wide when 
 
 // G10.2: the one program the mod starts, by one fixed line: the skill's own collector, its fixed path under the
 // plugin's own folder, fixed arguments; nothing from the snapshot, the layout or the session is in it.
-function collectorLine($: EngineInterface): readonly string[] {
-  return ['python3', '-I', `${$.plugin.root}/scripts/dashboard.py`, 'collect']
+// G13.2: the first look after the module loads may make the state folder (collect); every later look never does
+// (collect --if-made), so a folder the tool's uninstall took away is not made again by a session already open.
+function collectorLine($: EngineInterface, first: boolean): readonly string[] {
+  return first ? ['python3', '-I', collectorFile($), 'collect'] : ['python3', '-I', collectorFile($), 'collect', '--if-made']
+}
+
+function collectorFile($: EngineInterface): string {
+  return `${$.plugin.root}/scripts/dashboard.py`
 }
 
 async function stateFolder($: EngineInterface): Promise<string> {
@@ -151,14 +158,14 @@ function count(x: any): number {
   return typeof x === 'number' && Number.isFinite(x) && x >= 0 ? x : 0
 }
 
-type Own = { failed: number; nextAt: number; seenAt: number; pending: boolean; pendingSeen: number; newer: number }
+type Own = { failed: number; nextAt: number; seenAt: number; pending: boolean; pendingSeen: number; newer: number; off: number }
 type Mark = { failed: number; nextAt: number }
 type Step = { own: Own; write: Mark | null }
 
 // decide:start  G10.15: what a session does about starts, with no engine call in it, so a test runs it as it is.
 // `rowsAt` is the "at" of the rows of this tool read at the look (-1 for none): the time their run began.
 const NO_MARK = { failed: 0, nextAt: 0 }
-const CLEAR = { failed: 0, nextAt: 0, seenAt: -1, pending: false, pendingSeen: -1, newer: 0 }
+const CLEAR = { failed: 0, nextAt: 0, seenAt: -1, pending: false, pendingSeen: -1, newer: 0, off: 0 }
 
 // a time further ahead than the longest wait (a clock moved back, a damaged mark) is not believed: the try is due
 function believed(at: number, now: number): number {
@@ -194,19 +201,34 @@ function due(own: Own, mark: Mark, now: number): boolean {
 // a start ended. Busy never touches the shared mark; the mark is written only for a failure that raised the count,
 // beside rows of this tool read at the start's look (`beside`), and never into a folder the collector refused.
 // G2.12: a newer version at work keeps the folder: no mark, no failure counted, a wait by its own count to the cap
+// G13.2: taken off (exit 5) the same: no mark, no failure counted, its own wait to the cap, and never the question.
 function ended(own: Own, code: number, mark: Mark, now: number, rowsAt: number, beside: boolean): Step {
   if (code === NEWER_EXIT) {
     const newer = own.newer + 1
     return { own: { ...own, newer, nextAt: now + Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** newer) }, write: null }
   }
-  if (code === 0) return { own: own.newer ? { ...own, newer: 0, nextAt: own.failed ? own.nextAt : 0 } : own, write: null }
+  if (code === OFF_EXIT) {
+    const off = own.off + 1
+    return { own: { ...own, off, nextAt: now + Math.min(RETRY_MOST_S, RETRY_FIRST_S * 2 ** off) }, write: null }
+  }
+  if (code === 0) {
+    return { own: own.newer || own.off ? { ...own, newer: 0, off: 0, nextAt: own.failed ? own.nextAt : 0 } : own, write: null }
+  }
   if (code === BUSY_EXIT) return { own: { ...own, pending: true, pendingSeen: rowsAt }, write: null }
   const next = counted(own, mark, now, rowsAt)
   const rose = next.failed > Math.max(own.failed, mark.failed)
   return { own: next, write: rose && beside && code !== REFUSED_EXIT ? { failed: next.failed, nextAt: next.nextAt } : null }
 }
 
+// G13.2: a start that failed while the collector's own file reads as absent is the plugin taken off, not a failure
+// (`there`: what the engine answered, null when it could not be asked)
+function exitOf(code: number, there: boolean | null): number {
+  return code !== 0 && there === false ? OFF_EXIT : code
+}
+
+// taken off: the question is never shown, whatever was counted before, until a look succeeds
 function stuck(own: Own, mark: Mark, now: number): boolean {
+  if (own.off > 0) return false
   return Math.max(own.failed, believed(mark.nextAt, now) > 0 ? mark.failed : 0) >= STUCK_AFTER
 }
 // decide:end
@@ -214,6 +236,7 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 let heldBand = '' // what the band draws now, as text: a look that finds the same writes nothing
 let heldPane = '' // and the pane
 let started = false // a collector this mod started has not ended yet
+let firstDone = false // G13.2: the first look after the module loaded has decided about its start
 let own: Own = { ...CLEAR }
 
 async function readMark($: EngineInterface, folder: string): Promise<Mark> {
@@ -221,10 +244,11 @@ async function readMark($: EngineInterface, folder: string): Promise<Mark> {
   return { failed: count(m?.failed), nextAt: count(m?.next_at) }
 }
 
-function start($: EngineInterface, folder: string, rowsAt: number, beside: boolean): void {
+function start($: EngineInterface, folder: string, rowsAt: number, beside: boolean, first: boolean): void {
   started = true
-  void $.process.run(collectorLine($), { cwd: $.plugin.root, timeoutMs: 60000 })
+  void $.process.run(collectorLine($, first), { cwd: $.plugin.root, timeoutMs: 60000 })
     .then(r => r.exitCode, () => -1) // rejected: it could not start, or it was ended at its limit
+    .then(async ran => exitOf(ran, ran === 0 ? null : await $.fs.exists(collectorFile($)).catch(() => null)))
     .then(async code => {
       const step = ended(own, code, code === 0 ? NO_MARK : await readMark($, folder), Date.now() / 1000, rowsAt, beside)
       own = step.own
@@ -244,7 +268,8 @@ async function tick($: EngineInterface): Promise<void> {
   const age = ours ? now - rows.at : Infinity
   const mark = age > INTERVAL_S ? await readMark($, folder) : NO_MARK
   own = looked(own, rowsAt, mark, now)
-  if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours)
+  if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)
+  firstDone = true
   const stuckNow = stuck(own, mark, now)
   const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
   const page = await readJson($, `${folder}/page.json`)

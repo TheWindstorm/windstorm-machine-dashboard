@@ -32,6 +32,7 @@ ALLOWED = {
     "session.info": "the platform: the state folder's place on a Mac",
     "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
+    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2)",
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
     "process.run": "the collector, by one fixed line (G10.2)",
     "clock.every": "the mod's own timer",
@@ -87,29 +88,36 @@ class Mod(unittest.TestCase):
         sessions, no settings (row D15)."""
         for bad in ("$.fs.mkdir", "$.fs.remove", "$.fs.rename", "$.store", "$.settings", "hookEnv", "$.process.spawn"):
             self.assertNotIn(bad, self.code, bad)
-        self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["read", "write"])
+        self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["exists", "read", "write"])
+        self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
+        self.assertEqual(self.code.count("$.fs.exists("), 1)
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
-        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours)", self.code)
+        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
         # `ours`: rows of this tool were read in that folder at that look; the mod makes no folder (G10.15)
         self.assertIn("const folder = folderKept ?? (folderKept = await stateFolder($))", self.code)  # once a session
         self.assertEqual(self.code.count("await stateFolder($)"), 1)
 
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
         self.assertEqual(self.code.count("$.process."), 1)
-        line = re.search(r"function collectorLine\(\$: EngineInterface\): readonly string\[\] \{\s*return (\[[^\]]*\])\s*\}",
-                         self.code)
-        self.assertIsNotNone(line, "the collector's line is not written out as one fixed list")
-        self.assertEqual(line.group(1), "['python3', '-I', `${$.plugin.root}/scripts/dashboard.py`, 'collect']")
+        # G13.2: two fixed forms, the first look's and every later look's, each one fixed list
+        line = re.search(r"function collectorLine\(\$: EngineInterface, first: boolean\): readonly string\[\] \{\s*"
+                         r"return first \? (\[[^\]]*\]) : (\[[^\]]*\])\s*\}", self.code)
+        self.assertIsNotNone(line, "the collector's line is not written out as fixed lists")
+        self.assertEqual(line.groups(), ("['python3', '-I', collectorFile($), 'collect']",
+                                         "['python3', '-I', collectorFile($), 'collect', '--if-made']"))
+        self.assertRegex(self.code, r"function collectorFile\(\$: EngineInterface\): string \{\s*"
+                                    r"return `\$\{\$\.plugin\.root\}/scripts/dashboard\.py`\s*\}")
         self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))  # the command it names exists
-        call = re.search(r"(\S+)\s+\$\.process\.run\(collectorLine\(\$\), \{ cwd: \$\.plugin\.root, timeoutMs: \d+ \}\)"
+        self.assertIn('if_made="--if-made" in argv[2:]', d.__loader__.get_source("dashboard"))
+        call = re.search(r"(\S+)\s+\$\.process\.run\(collectorLine\(\$, first\), \{ cwd: \$\.plugin\.root, timeoutMs: \d+ \}\)"
                          r"\s*\.then\(", self.code)
         self.assertIsNotNone(call, "the call is not the fixed line")
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
         chain = self.code[call.end():self.code.index(".finally(", call.end())]
         self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
-        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours)", self.code)
+        self.assertIn("if (age > INTERVAL_S && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !firstDone)", self.code)
         self.assertEqual(self.code.count("start($, folder"), 1)  # the one guarded call
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
@@ -426,6 +434,19 @@ const BUSY = BUSY_EXIT, FAIL = 2;
   const back = ended(own, 0, NO_MARK, 5000, 4990, true).own;
   const none = ended({ ...CLEAR }, NEWER_EXIT, NO_MARK, 100, -1, false);
   out.newer = { seen, back: [back.newer, back.nextAt, back.failed], none: [none.write, none.own.failed, none.own.newer] }; }
+{ // G13.2: exit 5, taken off: no mark, no failure, its own wait to the cap; a count from before says no question
+  let own = { ...CLEAR, failed: 3, nextAt: 0 }; const seen = [stuck(own, NO_MARK, 100)];
+  for (let t = 100, i = 0; i < 8; i++) { const st = ended(own, OFF_EXIT, { failed: 4, nextAt: t - 1 }, t, -1, false); own = st.own;
+    seen.push([st.write, own.off, own.nextAt - t, stuck(own, { failed: 4, nextAt: t + 5 }, t)]); t = own.nextAt; }
+  const back = ended(own, 0, NO_MARK, 5000, 4990, true).own;
+  out.off = { seen, back: [back.off, back.newer, back.failed] }; }
+{ // G13.2: the collector's own file gone: every failed start is taken off, never the question; with it there,
+  // the same failures say the question after three
+  const run = there => { let own = { ...CLEAR }; const said = [];
+    for (let t = 100, i = 0; i < 10; i++) { const st = ended(own, exitOf(2, there), NO_MARK, t, -1, false); own = st.own;
+      said.push(stuck(own, NO_MARK, t)); t = Math.max(t + 10, own.nextAt); }
+    return [said.indexOf(true), own.off, own.failed]; };
+  out.gone = { absent: run(false), there: run(true), unasked: run(null), ok: exitOf(0, false) }; }
 process.stdout.write(JSON.stringify(out));
 """
 
@@ -438,8 +459,8 @@ class Decide(unittest.TestCase):
     def setUpClass(cls):
         text = source()
         block = text[text.index("// decide:start"):text.index("// decide:end")]
-        block = re.sub(r":\s*(Own|Mark|Step|number|boolean)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT) = \d+",
+        block = re.sub(r":\s*(Own|Mark|Step|boolean \| null|number|boolean)(?=[\s,)=;{])", "", block)
+        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT) = \d+",
                                        text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
         with open(js, "w", encoding="utf-8") as f:
@@ -480,6 +501,32 @@ class Decide(unittest.TestCase):
 
     def test_G10_15_no_mark_after_a_refusal_or_beside_no_rows_of_this_tool(self):
         self.assertEqual(self.out["noWrite"], [None, 1, None, 1, False, True, None, 0])
+
+    def test_G13_2_taken_off_is_no_failure_no_mark_and_its_wait_reaches_the_cap(self):
+        o = self.out["off"]
+        self.assertTrue(o["seen"][0])  # three failures before: the question, until the session is taken off
+        self.assertEqual([x[2] for x in o["seen"][1:]], [10, 20, 40, 80, 160, 300, 300, 300])
+        for write, off, _, stuck in o["seen"][1:]:
+            self.assertEqual((write, stuck), (None, False))  # no mark, and never the not-updating words
+        self.assertEqual(o["back"], [0, 0, 3])  # a look that succeeds ends the taken-off state
+
+    def test_G13_2_with_the_collectors_file_gone_the_question_is_never_shown(self):
+        g = self.out["gone"]
+        self.assertEqual(g["absent"], [-1, 10, 0])  # ten failed starts, file gone: taken off each time, no question
+        self.assertEqual(g["there"], [2, 0, 10])  # the same with the file there: the question at the third
+        self.assertEqual(g["unasked"], g["there"])  # an engine that could not say is no proof it is gone
+        self.assertEqual(g["ok"], 0)
+
+    def test_G13_2_the_first_look_after_the_module_loads_alone_may_make_the_folder(self):
+        code = code_of(source())
+        tick = code[code.index("async function tick("):code.index("const stuckNow", code.index("async function tick("))]
+        self.assertIn("let firstDone = false", code)  # a module variable: a load, or a reload, starts it over
+        self.assertEqual(code.count("firstDone = true"), 1)
+        self.assertLess(tick.index("start($, folder, rowsAt, ours, !firstDone)"), tick.index("firstDone = true"))
+        self.assertEqual(code.count("start($, folder"), 1)
+        self.assertRegex(code, r"\.then\(async ran => exitOf\(ran, ran === 0 \? null : await \$\.fs\.exists\(collectorFile\(\$\)\)"
+                               r"\.catch\(\(\) => null\)\)\)")
+        self.assertIn(f"const OFF_EXIT = {d.OFF_EXIT}", code)
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's words")

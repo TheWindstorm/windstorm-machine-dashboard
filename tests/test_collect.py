@@ -1,6 +1,7 @@
 """G2: the collector, its lock, its freshness check, its kept counters and the files it writes."""
 import json
 import os
+import shutil
 import stat
 import sys
 import tempfile
@@ -434,6 +435,50 @@ class TwoVersions(unittest.TestCase):
         self.assertIsNotNone(d.version_key(d.VERSION))
         with open(os.path.join(self.folder, "views.json")) as f:
             self.assertEqual(json.load(f)["version"], d.VERSION)  # the head an older mod reads, whatever the format
+
+
+class IfMade(unittest.TestCase):
+    """G13.2: collect --if-made never makes the state folder: not at its start, not midway."""
+    setUp, put, snap = Collector.setUp, Collector.put, Collector.snap
+
+    def above(self):
+        parent = os.path.dirname(self.folder)
+        return sorted(os.listdir(parent))
+
+    def test_G13_2_with_no_state_folder_if_made_says_off_and_makes_nothing(self):
+        before = self.above()
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, if_made=True), "off")
+        self.assertEqual((self.above(), os.path.exists(self.folder)), (before, False))
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")  # the first look makes it
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True), "written")
+
+    def test_G13_2_a_folder_taken_away_midway_ends_on_off_and_nothing_makes_it_again(self):
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        real = d.collect_machine
+
+        def taken(*a, **k):  # the uninstall removes the folder while this run reads
+            out = real(*a, **k)
+            shutil.rmtree(self.folder)
+            return out
+        d.collect_machine = taken
+        self.addCleanup(setattr, d, "collect_machine", real)
+        before = [n for n in self.above() if n != os.path.basename(self.folder)]
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True), "off")
+        self.assertEqual((self.above(), os.path.exists(self.folder)), (before, False))
+
+    def test_G13_2_the_off_word_and_its_exit_is_5(self):
+        said = d.collect_said("off", self.folder)
+        self.assertTrue(said.startswith(f"off: the state folder {self.folder} is not there"), said)
+        self.assertIn("nothing was read or made", said)
+        real = d.collect
+        got = {}
+        d.collect = lambda *a, **k: (got.update(k), "off")[1]
+        self.addCleanup(setattr, d, "collect", real)
+        import contextlib
+        import io
+        with contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(d.main(["dashboard.py", "collect", "--if-made"]), d.OFF_EXIT)
+        self.assertEqual((d.OFF_EXIT, got.get("if_made")), (5, True))
 
 
 

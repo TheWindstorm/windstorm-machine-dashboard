@@ -1389,9 +1389,16 @@ def _owner(path):
     return os.stat(path).st_uid
 
 
-def own_folder(folder):
+class TakenOff(Exception):
+    """G13.2: under --if-made the state folder is not there: the dashboard was taken off here, and nothing is made."""
+
+
+def own_folder(folder, make=True):
     """Make the state folder if it is not there, mode 700, and say 700 again (G2.8). A folder that is not the
-    person's own, or whose owner could not be read, is refused: nothing is written into it (G2.10)."""
+    person's own, or whose owner could not be read, is refused: nothing is written into it (G2.10). With make
+    False (collect --if-made, G13.2) a folder that is not there is TakenOff and nothing is made."""
+    if not make and not os.path.isdir(folder):
+        raise TakenOff(folder)
     try:
         os.makedirs(folder, mode=0o700, exist_ok=True)
     except OSError as e:  # a parent that refuses, a file where the folder should be: nothing is written
@@ -1489,6 +1496,7 @@ def collect_machine(root, saved, now, state=None, path=None):
 BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
 BUSY_EXIT = 4                # another run holds the lock; the mod counts it only when no newer rows follow
 REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the mod then writes nothing there
+OFF_EXIT = 5                 # G13.2: collect --if-made found no state folder: taken off here; nothing made
 NEWER_EXIT = 6               # G2.12: a newer version of this tool is at work in the folder; this run wrote nothing
 FLOOR_EXIT = 7               # G13.1: the Python running the tool is below its floor (said at the file's top)
 STALE_S = 120.0              # G2.12: a newer version's snapshot younger than this keeps the folder; older is taken over
@@ -1543,6 +1551,9 @@ def collect_said(word, folder):
         "refused": f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
                    f"written; next: the folder at {folder} must belong to your own account",
         "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",
+        "off": f"off: the state folder {folder} is not there, so the dashboard was taken off here; nothing was read or "
+               "made; next: nothing to do; a session started from now on sets it up again only if the plugin is still "
+               "installed",
     }.get(str(word), f"{word}: a word this tool does not know; next: report it as a fault of the dashboard")
 
 
@@ -1616,14 +1627,16 @@ def settle_line(folder, items, now):
     return items
 
 
-def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None):
+def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False):
     """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
     written whole. Returns one word: "fresh", "busy", "written", "refused" (the state folder is not the person's own,
     G2.10) or "unlocked" (the lock could not be taken for another reason than another run, G2.11). `path` is where
     helpers are looked for: the person's PATH when None; a test hands its own folder, or "" for none."""
     folder = folder or state_folder()
     try:
-        own_folder(folder)
+        own_folder(folder, make=not if_made)
+    except TakenOff:
+        return "off"  # G13.2: taken off here; nothing read, nothing made
     except NotOurs as e:
         return Word("refused", e.made)
     snap_path = os.path.join(folder, "snapshot.json")
@@ -1641,6 +1654,8 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
     try:
         fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
     except OSError as e:
+        if not os.path.isdir(folder):
+            return "off"  # G13.2: the folder went before the lock: nothing made (no file is made in a missing folder)
         log(folder, f"the lock file could not be opened ({type(e).__name__}); nothing was read")
         return "unlocked"
     _narrow(fd)
@@ -1739,6 +1754,10 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             log(folder, f"the mark of failed starts could not be removed ({type(e).__name__})")
         os.ftruncate(fd, 0)
         return "written"
+    except FileNotFoundError:
+        if not os.path.isdir(folder):
+            return "off"  # G13.2: the folder went during the run (taken off): no write could make it again
+        raise
     finally:
         os.close(fd)
 
@@ -2493,7 +2512,10 @@ def read_usage(root, uid, state, now, running=(), prices=None):
         write_whole(index_path, json.dumps({"format": USAGE_INDEX_FORMAT, "thresholds": thresholds, "files": files,
                                             "not_read_lines": not_read}, separators=(",", ":")))
     if changed:
-        os.makedirs(os.path.join(state, USAGE_IDS), mode=0o700, exist_ok=True)
+        try:  # G13.2: by mkdir, so its parent must be there: a run never makes the state folder again from here
+            os.mkdir(os.path.join(state, USAGE_IDS), 0o700)
+        except FileExistsError:
+            pass
         for path, ids in (ids_of[p] for p in sorted(changed)):
             clear_litter(path)
             write_whole(path, "".join(f"{h} {n}\n" for h, n in ids.items()))
@@ -3528,10 +3550,10 @@ def main(argv):
         print(f"{NAME} {VERSION}")
         return 0
     if argv[1:2] == ["collect"]:
-        word = collect(force="--now" in argv[2:])
+        word = collect(force="--now" in argv[2:], if_made="--if-made" in argv[2:])
         print(collect_said(word, state_folder()))
         return 0 if word in ("fresh", "written") else REFUSED_EXIT if word == "refused" else BUSY_EXIT if word == "busy" \
-            else NEWER_EXIT if word == "newer" else 1
+            else NEWER_EXIT if word == "newer" else OFF_EXIT if word == "off" else 1
     if argv[1:2] == ["page"]:
         import signal
         try:
