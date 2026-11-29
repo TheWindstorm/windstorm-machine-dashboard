@@ -214,11 +214,13 @@ class Show(unittest.TestCase):
         self.assertIn("last read 3h 0m ago", text)
         self.assertNotIn("as of", text)
         self.assertNotIn(", old", text)
-        mod = open(os.path.join(ROOT, "hooks", "register.tsx"), encoding="utf-8").read()
+        with open(os.path.join(ROOT, "hooks", "register.tsx"), encoding="utf-8") as f:
+            mod = f.read()
         self.assertIn("`last read ${settledAge(age)} ago`", mod)
         self.assertIn(": m ? `${m} min` : 'under a minute'", mod)  # "last read under a minute ago", "last read 3 min ago"
         self.assertNotIn("ago, old", mod)
-        page = open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8").read()
+        with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
+            page = f.read()
         self.assertIn("el.textContent = `last read ${ago(s)} ago`;", page)
         self.assertNotIn('", old"', page)
 

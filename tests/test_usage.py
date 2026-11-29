@@ -734,6 +734,17 @@ class Account(Planted):
         self.assertEqual(d.read_account(self.root, ME, self.state, T0 + 60).value["plan"]["value"], "Pro")
         self.assertEqual(d.read_account(self.root, ME, self.state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
         self.assertEqual(d.ACCOUNT_EVERY_S, 300)
+        # a read that FAILED is paced as a good one: a file too long or not JSON is not read again at every run
+        state = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(state, mode=0o700)
+        self.account(None, raw="{not json")
+        os.utime(p, (T0, T0))
+        self.assertEqual(d.read_account(self.root, ME, state, T0).kind, d.UNREADABLE)
+        self.account({"oauthAccount": {"planDisplayName": "Max"}})
+        os.utime(p, (T0 + 1, T0 + 1))
+        again = d.read_account(self.root, ME, state, T0 + 60)
+        self.assertEqual((again.kind, again.why), (d.UNREADABLE, "the account file is not JSON"))
+        self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
 
 
 if __name__ == "__main__":

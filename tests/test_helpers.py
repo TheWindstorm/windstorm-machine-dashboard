@@ -44,7 +44,8 @@ class Helpers(unittest.TestCase):
     def test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one(self):
         self.assertEqual({k: set(v) for k, v in d.HELPER_LISTS.items()}, PINNED)
         self.assertEqual(d.NVIDIA_QUERY[0], "--query-gpu=" + ",".join(d.NVIDIA_FIELDS))  # the reader parses these fields
-        tree = ast.parse(open(SOURCE).read())
+        with open(SOURCE, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
         named = {n.targets[0].id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
         calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "helper"]
         self.assertEqual(len(calls), 4)

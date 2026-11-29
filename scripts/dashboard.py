@@ -2005,24 +2005,32 @@ def read_account(root, uid, state, now):
     path = os.path.join(state, "account-answer.json")
     clear_litter(path)
     last = read_json(path)
-    if isinstance(last, dict) and isinstance(last.get("asked_at"), (int, float)) and isinstance(last.get("value"), dict) \
+    if isinstance(last, dict) and isinstance(last.get("asked_at"), (int, float)) \
+            and last.get("answer") in (VALUE, UNREADABLE) and isinstance(last.get("why"), str) \
+            and (last["answer"] != VALUE or isinstance(last.get("value"), dict)) \
             and (last.get("mark") == mark or 0 <= now - last["asked_at"] < ACCOUNT_EVERY_S):
-        return Answer(VALUE, last["value"], at=last["asked_at"])
+        return Answer(last["answer"], last.get("value"), why=last["why"], at=last["asked_at"])
+    answer = _account_answer(root, rel)
+    try:  # a failed read is kept and paced as a good one: a long file is not read again at every run
+        write_whole(path, json.dumps({"asked_at": now, "mark": mark, "answer": answer.kind,
+                                      "value": answer.value, "why": answer.why}))
+    except OSError:
+        pass  # the answer stands; the next run reads the file again
+    answer.at = now
+    return answer
+
+
+def _account_answer(root, rel):
     a = read_text(root, rel, cap=ACCOUNT_CAP)
     if a.kind != VALUE:
-        return a
+        return Answer(UNREADABLE, why=a.why) if a.kind == NOT_PRESENT else a
     try:
         doc = json.loads(a.value)
     except ValueError:
         return Answer(UNREADABLE, why="the account file is not JSON")
     if not isinstance(doc, dict):
         return Answer(UNREADABLE, why="the account file is not in the shape this tool knows")
-    value = _account_fields(doc)
-    try:
-        write_whole(path, json.dumps({"asked_at": now, "mark": mark, "value": value}))
-    except OSError:
-        pass  # the answer stands; the next run reads the file again
-    return Answer(VALUE, value, at=now)
+    return Answer(VALUE, _account_fields(doc))
 
 
 def read_usage(root, uid, state, now, running=()):

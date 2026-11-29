@@ -99,6 +99,13 @@ function fitWhole(head: string, items: Item[], width: number, forms: string[], m
   }
   return fit(head, items, width, '', more)
 }
+
+// The band's name alone, before any rows: where it gives way to the words, no count stands for it (a person
+// misses no item there).
+function fitNamed(name: Item, width: number, forms: string[]): string {
+  const line = fitWhole('', [name], width, forms, 0)
+  return line.includes(name[0]) ? line : fitWhole('', [], width, forms, 0)
+}
 // fit:end
 
 // G10.14: the age in settled minutes, so a band whose rows are old changes its words once a minute, not each tick
@@ -121,7 +128,7 @@ function forms(said: string): string[] {
 }
 
 function lines(v: Shown, width: number): string[] {
-  if (v.rows === null) return [fitWhole('', [['Machine Dashboard', 17]], width, forms(v.said), 0)]
+  if (v.rows === null) return [fitNamed(['Machine Dashboard', 17], width, forms(v.said))]
   const out = v.rows.map(r => fitWhole(r.head, r.items, width, r.age ? forms(v.old) : [''], r.more ?? 0))
     .filter(l => l.trim() !== '')
   if (v.link && v.link.length <= width) out.push(v.link) // a link is shown whole or not at all
@@ -249,7 +256,7 @@ async function tick($: EngineInterface): Promise<void> {
 }
 
 // D: the pane opens only when the person asks, by this one command; typed again, it closes the pane. The answer is
-// one line for the person alone: no model call, no network, no write, nothing started.
+// one line marked for display only: no model call, no network, no write, nothing started.
 async function paneCommand($: EngineInterface): Promise<string> {
   let placed: boolean
   try {
@@ -260,7 +267,9 @@ async function paneCommand($: EngineInterface): Promise<string> {
   if (placed) {
     try {
       await $.ui.close({ id: PANE })
-      return `Machine Dashboard pane closed; /${COMMAND} opens it again.`
+      return (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
+        ? 'Machine Dashboard pane: it could not be closed.'
+        : `Machine Dashboard pane closed; /${COMMAND} opens it again.`
     } catch {
       return 'Machine Dashboard pane: it could not be closed.'
     }

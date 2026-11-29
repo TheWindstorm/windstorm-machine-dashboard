@@ -193,7 +193,7 @@
     {
       "id": "D13",
       "seen": "The mod stays thin: it reads one snapshot file and draws (the maintainer's ruling of 2026-11-28 on the mod trial's log).",
-      "promise": "The mod makes no model call; of the engine's commands it only registers its one command, whose answer is for the person alone.",
+      "promise": "The mod makes no model call; of the engine's commands it only registers its one command, whose answer it marks for display only.",
       "codon": "G10.3",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -301,7 +301,7 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate"
+      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command"
     },
     {
       "id": "D20",
@@ -456,7 +456,7 @@
     },
     {
       "id": "D29",
-      "seen": "the maintainer's ruling of 2026-11-28 on the panel list",
+      "seen": "the maintainer's ruling of 2026-11-28 on the panel list; key names read once in a real account file by the maintainer (2026-11-28, names and types only): firstStartTime a string of the shape dddd-dd-ddTdd:dd:dd.dddZ, oauthAccount.planDisplayName a string",
       "promise": "From Claude Code's account file only the plan's name and the first-start time are taken; the email beside them never enters the snapshot unless the person switched it on.",
       "codon": "G7.1",
       "owner": "maintainer",
@@ -884,17 +884,17 @@
         "test_G10_15_the_question_is_shown_whole_or_not_at_all",
         "test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width"
       ],
-      "proven": "",
+      "proven": "Seen in part, on a stock Ubuntu 24.04.5 guest, Claude Code 2.1.332 with no account signed in. (1) Head f02cd83, ten sessions at 120 columns (sitting log sha256 2401c6f85be92e4e): with every start failing at once, starts per minute 30, 10, 0 in the first three minutes; with one collector hung holding the lock, 29, 11, 0; a start of the mod's own that hung was gone 60 s and 59 s after it was first seen, and the next was seen 10 s, then 20 s, after (looked at every 10 s). The decide block changed after f02cd83 (7f9801c: rows other than those counted clear a count), so these figures are of that head. (2) Head 7f9801c (sitting log sha256 e15bb672ae5e674f): with every start failing and no rows, the not-updating words whole at 80, 100 and 120 columns, no cut mark. The walker's sum was not yet logged in these sittings.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "on a stock guest, sitting alone: the tries per minute with every start failing and no rows, and again while one collector hangs holding the lock; a start of the mod's own that hangs: its process gone at the 60-second limit, read by its pid; and one case in the cold starts of 0.1.0's tag: the question typed under a band that says the words, the agent running the command and pasting its word; the not-updating words seen whole on the guest at 80, 100 and 120 columns"
+      "proof_owed": "the cold-start case: an agent given only the repository's address, on a machine it has not seen, with the collector failing"
     },
     {
       "id": "D50",
       "seen": "2026-11-28, on a stock guest: the mod opened the pane by itself in every session at 144 columns and wider, a close took two of the engine's chords and did not carry to the next session, and a placed pane cost about 0.28 point of one core a session beyond the band (the maintainer's ruling of 2026-11-28: for 0.1.0 the mod does not open the pane by itself).",
-      "promise": "The pane opens only when the person types /machine-dashboard, and the same command closes it; its answer is one line for the person alone, which never says open on a read that failed; the command starts nothing and writes nothing.",
+      "promise": "The pane opens only when the person types /machine-dashboard, and the same command closes it; its answer is one line marked for display only, which says open or closed only when the engine's own read says so; the command starts nothing and writes nothing.",
       "codon": "G10.16",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -902,12 +902,12 @@
       "test": [
         "test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing"
       ],
-      "proven": "",
+      "proven": "By the maintainer's word, 2026-11-28, as seen in two sittings on a stock Ubuntu 24.04.5 guest, Claude Code 2.1.332 with no account signed in, head 7f9801c, the sitting typing the command into its own lab sessions (STEERED; presets steered): the list after \"/machine\" shows the command bare beside the skill under the plugin's name; typing it ran the command, not the skill; the pane placed at 160, 120 and 80 columns (at 80 the answer wraps onto two lines); typed again it closed, a third time it opened; a new session started while the first pane was open placed none; the session's record keeps the answer as a display-only system row (sitting logs sha256 e15bb672ae5e674f and 93093d31ea1ed34d; the walker's sum was not yet logged in them). Not seen by us: a request to the model after the command (owed to the signed-in sighting, D19). After it, \"closed\" waits for a second read of the panes: that line is held by its test, not seen.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock unsigned guest: the command works there (no model call can be made); its name as the engine lists it (bare, or with the plugin's name before it) and the README using that form; typing it does not load the plugin's skill in its place; what an asked open does under 144 columns and at 80; after an asked open in one session, whether a new session places the pane by itself"
+      "proof_owed": ""
     }
   ],
   "declined": []

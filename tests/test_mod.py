@@ -117,7 +117,7 @@ class Mod(unittest.TestCase):
     def test_G10_3_the_mod_calls_no_model(self):
         for bad in ("$.model", "$.agent", "$.tool", "prompt.", "model.call", "context:"):
             self.assertNotIn(bad, self.code, bad)
-        # this one command only: registered once, its answer for the person alone, nothing else of $.command
+        # this one command only: registered once, its answer marked for display only, nothing else of $.command
         self.assertEqual(re.findall(r"\$\.command\.([a-zA-Z]+)", self.code), ["register"])
         self.assertIn("isTextDisplayOnly: true", self.code)
 
@@ -139,6 +139,10 @@ class Mod(unittest.TestCase):
                      "Machine Dashboard pane: whether it opened could not be read."):
             self.assertIn(said, body)
         self.assertNotIn("ctrl", body.lower())  # the person's keys may differ: the line names only the command
+        # "closed" only after the panes are read again and this one is not placed, as "open" only on isPlaced
+        self.assertIn("return (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)\n"
+                      "        ? 'Machine Dashboard pane: it could not be closed.'\n"
+                      "        : `Machine Dashboard pane closed; /${COMMAND} opens it again.`", body)
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
             readme = " ".join(f.read().split())
@@ -243,7 +247,7 @@ class Mod(unittest.TestCase):
 
 def _plain_js(ts):
     """The mod's fit block as plain JavaScript: its few type marks taken out."""
-    ts = re.sub(r":\s*(\[string, number\]\[\]|Item\[\]|string\[\]|string|number|boolean)(?=[\s,)=;{])", "", ts)
+    ts = re.sub(r":\s*(\[string, number\]\[\]|Item\[\]|Item|string\[\]|string|number|boolean)(?=[\s,)=;{])", "", ts)
     return ts
 
 
@@ -284,7 +288,8 @@ class Whole(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "whole.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(_plain_js(block) + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
-                    "process.stdout.write(JSON.stringify(a.cases.map(c => fitWhole(c[0], c[1], c[2], a.forms, 0))));\n")
+                    "process.stdout.write(JSON.stringify(a.cases.map(c => fitWhole(c[0], c[1], c[2], a.forms, 0))));\n"
+                    "process.stderr.write(JSON.stringify([...Array(151).keys()].map(i => fitNamed(['Machine Dashboard', 17], i + 10, a.forms))));\n")
         items = [["up 2h 3m", 8], ["CPU 12%", 7], ["load 0.42", 9], ["memory 40%", 10], ["/ 71%", 5], ["agents 10", 9]]
         cases = [[h, its, w] for h in ("", "Machine   ") for its in (items, [["Machine Dashboard", 17]], [])
                  for w in range(10, 161)]
@@ -302,6 +307,10 @@ class Whole(unittest.TestCase):
             self.assertTrue('"' not in line or question in line, (w, line))  # the question whole or not at all
             if w >= len(h) + len(forms[0]):
                 self.assertIn(forms[0], line, (w, line))  # the items gave way to the whole words
+        for w, line in zip(range(10, 161), json.loads(run.stderr)):  # the name gave way: no count stands for it
+            self.assertNotRegex(line, r"(^|· )\+\d", (w, line))
+            self.assertTrue(line.startswith("Machine Dashboard · ") or w < 17 + 3 + len(forms[0]), (w, line))
+        self.assertIn("if (v.rows === null) return [fitNamed(['Machine Dashboard', 17], width, forms(v.said))]", text)
         self.assertIn("e.props.bodyColumns - FIT_MARGIN", text)
         self.assertIn("(e.viewport?.columns ?? 80) - 5 - FIT_MARGIN", text)
         self.assertIn("(e.props.bodyColumns ?? PANE_WIDTH) - FIT_MARGIN", text)
