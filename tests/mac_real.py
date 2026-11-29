@@ -103,6 +103,9 @@ def main():
     if pv:
         print(f"    {pv['total']} read as processes of {n} lines; {len(pv['mine'])} groups of this account's")
     need(pv and pv["total"] == n and pv["mine"], "processes: every line of ps read, and groups of this account's own")
+    ag = d.read_agents("/", os.getuid(), state, time.time(), path="", ps=lines)  # G6.4: the same ps answer
+    print(f"  agents: {ag.kind}{' (' + ag.why + ')' if ag.why else ''}; {shape(ag.value)}")
+    need(ag.kind == d.VALUE and isinstance(ag.value["counts"]["running"], int), "agents: the own read from ps's answer")
     t = time.monotonic()
     li = d.mac_listening("/", state, time.time())
     print(f"  listening: {li.kind}{' (' + li.why + ')' if li.why else ''}; {shape(li.value)}; {time.monotonic() - t:.2f} s")

@@ -726,7 +726,9 @@
       "test": [
         "test_G6_4_the_own_read_takes_named_fields_of_the_persons_own_sessions",
         "test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment",
-        "test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened"
+        "test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened",
+        "test_G6_4_on_a_mac_the_own_read_takes_claude_processes_from_the_one_ps_start",
+        "test_G6_4_a_whole_run_on_a_mac_starts_ps_once_for_burning_and_agents"
       ],
       "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12) at head fea1556: ten unsigned Claude Code 2.1.332 sessions (presets STEERED), each read by the dashboard's own read with its named fields from the file Claude Code keeps beside it (sitting log sha256 e4048676ef33451f). After it the own read's count of sessions waiting on the person was taken out (d6a9a72); the fields it reads did not change.",
       "issue": null,
@@ -1219,7 +1221,9 @@
         "test_G5_9_mac_listening_ports_and_scope_only_once_a_minute",
         "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only",
         "test_G5_10_mac_crontab_is_its_exit_and_count_only",
-        "test_G5_10_the_view_draws_the_mac_burning_panel_with_the_crontab_as_its_count"
+        "test_G5_10_the_view_draws_the_mac_burning_panel_with_the_crontab_as_its_count",
+        "test_G6_4_on_a_mac_the_own_read_takes_claude_processes_from_the_one_ps_start",
+        "test_G6_4_a_whole_run_on_a_mac_starts_ps_once_for_burning_and_agents"
       ],
       "proven": "",
       "issue": null,

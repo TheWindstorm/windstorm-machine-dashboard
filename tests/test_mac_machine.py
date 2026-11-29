@@ -642,6 +642,50 @@ class Burning(PlantedMac):
         self.assertEqual(len(self.asked()), n + 1)
 
 
+PS_AGENTS = f"""  701     1 {ME} ttys003  S+     0:12.00       03:00:00  204800 /Users/you/.local/bin/claude
+  702     1 {ME} ttys004  S+     0:02.00          30:00  102400 /Users/you/.local/share/claude/versions/2.1.332
+  703     1 {ME} ??       S      0:00.10          01:00   1024 /Users/you/.local/bin/claude
+  704     1  {ME + 1} ttys009  S+     0:01.00          10:00   1024 /Users/{SECRET}/.local/bin/claude
+  705     1 {ME} ttys005  S+     0:00.10          10:00   1024 /bin/zsh
+"""
+
+
+class Agents(PlantedMac):
+    """G6.4 on a Mac: the person's own Claude Code processes from the run's one start of ps (no /proc on a Mac)."""
+
+    def setUp(self):
+        super().setUp()
+        Burning.put(self, "/etc/passwd", f"nobody:*:-2:-2::/var/empty:/usr/bin/false\nyou:*:{ME}:20::/Users/you:/bin/zsh\n")
+        self.program("/bin/ps", PS_AGENTS)
+        for pid in (701, 702):
+            Burning.put(self, f"/Users/you/.claude/sessions/{pid}.json", json.dumps(
+                {"sessionId": f"s-{pid}", "name": f"lane {pid}", "status": "idle", "cwd": f"/Users/you/w{pid}",
+                 "startedAt": (T0 - 600) * 1000, "kind": "interactive", "token": SECRET}))
+        Burning.put(self, "/Users/you/.claude/sessions/704.json", json.dumps({"name": SECRET}))
+
+    def test_G6_4_on_a_mac_the_own_read_takes_claude_processes_from_the_one_ps_start(self):
+        a = d.read_agents(self.root, ME, tempfile.mkdtemp(), T0, path="", ps=d.mac_ask(self.root, "ps"))
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        v = a.value
+        self.assertEqual([x["name"] for x in v["sessions"]], ["lane 701", "lane 702"])
+        self.assertEqual(v["counts"]["running"], 2)
+        self.assertEqual((v["counts"]["other_accounts"], v["counts"]["no_session_file"]), (1, 1))
+        self.assertNotIn(SECRET, repr(v))
+        b = d.read_agents(self.root, ME, tempfile.mkdtemp(), T0, path="", ps=d.Answer(d.UNREADABLE, why="ps exit 1"))
+        self.assertEqual((b.kind, b.why), (d.UNREADABLE, "the process list could not be read (ps exit 1)"))
+
+    def test_G6_4_a_whole_run_on_a_mac_starts_ps_once_for_burning_and_agents(self):
+        self.laptop()
+        self.program("/bin/ps", PS_AGENTS)
+        state = os.path.join(self.root, "state")
+        d.collect(self.root, state, path="", now=T0, platform="darwin")
+        with open(os.path.join(state, "snapshot.json")) as f:
+            panels = json.load(f)["panels"]
+        self.assertEqual(panels["agents"]["claude_code"]["value"]["counts"]["running"], 2)
+        self.assertEqual(panels["burning"]["processes"]["value"]["total"], 5)
+        self.assertEqual(len([c for c in self.asked() if c.startswith("/bin/ps")]), 1)
+
+
 class View(PlantedMac):
     def test_G3_14_the_view_names_a_mac_volume_by_its_type_and_draws_the_mac_rows(self):
         self.laptop()

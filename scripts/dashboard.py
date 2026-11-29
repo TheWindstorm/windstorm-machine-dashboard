@@ -1814,11 +1814,12 @@ def _mac_seconds(text):
         return None
 
 
-def mac_processes(root, uid, now, before=None, seconds=None):
+def mac_processes(root, uid, now, before=None, seconds=None, said=None):
     """G5.8: what is running on a Mac, from one start of ps, grouped as on Linux. Of `comm` only its last part is
     kept, in this function; a line that is not the form is passed over, its words nowhere. Who started a process,
-    and whether its starter left it, are not read on a Mac. Returns (Answer, ticks to keep for the next run)."""
-    a = mac_ask(root, "ps")
+    and whether its starter left it, are not read on a Mac. Returns (Answer, ticks to keep for the next run).
+    `said`: the run's one answer of ps, where handed it (Agents reads the same answer, G6.4)."""
+    a = said if said is not None else mac_ask(root, "ps")
     if a.kind != VALUE:
         return a, {}
     groups, others, accounts, zombies, total, ticks = {}, {}, set(), 0, 0, {}
@@ -2383,9 +2384,10 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         rows, keep, window = collect_machine(root, read_json(counters_path), now, folder, path, platform)
         procs_before = (read_json(counters_path) or {}).get("procs")
         procs_before = procs_before if isinstance(procs_before, dict) else None
+        ps_said = fenced(mac_ask, root, "ps") if mac else None  # G5.8, G6.4: one start of ps for Burning and Agents
         try:
-            if mac:  # G5.8: one start of ps, by its fixed path
-                procs, procs_ticks = mac_processes(root, os.getuid(), now, procs_before, window)
+            if mac:
+                procs, procs_ticks = mac_processes(root, os.getuid(), now, procs_before, window, ps_said)
             else:
                 procs, procs_ticks = read_processes(root, os.getuid(), procs_before, window,
                                                     os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"))
@@ -2398,7 +2400,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         else:
             listening = fenced(read_listening, root, os.getuid(), folder, now)
             jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
-        agents = fenced(read_agents, root, os.getuid(), folder, now, path)
+        agents = fenced(read_agents, root, os.getuid(), folder, now, path, ps_said)
         running = [x["session_id"] for x in agents.value.get("sessions", [])
                    if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
             if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
@@ -2531,11 +2533,8 @@ def _tardigrade_version(root, home):
     return m.group(1) if m else None
 
 
-def _own_sessions(root, uid, home):
-    """G6.4: the person's own Claude Code processes, each with the named fields of the file Claude Code keeps beside
-    it (sessions/<pid>.json); another account's as a count. A process's arguments and environment are never opened."""
-    import re
-    sessions, others, missing = [], 0, 0
+def _proc_names(root):
+    """Each process's id, short name and owner from /proc (Linux): only the Name and Uid lines of its status file."""
     try:
         pids = sorted(int(n) for n in os.listdir(os.path.join(root, "proc")) if n.isdigit())
     except OSError as e:
@@ -2545,7 +2544,27 @@ def _own_sessions(root, uid, home):
         if st.kind != VALUE:
             continue
         f = dict(ln.split(":", 1) for ln in st.value.split("\n") if ":" in ln)
-        comm, owner = f.get("Name", "").strip(), (f.get("Uid", "").split() or [""])[0]
+        yield pid, f.get("Name", "").strip(), (f.get("Uid", "").split() or [""])[0]
+
+
+def _ps_names(ps):
+    """G6.4 on a Mac: each process's id, the last part of its program's name and its owner, from the run's one
+    answer of ps (G5.8); a line not in its form is passed over."""
+    if ps.kind != VALUE:
+        raise Shape(f"the process list could not be read ({ps.why})")
+    for line in ps.value.split("\n"):
+        f = line.split(None, 8)
+        if len(f) == 9 and f[0].isdigit() and f[2].isdigit():
+            yield int(f[0]), f[8].strip().rstrip("/").rsplit("/", 1)[-1], f[2]
+
+
+def _own_sessions(root, uid, home, ps=None):
+    """G6.4: the person's own Claude Code processes, each with the named fields of the file Claude Code keeps beside
+    it (sessions/<pid>.json); another account's as a count. A process's arguments and environment are never opened.
+    On a Mac (`ps` handed) the processes come from the run's one start of ps."""
+    import re
+    sessions, others, missing = [], 0, 0
+    for pid, comm, owner in (_ps_names(ps) if ps is not None else _proc_names(root)):
         if not (comm == "claude" or re.fullmatch(r"\d+\.\d+\.\d+", comm)):  # as Tardigrade's census counts them
             continue
         if owner != str(uid):
@@ -2572,7 +2591,7 @@ def _own_sessions(root, uid, home):
     return {"sessions": sessions, "down": [], "counts": counts}
 
 
-def read_agents(root, uid, state=None, now=None, path=None):
+def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     """G6: panel 4 for Claude Code. Tardigrade's census where its own setup installed it, asked at most once a minute
     with a time limit, named fields only; a slow or failed call keeps the last good answer with its time. An unknown
     shape, a version that cannot be read, or no copy: the dashboard's own narrower read answers. Says which answered."""
@@ -2611,7 +2630,7 @@ def read_agents(root, uid, state=None, now=None, path=None):
         v.update(answered_by=f"{BY_CENSUS} {good['version']}", census_at=good["at"], census_why=why)
         return Answer(VALUE, v, at=now)
     try:
-        v = _own_sessions(root, uid, home)
+        v = _own_sessions(root, uid, home, ps)
     except Shape as e:
         return Answer(UNREADABLE, why=str(e))
     v.update(answered_by=BY_OWN, census_at=None, census_why=why)
