@@ -4,7 +4,7 @@ real programs' output. It checks shapes and counts only and prints no value of t
 (the Python's version, its file and the processor kind): each list's answer kind, its size in bytes and lines and its
 time; each row's answer kind and shape. A hosted image is not a person's Mac: this shows the programs' forms, never
 what a person's Mac shows (rows D58, D59). main() takes the root it reads, so the suite runs it over a planted Mac
-first; the two reads only a real Mac can show (the lsof control, the ucomm count) run at the machine's own root only."""
+first; the two controls only a real Mac can show (lsof's, the process name's) run at the machine's own root only."""
 import os
 import platform
 import subprocess
@@ -28,34 +28,29 @@ def shape(v):
     return type(v).__name__
 
 
-def comm_counts(ps, real):
-    """Counts only, from the reader's own ps answer: comm values that begin with a slash or a dash, or hold a colon or
-    a space after the last slash; at the machine's own root, one more start of ps for ucomm, and how many ids both
-    starts list whose comm's last part does not begin with the system's own short name."""
-    if not ps or ps.kind != d.VALUE:
-        print("  comm: no ps answer to count")
-        return
-    comms = {}
-    for line in ps.value.split("\n"):
-        f = line.split(None, 8)
-        if len(f) == 9 and f[0].isdigit():
-            comms[int(f[0])] = f[8].strip()
-    last = {pid: c.rstrip("/").rsplit("/", 1)[-1] for pid, c in comms.items()}
-    print(f"  comm: {len(comms)} values; {sum(c.startswith('/') for c in comms.values())} begin with a slash, "
-          f"{sum(c.startswith('-') for c in comms.values())} with a dash, "
-          f"{sum((':' in x or ' ' in x) for x in last.values())} hold a colon or a space after the last slash")
-    if not real:
-        return
-    r = subprocess.run(["/bin/ps", "-A", "-o", "pid=,ucomm="], stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                       stderr=subprocess.DEVNULL, timeout=10, env=dict(os.environ, LC_ALL="C"))
-    short = {}
-    for line in r.stdout.decode("utf-8", "replace").split("\n"):
-        f = line.split(None, 1)
-        if len(f) == 2 and f[0].isdigit():
-            short[int(f[0])] = f[1].strip()
-    both = [pid for pid in last if pid in short]
-    print(f"  ucomm (exit {r.returncode}): {len(both)} ids in both starts; "
-          f"{sum(not last[pid].startswith(short[pid]) for pid in both)} whose comm's last part does not begin with ucomm")
+def name_control(need, root, uid):
+    """G5.8's control, at the machine's own root only: one child of the check's own, /bin/sleep by its fixed path with a
+    first argument of the check's own making; the made word must be in no group the reader returns and sleep among
+    them. One more start of ps by the check, for that one id, prints whether comm showed the made word (yes or no)."""
+    import tempfile
+    made = "wmdmadename"
+    child = subprocess.Popen([made, "30"], executable="/bin/sleep", stdin=subprocess.DEVNULL,
+                             stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+    try:
+        time.sleep(0.3)
+        p, _ = d.mac_processes(root, uid, time.time())
+        r = subprocess.run(["/bin/ps", "-o", "comm=", "-p", str(child.pid)], stdin=subprocess.DEVNULL,
+                           stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, timeout=10, env=dict(os.environ, LC_ALL="C"))
+    finally:
+        child.kill()
+        child.wait()
+    names = [g["program"] for g in p.value["mine"]] + list(p.value["others"]["by_program"]) if p.kind == d.VALUE else []
+    print(f"  name control: the check's own /bin/sleep with a made first argument: the made word in the reader's "
+          f"groups: {'yes' if made in names else 'no'}; sleep among them: {'yes' if 'sleep' in names else 'no'}; "
+          f"ps's comm for that id showed the made word: {'yes' if made in r.stdout.decode('utf-8', 'replace') else 'no'}"
+          f" (exit {r.returncode})")
+    need(p.kind == d.VALUE and made not in names and "sleep" in names,
+         "name control: the made word in no group, sleep among them")
 
 
 def lsof_control(need):
@@ -165,7 +160,10 @@ def main(root="/", machine=None, plat=None, now=None):
     if pv:
         print(f"    {pv['total']} read as processes of {n} lines; {len(pv['mine'])} groups of this account's")
     need(pv and pv["total"] == n and pv["mine"], "processes: every line of ps read, and groups of this account's own")
-    comm_counts(lines, real)
+    if real:
+        name_control(need, root, os.getuid())
+    else:
+        print("  name control: at the machine's own root only")
     ag = d.read_agents(root, os.getuid(), state, clock(), path="", ps=lines)  # G6.4: the same ps answer
     print(f"  agents: {ag.kind}{' (' + ag.why + ')' if ag.why else ''}; {shape(ag.value)}")
     need(ag.kind == d.VALUE and isinstance(ag.value["counts"]["running"], int), "agents: the own read from ps's answer")

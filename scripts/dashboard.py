@@ -559,7 +559,7 @@ MAC_ASKS = {
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),
-    "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,comm=")),
+    "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,ucomm=")),
     "lsof": ("/usr/sbin/lsof", ("-nP", "-a", "-u", "{uid}", "-iTCP", "-sTCP:LISTEN", "-F", "n")),  # G5.9: ANDed
     "macmon": ("/opt/homebrew/bin/macmon", ("pipe", "-s", "1", "-i", "1000")),  # G4.8: at any of MACMON_PLACES
 }
@@ -1821,8 +1821,9 @@ def _mac_seconds(text):
 
 
 def mac_processes(root, uid, now, before=None, seconds=None, said=None):
-    """G5.8: what is running on a Mac, from one start of ps, grouped as on Linux. Of `comm` only its last part is
-    kept, in this function; a line that is not the form is passed over, its words nowhere. Who started a process,
+    """G5.8: what is running on a Mac, from one start of ps, grouped as on Linux, by `ucomm`: the system's own short
+    name for each program (cut by it at 16 characters), never text a process can set; no path of a process enters
+    the tool. A line that is not the form (a name holding a slash among them) is passed over, its words nowhere. Who started a process,
     and whether its starter left it, are not read on a Mac. Returns (Answer, ticks to keep for the next run).
     `said`: the run's one answer of ps, where handed it (Agents reads the same answer, G6.4)."""
     a = said if said is not None else mac_ask(root, "ps")
@@ -1835,9 +1836,9 @@ def mac_processes(root, uid, now, before=None, seconds=None, said=None):
         if len(f) < 9 or not (f[0].isdigit() and f[1].isdigit() and f[2].isdigit() and f[7].isdigit()):
             continue
         cpu, age = _mac_seconds(f[5]), _mac_seconds(f[6])
-        if cpu is None or age is None:
+        prog = _ucomm(f[8])
+        if cpu is None or age is None or prog is None:
             continue
-        prog = f[8].strip().rstrip("/").rsplit("/", 1)[-1] or "?"  # the last part only: the path is dropped here
         total += 1
         if int(f[2]) != uid:
             others[prog] = others.get(prog, 0) + 1
@@ -2542,15 +2543,22 @@ def _proc_names(root):
         yield pid, f.get("Name", "").strip(), (f.get("Uid", "").split() or [""])[0]
 
 
+def _ucomm(field):
+    """G5.8: ps's ucomm column as the name kept: the system's short name, whole; None where it is not that form
+    (empty, or holding a slash, which ucomm never does): the line is then passed over."""
+    name = field.strip()
+    return name if name and "/" not in name else None
+
+
 def _ps_names(ps):
-    """G6.4 on a Mac: each process's id, the last part of its program's name and its owner, from the run's one
-    answer of ps (G5.8); a line not in its form is passed over."""
+    """G6.4 on a Mac: each process's id, the system's short name for its program (ucomm, G5.8) and its owner, from
+    the run's one answer of ps; a line not in its form is passed over."""
     if ps.kind != VALUE:
         raise Shape(f"the process list could not be read ({ps.why})")
     for line in ps.value.split("\n"):
         f = line.split(None, 8)
-        if len(f) == 9 and f[0].isdigit() and f[2].isdigit():
-            yield int(f[0]), f[8].strip().rstrip("/").rsplit("/", 1)[-1], f[2]
+        if len(f) == 9 and f[0].isdigit() and f[2].isdigit() and _ucomm(f[8]) is not None:
+            yield int(f[0]), _ucomm(f[8]), f[2]
 
 
 def _own_sessions(root, uid, home, ps=None):
@@ -4257,16 +4265,35 @@ class PageServer:
         write_whole(os.path.join(self.folder, "page.json"),
                     json.dumps({"key": self.key, "port": self.port, "alive_at": time.time()}))
 
-    def _ours(self):
-        """Whether page.json still carries this start's key (it may hold another start's, of any version)."""
-        kept = read_json(os.path.join(self.folder, "page.json"))
-        return not (isinstance(kept, dict) and isinstance(kept.get("key"), str) and kept["key"] != self.key)
+    def _holder(self):
+        """G9.8: whose page.json is: "free" (not there, or there and holding no other start's key: this start's own,
+        no key, or not a form that holds one), "other" (another start's key, of any version), or "unread" (there,
+        and the read failed: neither, so nothing is written over it)."""
+        try:
+            with open(os.path.join(self.folder, "page.json"), encoding="utf-8") as f:
+                text = f.read()
+        except FileNotFoundError:
+            return "free"
+        except OSError:
+            return "unread"
+        try:
+            kept = json.loads(text)
+        except ValueError:
+            return "free"
+        taken = isinstance(kept, dict) and isinstance(kept.get("key"), str) and kept["key"] != self.key
+        return "other" if taken else "free"
 
     def _renew(self):
         """G9.8: the stamp is renewed only while page.json is this start's own. Once another start holds it, this one
         writes it no more, says so once, and keeps answering the tab it opened; once page.json carries no other start's
-        key (that start ended and cleared its own), this one takes the link back at its next beat. False: not renewed."""
-        if not self._ours():
+        key (that start ended and cleared its own), this one takes the link back at its next beat. A page.json that
+        could not be read is neither: that beat writes nothing and says nothing. The check comes right before each
+        write; a start that writes between the two is written over once, and then that start says the words.
+        False: not renewed."""
+        holder = self._holder()
+        if holder == "unread":
+            return False
+        if holder == "other":
             if not self.lost:
                 self.say(SAID_PAGE_TAKEN)
             self.lost = True
@@ -4286,7 +4313,7 @@ class PageServer:
                 self.server.shutdown()  # waits for serve_forever: only once its thread was started
             self.server.server_close()
             self.server = None
-        if self.key is not None and self._ours():  # another start's page.json is left as it is (G9.8)
+        if self.key is not None and self._holder() == "free":  # another start's, or one not read: left (G9.8)
             try:
                 write_whole(os.path.join(self.folder, "page.json"), json.dumps({"port": self.port}))
             except OSError:

@@ -35,9 +35,10 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   word, the startup disk (any other volume by its type only, never by its name, never measured), each network link
   with "down" where the system marks it and no state word otherwise, the battery. Heat: the system's own thermal
   state; temperatures only on Apple silicon, and only from macmon, a program you may already have. Burning now: your
-  programs by name, your listening servers by port and scope (not by program), and your launch agents and the
-  system's launch agents and daemons by schedule and program. Agents and Fuel: as on Linux. Not read on a Mac in
-  0.1.0: a map of every core, the GPU, drive rates, fans, throttling and your crontab.
+  programs by name (on a Mac a program's name is the system's short name for it, at most 16 characters), your
+  listening servers by port and scope (not by program), and your launch agents and the system's launch agents and
+  daemons by schedule and program. Agents and Fuel: as on Linux. Not read on a Mac in 0.1.0: a map of every core, the
+  GPU, drive rates, fans, throttling and your crontab.
 - **macmon** is your own choice: the dashboard never installs it. Where it is at one of its three usual places
   (`/opt/homebrew/bin/macmon`, `/usr/local/bin/macmon`, `/opt/local/bin/macmon`) and the file is yours or the
   system's, and other accounts cannot change it, the dashboard asks it for two temperatures at most every two
@@ -47,8 +48,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   for Python. Ask your agent why, and it says the two ways; either is yours to choose.
 - **Seen on a Mac: not yet.** The Mac reads were built with planted programs and checked on GitHub's hosted macOS
   machines (Apple silicon and Intel) for their forms and counts; a person's own Mac has not shown them yet.
-- **Your crontab** is listed at most once an hour: each listing makes your system's cron program write one line to
-  its log.
+- **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one
+  line to its log.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its

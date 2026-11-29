@@ -183,12 +183,17 @@ class Key(unittest.TestCase):
             first = json.load(f)
         self.assertEqual((first["key"], first["port"]), (self.server.key, self.server.port))
         self.assertLessEqual(abs(first["alive_at"] - time.time()), 2)
-        time.sleep(1.0)
+        deadline = time.monotonic() + 10  # the beat thread's own test: that it renews at all, however late it runs
+        while time.monotonic() < deadline:
+            with open(kept) as f:
+                if json.load(f)["alive_at"] > first["alive_at"]:
+                    break
+            time.sleep(0.05)
         with open(kept) as f:
             self.assertGreater(json.load(f)["alive_at"], first["alive_at"])  # renewed while the program runs
         self.assertEqual(stat.S_IMODE(os.stat(kept).st_mode), 0o600)
-        self.server.stop()
-        time.sleep(0.6)  # longer than a beat: nothing renews it after the end
+        self.server.stop()  # its stop waits for the beat thread: nothing renews it after this
+        time.sleep(0.6)  # longer than a beat
         with open(kept) as f:
             self.assertEqual(json.load(f), {"port": first["port"]})
 
@@ -274,6 +279,8 @@ class PageJsonInTurns(unittest.TestCase):
     """G9.8: a page never renews, and never clears, a page.json that carries another start's key."""
 
     def setUp(self):
+        kept, d.PAGE_BEAT_S = d.PAGE_BEAT_S, 3600.0  # no beat inside these tests: each renew is the test's own call
+        self.addCleanup(setattr, d, "PAGE_BEAT_S", kept)
         self.folder = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(self.folder, mode=0o700)
         with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
@@ -309,28 +316,46 @@ class PageJsonInTurns(unittest.TestCase):
         self.server.stop()
         self.assertEqual(self.read(), other)  # its stop leaves the other start's key in place
 
-    def test_G9_8_the_beat_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free(self):
-        as_another_start(self.page_json, json.dumps({"key": "another-start-key", "port": 1, "alive_at": time.time()}))
-        kept, d.PAGE_BEAT_S = d.PAGE_BEAT_S, 0.05
-        self.addCleanup(setattr, d, "PAGE_BEAT_S", kept)
-        self.server.stop()
+    def test_G9_8_renew_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free(self):
+        # driven by the test's own calls of _renew: no beat fires inside it (setUp holds the beat at an hour)
         self.said.clear()
-        self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600,
-                                   owner_of=OWN, say=self.said.append)
-        self.server.start()  # its start writes page.json: its own again
         as_another_start(self.page_json, json.dumps({"key": "a-later-start", "port": 2, "alive_at": time.time()}))
-        time.sleep(0.5)  # ten beats
-        self.assertEqual(self.said.count(d.SAID_PAGE_TAKEN), 1)
-        self.assertEqual(self.read()["key"], "a-later-start")
-        # the later start ended and cleared its key, as its stop does; every write here whole, as a start's is
+        for _ in range(3):
+            self.assertFalse(self.server._renew())
+        self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (1, "a-later-start"))
+        # the later start ended and cleared its key, as its stop does
         as_another_start(self.page_json, json.dumps({"port": 2}))
-        time.sleep(0.5)
+        self.assertTrue(self.server._renew())
         self.assertEqual(self.read()["key"], self.server.key)  # taken back: the band shows a link that answers
         self.assertGreater(self.read()["alive_at"], time.time() - 1)
         # taken again by another start: said once more, for that taking
         as_another_start(self.page_json, json.dumps({"key": "a-third-start", "port": 3, "alive_at": time.time()}))
-        time.sleep(0.5)
+        self.assertFalse(self.server._renew())
         self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (2, "a-third-start"))
+
+    def test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing(self):
+        if os.geteuid() == 0:
+            self.skipTest("an account that reads every file")
+        other = json.dumps({"key": "another-start-key", "port": 1, "alive_at": time.time()})
+        as_another_start(self.page_json, other)
+        os.chmod(self.page_json, 0)
+        self.addCleanup(os.chmod, self.page_json, 0o600)
+        self.said.clear()
+        self.assertFalse(self.server._renew())
+        self.assertEqual(self.said, [])  # could not be read: neither taken nor free; nothing said, nothing written
+        self.server.stop()
+        os.chmod(self.page_json, 0o600)
+        self.assertEqual(self.read()["key"], "another-start-key")  # its stop left the file
+        os.remove(self.page_json)  # not there: free
+        self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600,
+                                   owner_of=OWN, say=self.said.append).start()
+        os.remove(self.page_json)
+        self.assertTrue(self.server._renew())
+        self.assertEqual(self.read()["key"], self.server.key)
+        as_another_start(self.page_json, "[1, 2]")  # there, and holding no other start's key: free
+        self.assertTrue(self.server._renew())
+        self.assertEqual(self.read()["key"], self.server.key)
+
 
 class OlderPage(unittest.TestCase):
     """G2.12: an older page's program beside a newer version at work: a format it knows is served as it is; for one

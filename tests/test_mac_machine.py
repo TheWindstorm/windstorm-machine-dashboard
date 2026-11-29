@@ -31,7 +31,7 @@ PINNED_MAC = {
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),
-    "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,comm=")),
+    "ps": ("/bin/ps", ("-A", "-o", "pid=,ppid=,uid=,tty=,stat=,time=,etime=,rss=,ucomm=")),
     "lsof": ("/usr/sbin/lsof", ("-nP", "-a", "-u", "{uid}", "-iTCP", "-sTCP:LISTEN", "-F", "n")),
     "macmon": ("/opt/homebrew/bin/macmon", ("pipe", "-s", "1", "-i", "1000")),
 }
@@ -500,14 +500,14 @@ class Heat(PlantedMac):
 
 
 ME = os.getuid()
-PS = f"""  101     1 {ME} ??       Ss     0:10.00    01-00:00:00   20480 /Applications/{SECRET} App.app/Contents/MacOS/Planted App
-  102   101 {ME} ttys001  S+     0:01.50       02:00:00    1024 /Users/{SECRET}/bin/worker
-  103   101 {ME} ttys002  S+     0:00.50          10:00    1024 /usr/local/bin/worker
+PS = f"""  101     1 {ME} ??       Ss     0:10.00    01-00:00:00   20480 Planted App
+  102   101 {ME} ttys001  S+     0:01.50       02:00:00    1024 worker
+  103   101 {ME} ttys002  S+     0:00.50          10:00    1024 worker
   104     1 {ME} ??       Z      0:00.00          00:05       0 <defunct>
-  201     1     0 ??       Ss   1:02:03.04    05-00:00:00   4096 /usr/sbin/{SECRET}d
-  202     1    88 ??       Ss     0:00.10    05-00:00:00   2048 /usr/sbin/{SECRET}d
-  203     1    88 ??       Ss     0:00.10    05-00:00:00   2048 /usr/libexec/logd
-"""
+  201     1     0 ??       Ss   1:02:03.04    05-00:00:00   4096 com.apple.WebKit
+  202     1    88 ??       Ss     0:00.10    05-00:00:00   2048 com.apple.WebKit
+  203     1    88 ??       Ss     0:00.10    05-00:00:00   2048 logd
+"""  # ucomm: the system's own short name for each program, cut by it at 16 characters; no path (G5.8)
 LSOF = f"p501\nn127.0.0.1:8080\np502\nn*:3000\nn[::1]:5432\np503\nn192.168.1.5:22{SECRET}\nn10.0.0.2:7000\n"
 PLIST_SCHEDULED = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -535,13 +535,13 @@ class Burning(PlantedMac):
         with open(full, mode) as f:
             f.write(text)
 
-    def test_G5_8_mac_processes_grouped_from_ps_by_the_last_part_of_comm(self):
+    def test_G5_8_mac_processes_grouped_from_ps_by_the_systems_short_name(self):
         self.program("/bin/ps", PS)
         a, ticks = d.mac_processes(self.root, ME, T0)
         self.assertEqual(a.kind, d.VALUE)
         v = a.value
         self.assertEqual((v["total"], v["zombies"]), (7, 1))
-        self.assertEqual(v["others"], {"accounts": 2, "by_program": {f"{SECRET}d": 2, "logd": 1}})
+        self.assertEqual(v["others"], {"accounts": 2, "by_program": {"com.apple.WebKit": 2, "logd": 1}})
         groups = {g["program"]: g for g in v["mine"]}
         self.assertEqual(sorted(groups), ["<defunct>", "Planted App", "worker"])
         w = groups["worker"]
@@ -551,11 +551,12 @@ class Burning(PlantedMac):
         app = groups["Planted App"]
         self.assertEqual((app["with_terminal"], app["long_with_no_terminal"]), (0, 1))
         self.assertEqual((app["started_by"], app["left_by_starter"]), (None, None))  # not read on a Mac: never guessed
-        self.assertNotIn(SECRET, repr(v)[:repr(v).index("others")])  # the path before the last part is never kept
-        self.assertNotIn("/", "".join(groups))
-        self.program("/bin/ps", PS + f"  xx  yy {SECRET} broken line\n")
+        self.program("/bin/ps", PS + f"  xx  yy {SECRET} broken line\n"
+                     f"  105     1 {ME} ttys001  S+     0:00.10          10:00    1024 /Users/{SECRET}/bin/worker\n")
         a, _ = d.mac_processes(self.root, ME, T0)
-        self.assertEqual(a.value["total"], 7)  # a line that is not the form is passed over, its words nowhere
+        self.assertEqual(a.value["total"], 7)  # not the form (a slash is never in ucomm): passed over, words nowhere
+        self.assertNotIn(SECRET, repr(a.value))
+        self.assertNotIn("/", "".join(g["program"] for g in a.value["mine"]))
         self.program("/bin/ps", "", code=1)
         a, _ = d.mac_processes(self.root, ME, T0)
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "ps exit 1"))
@@ -650,12 +651,12 @@ class Burning(PlantedMac):
         self.assertEqual(d.mac_ask(self.root, "crontab").why, "not one of the lists this tool asks; nothing was started")
 
 
-PS_AGENTS = f"""  701     1 {ME} ttys003  S+     0:12.00       03:00:00  204800 /Users/you/.local/bin/claude
-  702     1 {ME} ttys004  S+     0:02.00          30:00  102400 /Users/you/.local/share/claude/versions/2.1.332
-  703     1 {ME} ??       S      0:00.10          01:00   1024 /Users/you/.local/bin/claude
-  704     1  {ME + 1} ttys009  S+     0:01.00          10:00   1024 /Users/{SECRET}/.local/bin/claude
-  705     1 {ME} ttys005  S+     0:00.10          10:00   1024 /bin/zsh
-"""
+PS_AGENTS = f"""  701     1 {ME} ttys003  S+     0:12.00       03:00:00  204800 claude
+  702     1 {ME} ttys004  S+     0:02.00          30:00  102400 2.1.332
+  703     1 {ME} ??       S      0:00.10          01:00   1024 claude
+  704     1  {ME + 1} ttys009  S+     0:01.00          10:00   1024 claude
+  705     1 {ME} ttys005  S+     0:00.10          10:00   1024 zsh
+"""  # ucomm as G5.8 reads it
 
 
 def plant_agents(self):
@@ -684,6 +685,9 @@ class Agents(PlantedMac):
         self.assertEqual(v["counts"]["running"], 2)
         self.assertEqual((v["counts"]["other_accounts"], v["counts"]["no_session_file"]), (1, 1))
         self.assertNotIn(SECRET, repr(v))
+        slash = d.Answer(d.VALUE, PS_AGENTS + f"  706     1 {ME} ttys006  S+     0:00.10    10:00   1024 /Users/you/.local/bin/claude\n")
+        c = d.read_agents(self.root, ME, tempfile.mkdtemp(), T0, path="", ps=slash)  # not ucomm's form: passed over
+        self.assertEqual((c.value["counts"]["running"], c.value["counts"]["no_session_file"]), (2, 1))
         b = d.read_agents(self.root, ME, tempfile.mkdtemp(), T0, path="", ps=d.Answer(d.UNREADABLE, why="ps exit 1"))
         self.assertEqual((b.kind, b.why), (d.UNREADABLE, "the process list could not be read (ps exit 1)"))
 
@@ -819,8 +823,7 @@ class Leg(PlantedMac):
             self.assertEqual(rc, 0, out)
             self.assertTrue(out.rstrip().splitlines()[-1].startswith(f"mac_real: {len(d.MAC_ASKS)} lists asked"), out)
             self.assertNotIn(SECRET, out)
-            self.assertIn("comm: 12 values;", out)
-            self.assertNotIn("ucomm", out)  # a start only a real Mac answers: at the machine's own root only
+            self.assertIn("name control: at the machine's own root only", out)  # a child only a real Mac lists
         self.assertNotIn("/usr/bin/crontab", " ".join(self.asked()))
 
 def Answer_with(value):
