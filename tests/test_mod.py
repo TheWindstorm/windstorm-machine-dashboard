@@ -28,8 +28,9 @@ def stuck_said(code):
 # Every use of the engine the mod may make, and why. Anything else on `$` is refused by the test below.
 ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
-    "env.get": "HOME and XDG_DATA_HOME: where the state folder is",
-    "session.info": "the platform: the state folder's place on a Mac",
+    "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on a Mac, PATH: which python3 the start names (G10.17)",
+    "session.info": "the platform: the state folder's place on a Mac, and whether the Mac's fence applies (G10.17)",
+    "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
     "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
     "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2)",
@@ -88,13 +89,15 @@ class Mod(unittest.TestCase):
         sessions, no settings (row D15)."""
         for bad in ("$.fs.mkdir", "$.fs.remove", "$.fs.rename", "$.store", "$.settings", "hookEnv", "$.process.spawn"):
             self.assertNotIn(bad, self.code, bad)
-        self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["exists", "read", "write"])
+        self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["exists", "read", "stat", "write"])
+        self.assertEqual(self.code.count("$.fs.stat("), 1)  # inside look() alone: a read, never a write (G10.17)
+        self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON"])
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
         self.assertEqual(self.code.count("$.fs.exists("), 1)
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
-        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !seenHere)", self.code)
+        self.assertIn("if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe)", self.code)
         # `ours`: rows of this tool were read in that folder at that look; the mod makes no folder (G10.15)
         self.assertIn("const folder = folderKept ?? (folderKept = await stateFolder($))", self.code)  # once a session
         self.assertEqual(self.code.count("await stateFolder($)"), 1)
@@ -102,22 +105,26 @@ class Mod(unittest.TestCase):
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
         self.assertEqual(self.code.count("$.process."), 1)
         # G13.2: two fixed forms, the first look's and every later look's, each one fixed list
-        line = re.search(r"function collectorLine\(\$: EngineInterface, first: boolean\): readonly string\[\] \{\s*"
+        line = re.search(r"function collectorLine\(\$: EngineInterface, first: boolean, exe: string\): readonly string\[\] \{\s*"
                          r"return first \? (\[[^\]]*\]) : (\[[^\]]*\])\s*\}", self.code)
         self.assertIsNotNone(line, "the collector's line is not written out as fixed lists")
-        self.assertEqual(line.groups(), ("['python3', '-I', collectorFile($), 'collect']",
-                                         "['python3', '-I', collectorFile($), 'collect', '--if-made']"))
+        self.assertEqual(line.groups(), ("[exe, '-I', collectorFile($), 'collect']",
+                                         "[exe, '-I', collectorFile($), 'collect', '--if-made']"))
+        # its first element: python3 by name on Linux, as before; on a Mac the file the fence judged (G10.17)
+        self.assertIn("if (platform !== 'macos') return (pyKept = 'python3')", self.code)
+        self.assertEqual(re.findall(r"pyKept = ([^)\n]+)\)", self.code), ["'python3'", "macStart(found, tools"])
         self.assertRegex(self.code, r"function collectorFile\(\$: EngineInterface\): string \{\s*"
                                     r"return `\$\{\$\.plugin\.root\}/scripts/dashboard\.py`\s*\}")
         self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))  # the command it names exists
         self.assertIn('if_made="--if-made" in argv[2:]', d.__loader__.get_source("dashboard"))
-        call = re.search(r"(\S+)\s+\$\.process\.run\(collectorLine\(\$, first\), \{ cwd: \$\.plugin\.root, timeoutMs: \d+ \}\)"
+        call = re.search(r"(\S+)\s+\$\.process\.run\(collectorLine\(\$, first, exe\), \{ cwd: \$\.plugin\.root, timeoutMs: \d+ \}\)"
                          r"\s*\.then\(", self.code)
         self.assertIsNotNone(call, "the call is not the fixed line")
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
         chain = self.code[call.end():self.code.index(".finally(", call.end())]
         self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
-        self.assertIn("if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !seenHere)", self.code)
+        self.assertIn("const exe = want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined", self.code)
+        self.assertIn("if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe)", self.code)
         self.assertEqual(self.code.count("start($, folder"), 1)  # the one guarded call
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
@@ -181,8 +188,9 @@ class Mod(unittest.TestCase):
             self.assertNotIn(bad, self.code, bad)
         self.assertIn("`${home}/Library/Application Support/${NAME}`", self.code)
         self.assertIn("home + '/.local/share'", self.code)
-        self.assertEqual(self.code.count("$.env.get("), 2)
-        self.assertEqual(self.code.count("await $.env.get("), 2)  # it answers a promise: a folder made of one is wrong
+        self.assertEqual(self.code.count("$.env.get("), 3)
+        self.assertEqual(self.code.count("await $.env.get("), 3)  # it answers a promise: a folder made of one is wrong
+        self.assertIn("pathEntries((await $.env.get('PATH')) ?? null)", self.code)  # G10.17, on a Mac only
         self.assertIn("$.env.get('XDG_DATA_HOME')", self.code)
         self.assertIn('NAME = "windstorm-machine-dashboard"', d.__loader__.get_source("dashboard"))
         self.assertIn("const NAME = 'windstorm-machine-dashboard'", self.code)
@@ -246,7 +254,8 @@ class Mod(unittest.TestCase):
                       "If its first word is busy, end no process on the strength of it",  # an agent never ends one
                       "End one only when the person asks for that in their own words."):
             self.assertIn(words, skill)
-        self.assertIsNone(re.search(r"\binstall\b", skill.lower()))  # no install line (its uninstall's section is no install)
+        # no install line: no command of the text installs anything (the words may name Apple's installer, G10.17)
+        self.assertEqual([c for c in re.findall(r"`([^`]*)`", skill.lower()) if re.search(r"\binstall\b", c)], [])
 
     def test_G10_15_the_question_is_shown_whole_or_not_at_all(self):
         said, question = stuck_said(self.code), re.search(r'"[^"]+"', stuck_said(self.code)).group(0)
@@ -478,6 +487,111 @@ VERSION_PAIRS = [["0.1.0", "0.1.0.1"], ["0.1.0.1", "0.1.1"], ["0.1", "0.1.0"], [
                  ["0.2.0", "0.2.0"]]
 
 
+MACFENCE_RUN = r"""
+const L = (kind, realPath) => ({ kind, realPath, error: null })
+const E = message => ({ kind: null, realPath: null, error: message })
+const ENOENT = E("stat '/x/python3' failed: ENOENT"), EACCES = E("stat '/x/python3' failed: EACCES")
+const out = {}
+out.entries = pathEntries("bin:/usr/local/bin/::/opt/homebrew/bin:./x:/usr/bin").map(pythonIn)
+out.empty = [pathEntries(null), pathEntries("")]
+out.words = [lookWord(L("file", "/a"), "file"), lookWord(ENOENT, "file"), lookWord(EACCES, "file"),
+             lookWord(L("other", null), "file"), lookWord(L("dir", "/d"), "file"), lookWord(L("dir", "/d"), "dir")]
+out.homebrew = macStart(firstPython(["/opt/homebrew/bin", "/usr/bin"], [L("file", "/opt/homebrew/Cellar/python@3.15/bin/python3.15")]), null)
+const apple = firstPython(["/usr/local/sbin", "/usr/bin"], [ENOENT, L("file", "/usr/bin/python3")])
+out.apple = apple
+out.appleLinkYes = macStart(apple, toolsWord(L("dir", "/Applications/Xcode.app/Contents/Developer"), ENOENT))
+out.appleCltYes = macStart(apple, toolsWord(ENOENT, L("file", "/Library/Developer/CommandLineTools/usr/bin/python3")))
+out.appleNo = macStart(apple, toolsWord(ENOENT, ENOENT))
+out.appleUnread = macStart(apple, toolsWord(EACCES, ENOENT))
+out.appleUnknown = macStart(apple, toolsWord(L("other", null), ENOENT))
+out.wrapperLandsOnApple = macStart(firstPython(["/h/bin"], [L("file", "/usr/bin/python3")]), toolsWord(ENOENT, ENOENT))
+out.unreadPassedOver = firstPython(["/a", "/b"], [EACCES, L("file", "/b/python3")])
+out.none = [macStart(firstPython(["/a"], [ENOENT]), null), macStart(firstPython([], []), null)]
+out.again = [readAgain(0, 299), readAgain(0, 300), readAgain(100, 50)]
+console.log(JSON.stringify(out))
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Mac fence")
+class MacFence(unittest.TestCase):
+    """G10.17: on a Mac, which python3 the start names, by file reads alone; the engine's answers planted."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = source()
+        block = text[text.index("// macfence:start"):text.index("// macfence:end")]
+        block = re.sub(r"^type .*$", "", block, flags=re.M)
+        block = re.sub(r":\s*(Found \| null|string \| null|Look\[\]|Look|string\[\]|string|number|boolean)(?=[\s,)=;{])", "", block)
+        js = os.path.join(tempfile.mkdtemp(), "fence.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(block + MACFENCE_RUN)
+        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        cls.out = json.loads(run.stdout)
+
+    def test_G10_17_only_absolute_path_entries_are_walked_in_order(self):
+        self.assertEqual(self.out["entries"], ["/usr/local/bin/python3", "/opt/homebrew/bin/python3", "/usr/bin/python3"])
+        self.assertEqual(self.out["empty"], [[], []])
+
+    def test_G10_17_each_read_has_three_answers_by_the_engines_own_words(self):
+        self.assertEqual(self.out["words"], ["there", "absent", "unread", "unread", "absent", "there"])
+
+    def test_G10_17_another_python3_first_is_started_by_its_full_path(self):
+        self.assertEqual(self.out["homebrew"], "/opt/homebrew/bin/python3")
+        self.assertEqual(self.out["unreadPassedOver"], {"file": "/b/python3", "lands": "/b/python3"})
+
+    def test_G10_17_apples_python3_is_started_only_where_the_tools_read_says_yes(self):
+        self.assertEqual(self.out["apple"], {"file": "/usr/bin/python3", "lands": "/usr/bin/python3"})
+        self.assertEqual((self.out["appleLinkYes"], self.out["appleCltYes"]), ("/usr/bin/python3", "/usr/bin/python3"))
+        self.assertEqual((self.out["appleNo"], self.out["appleUnread"], self.out["appleUnknown"]), (None, None, None))
+        self.assertIsNone(self.out["wrapperLandsOnApple"])  # where it lands decides: Apple's rule
+
+    def test_G10_17_no_python3_starts_nothing_and_the_read_comes_again_at_most_every_5_minutes(self):
+        self.assertEqual(self.out["none"], [None, None])
+        self.assertEqual(self.out["again"], [False, True, True])
+
+    def test_G10_17_held_is_no_failure_and_the_band_names_the_question(self):
+        code = source()
+        tick = code[code.index("async function tick("):code.index("// D: the pane opens")]
+        self.assertIn("const heldNow = want && pyKept === null", tick)
+        self.assertIn("said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID", tick)
+        self.assertIn("old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID", tick)
+        self.assertEqual(code.count("start($, folder"), 1)  # held: start is not called, so no mark and no count
+        reads = code[code.index("async function pythonHere("):]
+        reads = reads[:reads.index("\n}\n") + 3]
+        self.assertNotIn("$.process", reads)  # the fence starts nothing
+        self.assertEqual(sorted(set(re.findall(r"\$\.[a-z]+\.[a-zA-Z]+", reads))), ["$.env.get", "$.session.info"])
+        self.assertIn("$.fs.stat(path, { resolve: true })", code)
+        question = re.search(r'"([^"]+)"', re.search(r"const MAC_HELD_SAID = '([^']+)'", code).group(1)).group(1)
+        with open(SKILL, encoding="utf-8") as f:
+            skill = f.read()
+        self.assertIn(f"## {question[0].upper()}{question[1:]}", skill)
+        self.assertIn('when the band says "waiting for Python"', skill.split("---")[1])
+        self.assertIn(re.search(r"const MAC_HELD_SAID = '([^']+)'", code).group(1), skill)  # the band's words, quoted
+
+    def test_G10_17_the_skills_mac_line_starts_no_program(self):
+        with open(SKILL, encoding="utf-8") as f:
+            skill = f.read()
+        line = re.search(r"^`(p=\$\(command -v python3\);.*)`$", skill, re.M).group(1)
+        # read, not run (running it would test this machine's own files): every simple command in it is one the shell
+        # runs itself (`command`, `echo` and the test `[`), with the keywords between; no program is named to start
+        words = [w.split()[0] for w in re.split(r"\$\(|\)|;|&&|\|\||\bthen\b|\belse\b|\belif\b|\bif\b|\bfi\b", line)
+                 if w.strip() and not w.strip().startswith("p=")]
+        self.assertEqual(sorted(set(words)), ["[", "command", "echo"], line)
+        self.assertIn("p=$(command -v python3)", line)  # the shell's own lookup, as a session's PATH finds python3
+        self.assertIn('[ "$p" -ef /usr/bin/python3 ]', line)  # where it lands decides, as in the mod
+        for place in ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools/usr/bin/python3"):
+            self.assertIn(f"[ ! -e {place} ]", line)
+        self.assertEqual(re.findall(r"echo (\S+?);?(?= |$)", line), ["none", "no-tools", "ok"])
+        s = skill[skill.index("## Why is the machine dashboard waiting for Python?"):skill.index("## Taking")]
+        flat = " ".join(s.split())
+        for words in ("Apple's installer shows a licence, which is the person's own to accept",
+                      "another Python 3.9 or newer first on the PATH", "Run nothing for either"):
+            self.assertIn(words, flat)
+        self.assertIn("Wherever python3 itself answers with words about a licence or an install, stop",
+                      " ".join(skill.split()))
+
+
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's decision")
 class Decide(unittest.TestCase):
     """G10.15: the mod's decision about starts, run as it is in node (its few type marks taken out)."""
@@ -571,7 +685,7 @@ class Decide(unittest.TestCase):
         self.assertIn("let seenHere = false", code)  # a module variable: a load, or a reload, starts it over
         self.assertEqual(code.count("seenHere = "), 3)  # its start, and one place each that sets it
         self.assertLess(tick.index("seenHere = sawSetUp(seenHere, ours, null)"),
-                        tick.index("start($, folder, rowsAt, ours, !seenHere)"))
+                        tick.index("start($, folder, rowsAt, ours, !seenHere, exe)"))
         chain = code[code.index("function start("):code.index("let folderKept")]
         self.assertIn("seenHere = sawSetUp(seenHere, false, code)", chain)
         self.assertEqual(code.count("start($, folder"), 1)
@@ -597,7 +711,7 @@ class NewerLine(unittest.TestCase):
         start = text.index("function newerForms(")
         block = text[start:text.index("\nfunction lines(", start)]
         block = re.sub(r":\s*(string\[\]\s*\|\s*null|string\[\]|string)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS) = .*$", text, re.M))
+        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "newer.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\n" + block + """

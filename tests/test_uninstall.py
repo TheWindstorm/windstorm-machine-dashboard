@@ -157,7 +157,7 @@ class Uninstall(unittest.TestCase):
             f.write("the person's")
         code, lines = self.run_it()
         self.assertEqual(code, d.REFUSED_EXIT, lines)
-        self.assertEqual(lines, [f"refused: the state folder {self.folder} is there and is no folder "
+        self.assertEqual(lines, [f"refused: the state folder {self.folder}, or a folder above it, is there and is no folder "
                                  "(NotADirectoryError); nothing was taken away, and what is at that place is left as it "
                                  "is.", self.no_folder_next()])
         with open(self.folder) as f:

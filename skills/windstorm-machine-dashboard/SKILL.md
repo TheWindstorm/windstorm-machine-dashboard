@@ -1,9 +1,18 @@
 ---
 name: windstorm-machine-dashboard
-description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, or when the person asks to take the machine dashboard off.
+description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", or when the person asks to take the machine dashboard off.
 ---
 
 # Windstorm Machine Dashboard
+
+## On a Mac, before any python3 line here
+
+On a Mac, before the first `python3` line of this text in a session, run this one line, as it is. It is made of the
+shell's own `command -v` and file tests, so it starts no program:
+`p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ]; then echo no-tools; else echo ok; fi`
+If it says `ok`, go on. If it says `none` or `no-tools`, run no `python3` line: answer as under "Why is the machine
+dashboard waiting for Python?" below. Wherever python3 itself answers with words about a licence or an install,
+stop, give the person those words, and run nothing for it.
 
 ## Where to see the machine dashboard
 
@@ -37,6 +46,19 @@ After three failed starts of its collector in a row, the band above the prompt s
    so the dashboard cannot run here.
 4. If it ended with a Python traceback, paste the traceback's last line and say that this is
    a fault of the dashboard to report.
+
+## Why is the machine dashboard waiting for Python?
+
+On a Mac, the band above the prompt says
+`waiting for Python: ask here "why is the machine dashboard waiting for Python?"` where the first python3 on this
+session's PATH is Apple's own and Apple's developer tools are not there, or could not be read, or where there is no
+python3 on the PATH at all. The dashboard then starts nothing. When the person asks that:
+
+1. Run the Mac line above and say which word it printed.
+2. Tell the person the two ways, and that either one is theirs to choose: Apple's developer tools (Apple's installer
+   shows a licence, which is the person's own to accept), or another Python 3.9 or newer first on the PATH. Run
+   nothing for either: no installer, no package manager, no download.
+3. Say that once one of them is in place the band starts again by itself within five minutes, or in a new session.
 
 ## Taking the machine dashboard off
 

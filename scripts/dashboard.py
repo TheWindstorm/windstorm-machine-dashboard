@@ -3656,8 +3656,9 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                               "taken away.",
                               f"Next: ask for the uninstall again once that place can be read: {again}"]
     if read is not None:
-        return REFUSED_EXIT, [f"refused: the state folder {folder} is there and is no folder ({read.why}); nothing "
-                              "was taken away, and what is at that place is left as it is.", gone[1]]
+        return REFUSED_EXIT, [f"refused: the state folder {folder}, or a folder above it, is there and is no folder "
+                              f"({read.why}); nothing was taken away, and what is at that place is left as it is.",
+                              gone[1]]
     if os.path.islink(folder):  # its files would be elsewhere: nothing is taken through a link
         return REFUSED_EXIT, [f"refused: the state folder {folder} is a link to another place; the dashboard's files, "
                               "if any, are in the folder it leads to and were left as they are; this uninstall takes "

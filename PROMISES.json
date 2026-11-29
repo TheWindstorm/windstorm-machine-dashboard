@@ -1123,6 +1123,30 @@
       "filed": "",
       "proof_owed": "seen on a stock guest: the tool's uninstall, then the plugin's line, then the uninstall once more saying nothing of the dashboard is here; the folder gone and its neighbours untouched",
       "proof_due": "0.1.0"
+    },
+    {
+      "id": "D57",
+      "seen": "2026-11-29, two hosted trials (macos-26 arm64 20261123.0526.1 and macos-15 Intel 20260824.0482.1, the developer tools moved aside by the trial, steered): /usr/bin/python3 answered as another Python the image keeps under /usr/local, also with no other python3 on the PATH; with the tools in place, python3 by name was not Apple's on either image (the maintainer's ruling of 2026-11-29 on the design line).",
+      "promise": "On a Mac the dashboard is never the cause of a system dialog or an install prompt: the start names the python3 its file reads judged, by its full path; Apple's own is started only where the developer tools read says yes; otherwise nothing is started, the band names a question the skill's text answers, and the agent runs nothing for it.",
+      "codon": "G10.17",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_17_only_absolute_path_entries_are_walked_in_order",
+        "test_G10_17_each_read_has_three_answers_by_the_engines_own_words",
+        "test_G10_17_another_python3_first_is_started_by_its_full_path",
+        "test_G10_17_apples_python3_is_started_only_where_the_tools_read_says_yes",
+        "test_G10_17_no_python3_starts_nothing_and_the_read_comes_again_at_most_every_5_minutes",
+        "test_G10_17_held_is_no_failure_and_the_band_names_the_question",
+        "test_G10_17_the_skills_mac_line_starts_no_program"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the Mac proving sitting: every answer of the engine's file calls the fence relies on, seen on a Mac (the types' claim until then), and the band's held words drawn there"
     }
   ],
   "declined": []

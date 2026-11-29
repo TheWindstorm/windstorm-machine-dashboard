@@ -30,6 +30,9 @@ const STUCK_AFTER = 3 // and after three failed starts in a row the band says it
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
 const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating']
+// G10.17: on a Mac whose first python3 cannot be started here, the band names a question the skill's text answers
+const MAC_HELD_SAID = 'waiting for Python: ask here "why is the machine dashboard waiting for Python?"'
+const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python']
 const FIT_MARGIN = 1 // cells kept free inside what the engine gives: its marks are the engine's and may change
 const COMMAND = 'machine-dashboard' // D: the one command the mod registers: it opens and closes the pane
 // the command's own answer where its handler fails: one fixed line, display only, in the handler's own kind
@@ -38,12 +41,13 @@ const PAGE_BEAT_S = 5 // the page's program renews page.json this often while it
 const PANE_WIDTH = 48 // the pane's rows are fitted to its body, this wide when the engine has not said
 
 // G10.2: the one program the mod starts, by one fixed line: the skill's own collector, its fixed path under the
-// plugin's own folder, fixed arguments; nothing from the snapshot, the layout or the session is in it.
+// plugin's own folder, fixed arguments; nothing from the snapshot, the layout or the session is in it. Its first
+// element is `python3` by name on Linux; on a Mac it is the python3 file the fence judged (G10.17), by its full path.
 // G13.2: until this session has seen the dashboard set up here, every look may make the state folder (collect); once
 // it has seen it, no look does (collect --if-made), so a folder the tool's uninstall took away is not made again by a
 // session already open.
-function collectorLine($: EngineInterface, first: boolean): readonly string[] {
-  return first ? ['python3', '-I', collectorFile($), 'collect'] : ['python3', '-I', collectorFile($), 'collect', '--if-made']
+function collectorLine($: EngineInterface, first: boolean, exe: string): readonly string[] {
+  return first ? [exe, '-I', collectorFile($), 'collect'] : [exe, '-I', collectorFile($), 'collect', '--if-made']
 }
 
 function collectorFile($: EngineInterface): string {
@@ -146,6 +150,7 @@ let newerNow: string[] | null = null // the forms of the newer line while it is 
 
 function forms(said: string): string[] {
   if (said === STUCK_SAID) return STUCK_FORMS
+  if (said === MAC_HELD_SAID) return MAC_HELD_FORMS
   return newerNow !== null && said === newerNow[0] ? newerNow : [said]
 }
 
@@ -268,6 +273,85 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 }
 // decide:end
 
+// macfence:start  G10.17: on a Mac, which python3 the start names, found by file reads alone (nothing is started for
+// it). Each read is the engine's $.fs.stat(path, { resolve: true }), and what it answers is the engine's claim (the
+// types of 2.1.332): a stat with realPath is there; a rejection ending " failed: ENOENT" is absent; any other
+// rejection, and a stat with no realPath (a look the engine refused, or a link that leads nowhere: the same answer),
+// is could not be read. The first python3 found in an absolute PATH entry is the one started, by its full path; an
+// entry that is not absolute, or whose python3 cannot be read, is passed over. One that lands on Apple's own
+// /usr/bin/python3 is started only where the tools read says yes; no python3, or Apple's without the tools (no, or
+// could not be read), starts nothing, with no mark and no count, and the read comes again at most every 5 minutes.
+const APPLE_PYTHON = '/usr/bin/python3'
+const TOOLS_LINK = '/var/db/xcode_select_link'
+const TOOLS_PYTHON = '/Library/Developer/CommandLineTools/usr/bin/python3'
+const MAC_READ_AGAIN_S = 300
+type Look = { kind: string | null; realPath: string | null; error: string | null }
+type Found = { file: string; lands: string }
+
+function pathEntries(path: string | null): string[] {
+  return (path ?? '').split(':').filter(e => e.startsWith('/'))
+}
+
+function pythonIn(entry: string): string {
+  return `${entry.replace(/\/+$/, '')}/python3`
+}
+
+function lookWord(l: Look, want: string): string {
+  if (l.error !== null) return / failed: ENOENT$/.test(l.error) ? 'absent' : 'unread'
+  if (l.realPath === null) return 'unread'
+  return l.kind === want ? 'there' : 'absent'
+}
+
+function firstPython(entries: string[], looks: Look[]): Found | null {
+  for (let i = 0; i < entries.length && i < looks.length; i++) {
+    const l = looks[i]
+    if (l !== undefined && lookWord(l, 'file') === 'there') return { file: pythonIn(entries[i] ?? ''), lands: l.realPath ?? '' }
+  }
+  return null
+}
+
+function toolsWord(link: Look, clt: Look): string {
+  const a = lookWord(link, 'dir')
+  const b = lookWord(clt, 'file')
+  return a === 'there' || b === 'there' ? 'yes' : a === 'unread' || b === 'unread' ? 'unread' : 'no'
+}
+
+function macStart(found: Found | null, tools: string | null): string | null {
+  if (found === null) return null
+  return found.lands === APPLE_PYTHON && tools !== 'yes' ? null : found.file
+}
+
+function readAgain(lastAt: number, now: number): boolean {
+  return now - lastAt >= MAC_READ_AGAIN_S || now < lastAt
+}
+// macfence:end
+
+let pyKept: string | null | undefined // G10.17: the start's first element; undefined: not read yet; null: held
+let pyReadAt = -Infinity
+async function look($: EngineInterface, path: string): Promise<Look> {
+  return $.fs.stat(path, { resolve: true }).then(
+    st => ({ kind: st.kind, realPath: st.realPath ?? null, error: null }),
+    (no: unknown) => ({ kind: null, realPath: null, error: String((no as Error)?.message ?? no) }))
+}
+
+async function pythonHere($: EngineInterface, now: number): Promise<string | null> {
+  if (pyKept !== undefined && (pyKept !== null || !readAgain(pyReadAt, now))) return pyKept
+  const { platform } = await $.session.info()
+  if (platform !== 'macos') return (pyKept = 'python3') // Linux: the line as it is
+  pyReadAt = now
+  const entries = pathEntries((await $.env.get('PATH')) ?? null)
+  const looks: Look[] = []
+  for (const entry of entries) { // in order, and no further than the first python3 there
+    const l = await look($, pythonIn(entry))
+    looks.push(l)
+    if (lookWord(l, 'file') === 'there') break
+  }
+  const found = firstPython(entries, looks)
+  const tools = found !== null && found.lands === APPLE_PYTHON
+    ? toolsWord(await look($, TOOLS_LINK), await look($, TOOLS_PYTHON)) : null
+  return (pyKept = macStart(found, tools))
+}
+
 let heldBand = '' // what the band draws now, as text: a look that finds the same writes nothing
 let heldPane = '' // and the pane
 let started = false // a collector this mod started has not ended yet
@@ -279,9 +363,9 @@ async function readMark($: EngineInterface, folder: string): Promise<Mark> {
   return { failed: count(m?.failed), nextAt: count(m?.next_at) }
 }
 
-function start($: EngineInterface, folder: string, rowsAt: number, beside: boolean, first: boolean): void {
+function start($: EngineInterface, folder: string, rowsAt: number, beside: boolean, first: boolean, exe: string): void {
   started = true
-  void $.process.run(collectorLine($, first), { cwd: $.plugin.root, timeoutMs: 60000 })
+  void $.process.run(collectorLine($, first, exe), { cwd: $.plugin.root, timeoutMs: 60000 })
     .then(r => r.exitCode, () => -1) // rejected: it could not start, or it was ended at its limit
     .then(async ran => exitOf(ran, ran === 0 ? null : await $.fs.exists(collectorFile($)).catch(() => null)))
     .then(async code => {
@@ -306,8 +390,10 @@ async function tick($: EngineInterface): Promise<void> {
   const mark = want ? await readMark($, folder) : NO_MARK
   own = looked(own, rowsAt, mark, now)
   seenHere = sawSetUp(seenHere, ours, null)
-  if (want && !started && due(own, mark, now)) start($, folder, rowsAt, ours, !seenHere)
+  const exe = want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined
+  if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe) // null: held by the Mac's fence (G10.17)
   const stuckNow = stuck(own, mark, now)
+  const heldNow = want && pyKept === null
   const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
   const page = await readJson($, `${folder}/page.json`)
   const alive = page !== null && typeof page.key === 'string' && typeof page.port === 'number' &&
@@ -319,8 +405,8 @@ async function tick($: EngineInterface): Promise<void> {
   // G13.2: taken off, and no rows of this tool read: the band passes (no row, no blank row: seen with the engine)
   const offNow = own.off > 0 && !ours
   const common = {
-    said: stuckNow ? STUCK_SAID : offNow ? 'taken off here' : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
-    old: stuckNow ? STUCK_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
+    said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
+    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
   const nextBand: Shown | null = offNow ? null : { rows: views ? (views.line as Row[]) : null, ...common }
