@@ -1164,7 +1164,7 @@
     {
       "id": "D58",
       "seen": "2026-11-29, nothing seen on a Mac: built and tested with planted programs at their fixed paths (the maintainer's ruling of 2026-11-29 on the Mac half's list: each program by its fixed path, its list written out, standard input closed, a time limit and an output cap, never looked for on the PATH).",
-      "promise": "On a Mac the dashboard starts only the system's own programs at their fixed places, each with an argument list written in its source; it never looks a program up on the PATH, never reads a program's error words, and a program that is not there is said to be not there.",
+      "promise": "On a Mac the dashboard starts only the system's own programs at their fixed places, each with an argument list written in its source; it never looks a program up on the PATH, never reads a program's error words, and a program is said to be not there only where its name reads as absent; a place that could not be read is said so.",
       "codon": "G3.11",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1172,7 +1172,8 @@
       "test": [
         "test_G3_11_a_mac_program_is_asked_only_by_its_fixed_path_and_list",
         "test_G3_11_a_mac_program_that_fails_is_named_without_its_words",
-        "test_G3_11_a_mac_with_nothing_at_the_fixed_paths_says_not_present_row_by_row"
+        "test_G3_11_a_mac_with_nothing_at_the_fixed_paths_says_not_present_row_by_row",
+        "test_G3_11_a_fixed_place_that_cannot_be_read_is_could_not_be_read_never_absent"
       ],
       "proven": "",
       "issue": null,

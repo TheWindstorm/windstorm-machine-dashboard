@@ -566,6 +566,21 @@ MAC_ASKS = {
 MAC_BUSY = "iostat"  # G3.17: the one that answered in time on both hosted images
 
 
+def mac_place(root, path):
+    """G3.11: one stat of a fixed place under the root, in three answers: a VALUE (its stat) where a file is there;
+    NOT_PRESENT only where the name reads as absent; could not be read, by the error's class, for anything else."""
+    try:
+        st = os.stat(os.path.join(root, path.lstrip("/")))
+    except (FileNotFoundError, NotADirectoryError):
+        return Answer(NOT_PRESENT, why=f"no {path} on this Mac")
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"{path} could not be read ({type(e).__name__})")
+    import stat as st_
+    if not st_.S_ISREG(st.st_mode):
+        return Answer(UNREADABLE, why=f"{path} is not a file")
+    return Answer(VALUE, st)
+
+
 def mac_ask(root, key):
     """G3.11: one of the lists above, by its fixed path under the root (G1.6), never looked for on the PATH. Its
     standard input is closed and its standard error never read; LC_ALL=C; a time limit, and output over the cap is
@@ -576,8 +591,9 @@ def mac_ask(root, key):
     path, args = MAC_ASKS[key]
     name = os.path.basename(path)
     exe = os.path.join(root, path.lstrip("/"))
-    if not os.path.isfile(exe):
-        return Answer(NOT_PRESENT, why=f"no {path} on this Mac")
+    there = mac_place(root, path)
+    if there.kind != VALUE:
+        return there
     env = dict(os.environ, LC_ALL="C")
     env.pop("LANGUAGE", None)
     try:
@@ -734,11 +750,15 @@ def mac_power(root):
     mains = (m.group(1) == "AC Power") if m else None
     batteries = []
     for line in lines[1:]:
-        b = re.search(r"-InternalBattery-\d+\b.*?\s(\d{1,3})%;\s*([a-z ]+?)\s*;", line)
-        if b:
-            batteries.append({"name": "battery", "percent": int(b.group(1)), "status": b.group(2),
-                              "health": None, "cycles": None})
-    if not batteries:
+        if not re.search(r"-InternalBattery-\d+\b", line):
+            continue
+        pct = re.search(r"\s(\d{1,3})%", line)  # the percent and the state are read apart (G3.16)
+        if not pct:
+            return Answer(UNREADABLE, why="pmset: an internal battery is named with no percent")
+        state = re.search(r"\d%;\s*([A-Za-z][A-Za-z ]{0,29}?)\s*;", line)
+        batteries.append({"name": "battery", "percent": int(pct.group(1)), "status": state.group(1) if state else None,
+                          "health": None, "cycles": None})
+    if not batteries:  # said only where no line names one
         return Answer(NOT_PRESENT, why="no internal battery")
     return Answer(VALUE, {"batteries": batteries, "mains": mains})
 
@@ -793,12 +813,13 @@ def _mac_netstat_rows(root, a=None):
         tail = f[-7:]  # Ipkts Ierrs Ibytes Opkts Oerrs Obytes Coll: read from the right, the address never kept
         if not (tail[2].isdigit() and tail[5].isdigit()):
             continue
-        out.append((name, "down" if f[0].endswith("*") else "up", int(tail[2]), int(tail[5])))
+        out.append((name, "down" if f[0].endswith("*") else None, int(tail[2]), int(tail[5])))
     return a, out
 
 
 def mac_links(root, said=None):
-    """G3.15: the person's `en` links, up or down by netstat's own mark; speed and Wi-Fi are not read."""
+    """G3.15: the person's `en` links; "down" where netstat marks one, and no state word otherwise (no mark is not a
+    sign that a link carries); speed and Wi-Fi are not read."""
     a, rows = _mac_netstat_rows(root, said)
     if rows is None:
         return a
@@ -863,10 +884,16 @@ def collect_heat(root, folder, now, rows, platform=None, path=None):
     """G4: the Heat panel's rows. On a Mac (G4.5): the thermal state, and whether macmon is at one of its fixed
     places under the root (looked at, never started); the rest is not present there in 0.1.0."""
     if (platform or sys.platform) == "darwin":
-        here = any(os.path.isfile(os.path.join(root, p.lstrip("/"))) for p in MACMON_PLACES)
-        heat = {"thermal": fenced(mac_thermal, root), "macmon": Answer(VALUE, {"here": here}),
-                "temperatures": Answer(NOT_PRESENT, why="macmon is here; this version does not read it yet" if here
-                                       else "no macmon on this Mac")}
+        looks = [mac_place(root, p) for p in MACMON_PLACES]
+        found = [a for a in looks if a.kind == VALUE]
+        failed = [a for a in looks if a.kind == UNREADABLE]
+        if found:
+            mm, temps = Answer(VALUE, {"here": True}), Answer(NOT_PRESENT, why="macmon is here; this version does not read it yet")
+        elif failed:  # a place that could not be read is never said to be empty
+            mm, temps = failed[0], Answer(UNREADABLE, why=failed[0].why)
+        else:
+            mm, temps = Answer(VALUE, {"here": False}), Answer(NOT_PRESENT, why="no macmon on this Mac")
+        heat = {"thermal": fenced(mac_thermal, root), "macmon": mm, "temperatures": temps}
         for k in ("drives", "zones", "fans", "throttling"):
             heat[k] = Answer(NOT_PRESENT, why="not read on a Mac in 0.1.0")
         rows.pop("throttling", None)
@@ -3337,9 +3364,10 @@ def _machine(m, dr, size):
         nr = net["value"] if net and net["answer"] == VALUE else {}
         items = []
         for ln in links["value"]:
-            if not full and ln.get("state") != "up":
+            if not full and ln.get("state") not in ("up", None):  # None: a Mac link with no state word (G3.15)
                 continue
-            t = f"{clean(ln['name'])}{' Wi-Fi' if ln.get('wifi') else ''} {clean(ln.get('state', '?'))}"
+            state = ln.get("state")
+            t = f"{clean(ln['name'])}{' Wi-Fi' if ln.get('wifi') else ''}" + (f" {clean(state)}" if state else "")
             if ln.get("speed_mbps"):
                 t += f" {ln['speed_mbps']} Mb/s"
             if ln["name"] in nr:

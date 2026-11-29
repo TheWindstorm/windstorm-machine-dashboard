@@ -261,7 +261,8 @@ class Machine(PlantedMac):
     def test_G3_15_mac_links_from_netstat_without_the_address(self):
         self.laptop()
         rows = self.collect()
-        self.assertEqual(rows["links"].value, [{"name": "en0", "state": "up", "speed_mbps": None, "wifi": None},
+        # "down" only where netstat marks it; an unmarked link gets no state word (whether it carries is not read)
+        self.assertEqual(rows["links"].value, [{"name": "en0", "state": None, "speed_mbps": None, "wifi": None},
                                                {"name": "en5", "state": "down", "speed_mbps": None, "wifi": None}])
         self.assertNoSecret(rows)
         self.assertNotIn("a1:b2", repr(rows["links"].value))
@@ -283,6 +284,44 @@ class Machine(PlantedMac):
         self.program("/usr/bin/pmset", "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; charged; "
                                        "0:00 remaining present: true\n")
         self.assertEqual(self.collect()["power"].value["mains"], True)
+
+    def test_G3_16_a_named_battery_is_never_read_as_no_battery(self):
+        self.laptop()
+        self.program("/usr/bin/pmset", f"Now drawing from 'AC Power'\n -InternalBattery-0 (id={SECRET})\t88%; "
+                                       "(a state in a form not known) present: true\n")
+        rows = self.collect()
+        self.assertEqual(rows["power"].value["batteries"], [{"name": "battery", "percent": 88, "status": None,
+                                                             "health": None, "cycles": None}])
+        snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                "panels": {"machine": {k: v.as_dict() for k, v in rows.items()}}}
+        full = "\n".join(d.draw(snap, size="full", width=100, now=T0 + 2))
+        self.assertIn("battery 88%", full)
+        self.assertNotIn("None", full)
+        self.program("/usr/bin/pmset", "Now drawing from 'AC Power'\n -InternalBattery-0 (id=1)\t100%; AC attached; "
+                                       "not charging present: true\n")
+        self.assertEqual(self.collect()["power"].value["batteries"][0]["status"], "AC attached")
+        self.program("/usr/bin/pmset", f"Now drawing from 'AC Power'\n -InternalBattery-0 (id={SECRET})\tpresent: true\n")
+        p = self.collect()["power"]
+        self.assertEqual((p.kind, p.why), (d.UNREADABLE, "pmset: an internal battery is named with no percent"))
+        self.assertNotIn(SECRET, p.why)
+
+    def test_G3_11_a_fixed_place_that_cannot_be_read_is_could_not_be_read_never_absent(self):
+        self.laptop()
+        locked = os.path.join(self.root, "usr/bin")
+        os.chmod(locked, 0)
+        try:
+            rows = self.collect()
+        finally:
+            os.chmod(locked, 0o755)
+        self.assertEqual((rows["power"].kind, rows["power"].why),
+                         (d.UNREADABLE, "/usr/bin/pmset could not be read (PermissionError)"))
+        os.remove(os.path.join(self.root, "usr/sbin/iostat"))
+        os.makedirs(os.path.join(self.root, "usr/sbin/iostat"))
+        b = self.collect()["cpu_busy"]
+        self.assertEqual((b.kind, b.why), (d.UNREADABLE, "/usr/sbin/iostat is not a file"))
+        os.rmdir(os.path.join(self.root, "usr/sbin/iostat"))
+        b = self.collect()["cpu_busy"]
+        self.assertEqual((b.kind, b.why), (d.NOT_PRESENT, "no /usr/sbin/iostat on this Mac"))
 
     def test_G3_17_mac_busy_total_from_iostat_and_no_per_core(self):
         self.laptop()
@@ -355,6 +394,24 @@ class Heat(PlantedMac):
         self.assertFalse([c for c in self.asked() if c.startswith("macmon")], "macmon is never started")
         snap["panels"]["heat"] = {k: v.as_dict() for k, v in h.items()}
         self.assertNotIn(d.MACMON_SAID, "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2)))
+
+    def test_G4_5_a_macmon_place_that_cannot_be_read_draws_no_macmon_line(self):
+        self.laptop()
+        locked = os.path.join(self.root, "opt/homebrew/bin")
+        os.makedirs(locked)
+        os.chmod(locked, 0)
+        try:
+            h = self.heat()
+        finally:
+            os.chmod(locked, 0o755)
+        self.assertEqual((h["macmon"].kind, h["macmon"].why),
+                         (d.UNREADABLE, "/opt/homebrew/bin/macmon could not be read (PermissionError)"))
+        self.assertEqual(h["temperatures"].kind, d.UNREADABLE)
+        snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                "panels": {"machine": {}, "heat": {k: v.as_dict() for k, v in h.items()}}}
+        full = "\n".join(d.draw(snap, size="full", width=120, now=T0 + 2))
+        self.assertNotIn(d.MACMON_SAID, full)
+        self.assertNotIn("no macmon", full)
 
     def test_G4_5_the_thermal_state_in_its_forms_and_a_level_that_is_no_number(self):
         self.program("/usr/bin/pmset", THERM_NONE)
@@ -522,14 +579,16 @@ class View(PlantedMac):
                 "panels": {"machine": {k: v.as_dict() for k, v in rows.items()}}}
         full = "\n".join(d.draw(snap, size="full", width=100, now=T0 + 2))
         for words in ("a volume of type exfat, not measured", "a network share of type smbfs, not measured",
-                      "pressure warning", "8 performance, 2 efficiency", "MacBookPro18,3 · laptop", "en0 up",
+                      "pressure warning", "8 performance, 2 efficiency", "MacBookPro18,3 · laptop", "Network   en0\n",
                       "macOS 15.7.9 (24G830)", "30% busy", "battery 76%"):
             self.assertIn(words, full)
         self.assertNotIn("None", full)
         self.assertNotIn(SECRET, full)
+        self.assertNotIn("en0 up", full)
         compact = "\n".join(d.draw(snap, size="compact", width=100, now=T0 + 2))
         self.assertNotIn("None", compact)
-
+        self.assertIn("Network   en0", compact)
+        self.assertNotIn("en5", compact)
 
     def test_G5_10_the_view_draws_the_mac_burning_panel_with_the_crontab_as_its_count(self):
         self.laptop()

@@ -63,9 +63,12 @@ python3 on the PATH at all. The dashboard then starts nothing. When the person a
 3. Say which way comes back by itself: Apple's developer tools, or a Python put into a folder already on this
    session's PATH, within five minutes; a changed PATH only in a new session (a running session's PATH does not
    change).
-4. If it printed `ok`: nothing needs to be added. This shell finds a python3 that the dashboard's own read did not.
-   The one next step is a new Claude Code session started from a shell where this line says `ok`; if the band says
-   it there too, it is a fault of the dashboard to report, with the word the line printed. Run nothing for it.
+4. If it printed `ok`: nothing needs to be added. Right after the person put something in place, that is the ordinary
+   case: the band comes back by itself within five minutes (for a changed PATH, in a new session, as step 3 says).
+   Only if the band still says it is waiting five minutes later does this shell find a python3 that the dashboard's
+   own read did not; then the one next step is a new Claude Code session started from a shell where this line says
+   `ok`, and if the band says it there too, it is a fault of the dashboard to report, with the word the line printed.
+   Run nothing for it.
 
 ## Taking the machine dashboard off
 

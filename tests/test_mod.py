@@ -628,12 +628,17 @@ class MacFence(unittest.TestCase):
         for words in ("installing them is the person's own step, and any licence or agreement its installer shows is "
                       "theirs to accept", "another Python 3.9 or newer first on the PATH", "Run nothing for either",
                       "If it printed `none` or `no-tools`", "If it printed `ok`: nothing needs to be added",
-                      "This shell finds a python3 that the dashboard's own read did not",
                       "a new Claude Code session started from a shell where this line says `ok`",
                       "a fault of the dashboard to report, with the word the line printed",
                       "a Python put into a folder already on this session's PATH, within five minutes",
                       "a changed PATH only in a new session"):
             self.assertIn(words, flat)
+        step4 = [flat.index(w) for w in (
+            "Right after the person put something in place, that is the ordinary case: the band comes back by itself "
+            "within five minutes", "Only if the band still says it is waiting five minutes later does this shell find "
+            "a python3 that the dashboard's own read did not", "a new Claude Code session started from a shell",
+            "a fault of the dashboard to report")]
+        self.assertEqual(step4, sorted(step4), "the ordinary case first, then the new session, then the fault")
         self.assertNotIn("shows a licence", flat)  # not seen: no screen was looked at
         self.assertIn("Wherever python3 itself answers with words about a licence or an install, stop",
                       " ".join(skill.split()))
