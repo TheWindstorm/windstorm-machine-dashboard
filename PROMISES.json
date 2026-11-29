@@ -1020,7 +1020,7 @@
     {
       "id": "D53",
       "seen": "2026-11-29, read in the page's own code: two running page programs renewed page.json in turns every 5 seconds, so the band's link changed between them, and the one that ended wrote page.json without the other's key, so the band lost a link that still worked.",
-      "promise": "A page's program renews or clears page.json only while it holds that start's own key; once another start holds it, this one says so once and keeps answering its own tab, and takes the link back once no other start holds it.",
+      "promise": "A page's program renews or clears page.json only while it holds that start's own key; once another start holds it, this one says so once and keeps answering its own tab, and takes the link back once no other start holds it. The check comes right before each write; a start that writes between the two is written over once, and then that start says the words.",
       "codon": "G9.8",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1028,7 +1028,8 @@
       "test": [
         "test_G9_8_a_page_never_renews_or_clears_a_page_json_of_another_start",
         "test_G9_8_renew_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free",
-        "test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing"
+        "test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing",
+        "test_G9_8_every_form_of_page_json_through_renew_and_stop"
       ],
       "proven": "",
       "issue": null,
@@ -1211,7 +1212,7 @@
     {
       "id": "D60",
       "seen": "2026-11-29, nothing seen on a Mac: built and tested with planted programs and planted launchd files whose output carries a planted name, a planted path and a planted key in each place a person's own words would stand (the maintainer's notes of 2026-11-29 on the Mac half).",
-      "promise": "On a Mac the Burning panel keeps of ps only each process's counts, times, memory and the system's short name for its program (at most 16 characters, never text the process can set); of lsof only each listening port and its scope; of a launchd file only its label, its schedule and the last part of its program's path. No path, argument or environment is kept, logged or shown (a process's id is kept only in the counters, for the next run's CPU now). The person's crontab is not read on a Mac in 0.1.0.",
+      "promise": "On a Mac the Burning panel keeps of ps only each process's counts, times, memory and the system's short name for its program (ucomm, at most 16 characters), not comm; of lsof only each listening port and its scope; of a launchd file only its label, its schedule and the last part of its program's path. No path, argument or environment is kept, logged or shown (a process's id is kept only in the counters, for the next run's CPU now). The person's crontab is not read on a Mac in 0.1.0.",
       "codon": "G5.8",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",

@@ -1822,9 +1822,10 @@ def _mac_seconds(text):
 
 def mac_processes(root, uid, now, before=None, seconds=None, said=None):
     """G5.8: what is running on a Mac, from one start of ps, grouped as on Linux, by `ucomm`: the system's own short
-    name for each program (cut by it at 16 characters), never text a process can set; no path of a process enters
-    the tool. A line that is not the form (a name holding a slash among them) is passed over, its words nowhere. Who started a process,
-    and whether its starter left it, are not read on a Mac. Returns (Answer, ticks to keep for the next run).
+    name for each program (cut by it at 16 characters), not `comm`, which showed a process's first argument in the
+    CI control; no path of a process enters the tool. A line that is not the form (a name holding a slash among
+    them) is passed over, its words nowhere. Who started a process, and whether its starter left it, are not read on
+    a Mac. Returns (Answer, ticks to keep for the next run).
     `said`: the run's one answer of ps, where handed it (Agents reads the same answer, G6.4)."""
     a = said if said is not None else mac_ask(root, "ps")
     if a.kind != VALUE:
@@ -4266,22 +4267,29 @@ class PageServer:
                     json.dumps({"key": self.key, "port": self.port, "alive_at": time.time()}))
 
     def _holder(self):
-        """G9.8: whose page.json is: "free" (not there, or there and holding no other start's key: this start's own,
-        no key, or not a form that holds one), "other" (another start's key, of any version), or "unread" (there,
-        and the read failed: neither, so nothing is written over it)."""
+        """G9.8: whose page.json is, in three answers. "free": not there, a JSON object with no key member (a start
+        that ended and cleared its own), or one whose key is this start's own. "other": a JSON object whose key is a
+        text and not this start's (another start, of any version). "unread": everything else (the read failed any
+        other way, bytes that are no text, not JSON, JSON that is no object, a key that is no text): nothing is
+        written over it. No content of the file makes this raise."""
         try:
-            with open(os.path.join(self.folder, "page.json"), encoding="utf-8") as f:
-                text = f.read()
+            with open(os.path.join(self.folder, "page.json"), "rb") as f:
+                data = f.read()
         except FileNotFoundError:
             return "free"
         except OSError:
             return "unread"
         try:
-            kept = json.loads(text)
-        except ValueError:
+            kept = json.loads(data.decode("utf-8"))
+        except ValueError:  # UnicodeDecodeError and json's own error are both ValueErrors
+            return "unread"
+        if not isinstance(kept, dict):
+            return "unread"
+        if "key" not in kept:
             return "free"
-        taken = isinstance(kept, dict) and isinstance(kept.get("key"), str) and kept["key"] != self.key
-        return "other" if taken else "free"
+        if not isinstance(kept["key"], str):
+            return "unread"
+        return "free" if kept["key"] == self.key else "other"
 
     def _renew(self):
         """G9.8: the stamp is renewed only while page.json is this start's own. Once another start holds it, this one

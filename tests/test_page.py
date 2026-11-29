@@ -298,6 +298,10 @@ class PageJsonInTurns(unittest.TestCase):
         with open(self.page_json) as f:
             return json.load(f)
 
+    def raw(self):
+        with open(self.page_json, "rb") as f:
+            return f.read()
+
     def test_G9_8_a_page_never_renews_or_clears_a_page_json_of_another_start(self):
         first = self.read()
         self.assertEqual(first["key"], self.server.key)
@@ -346,15 +350,43 @@ class PageJsonInTurns(unittest.TestCase):
         self.server.stop()
         os.chmod(self.page_json, 0o600)
         self.assertEqual(self.read()["key"], "another-start-key")  # its stop left the file
-        os.remove(self.page_json)  # not there: free
-        self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600,
-                                   owner_of=OWN, say=self.said.append).start()
-        os.remove(self.page_json)
-        self.assertTrue(self.server._renew())
-        self.assertEqual(self.read()["key"], self.server.key)
-        as_another_start(self.page_json, "[1, 2]")  # there, and holding no other start's key: free
-        self.assertTrue(self.server._renew())
-        self.assertEqual(self.read()["key"], self.server.key)
+
+    def test_G9_8_every_form_of_page_json_through_renew_and_stop(self):
+        """free: not there, an object with no key, or this start's own key; other: an object whose key is a text and
+        not this start's; unread: everything else. No form makes renew or stop raise."""
+        self.server.stop()
+        forms = [  # (what is planted, its answer); OWN_KEY is the start's own
+            (None, "free"), ('{"port": 2}', "free"), ("OWN_KEY", "free"),
+            ('{"key": "another-start-key", "port": 1}', "other"),
+            (b"\xff\xfe", "unread"), ("", "unread"), ('{"key": "ab', "unread"), ("[1, 2]", "unread"),
+            ('{"key": 5}', "unread"), ("null", "unread")]
+        for planted, answer in forms:
+            with self.subTest(planted=planted):
+                self.said.clear()
+                self.server = d.PageServer(self.folder, port=0, root=tempfile.mkdtemp(), path="", interval=3600,
+                                           owner_of=OWN, say=self.said.append).start()
+                if planted is None:
+                    os.remove(self.page_json)
+                else:
+                    data = planted if isinstance(planted, bytes) else (json.dumps(
+                        {"key": self.server.key, "port": 9}) if planted == "OWN_KEY" else planted).encode()
+                    tmp = self.page_json + ".planted.tmp"
+                    with open(tmp, "wb") as f:
+                        f.write(data)
+                    os.replace(tmp, self.page_json)
+                before = self.raw() if planted is not None else None
+                renewed = self.server._renew()
+                self.assertEqual(renewed, answer == "free")
+                if answer == "free":
+                    self.assertEqual(self.read()["key"], self.server.key)
+                else:
+                    self.assertEqual(self.raw(), before)  # nothing written over it
+                self.assertEqual(self.said, [d.SAID_PAGE_TAKEN] if answer == "other" else [])
+                self.server.stop()
+                if answer == "free":
+                    self.assertEqual(self.read(), {"port": self.server.port})
+                else:
+                    self.assertEqual(self.raw(), before)  # its stop left the file
 
 
 class OlderPage(unittest.TestCase):
