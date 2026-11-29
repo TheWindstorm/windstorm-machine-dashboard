@@ -239,7 +239,7 @@ class Mod(unittest.TestCase):
                       "If its first word is busy, end no process on the strength of it",  # an agent never ends one
                       "End one only when the person asks for that in their own words."):
             self.assertIn(words, skill)
-        self.assertNotIn("install", skill.lower())  # this file holds this one section and no install line
+        self.assertIsNone(re.search(r"\binstall\b", skill.lower()))  # no install line (its uninstall's section is no install)
 
     def test_G10_15_the_question_is_shown_whole_or_not_at_all(self):
         said, question = stuck_said(self.code), re.search(r'"[^"]+"', stuck_said(self.code)).group(0)

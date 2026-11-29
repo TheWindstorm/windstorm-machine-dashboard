@@ -20,7 +20,7 @@ def main():
         print("NOT GREEN: floor_real.py is for a Python below 3.9; this is " + sys.version.split()[0])
         return 1
     bad = []
-    commands = (["collect"], ["collect", "--now"], ["show"], ["show", "full"], ["page"], ["--version"], [])
+    commands = (["collect"], ["collect", "--now"], ["show"], ["show", "full"], ["page"], ["uninstall"], ["--version"], [])
     for args in commands:
         home = tempfile.mkdtemp()
         out = subprocess.run([sys.executable, "-I", TOOL] + args, env={"HOME": home, "PATH": "/usr/bin:/bin"},

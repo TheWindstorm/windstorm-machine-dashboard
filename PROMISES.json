@@ -1002,14 +1002,14 @@
     {
       "id": "D53",
       "seen": "2026-11-29, read in the page's own code: two running page programs renewed page.json in turns every 5 seconds, so the band's link changed between them, and the one that ended wrote page.json without the other's key, so the band lost a link that still worked.",
-      "promise": "A page's program renews or clears page.json only while it holds that start's own key; once another start holds it, this one says so once and keeps answering its own tab.",
+      "promise": "A page's program renews or clears page.json only while it holds that start's own key; once another start holds it, this one says so once and keeps answering its own tab, and takes the link back once no other start holds it.",
       "codon": "G9.8",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G9_8_a_page_never_renews_or_clears_a_page_json_of_another_start",
-        "test_G9_8_the_beat_stops_at_the_first_refusal_so_the_words_are_said_once"
+        "test_G9_8_the_beat_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free"
       ],
       "proven": "",
       "issue": null,
@@ -1076,6 +1076,35 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D56",
+      "seen": "2026-11-29, seen once on a stock guest (Claude Code 2.1.332, never signed in; steered: preset first-run choices, a local folder-type catalog): the plugin's own uninstall line takes the plugin off and leaves the state folder and the plugin's cached files on disk; the bare-name form of that line, exit 0.",
+      "promise": "The tool's own uninstall takes away the tool's own files and the state folder once it is empty, keeps and names anything else, touches nothing outside its folder, and ends with the steps that are left, each command last on its line.",
+      "codon": "G13.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_3_it_takes_away_the_tools_own_files_and_the_folder_once_empty_and_nothing_else",
+        "test_G13_3_anything_not_its_own_is_kept_and_named_and_a_link_is_never_followed",
+        "test_G13_3_what_could_not_be_read_is_kept_named_and_the_exit_is_not_0",
+        "test_G13_3_a_folder_not_the_persons_own_is_refused_and_nothing_is_taken",
+        "test_G13_3_with_no_state_folder_it_says_so_with_one_next_step_and_exit_0",
+        "test_G13_3_beside_a_newer_version_at_work_it_takes_nothing_and_exits_6",
+        "test_G13_3_a_running_page_stops_it_before_anything_and_ends_nothing",
+        "test_G13_3_a_run_holding_the_lock_is_waited_for_then_it_says_busy_and_takes_nothing",
+        "test_G13_3_a_collector_that_starts_between_the_lock_and_the_folder_gets_one_more_pass",
+        "test_G13_3_the_last_words_are_one_numbered_block_each_command_last_on_its_line",
+        "test_G13_3_every_name_the_tool_writes_in_its_folder_is_one_uninstall_knows",
+        "test_G13_3_the_skill_runs_uninstall_only_when_asked_and_deletes_nothing_by_hand"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "seen on a stock guest: the tool's uninstall, then the plugin's line, then the uninstall once more saying nothing of the dashboard is here; the folder gone and its neighbours untouched"
     }
   ],
   "declined": []

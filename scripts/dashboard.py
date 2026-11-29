@@ -3277,7 +3277,8 @@ SAID_NOT_STARTED = ("The page did not start: the page's program could not read i
                     "page cannot be kept for you only. Nothing is listening. The terminal view shows the same: "
                     "dashboard.py show.")
 SAID_PAGE_TAKEN = ("Another start of the page's program now holds the link the band shows; this one keeps answering the tab "
-                   "it opened and no longer renews that link. End it with Ctrl-C when that tab is closed.")
+                   "it opened and renews that link again only once no other start holds it. End it with Ctrl-C when that "
+                   "tab is closed.")
 SAID_MAC = ("On a Mac that other people also log in to, the page is not promised to be for you only; the terminal view "
             "(dashboard.py show) shows the same.")
 
@@ -3357,6 +3358,7 @@ class PageServer:
         self.refused = {PEER_OTHER: 0, PEER_UNREAD: 0}
         self.counting = threading.Lock()
         self.busy = 0  # connections being served now (G9.6)
+        self.lost = False  # G9.8: another start holds page.json; said once, until this start holds it again
 
     def _refuse(self, kind):
         """G9.5: said once per kind on the program's own terminal, in fixed words; counted for the end of the run."""
@@ -3470,10 +3472,9 @@ class PageServer:
         self.ending = threading.Event()
 
         def beat():  # G10.12: the band shows the link only while this stamp is young
-            while not self.ending.wait(PAGE_BEAT_S):
+            while not self.ending.wait(PAGE_BEAT_S):  # it keeps looking after a refusal: the link may come free again
                 try:
-                    if not self._renew():
-                        return
+                    self._renew()
                 except OSError:
                     pass
         self.beat = threading.Thread(target=beat, daemon=True)
@@ -3523,10 +3524,14 @@ class PageServer:
 
     def _renew(self):
         """G9.8: the stamp is renewed only while page.json is this start's own. Once another start holds it, this one
-        writes it no more, says so once, and keeps answering the tab it opened. False: renew no more."""
+        writes it no more, says so once, and keeps answering the tab it opened; once page.json carries no other start's
+        key (that start ended and cleared its own), this one takes the link back at its next beat. False: not renewed."""
         if not self._ours():
-            self.say(SAID_PAGE_TAKEN)
+            if not self.lost:
+                self.say(SAID_PAGE_TAKEN)
+            self.lost = True
             return False
+        self.lost = False
         self._beat()
         return True
 
@@ -3552,6 +3557,206 @@ class PageServer:
         if other or unread:
             self.say(SAID_COUNTS.format(other=other, unread=unread))
 
+
+
+# ---------------------------------------------------------------- G13 Uninstall
+# G13.3: every name this tool makes in its state folder. A name of another version that this one does not know is
+# kept and named: an older uninstall beside a newer version at work removes nothing at all.
+OWN_FILES = frozenset((
+    "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
+    "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
+    "listening-names.json"))
+LOCK_NAME = "collector.lock"
+UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
+UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded
+UNINSTALL_SHOWN = 20      # kept names said, the rest counted
+PLUGIN_LINE = f"claude plugin uninstall {NAME}"  # the form seen to work (exit 0), with no catalog's name in it
+
+
+def own_entry(name, is_dir):
+    """G13.3: whether a name in the state folder is one this tool makes: its files, the index files and the ids
+    folder of any number N, and a cut write's temporary name beside any of its files."""
+    import re
+    if is_dir:
+        return re.fullmatch(r"usage-ids-[0-9]+", name) is not None
+    if name in OWN_FILES or name == LOCK_NAME or re.fullmatch(r"usage-(?:answer-)?[0-9]+\.json", name):
+        return True
+    m = re.fullmatch(r"\.(.+)\.[0-9]+\.tmp", name)
+    return bool(m) and m.group(1) != LOCK_NAME and own_entry(m.group(1), False)
+
+
+def own_id(name):
+    """G13.3: a name the tool makes in an ids folder: 16 hex digits, or a cut write's temporary name beside one."""
+    import re
+    return re.fullmatch(r"\.?[0-9a-f]{16}(?:\.[0-9]+\.tmp)?", name) is not None and \
+        (name.startswith(".") == name.endswith(".tmp"))
+
+
+def _names(names):
+    shown = [clean(n) for n in sorted(names)[:UNINSTALL_SHOWN]]
+    more = len(names) - len(shown)
+    return ", ".join(shown) + (f" and {more} more" if more > 0 else "")
+
+
+def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
+    """G13.3: takes away the tool's own files from the state folder, and the folder once it is empty; keeps and names
+    anything else; touches nothing outside it and nothing of Claude Code's. (exit code, lines); the last lines are
+    one numbered block, each command last on its line."""
+    import shlex
+    import stat as st_
+    folder = folder or state_folder()
+    again = f"python3 {shlex.quote(script or os.path.abspath(__file__))} uninstall"
+    now = time.time() if now is None else now
+    gone = [f"uninstall: nothing of the dashboard is here: the state folder {folder} is not there; nothing was taken "
+            "away.",
+            f"Next: nothing more to do once the plugin is taken off; if your plugin list still shows {NAME}, take it "
+            f"off with: {PLUGIN_LINE}"]
+    if not os.path.lexists(folder):
+        return 0, gone
+    try:
+        own_folder(folder, make=False)
+    except TakenOff:
+        return 0, gone
+    except NotOurs:
+        return REFUSED_EXIT, [f"refused: the state folder {folder} is not yours, or whose it is could not be read; "
+                              "nothing was taken away.",
+                              "Next: nothing to do for the dashboard here; it never takes away a folder that is not "
+                              "yours."]
+
+    def newer_said(newer):
+        version, age = newer
+        return [f"newer: version {clean(version)} of this dashboard wrote here {human_time(max(0, age))} ago; this "
+                f"copy is version {VERSION}, so it took nothing away.",
+                f"1. Ask for the uninstall again in a session started since the update: that session runs version "
+                f"{clean(version)}."]
+    snap_path = os.path.join(folder, "snapshot.json")
+    newer = newer_at_work(read_json(snap_path), now)
+    if newer:
+        return NEWER_EXIT, newer_said(newer)
+    removed, kept, unread, done = 0, [], [], False
+    for _ in range(UNINSTALL_PASSES):
+        kept, unread = [], []
+        try:
+            fd = os.open(os.path.join(folder, LOCK_NAME), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        except OSError as e:
+            unread.append(f"{LOCK_NAME} ({type(e).__name__})")
+            break
+        try:
+            end = time.monotonic() + wait_s
+            while True:
+                try:
+                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+                    break
+                except OSError as e:
+                    if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN) or time.monotonic() >= end:
+                        took = f"{removed} of its files were taken away; " if removed else "nothing was taken away; "
+                        return BUSY_EXIT, [f"busy: a run of the collector held the lock for {wait_s:g} s; {took}"
+                                           "the rest stays as it is.",
+                                           f"1. Ask for the uninstall again in a minute: {again}"]
+                    time.sleep(0.2)
+            newer = newer_at_work(read_json(snap_path), now)  # again under the lock: a newer run just finished
+            if newer and not removed:
+                return NEWER_EXIT, newer_said(newer)
+            page = read_json(os.path.join(folder, "page.json"))
+            alive = page.get("alive_at") if isinstance(page, dict) and isinstance(page.get("key"), str) else None
+            if isinstance(alive, (int, float)) and not isinstance(alive, bool) and 0 <= now - alive <= 3 * PAGE_BEAT_S:
+                return 1, [f"stopped: the page's program is running (it renewed its link {human_time(now - alive)} "
+                           "ago), so nothing was taken away and nothing was ended.",
+                           "1. End the page's program: Ctrl-C where it runs.",
+                           f"2. Then ask for the uninstall again: {again}"]
+            try:
+                entries = sorted(os.listdir(folder))
+            except OSError as e:
+                unread.append(f"the folder's list ({type(e).__name__})")
+                entries = []
+            for name in entries:
+                if name == LOCK_NAME:
+                    continue
+                path = os.path.join(folder, name)
+                try:
+                    st = os.lstat(path)
+                except FileNotFoundError:
+                    continue
+                except OSError as e:
+                    unread.append(f"{name} ({type(e).__name__})")
+                    continue
+                if st_.S_ISREG(st.st_mode) and own_entry(name, False):
+                    try:
+                        os.unlink(path)
+                        removed += 1
+                    except FileNotFoundError:
+                        pass
+                    except OSError as e:
+                        unread.append(f"{name} ({type(e).__name__})")
+                elif st_.S_ISDIR(st.st_mode) and own_entry(name, True):
+                    try:
+                        inside = sorted(os.listdir(path))
+                    except OSError as e:
+                        unread.append(f"{name} ({type(e).__name__})")
+                        continue
+                    for sub in inside:
+                        p = os.path.join(path, sub)
+                        try:
+                            ok = st_.S_ISREG(os.lstat(p).st_mode) and own_id(sub)
+                        except FileNotFoundError:
+                            continue
+                        except OSError as e:
+                            unread.append(f"{name}/{sub} ({type(e).__name__})")
+                            continue
+                        if not ok:
+                            kept.append(f"{name}/{sub}")
+                            continue
+                        try:
+                            os.unlink(p)
+                            removed += 1
+                        except FileNotFoundError:
+                            pass
+                        except OSError as e:
+                            unread.append(f"{name}/{sub} ({type(e).__name__})")
+                    try:
+                        os.rmdir(path)  # only when empty: what was kept keeps it
+                    except FileNotFoundError:
+                        pass
+                    except OSError:
+                        if not any(k.startswith(name + "/") for k in kept + unread):
+                            unread.append(f"{name} (not empty)")
+                else:
+                    kept.append(name)
+            try:
+                os.unlink(os.path.join(folder, LOCK_NAME))  # the lock last, while it is still held
+            except FileNotFoundError:
+                pass
+            except OSError as e:
+                unread.append(f"{LOCK_NAME} ({type(e).__name__})")
+        finally:
+            os.close(fd)
+        if kept or unread:
+            break  # the folder stays for what was kept
+        try:
+            os.rmdir(folder)  # only when empty; the folders above it are never touched
+            done = True
+            break
+        except FileNotFoundError:
+            done = True
+            break
+        except OSError:
+            continue  # a collector started between the lock's removal and now: one more pass
+    if not done and not kept and not unread:
+        try:
+            unread = [f"{n} (made again during the uninstall)" for n in sorted(os.listdir(folder))]
+        except OSError as e:
+            unread = [f"the folder's list ({type(e).__name__})"]
+    took = f"took away the dashboard's own {removed} file{'' if removed == 1 else 's'}"
+    out = [f"uninstall: {took} and its state folder {folder}." if done else f"uninstall: {took} from {folder}."]
+    if kept:
+        out.append(f"Kept, as not the dashboard's own: {_names(kept)}; the folder stays for them.")
+    if unread:
+        out.append(f"Kept, as it could not be read or taken away: {_names(unread)}.")
+    out += [f"1. Take off the plugin (a session started or resumed before this can make the folder again at its first "
+            f"look; step 2 then takes it away): {PLUGIN_LINE}",
+            f"2. Then run this uninstall once more; it says that nothing of the dashboard is here, or what it took "
+            f"away: {again}"]
+    return (1 if unread else 0), out
 
 def main(argv):
     if argv[1:2] == ["--version"]:
@@ -3587,6 +3792,10 @@ def main(argv):
         finally:
             server.stop()
         return 0
+    if argv[1:2] == ["uninstall"]:
+        code, lines = uninstall()
+        print("\n".join(lines))
+        return code
     if argv[1:2] == ["show"]:
         args = argv[2:]
         size = "line" if "--line" in args else "full" if "--full" in args else "compact"
@@ -3600,7 +3809,7 @@ def main(argv):
         code, lines = show(size=size, width=width)
         print("\n".join(lines))
         return code
-    print(f"{NAME}: the commands are --version, collect, show [--line | --full] [--width N] and page; the rest is not built "
+    print(f"{NAME}: the commands are --version, collect, show [--line | --full] [--width N], page and uninstall; the rest is not built "
           "yet (see DNA-STRAND-MASTER-PLAN.md)")
     return 2
 

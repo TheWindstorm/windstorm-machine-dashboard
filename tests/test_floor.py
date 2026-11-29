@@ -43,8 +43,8 @@ def made(home):
 
 class Floor(unittest.TestCase):
     def test_G13_1_below_pythons_floor_every_command_says_so_and_makes_nothing(self):
-        for args in (["collect"], ["collect", "--now"], ["show"], ["show", "full"], ["page"], ["--version"], [],
-                     ["no-such-command"]):
+        for args in (["collect"], ["collect", "--now"], ["show"], ["show", "full"], ["page"], ["uninstall"], ["--version"],
+                     [], ["no-such-command"]):
             home = tempfile.mkdtemp()
             out = run(args, home)
             self.assertEqual(out.returncode, 7, (args, out.stdout, out.stderr))

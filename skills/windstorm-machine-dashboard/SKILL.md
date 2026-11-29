@@ -1,6 +1,6 @@
 ---
 name: windstorm-machine-dashboard
-description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", or when the person asks where to see the machine dashboard.
+description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, or when the person asks to take the machine dashboard off.
 ---
 
 # Windstorm Machine Dashboard
@@ -37,3 +37,19 @@ After three failed starts of its collector in a row, the band above the prompt s
    so the dashboard cannot run here.
 4. If it ended with a Python traceback, paste the traceback's last line and say that this is
    a fault of the dashboard to report.
+
+## Taking the machine dashboard off
+
+Only when the person asks, in their own words, to take the machine dashboard off:
+
+1. Run this one command, as it is:
+   `python3 -I <this skill's base directory>/../../scripts/dashboard.py uninstall`
+   It takes away only the dashboard's own files from its state folder, keeps and names anything else, and ends
+   nothing.
+2. Paste what it printed, whole. Its last lines are numbered steps, each command last on its line. Taking the
+   plugin off is the person's own step: tell them to run that line in a terminal of their own. Once they say it is
+   done, run the other step's command as it is and paste what it printed, whole.
+3. Never delete by hand anything the uninstall kept, nor its folder: what it kept is not the dashboard's own, or
+   could not be read.
+4. If the shell says the command's file is not there, say plainly that the dashboard's own uninstall is no longer
+   on this machine; run nothing else and delete nothing by hand.

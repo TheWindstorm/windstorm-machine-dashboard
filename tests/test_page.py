@@ -295,13 +295,13 @@ class PageJsonInTurns(unittest.TestCase):
         for _ in range(3):
             self.assertFalse(self.server._renew())
         self.assertEqual(self.read(), other)
-        self.assertEqual(self.said[before:], [d.SAID_PAGE_TAKEN] * 3)  # said at each refusal the beat makes
+        self.assertEqual(self.said[before:], [d.SAID_PAGE_TAKEN])  # said once, however many refusals
         page = get(self.server.port, f"/{self.server.key}/")
         self.assertTrue(page.startswith(b"HTTP/1.1 200"), page[:40])  # the tab it opened is still answered
         self.server.stop()
         self.assertEqual(self.read(), other)  # its stop leaves the other start's key in place
 
-    def test_G9_8_the_beat_stops_at_the_first_refusal_so_the_words_are_said_once(self):
+    def test_G9_8_the_beat_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free(self):
         with open(self.page_json, "w") as f:
             json.dump({"key": "another-start-key", "port": 1, "alive_at": time.time()}, f)
         kept, d.PAGE_BEAT_S = d.PAGE_BEAT_S, 0.05
@@ -316,6 +316,15 @@ class PageJsonInTurns(unittest.TestCase):
         time.sleep(0.5)  # ten beats
         self.assertEqual(self.said.count(d.SAID_PAGE_TAKEN), 1)
         self.assertEqual(self.read()["key"], "a-later-start")
+        with open(self.page_json, "w") as f:  # the later start ended and cleared its key, as its stop does
+            json.dump({"port": 2}, f)
+        time.sleep(0.5)
+        self.assertEqual(self.read()["key"], self.server.key)  # taken back: the band shows a link that answers
+        self.assertGreater(self.read()["alive_at"], time.time() - 1)
+        with open(self.page_json, "w") as f:  # taken again by another start: said once more, for that taking
+            json.dump({"key": "a-third-start", "port": 3, "alive_at": time.time()}, f)
+        time.sleep(0.5)
+        self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (2, "a-third-start"))
 
 class OlderPage(unittest.TestCase):
     """G2.12: an older page's program beside a newer version at work: a format it knows is served as it is; for one

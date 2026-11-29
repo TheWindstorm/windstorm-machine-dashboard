@@ -74,14 +74,15 @@ class Invariants(unittest.TestCase):
         acts = [(fn, c) for fn, c in calls(self.py)
                 if re.fullmatch(r"os\.(kill|killpg|nice|setpriority|setpgid|setsid)|signal\.(pthread_kill|raise_signal)"
                                 r"|shutil\.(rmtree|move|copy\w*|chown)|os\.(rmdir|removedirs|chown|lchown|truncate|utime)", c)]
-        self.assertEqual(acts, [])
+        # the one exception: the tool's own uninstall takes away the tool's own files and folders (G13.3)
+        self.assertEqual([(fn, c) for fn, c in acts if (fn, c) != ("uninstall", "os.rmdir")], [])
         self.assertEqual({c for _, c in calls(self.py) if c.startswith("signal.")}, {"signal.signal"})  # a handler only
         writers = {fn for fn, c in calls(self.py)
                    if c in ("os.unlink", "os.remove", "os.replace", "os.rename", "os.makedirs", "os.mkdir", "os.chmod",
                             "os.write", "os.ftruncate")
                    or (c == "os.open" and fn != "read_text")}
         # every one of these writes only under the skill's own state folder; a new writer is read before it joins
-        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage"})
+        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall"})
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
         for bad in (r"\bkill\b", r"\bsignal\s*\(", r"\brenice\b", r"\$\.process\.(?!run\b)\w+"):
             self.assertIsNone(re.search(bad, code, re.I), bad)
