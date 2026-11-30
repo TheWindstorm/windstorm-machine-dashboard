@@ -17,12 +17,16 @@ ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "scripts", "dashboard.py")
 # The child's own guard, first: the machine guard's hook is in this process only, so a child that got past the check
 # (a red run, before the check was built) would read this machine. Here any open or listing of the machine's own
-# folders, and any program start, ends the child at once with REACHED and the path.
-GUARD = ("import runpy, sys\n"
+# folders, and any program start, ends the child at once with REACHED and the path. The tool's own tree and the run's
+# own temp folder are not the machine's, even where they sit under /var (a release run's temp folder is under /var/tmp).
+GUARD = ("import os, runpy, sys, tempfile\n"
+         "_own = tuple(p + os.sep for p in (os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[1]))),\n"
+         "                                  os.path.abspath(tempfile.gettempdir())))\n"
          "def _h(ev, a):\n"
          "    if ev in ('subprocess.Popen', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.system') or (\n"
          "            ev in ('open', 'os.listdir', 'os.scandir') and a and isinstance(a[0], str)\n"
-         "            and a[0].startswith(('/proc', '/sys', '/dev', '/run', '/etc', '/var'))):\n"
+         "            and a[0].startswith(('/proc', '/sys', '/dev', '/run', '/etc', '/var'))\n"
+         "            and not a[0].startswith(_own)):\n"
          "        raise SystemExit('REACHED ' + ev + ' ' + str(a[0] if a else ''))\n"
          "sys.addaudithook(_h)\n")
 # the tool run as __main__ by a Python that says it is 3.8.10: the check reads sys.version_info, so this stands for one
@@ -30,10 +34,10 @@ OLD = "sys.version_info = (3, 8, 10, 'final', 0)\n"
 RUN = "sys.argv = sys.argv[1:]\nrunpy.run_path(sys.argv[0], run_name='__main__')\n"
 
 
-def run(args, home, python=sys.executable, old=True):
+def run(args, home, python=sys.executable, old=True, tool=TOOL):
     env = dict(os.environ, HOME=home, XDG_STATE_HOME=os.path.join(home, "state"), XDG_DATA_HOME=os.path.join(home, "data"),
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
-    line = [python, "-I", "-c", GUARD + (OLD if old else "") + RUN, TOOL] + args
+    line = [python, "-I", "-c", GUARD + (OLD if old else "") + RUN, tool] + args
     return subprocess.run(line, capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
 
 
@@ -63,6 +67,21 @@ class Floor(unittest.TestCase):
         out = run(["--version"], home, old=False)
         self.assertEqual((out.returncode, out.stdout.split()[0]), (0, "windstorm-machine-dashboard"))
         self.assertNotIn("Python 3.9 or newer", out.stdout)
+
+    def test_G13_1_the_floor_words_hold_for_a_copy_whose_folder_is_under_var(self):
+        # A release run keeps its temp folder under /var/tmp: the child's guard stops the machine's own folders, never
+        # the tool's own tree or the run's own temp folder, wherever they are.
+        base = tempfile.mkdtemp(dir="/var/tmp")
+        try:
+            shutil.copytree(os.path.join(ROOT, "scripts"), os.path.join(base, "scripts"))
+            tool = os.path.join(base, "scripts", "dashboard.py")
+            home = tempfile.mkdtemp(dir=base)
+            out = run(["collect"], home, tool=tool)
+            self.assertEqual(out.returncode, 7, out.stdout + out.stderr)
+            self.assertIn("Nothing was made or changed.", out.stdout)
+            self.assertEqual(made(home), [])
+        finally:
+            shutil.rmtree(base)
 
     def test_G13_1_ci_runs_the_tools_commands_under_a_real_python_below_the_floor(self):
         with open(os.path.join(ROOT, ".github", "workflows", "tests.yml"), encoding="utf-8") as f:
