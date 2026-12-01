@@ -324,7 +324,7 @@
     {
       "id": "D19",
       "seen": "2026-11-28: the trial showed the band and the pane only with the first-run choices preset and no sign-in (the maintainer's ruling of 2026-11-28 on the mod trial's log).",
-      "promise": "The band and the pane are said as seen once, on a stock guest, unsigned, steered by preset first-run choices, until a signed-in session shows them; 0.1.0's tag waits for one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen on the same screen.",
+      "promise": "The band and the pane are said as seen once, on a stock guest, unsigned, steered by preset first-run choices, until a signed-in session shows them; 0.1.0's tag waits for one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen on the same screen. 2026-12-01: \"on the same screen\" could not be met (seen in three dress sessions on Claude Code 2.1.332, none signed in: with the usage screen open the band and the pane are not drawn); the sighting is the band, the pane and the session's usage figures read within 10 seconds of each other in one session with no model turn between those reads, and the usage screen read in the same session, each read with its time (the maintainer's ruling of 2026-12-01); if a signed-in session draws them beside it, that stricter reading is the proof.",
       "codon": "G10.9",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
