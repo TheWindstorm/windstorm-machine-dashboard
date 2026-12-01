@@ -1357,6 +1357,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D68",
+      "seen": "2026-12-01: the gate took 0.0.0 for a manifest that was not there and asked no row; with the version's source taken away it was red only because another test could not be collected (tried on a throwaway copy).",
+      "promise": "The gate reads its version from the tree, in all three places, and fails in its own words where one is absent, unreadable, no version or different, and where a tree that has an install section says 0.0.0.",
+      "codon": "G14.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G14_9_the_gate_reads_its_version_from_the_tree_or_it_fails",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

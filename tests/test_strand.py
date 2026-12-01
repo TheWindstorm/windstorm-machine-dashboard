@@ -27,7 +27,6 @@ import machine_guard  # noqa: E402  G14.3: first, so no test here reaches this m
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN = os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md")
-PLUGIN = os.path.join(ROOT, ".claude-plugin", "plugin.json")
 TESTS = os.path.join(ROOT, "tests")
 
 
@@ -45,10 +44,62 @@ def plan_text():
     return fread(PLAN) if os.path.exists(PLAN) else ""
 
 
-def version():
-    """The version being built: plugin.json's, or 0.0.0 before there is a plugin."""
-    raw = jload(PLUGIN)["version"] if os.path.exists(PLUGIN) else "0.0.0"
-    return tuple(int(x) for x in raw.split("."))
+def version_in(root):
+    """G14.9: the version a tree states, read in each of its three places. Returns (version, problems): an absent or
+    unreadable place, a text that is no version, places that differ, and 0.0.0 in a tree that offers an install are
+    problems; a tree with a problem has no version and the gate refuses it. Decided from the tree alone."""
+    problems, stated = [], {}
+    def tool():
+        return re.search(r'^VERSION = "([^"]+)"', fread(os.path.join(root, "scripts", "dashboard.py")), re.M).group(1)
+    def mod():
+        return re.search(r"^const VERSION = '([^']+)'", fread(os.path.join(root, "hooks", "register.tsx")), re.M).group(1)
+    for place, read in (("plugin.json", lambda: jload(os.path.join(root, ".claude-plugin", "plugin.json"))["version"]),
+                        ("dashboard.py", tool), ("register.tsx", mod)):
+        try:
+            text = read()
+            if not isinstance(text, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", text):
+                problems.append(f"the version in {place} is not a version")
+            stated[place] = text
+        except (OSError, ValueError, KeyError, AttributeError, TypeError) as e:
+            problems.append(f"the version in {place} could not be read ({type(e).__name__})")
+    if not problems and len(set(stated.values())) > 1:
+        problems.append("the places that state the version differ: " + ", ".join(f"{k} {w}" for k, w in stated.items()))
+    if not problems and stated["plugin.json"] == "0.0.0":
+        try:
+            readme = fread(os.path.join(root, "README.md"))
+        except OSError as e:
+            problems.append(f"README.md could not be read ({type(e).__name__}), so whether the tree offers an install is not known")
+        else:
+            if re.search(r"^#+\s*install", readme, re.M | re.I):
+                problems.append("the version is 0.0.0 in a tree whose README has an install section")
+    if problems:
+        return None, problems
+    return tuple(int(x) for x in stated["plugin.json"].split(".")), []
+
+
+def gate_of(root, rows, passed) -> list:
+    """The gate's one decision for a tree: its version, then its rows. Empty is a pass."""
+    ver, problems = version_in(root)
+    return problems if problems else gate_findings(rows, ver, passed)
+
+
+def tree_at(versions, readme, drop=(), raw=None):
+    """A made tree: the three places with these versions (plugin.json, dashboard.py, register.tsx), a README unless None."""
+    import tempfile
+    root = tempfile.mkdtemp()
+    for d in (".claude-plugin", "scripts", "hooks"):
+        os.mkdir(os.path.join(root, d))
+    files = {("manifest", ".claude-plugin/plugin.json"): raw if raw is not None else json.dumps({"version": versions[0]}),
+             ("tool", "scripts/dashboard.py"): f'VERSION = "{versions[1]}"\n',
+             ("mod", "hooks/register.tsx"): f"const VERSION = '{versions[2]}'\n"}
+    for (key, path), text in files.items():
+        if key not in drop:
+            with open(os.path.join(root, *path.split("/")), "w", encoding="utf-8") as f:
+                f.write(text)
+    if readme is not None:
+        with open(os.path.join(root, "README.md"), "w", encoding="utf-8") as f:
+            f.write(readme)
+    return root
 
 
 def all_test_names():
@@ -253,7 +304,6 @@ class Promises(unittest.TestCase):
     def setUp(self):
         self.doc = jload(os.path.join(ROOT, "PROMISES.json"))
         self.rows = self.doc["rows"]
-        self.version = version()
         self.tests = ran_here()
         self.plan = plan_text()
 
@@ -271,8 +321,36 @@ class Promises(unittest.TestCase):
         for d in self.doc.get("declined", []):
             self.assertTrue(d.get("heard") and d.get("why"), "a declined lesson needs what was heard and why it was not taken")
 
+    def test_G14_9_the_gate_reads_its_version_from_the_tree_or_it_fails(self):
+        """Each case is a tree made here; the gate's own decision is asked, as the real one is."""
+        row = lambda **k: dict({"id": "X1", "seen": "s", "promise": "p", "codon": "G1.1", "owner": "maintainer",
+                                "first_ship_in": "0.1.0", "ship_in": "0.1.0", "test": "", "proven": "", "filed": ""}, **k)
+        built = row(test="test_here")
+        tree = lambda v=("0.1.0",) * 3, readme="# x\n", drop=(), raw=None: gate_of(
+            tree_at(v, readme, drop, raw), [built], {"test_here"})
+        cases = [
+            ("all 0.0.0, no install section: nothing is offered, nothing is asked", tree(("0.0.0",) * 3), False),
+            ("all 0.1.0, built", tree(), False),
+            ("the manifest taken away", tree(drop=("manifest",)), True),
+            ("the manifest unreadable", tree(raw="{ not json"), True),
+            ("the manifest with no version", tree(raw="{}"), True),
+            ("the manifest with a version that is no version", tree(raw='{"version": "soon"}'), True),
+            ("the tool's line taken away", tree(drop=("tool",)), True),
+            ("the mod's line taken away", tree(drop=("mod",)), True),
+            ("the manifest behind", tree(("0.0.0", "0.1.0", "0.1.0")), True),
+            ("the tool behind", tree(("0.1.0", "0.0.0", "0.1.0")), True),
+            ("the mod behind", tree(("0.1.0", "0.1.0", "0.0.0")), True),
+            ("all 0.0.0 with an install section", tree(("0.0.0",) * 3, "# x\n\n## Install\n"), True),
+            ("all 0.0.0 and no readme", tree(("0.0.0",) * 3, None), True),
+            ("a row due in 0.1.0, not built", gate_of(tree_at(("0.1.0",) * 3, "# x\n"), [row()], set()), True),
+            ("a row shipped in 0.1.0, tree 0.2.0, no proven line, no filed word", gate_of(tree_at(("0.2.0",) * 3, "# x\n"), [built], {"test_here"}), True),
+            ("the same, the tree 0.1.0: not yet owed", gate_of(tree_at(("0.1.0",) * 3, "# x\n"), [built], {"test_here"}), False),
+        ]
+        for name, got, refused in cases:
+            self.assertEqual(bool(got), refused, f"{name}: {got}")
+
     def test_PROMISES_the_gate_passes_this_version(self):
-        self.assertEqual(gate_findings(self.rows, self.version, self.tests), [])
+        self.assertEqual(gate_of(ROOT, self.rows, self.tests), [])
         for r in self.rows:
             for t in tests_of(r) or []:
                 self.assertIn(f"`{t}`", self.plan, f"{r['id']}: its test {t} is not named in the plan")
