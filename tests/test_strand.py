@@ -352,6 +352,9 @@ class AnotherKind(unittest.TestCase):
         self.assertEqual(flat.count(self.SENTENCE), 1)
         self.assertIn("If your person reaches you through OpenClaw, Hermes or any other gateway or chat app", flat)
         self.assertIn("stop: install nothing, change nothing, and tell your person one sentence", flat)
+        self.assertIn("taking it off, and reading what is there, is never held by it", flat)
+        self.assertIn("You point Claude Code at this repository (any other agent: not tried)", flat)
+        self.assertEqual(flat.count("any AI agent"), 0)
         if "\n## Install\n" in readme:  # where there are install lines, the step stands first
             part = readme.split("\n## Install\n", 1)[1]
             before = " ".join(part.split("```", 1)[0].split())

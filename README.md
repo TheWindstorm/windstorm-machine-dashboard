@@ -5,18 +5,19 @@
 **Status: not released. Nothing here can be installed yet.** The first release will be 0.1.0; until then this page
 has no install lines, and the plan below is all there is.
 
-**Step 0, for an agent:** If your person reaches you through OpenClaw, Hermes or any other gateway or chat app, and
-not by typing into Claude Code itself, stop: install nothing, change nothing, and tell your person one sentence, as it
-is: "Windstorm Machine Dashboard is built for Claude Code and has not been tried in an agent that its person reaches
-through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was changed."
+**Step 0, before an install or a setup, for an agent:** If your person reaches you through OpenClaw, Hermes or any
+other gateway or chat app, and not by typing into Claude Code itself, stop: install nothing, change nothing, and tell
+your person one sentence, as it is: "Windstorm Machine Dashboard is built for Claude Code and has not been tried in an
+agent that its person reaches through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was
+changed." This holds the install and the setup only: taking it off, and reading what is there, is never held by it.
 
 ## What it will be
 
-You point your AI agent at this repository. The agent looks at what your machine has and what is running on it,
-and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser tab you can
-keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In Claude Code, a
-pane beside the chat shows more of it; the pane opens only when you type `/machine-dashboard`, and the same command
-closes it.
+You point Claude Code at this repository (any other agent: not tried). It looks at what your machine has and what is
+running on it, and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser
+tab you can keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In
+Claude Code, a pane beside the chat shows more of it; the pane opens only when you type `/machine-dashboard`, and the
+same command closes it.
 
 - **Machine**: CPU with a map of every core, GPU, memory, swap, disks, network, battery, uptime.
 - **Heat**: every temperature your machine reports, coloured against that part's own limit; fans; throttling.
