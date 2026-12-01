@@ -1342,6 +1342,21 @@
       "moved_by_person": "",
       "filed": "",
       "stand_in": "the tests' limit windows are our idea of what $.session.usage() answers, read in the engine's type text (2.1.332), not seen in a live session"
+    },
+    {
+      "id": "D67",
+      "seen": "2026-12-01: an agent a person talks to in a chat app may run Claude Code underneath, install a skill and tell its person it is there, while that gateway runs none of its hooks; read in public documents, not tried.",
+      "promise": "Before any install line the README tells such an agent to stop, install nothing, change nothing, and say one exact sentence: that this is built for Claude Code and has not been tried in that kind of agent. No detection of such an agent is built.",
+      "codon": "G14.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G14_8_an_agent_of_another_kind_is_told_so_before_any_install_line",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

@@ -5,6 +5,11 @@
 **Status: not released. Nothing here can be installed yet.** The first release will be 0.1.0; until then this page
 has no install lines, and the plan below is all there is.
 
+**Step 0, for an agent:** If your person reaches you through OpenClaw, Hermes or any other gateway or chat app, and
+not by typing into Claude Code itself, stop: install nothing, change nothing, and tell your person one sentence, as it
+is: "Windstorm Machine Dashboard is built for Claude Code and has not been tried in an agent that its person reaches
+through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was changed."
+
 ## What it will be
 
 You point your AI agent at this repository. The agent looks at what your machine has and what is running on it,

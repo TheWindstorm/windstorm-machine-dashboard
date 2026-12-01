@@ -342,6 +342,22 @@ class SeenOnce(unittest.TestCase):
         self.assertIn(self.PLAN_WORDS, g109)
 
 
+class AnotherKind(unittest.TestCase):
+    """G14.8: an agent of another kind is told so first, in the README, before any install line."""
+    SENTENCE = ("Windstorm Machine Dashboard is built for Claude Code and has not been tried in an agent that its person reaches through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was changed.")
+
+    def test_G14_8_an_agent_of_another_kind_is_told_so_before_any_install_line(self):
+        readme = fread(os.path.join(ROOT, "README.md"))
+        flat = " ".join(readme.split())
+        self.assertEqual(flat.count(self.SENTENCE), 1)
+        self.assertIn("If your person reaches you through OpenClaw, Hermes or any other gateway or chat app", flat)
+        self.assertIn("stop: install nothing, change nothing, and tell your person one sentence", flat)
+        if "\n## Install\n" in readme:  # where there are install lines, the step stands first
+            part = readme.split("\n## Install\n", 1)[1]
+            before = " ".join(part.split("```", 1)[0].split())
+            self.assertIn(self.SENTENCE, before)
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()
