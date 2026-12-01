@@ -1,4 +1,4 @@
-// G10: the dashboard under the terminal. A band above the prompt and a pane beside the transcript, both drawn from
+// G10: the dashboard under the terminal. A band above the prompt and a docked pane, both drawn from
 // the rows the skill's collector made, on the mod's own timer, with no turn and no model call. The mod is THIN: it
 // reads three small files of the skill's state folder (the rows, page.json, the mark of failed starts) and draws
 // (G10.6, G10.13); when the rows are older than the interval it starts the skill's own collector by one fixed line

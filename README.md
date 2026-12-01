@@ -16,8 +16,10 @@ changed." This holds the install and the setup only: taking it off, and reading 
 You point Claude Code at this repository (any other agent: not tried). It looks at what your machine has and what is
 running on it, and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser
 tab you can keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In
-Claude Code, a pane beside the chat shows more of it; the pane opens only when you type `/machine-dashboard`, and the
-same command closes it.
+Claude Code, a pane shows more of it; the pane opens only when you type `/machine-dashboard`, and the same command
+closes it. Seen with Claude Code 2.1.332, in terminals 120 and 160 columns wide: the pane stood under the chat across
+the terminal's width, was given 6 lines in a 24-line terminal and 13 in a 45-line one, and showed its rows from the
+top; Agents and Fuel and money were not among them in either. The page shows every panel:
 
 - **Machine**: CPU with a map of every core, GPU, memory, swap, disks, network, battery, uptime.
 - **Heat**: every temperature your machine reports, coloured against that part's own limit; fans; throttling.
@@ -25,7 +27,8 @@ same command closes it.
   programs with no window, terminals nobody is looking at, servers listening, jobs on a timer.
 - **Agents**: every agent session on the machine, what it is doing, and whether you can see it.
 - **Fuel and money**: your plan, and what your use would cost at API rates; inside Claude Code, also the limits and
-  resets your session reports (where it reports none, the pane says so; the page and the terminal command show none).
+  resets your session reports (seen so far only in a session that reported none, and the pane said so; the page and
+  the terminal command show none).
 
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.

@@ -18,7 +18,7 @@ stop, give the person those words, and run nothing for it.
 ## Where to see the machine dashboard
 
 The band above the prompt and the pane (`/machine-dashboard`) show only once the mod has drawn in this session.
-Until the mod has drawn, or wherever they do not show, the same dashboard is in two other places:
+Until the mod has drawn, or wherever they do not show, the whole dashboard is in two other places:
 
 1. The terminal view: run `python3 -I <this skill's base directory>/../../scripts/dashboard.py show` and paste
    what it printed, whole. This skill's base directory is the folder that holds this file.
