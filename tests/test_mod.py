@@ -598,6 +598,36 @@ class Limits(unittest.TestCase):
         self.assertIn("$.session.usage()).rateLimits", source())  # its plain form: no breakdown, so no request
         self.assertNotRegex(source(), r"session\.usage\(\{")
 
+    def test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves(self):
+        text = source()
+        block = text[text.index("// usage:start"):text.index("// usage:end")]
+        block = re.sub(r":\s*(?:Promise<unknown> \| null|Promise<unknown>|EngineInterface|number)(?=[\s,)={;])", "", block)
+        js = os.path.join(tempfile.mkdtemp(), "usage.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(block + """
+let asked = 0, mode = 'ok'
+const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw new Error('no'); return { rateLimits: [asked] } } } }
+;(async () => {
+  const out = []
+  for (const t of [0, 10, 59.9]) out.push([await sessionWindows($, t), asked])
+  out.push([await sessionWindows($, 60), asked])
+  mode = 'fail'
+  out.push([await sessionWindows($, 121), asked]); out.push([await sessionWindows($, 130), asked])
+  mode = 'ok'
+  out.push([await sessionWindows($, 182), asked]); out.push([await sessionWindows($, 5), asked])
+  out.push([await Promise.all([sessionWindows($, 300), sessionWindows($, 300)]), asked])
+  process.stdout.write(JSON.stringify([out, USAGE_EVERY_S]))
+})()
+""")
+        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        out, every = json.loads(run.stdout)
+        self.assertEqual(every, 60)
+        self.assertEqual(out, [[[1], 1], [[1], 1], [[1], 1], [[2], 2],           # 0 s, 10, 59.9: one call; 60: the next
+                              [[], 3], [[], 3],                                 # a failed call: no window, kept 60 s
+                              [[4], 4], [[5], 5], [[[6], [6]], 6]])             # 182: asked; a clock moved back: asked; two looks at once: one ask
+        self.assertIn("limitItems(await sessionWindows($, now), now)", text)  # the countdown is made anew in every look
+
     def test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item(self):
         text = source()
         self.assertIn("[...rows.slice(0, 1), { head: 'Limits    ', items: windows.length ? windows : NO_WINDOWS, age: false }, ...rows.slice(1)]", text)

@@ -449,7 +449,7 @@ async function tick($: EngineInterface): Promise<void> {
     old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
-  const windows = limitItems(await sessionWindows($), now)
+  const windows = limitItems(await sessionWindows($, now), now)
   const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.line as Row[], windows, false) : null, ...common }
   const textBand = JSON.stringify(nextBand)
   if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
@@ -466,15 +466,27 @@ async function tick($: EngineInterface): Promise<void> {
   }
 }
 
-// G7.7: the session's own windows, free in its plain form (no breakdown: no request is made); an answer that does not
-// come is no window, never a 0, and never ends the look
-async function sessionWindows($: EngineInterface): Promise<unknown> {
+// usage:start  G7.7: the session's own windows, free in its plain form (no breakdown: no request is made) but not in
+// CPU: asked at most once in 60 s, the last answer kept between, so a look costs a session no call. A countdown is made
+// anew in every look from the kept answer. An answer that does not come is no window, never a 0, and never ends the look
+const USAGE_EVERY_S = 60
+let usageAt = -Infinity
+let usageKept: Promise<unknown> | null = null
+async function askUsage($: EngineInterface): Promise<unknown> {
   try {
     return (await $.session.usage()).rateLimits
   } catch {
     return []
   }
 }
+function sessionWindows($: EngineInterface, now: number): Promise<unknown> {
+  if (!usageKept || now < usageAt || now - usageAt >= USAGE_EVERY_S) { // a clock moved back asks again
+    usageAt = now
+    usageKept = askUsage($) // two looks at once share the one ask
+  }
+  return usageKept
+}
+// usage:end
 
 // G7.7: the windows drawn: in the band, as items after the first of its row; in the pane, a row of their own after
 // its first row (a short screen cuts the last rows off), with the words for none where the engine gave none
