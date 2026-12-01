@@ -151,6 +151,7 @@ function draw(snap) {
   for (const [title, fn, panel] of [["Machine", machine, p.machine], ["Heat", heat, p.heat], ["Burning now", burning, p.burning],
                                     ["Agents", drawn, rows.agents], ["Fuel", drawn, rows.fuel]]) {
     if (!panel) continue; const sec = $("section"); sec.append($("h2", "", title)); fn(panel, sec, snap.at);
+    if (title === "Fuel" && sec.childNodes.length > 1) row(sec, "Limits", "shown inside Claude Code, as the session reports them"); // G7.7
     if (sec.childNodes.length > 1) main.append(sec); }
 }
 

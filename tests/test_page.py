@@ -544,6 +544,8 @@ class PanelsFourAndFive(unittest.TestCase):
         for r in self.full["page"]["agents"] + self.full["page"]["fuel"]:
             self.assertIn(" · ".join(r["items"]), joined)
         self.assertNotIn("sid-", joined)
+        # G7.7: the page has no session, so its Fuel part says where the limits are, once, and draws no figure of them
+        self.assertEqual(joined.count("shown inside Claude Code, as the session reports them"), 1)
 
 
 def tearDownModule():

@@ -29,6 +29,7 @@ def stuck_said(code):
 ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
     "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on a Mac, PATH: which python3 the start names (G10.17)",
+    "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
     "session.info": "the platform: the state folder's place on a Mac, and whether the Mac's fence applies (G10.17)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
     "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
@@ -538,6 +539,69 @@ files[CLT] = { kind: "file", realPath: CLT }
   console.log(JSON.stringify(out))
 })()
 """
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's limits")
+class Limits(unittest.TestCase):
+    """G7.7: the mod's limit windows, run as it is in node, on a stand-in of what $.session.usage() gives. A stand-in is
+    an idea of the engine, never the engine: the real windows are seen at the signed-in sitting (row D66)."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = source()
+        block = text[text.index("// limits:start"):text.index("// limits:end")]
+        block = re.sub(r"^type [^\n]*$", "", block, flags=re.M)
+        block = re.sub(r":\s*(?:Record<string, string>|unknown|number|string|Item\[\])(?=[\s,)={;])", "", block)
+        js = os.path.join(tempfile.mkdtemp(), "limits.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(block + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
+                    "process.stdout.write(JSON.stringify([a.map(c => limitItems(c[0], c[1])), NO_WINDOWS]));\n")
+        arg = os.path.join(os.path.dirname(js), "cases.json")
+        now = 1764600000.0  # 2025-12-01T14:40:00Z
+        iso = lambda s: __import__("datetime").datetime.fromtimestamp(now + s, __import__("datetime").timezone.utc).isoformat()
+        cls.cases = {
+            "both": ([{"kind": "five_hour", "percentUsed": 23.5, "resetsAt": iso(2 * 3600 + 5 * 60)},
+                      {"kind": "seven_day", "percentUsed": 7, "resetsAt": iso(3 * 86400 + 3600)}], now),
+            "other": ([{"kind": "spend_limit", "percentUsed": 112, "resetsAt": iso(40 * 60)},
+                       {"kind": "five_hour", "percentUsed": 0, "resetsAt": iso(-1)},
+                       {"kind": "seven_day", "percentUsed": 1}], now),
+            "junk": ([{"kind": "five_hour"}, {"percentUsed": 3}, None, {"kind": "five_hour", "percentUsed": "9"},
+                      {"kind": "x" * 60, "percentUsed": 1}], now),
+            "none": ([], now), "not a list": ("", now),
+        }
+        with open(arg, "w", encoding="utf-8") as f:
+            json.dump(list(cls.cases.values()), f)
+        run = subprocess.run(["node", js, arg], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        got, cls.none = json.loads(run.stdout)
+        cls.out = dict(zip(cls.cases, got))
+
+    def test_G7_7_each_window_the_session_reports_is_named_with_its_part_used_and_its_reset(self):
+        self.assertEqual([i[0] for i in self.out["both"]],
+                         ["5-hour 23.5% used, resets in 2h 5m", "week 7% used, resets in 3d 1h"])
+
+    def test_G7_7_a_reset_past_or_absent_is_said_as_it_stands_and_a_count_past_100_is_kept(self):
+        self.assertEqual([i[0] for i in self.out["other"]],
+                         ["spend_limit 112% used, resets in 40 min", "5-hour 0% used, resets now", "week 1% used"])
+
+    def test_G7_7_a_window_without_a_number_is_not_drawn_and_never_a_0(self):
+        self.assertEqual([i[0] for i in self.out["junk"]], ["a limit window 1% used"])
+
+    def test_G7_7_none_given_is_no_item_and_the_pane_says_so_in_plain_words(self):
+        self.assertEqual((self.out["none"], self.out["not a list"]), ([], []))
+        self.assertEqual([i[0] for i in self.none], ["Claude Code gave no limit window in this session"])
+
+    def test_G7_7_an_items_columns_are_its_text_and_the_mod_calls_usage_without_a_breakdown(self):
+        for name, items in self.out.items():
+            for text, cols in items:
+                self.assertEqual(cols, len(text), name)
+        self.assertIn("$.session.usage()).rateLimits", source())  # its plain form: no breakdown, so no request
+        self.assertNotRegex(source(), r"session\.usage\(\{")
+
+    def test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item(self):
+        text = source()
+        self.assertIn("[...rows.slice(0, 1), { head: 'Limits    ', items: windows.length ? windows : NO_WINDOWS, age: false }, ...rows.slice(1)]", text)
+        self.assertIn("if (!windows.length || !rows.length) return rows", text)
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Mac fence")

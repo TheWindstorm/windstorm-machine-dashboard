@@ -124,6 +124,39 @@ function fitNamed(name: Item, width: number, forms: string[]): string {
 }
 // fit:end
 
+// limits:start  G7.7: the limit windows this session reports, as items, with no engine call in it, so a test runs it
+// as it is. Only a window the engine gave, with a number, is an item; one it did not give is never a 0.
+type Window = { kind: string; percentUsed: number; resetsAt?: string }
+const WINDOW_NAMES: Record<string, string> = { five_hour: '5-hour', seven_day: 'week' }
+
+// the time to a reset in settled steps (5 minutes from an hour up, 1 minute below), so a row's text changes seldom
+function untilReset(iso: unknown, nowS: number): string {
+  const at = typeof iso === 'string' ? Date.parse(iso) / 1000 : NaN
+  if (!Number.isFinite(at)) return ''
+  const s = at - nowS
+  if (s <= 0) return 'resets now'
+  let m = Math.ceil(s / 60)
+  if (m >= 60) m = Math.ceil(m / 5) * 5
+  const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), min = m % 60
+  return 'resets in ' + (d ? `${d}d ${h}h` : h ? (min ? `${h}h ${min}m` : `${h}h`) : `${m} min`)
+}
+
+function limitItems(raw: unknown, nowS: number): Item[] {
+  const out: Item[] = []
+  for (const w of Array.isArray(raw) ? raw : []) {
+    if (!w || typeof w.kind !== 'string' || typeof w.percentUsed !== 'number' || !Number.isFinite(w.percentUsed)) continue
+    const name = WINDOW_NAMES[w.kind] ?? (/^[a-z0-9_ -]{1,24}$/i.test(w.kind) ? w.kind : 'a limit window')
+    const used = Math.round(w.percentUsed * 10) / 10
+    const until = untilReset(w.resetsAt, nowS)
+    const text = `${name} ${used}% used` + (until ? `, ${until}` : '')
+    out.push([text, text.length])
+  }
+  return out
+}
+// what the pane's Limits row says when the engine gave none: the words, and nothing is drawn as 0
+const NO_WINDOWS: Item[] = [['Claude Code gave no limit window in this session', 48]]
+// limits:end
+
 // G10.14: the age in settled minutes, so a band whose rows are old changes its words once a minute, not each tick
 function settledAge(s: number): string {
   const m = Math.floor(Math.max(0, s) / 60)
@@ -416,20 +449,39 @@ async function tick($: EngineInterface): Promise<void> {
     old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
-  const nextBand: Shown | null = offNow ? null : { rows: views ? (views.line as Row[]) : null, ...common }
+  const windows = limitItems(await sessionWindows($), now)
+  const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.line as Row[], windows, false) : null, ...common }
   const textBand = JSON.stringify(nextBand)
   if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
     heldBand = textBand
     await update($, band, () => nextBand)
   }
   if (placed) {
-    const nextPane: Shown = { rows: views ? (views.compact as Row[]) : null, ...common }
+    const nextPane: Shown = { rows: views ? withLimits(views.compact as Row[], windows, true) : null, ...common }
     const textPane = JSON.stringify(nextPane)
     if (textPane !== heldPane) {
       heldPane = textPane
       await update($, pane, () => nextPane)
     }
   }
+}
+
+// G7.7: the session's own windows, free in its plain form (no breakdown: no request is made); an answer that does not
+// come is no window, never a 0, and never ends the look
+async function sessionWindows($: EngineInterface): Promise<unknown> {
+  try {
+    return (await $.session.usage()).rateLimits
+  } catch {
+    return []
+  }
+}
+
+// G7.7: the windows drawn: in the band, as items after the first of its row; in the pane, a row of their own after
+// its first row (a short screen cuts the last rows off), with the words for none where the engine gave none
+function withLimits(rows: Row[], windows: Item[], pane: boolean): Row[] {
+  if (pane) return [...rows.slice(0, 1), { head: 'Limits    ', items: windows.length ? windows : NO_WINDOWS, age: false }, ...rows.slice(1)]
+  if (!windows.length || !rows.length) return rows
+  return [{ ...rows[0]!, items: [...rows[0]!.items.slice(0, 1), ...windows, ...rows[0]!.items.slice(1)] }, ...rows.slice(1)]
 }
 
 // D: the pane opens only when the person asks, by this one command; typed again, it closes the pane. The answer is

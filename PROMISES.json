@@ -1319,6 +1319,29 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D66",
+      "seen": "2026-12-01: the maintainer's order of 2026-11-28 names the limits and the time to the next 5-hour reset, the README says \"your plan, its limits and resets\", and no part of the tool, the mod or the page read them (seen in the code, before the first signed-in sitting).",
+      "promise": "Inside Claude Code the Fuel part shows each limit window the session reports, by name, part used and time to its reset, from the session's own usage call in the mod; a window the engine did not give is not drawn and never shown as 0, and where it gave none the pane says so in words; the mod makes no request and reads no login, token or Claude Code file for it.",
+      "codon": "G7.7",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_7_each_window_the_session_reports_is_named_with_its_part_used_and_its_reset",
+        "test_G7_7_a_reset_past_or_absent_is_said_as_it_stands_and_a_count_past_100_is_kept",
+        "test_G7_7_a_window_without_a_number_is_not_drawn_and_never_a_0",
+        "test_G7_7_none_given_is_no_item_and_the_pane_says_so_in_plain_words",
+        "test_G7_7_an_items_columns_are_its_text_and_the_mod_calls_usage_without_a_breakdown",
+        "test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "stand_in": "the tests' limit windows are our idea of what $.session.usage() answers, read in the engine's type text (2.1.332), not seen in a live session"
     }
   ],
   "declined": []

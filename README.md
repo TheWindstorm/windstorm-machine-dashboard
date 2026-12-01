@@ -18,7 +18,8 @@ closes it.
 - **Burning now**: what is using your CPU, GPU and memory, by program; and what runs where you cannot see it:
   programs with no window, terminals nobody is looking at, servers listening, jobs on a timer.
 - **Agents**: every agent session on the machine, what it is doing, and whether you can see it.
-- **Fuel and money**: your plan, its limits and resets, and what your use would cost at API rates.
+- **Fuel and money**: your plan, and what your use would cost at API rates; inside Claude Code, also the limits and
+  resets your session reports (where it reports none, the pane says so; the page and the terminal command show none).
 
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.
