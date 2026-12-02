@@ -71,7 +71,13 @@ class Floor(unittest.TestCase):
     def test_G13_1_the_floor_words_hold_for_a_copy_whose_folder_is_under_var(self):
         # A release run keeps its temp folder under /var/tmp: the child's guard stops the machine's own folders, never
         # the tool's own tree or the run's own temp folder, wherever they are.
-        base = tempfile.mkdtemp(dir="/var/tmp")
+        base, why = None, ""
+        try:
+            base = tempfile.mkdtemp(dir="/var/tmp")
+        except OSError as e:
+            why = type(e).__name__
+        if base is None:  # one clear line, not a traceback: the copy this test needs is made under /var/tmp
+            self.fail("/var/tmp cannot be written on this machine (%s), and this test makes its copy there" % why)
         try:
             shutil.copytree(os.path.join(ROOT, "scripts"), os.path.join(base, "scripts"))
             tool = os.path.join(base, "scripts", "dashboard.py")
