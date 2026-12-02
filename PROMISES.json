@@ -1334,7 +1334,8 @@
         "test_G7_7_a_window_without_a_number_is_not_drawn_and_never_a_0",
         "test_G7_7_none_given_is_no_item_and_the_pane_says_so_in_plain_words",
         "test_G7_7_an_items_columns_are_its_text_and_the_mod_calls_usage_without_a_breakdown",
-        "test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item"
+        "test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item",
+        "test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves"
       ],
       "proven": "",
       "issue": null,

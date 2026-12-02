@@ -363,7 +363,7 @@ panels 4 and 5 (G6, G7); a write they need is held to G10.5 then. The band draws
 link; the pane, opened only by the person's command (G10.16), draws the compact size, as many of its rows as Claude
 Code gives it lines, from the top.
 
-The timer: every 5 seconds by default; the person may slow it in the layout (never faster than 2 seconds). A
+The timer: one look every 10 seconds (G10.10); the person may slow it in the layout (never faster than 2 seconds). A
 state write redraws every site that read it (the mod API's types on 2.1.332 say so and do not say an equal value
 is skipped), so a tick first compares the snapshot's stamp with the one it holds and, when equal, writes nothing.
 Its cost was seen once: about 1.2% of one core at a 2 second timer (one run with the mod, one without).
