@@ -654,6 +654,33 @@ class Strand(unittest.TestCase):
         self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 
+    def test_G14_13_every_text_file_keeps_lf_line_ends_by_the_repositorys_own_attributes(self):
+        path = os.path.join(ROOT, ".gitattributes")
+        self.assertTrue(os.path.isfile(path), "no .gitattributes: a Windows checkout may turn every line end into CRLF")
+        with open(path, "rb") as f:
+            raw = f.read()
+        self.assertNotIn(b"\r", raw)
+        rules = [line.split() for line in raw.decode("utf-8").splitlines() if line.strip() and not line.startswith("#")]
+        self.assertEqual(rules[0], ["*", "text=auto", "eol=lf"])  # first, so every later line narrows it
+        for ext in ("cmd", "bat"):  # what Windows' own shell must read with CRLF: named, the only exceptions
+            self.assertIn([f"*.{ext}", "text", "eol=crlf"], rules)
+        binaries = {r[0] for r in rules if r[1:] == ["binary"]}
+        for ext in ("png", "jpg", "ico", "gif", "pdf", "zip", "gz"):
+            self.assertIn(f"*.{ext}", binaries)
+        self.assertEqual([r for r in rules[1:] if not (r[1:] == ["binary"] or r[1:] == ["text", "eol=crlf"])], [])
+        crlf = {f"*.{ext}" for ext in ("cmd", "bat")}
+        found = []
+        for top, dirs, files in os.walk(ROOT):
+            dirs[:] = [d for d in dirs if d not in (".git", "__pycache__", "node_modules")]
+            for n in files:
+                ext = "*" + os.path.splitext(n)[1].lower()
+                if ext in binaries or ext in crlf:
+                    continue
+                with open(os.path.join(top, n), "rb") as f:
+                    if b"\r" in f.read():
+                        found.append(os.path.relpath(os.path.join(top, n), ROOT))
+        self.assertEqual(found, [], "a carriage return in these files: read on Windows they differ from what was tested")
+
     def test_G14_12_on_windows_the_suites_folders_are_outside_the_profile_or_nothing_runs(self):
         import io
         from unittest import mock
