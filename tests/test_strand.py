@@ -619,7 +619,7 @@ class Strand(unittest.TestCase):
         runs_on = re.findall(r"^\s*runs-on:\s*(.+?)\s*$", wf, re.M)
         self.assertTrue(runs_on, "no job in the workflow")
         for image in runs_on:
-            self.assertRegex(image, r"^(ubuntu-\d\d\.\d\d|macos-\d+(-intel)?)$", "a named standard image only")
+            self.assertRegex(image, r"^(ubuntu-\d\d\.\d\d|macos-\d+(-intel)?|windows-\d{4})$", "a named standard image only")
         self.assertIn('python: ["3.9", "3.13"]', wf)
         self.assertRegex(wf, r"(?m)^\s*run: python -I tests/run_all\.py\s*$")
         self.assertRegex(wf, r"(?m)^\s*pull_request:\s*$")
@@ -639,6 +639,45 @@ class Strand(unittest.TestCase):
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
         real = fread(os.path.join(TESTS, "mac_real.py"))
         self.assertIn("MAC_ASKS", real)  # every list the tool holds is asked there, by its fixed path
+
+    def test_G14_12_ci_has_a_windows_leg_on_windows_own_python(self):
+        wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
+        job = re.search(r"(?ms)^  windows:\n(.*?)(?=^  \S|\Z)", wf)
+        self.assertTrue(job, "no windows job in the workflow")
+        self.assertEqual(re.findall(r"(?m)^\s*runs-on: (\S+)\s*$", job.group(1)), ["windows-2025"])
+        self.assertEqual(len(re.findall(r"(?m)^\s*runs-on: windows", wf)), 1, "one Windows image")
+        steps = "\n".join(l for l in job.group(1).splitlines() if not l.strip().startswith("#"))
+        self.assertNotIn("wsl", steps.lower())  # Windows' own Python, never WSL
+        self.assertIn("actions/setup-python", job.group(1))
+        runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
+        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py"])
+        self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
+        self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
+
+    def test_G14_12_the_windows_check_names_every_fault_and_passes_only_the_words(self):
+        import subprocess as sp
+        sys.path.insert(0, TESTS)
+        import windows_real as w
+        good = "\n".join(["Windstorm Machine Dashboard 0.0.0 does not read a Windows machine yet.", *w.LINES,
+                          "Next: nothing to do now."]) + "\n"
+        with tempfile.TemporaryDirectory() as home:
+            self.assertEqual(w.check(["collect"], sp.CompletedProcess([], 8, good, ""), home), [])
+            self.assertEqual(w.check(["--version"], sp.CompletedProcess([], 0, "windstorm-machine-dashboard 0.0.0\n", ""),
+                                     home), [])
+            bad = w.check(["collect"], sp.CompletedProcess([], 1, "", "Traceback\nAttributeError: no getuid\n"), home)
+            self.assertEqual(len(bad), 6, bad)  # exit, stderr, first line, each of the two lines, the next step
+            self.assertTrue(any("exit 1" in f for f in bad) and any("stderr" in f for f in bad))
+            os.makedirs(os.path.join(home, "data", "windstorm-machine-dashboard"))
+            self.assertIn("made", " ".join(w.check(["show"], sp.CompletedProcess([], 8, good, ""), home)))
+            self.assertTrue(w.check(["--version"], sp.CompletedProcess([], 0, "windstorm-machine-dashboard 0.0.0\n", ""),
+                                    home))  # a home with something made is a fault for --version too
+        if os.name != "nt":  # off Windows it checks nothing and says so
+            with open(os.devnull, "w") as dn:
+                old, sys.stdout = sys.stdout, dn
+                try:
+                    self.assertEqual(w.main(), 2)
+                finally:
+                    sys.stdout = old
 
     def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
         """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or opens the
