@@ -94,7 +94,25 @@ class MachineReached(RuntimeError):
     pass
 
 
-_TMP = tempfile.mkdtemp(prefix="dashboard-guard-")
+if os.name == "nt":
+    # Windows keeps TEMP inside the person's profile, so a folder made there sits inside the real home: the suite's own
+    # folder goes under RUNNER_TEMP (outside the profile on a hosted runner), and TEMP, TMP and tempfile's own folder
+    # point inside it. Without such a folder the guard says so and the file runs nothing.
+    def _within(p, top):
+        p, top = os.path.normcase(os.path.realpath(p)), os.path.normcase(top)
+        return p == top or p.startswith(top + os.sep)
+    _BASE = os.environ.get("RUNNER_TEMP") or ""
+    if not _BASE or _within(_BASE, REAL_HOME):
+        sys.exit("machine_guard: on Windows the suite's own folder must be outside the real home, and TEMP is inside it "
+                 "here; set RUNNER_TEMP to a folder outside the profile")
+    _TMP = tempfile.mkdtemp(prefix="dashboard-guard-", dir=_BASE)
+    _TEMP = os.path.join(_TMP, "temp")
+    os.makedirs(_TEMP)
+    for _k in ("TEMP", "TMP", "TMPDIR"):
+        os.environ[_k] = _TEMP
+    tempfile.tempdir = _TEMP
+else:
+    _TMP = tempfile.mkdtemp(prefix="dashboard-guard-")
 atexit.register(shutil.rmtree, _TMP, True)
 BIN = os.path.join(_TMP, "bin")
 LOG = os.path.join(_TMP, "reached.log")
