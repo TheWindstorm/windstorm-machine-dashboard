@@ -64,6 +64,12 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   machine yet: a whole run, a battery, an AMD GPU, a laptop.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one
   line to its log.
+- **On Windows, in 0.1.0: nothing is read yet.** On Windows itself (outside WSL) this version reads nothing and makes
+  nothing. `dashboard.py --version` answers as it does anywhere. `collect`, `show`, `page` and `uninstall` each say, in
+  the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
+  the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
+  pane says the same line. Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
+  Reading Windows is planned for a later version; this README names it once it is decided. Seen on Windows: not yet.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its

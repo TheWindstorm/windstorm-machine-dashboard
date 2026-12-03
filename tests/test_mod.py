@@ -30,7 +30,7 @@ ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
     "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on a Mac, PATH: which python3 the start names (G10.17)",
     "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
-    "session.info": "the platform: the state folder's place on a Mac, and whether the Mac's fence applies (G10.17)",
+    "session.info": "the platform: the state folder's place on a Mac, whether the Mac's fence applies (G10.17), and whether this is Windows (G13.4)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
     "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
@@ -858,7 +858,7 @@ class NewerLine(unittest.TestCase):
         start = text.index("function newerForms(")
         block = text[start:text.index("\nfunction lines(", start)]
         block = re.sub(r":\s*(string\[\]\s*\|\s*null|string\[\]|string)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", text, re.M))
+        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS|WINDOWS_SAID|WINDOWS_FORMS) = .*$", text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "newer.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\n" + block + """
@@ -944,6 +944,84 @@ class SkillText(unittest.TestCase):
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
+
+WINDOWS_RUN = """
+const out = {}
+async function main() {
+  for (const platform of ['windows', 'wsl', 'linux', 'macos', 'unknown', undefined]) {
+    winKept = undefined
+    let asked = 0
+    const $ = { session: { info: async () => { asked += 1; return platform === undefined ? {} : { platform } } } }
+    const first = await onWindows($)
+    const again = await onWindows($)
+    out[String(platform)] = [first, again, asked]
+  }
+  out.shown = WINDOWS_SHOWN
+  process.stdout.write(JSON.stringify(out))
+}
+main()
+"""
+
+
+class WindowsMod(unittest.TestCase):
+    """G13.4: on Windows outside WSL the mod reads nothing, writes nothing and starts nothing; the band and the pane
+    draw the one line, and the skill's text answers its question. The engine's answers are planted."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = source()
+        block = text[text.index("// windows:start"):text.index("// windows:end")]
+        block = block.replace("let winKept: boolean | undefined", "let winKept")
+        block = block.replace("($: EngineInterface): Promise<boolean>", "($)")
+        block = block.replace("const WINDOWS_SHOWN: Shown =", "const WINDOWS_SHOWN =")
+        said = re.search(r"^const WINDOWS_SAID = .*$", text, re.M).group(0)
+        js = os.path.join(tempfile.mkdtemp(), "windows.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(said + "\n" + block + WINDOWS_RUN)
+        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        cls.out = json.loads(run.stdout)
+        cls.code = code_of(text)
+
+    def test_G13_4_only_windows_is_windows_wsl_is_linux_and_the_platform_is_read_once(self):
+        self.assertEqual(self.out["windows"], [True, True, 1])
+        for other in ("wsl", "linux", "macos", "unknown", "undefined"):
+            self.assertEqual(self.out[other], [False, False, 1], other)
+
+    def test_G13_4_on_windows_the_look_reads_writes_and_starts_nothing_and_draws_the_one_line(self):
+        tick = self.code[self.code.index("async function tick("):]
+        tick = tick[:tick.index("\n}\n")]
+        guard = tick[:tick.index("\n  }\n") + 4]
+        self.assertTrue(guard.split("{", 1)[1].lstrip().startswith("if (await onWindows($)) {"))  # the look's first act
+        self.assertIn("return draw($, WINDOWS_SHOWN,", guard)
+        for call in ("$.fs.", "$.process.", "$.env.", "stateFolder(", "readJson(", "start(", "pythonHere(", "usage("):
+            self.assertNotIn(call, guard, call)
+        self.assertEqual(self.out["shown"], {"rows": None, "said": re.search(r"const WINDOWS_SAID = '([^']+)'",
+                                                                               self.code).group(1), "old": "", "link": ""})
+
+    def test_G13_4_the_question_the_band_names_is_the_one_the_skills_text_answers(self):
+        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
+        question = re.search(r'"([^"]+)"', said).group(1)
+        with open(SKILL, encoding="utf-8") as f:
+            skill = f.read()
+        self.assertIn(f"## {question[0].upper()}{question[1:]}", skill)
+        self.assertIn('when the band says "not on Windows yet"', skill.split("---")[1])
+        self.assertIn(said, skill)  # the band's words, quoted
+        part = skill[skill.index(f"## {question[0].upper()}{question[1:]}"):]
+        part = part[:part.index("\n## ", 1)]
+        self.assertIn("run nothing", part)
+        self.assertNotRegex(part, r"(?m)^\s*(python3|pip|winget|choco|curl)\b")  # no command to run
+
+    def test_G13_4_the_words_are_whole_or_a_shorter_whole_form(self):
+        forms = re.search(r"const WINDOWS_FORMS = \[WINDOWS_SAID, (.*)\]$", self.code, re.M).group(1)
+        rest = re.findall(r"'([^']+)'", forms)
+        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
+        self.assertEqual(rest, ['not on Windows yet: ask "what does the machine dashboard do on Windows?"',
+                                "not on Windows yet"])
+        self.assertTrue(len(said) > len(rest[0]) > len(rest[1]))
+        self.assertIn("if (said === WINDOWS_SAID) return WINDOWS_FORMS", self.code)
 
 
 if __name__ == "__main__":

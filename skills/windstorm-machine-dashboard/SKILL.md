@@ -1,6 +1,6 @@
 ---
 name: windstorm-machine-dashboard
-description: 'Not released (0.0.0): not for installing; wait for the release tagged v0.1.0. Help for the Windstorm Machine Dashboard''s band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", or when the person asks to take the machine dashboard off.'
+description: 'Not released (0.0.0): not for installing; wait for the release tagged v0.1.0. Help for the Windstorm Machine Dashboard''s band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", when the band says "not on Windows yet", or when the person asks to take the machine dashboard off.'
 ---
 
 # Windstorm Machine Dashboard
@@ -69,6 +69,18 @@ python3 on the PATH at all. The dashboard then starts nothing. When the person a
    own read did not; then the one next step is a new Claude Code session started from a shell where this line says
    `ok`, and if the band says it there too, it is a fault of the dashboard to report, with the word the line printed.
    Run nothing for it.
+
+## What does the machine dashboard do on Windows?
+
+On Windows itself (not WSL), the band above the prompt says
+`not on Windows yet: ask here "what does the machine dashboard do on Windows?"`, and the pane says the same. This
+version reads nothing on Windows, makes nothing and starts nothing there. When the person asks that, tell them, and
+run nothing:
+
+1. This version of the dashboard does not read a Windows machine yet: the band and the pane say so, and nothing was
+   read, made or changed.
+2. Under WSL the dashboard is on Linux: a Claude Code session started inside WSL shows it as on Linux.
+3. Reading Windows is planned for a later version; the dashboard's README says which, once it is decided.
 
 ## Taking the machine dashboard off
 

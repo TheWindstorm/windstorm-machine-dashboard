@@ -53,7 +53,7 @@ class Floor(unittest.TestCase):
             out = run(args, home)
             self.assertEqual(out.returncode, 7, (args, out.stdout, out.stderr))
             said = out.stdout
-            self.assertIn("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.", said, args)
+            self.assertIn("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).", said, args)
             self.assertIn("The Python running it is 3.8.10 (" + sys.executable + ").", said, args)
             self.assertIn("Nothing was made or changed.", said, args)
             self.assertEqual(said.strip().splitlines()[-1], "Next: nothing to do now; the dashboard stays off here until "

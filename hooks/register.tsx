@@ -33,6 +33,10 @@ const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboar
 // G10.17: on a Mac whose first python3 cannot be started here, the band names a question the skill's text answers
 const MAC_HELD_SAID = 'waiting for Python: ask here "why is the machine dashboard waiting for Python?"'
 const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python']
+// G13.4: on Windows outside WSL this version reads nothing and starts nothing: the band and the pane say so, and the
+// skill's text answers the question
+const WINDOWS_SAID = 'not on Windows yet: ask here "what does the machine dashboard do on Windows?"'
+const WINDOWS_FORMS = [WINDOWS_SAID, 'not on Windows yet: ask "what does the machine dashboard do on Windows?"', 'not on Windows yet']
 const FIT_MARGIN = 1 // cells kept free inside what the engine gives: its marks are the engine's and may change
 const COMMAND = 'machine-dashboard' // D: the one command the mod registers: it opens and closes the pane
 // the command's own answer where its handler fails: one fixed line, display only, in the handler's own kind
@@ -184,6 +188,7 @@ let newerNow: string[] | null = null // the forms of the newer line while it is 
 function forms(said: string): string[] {
   if (said === STUCK_SAID) return STUCK_FORMS
   if (said === MAC_HELD_SAID) return MAC_HELD_FORMS
+  if (said === WINDOWS_SAID) return WINDOWS_FORMS
   return newerNow !== null && said === newerNow[0] ? newerNow : [said]
 }
 
@@ -418,8 +423,21 @@ function start($: EngineInterface, folder: string, rowsAt: number, beside: boole
     .finally(() => { started = false })
 }
 
+// windows:start  G13.4: Windows outside WSL ('wsl' is Linux to the tool): no file is read or written and nothing is
+// started; the band, and the pane where it is placed, draw the one line. Read once a session.
+let winKept: boolean | undefined
+async function onWindows($: EngineInterface): Promise<boolean> {
+  if (winKept === undefined) winKept = (await $.session.info()).platform === 'windows'
+  return winKept
+}
+const WINDOWS_SHOWN: Shown = { rows: null, said: WINDOWS_SAID, old: '', link: '' }
+// windows:end
+
 let folderKept: string | null = null // the state folder, worked out once a session: three engine calls fewer a tick
 async function tick($: EngineInterface): Promise<void> {
+  if (await onWindows($)) { // G13.4: before the state folder is worked out or anything is read
+    return draw($, WINDOWS_SHOWN, (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced), () => WINDOWS_SHOWN)
+  }
   const folder = folderKept ?? (folderKept = await stateFolder($))
   const rows = await readJson($, `${folder}/views.json`)
   const now = Date.now() / 1000
@@ -451,13 +469,18 @@ async function tick($: EngineInterface): Promise<void> {
   }
   const windows = limitItems(await sessionWindows($, now), now)
   const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.line as Row[], windows, false) : null, ...common }
+  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.compact as Row[], windows, true) : null, ...common }))
+}
+
+// the one place the band and the pane are written: the pane's rows are made only while it is placed (G10.14)
+async function draw($: EngineInterface, nextBand: Shown | null, placed: boolean, paneOf: () => Shown): Promise<void> {
   const textBand = JSON.stringify(nextBand)
   if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
     heldBand = textBand
     await update($, band, () => nextBand)
   }
   if (placed) {
-    const nextPane: Shown = { rows: views ? withLimits(views.compact as Row[], windows, true) : null, ...common }
+    const nextPane = paneOf()
     const textPane = JSON.stringify(nextPane)
     if (textPane !== heldPane) {
       heldPane = textPane

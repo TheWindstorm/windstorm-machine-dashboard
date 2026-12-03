@@ -17,7 +17,7 @@ import time
 # and what it runs on, makes nothing and ends. The whole file is kept readable by Python 3.6's grammar, so an older
 # Python reaches these words and not a SyntaxError (tests/test_floor.py).
 if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
-    sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.\n"
+    sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
                      "The Python running it is %s (%s).\nNothing was made or changed.\n"
                      "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
                      "newer. The system's own python3 is never to be replaced for it.\n"
@@ -2225,6 +2225,17 @@ REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the m
 OFF_EXIT = 5                 # G13.2: collect --if-made found no state folder: taken off here; nothing made
 NEWER_EXIT = 6               # G2.12: a newer version of this tool is at work in the folder; this run wrote nothing
 FLOOR_EXIT = 7               # G13.1: the Python running the tool is below its floor (said at the file's top)
+WINDOWS_EXIT = 8             # G13.4: Windows outside WSL: this version reads nothing there and makes nothing
+# G13.4: the tool's own words on Windows outside WSL, said by every command but --version before anything is read or made
+WINDOWS_SAID = ("Windstorm Machine Dashboard {v} does not read a Windows machine yet.\n"
+                "On Windows only --version answers; under WSL the dashboard runs as on Linux.\n"
+                "Nothing was read, made or changed.\n"
+                "Next: nothing to do now; reading Windows is planned for a later version, and the README says which.")
+
+
+def on_windows():
+    """G13.4: Windows' own Python (outside WSL, where Python is Linux's)."""
+    return os.name == "nt"
 STALE_S = 120.0              # G2.12: a newer version's snapshot younger than this keeps the folder; older is taken over
 
 
@@ -4657,6 +4668,9 @@ def main(argv):
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
         return 0
+    if on_windows():  # G13.4: before anything is read or made; --version alone answers above
+        print(WINDOWS_SAID.format(v=VERSION))
+        return WINDOWS_EXIT
     if argv[1:2] == ["collect"]:
         word = collect(force="--now" in argv[2:], if_made="--if-made" in argv[2:])
         print(collect_said(word, state_folder()))

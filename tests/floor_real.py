@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "dashboard.py")
-WORDS = ("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.",
+WORDS = ("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).",
          "The Python running it is %s (%s)." % (".".join(str(x) for x in sys.version_info[:3]), sys.executable),
          "Nothing was made or changed.",
          "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or newer. "

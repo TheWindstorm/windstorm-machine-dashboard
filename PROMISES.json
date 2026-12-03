@@ -1433,6 +1433,29 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D73",
+      "seen": "2026-12-03 (read in the code, then run with this machine's Python told it is Windows; not yet run on Windows itself): on Windows outside WSL, collect, show and page each made the state folder under the person's home and then ended in Python's own error words, because they reach a call Windows' Python does not have (the person's user number); nothing said that this version does not read a Windows machine, and the floor's own words named Linux and macOS only. What the band and the pane show on Windows, and what the mod's start of python3 does on a Windows with no Python, were not seen.",
+      "promise": "On Windows outside WSL, every command's first act after the Python floor says, in the tool's own words, that this version does not read a Windows machine yet, says what does work there and that the README names the version that reads Windows, and ends, making nothing (no folder, no file, no process). --version still answers. Inside Claude Code the band and the pane say the same line and start nothing more. Under WSL the tool is on Linux, and the README says so as its own world. The README says, feature by feature, what works on Windows.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_on_windows_every_command_says_so_in_our_words_and_makes_nothing",
+        "test_G13_4_on_windows_the_version_still_answers",
+        "test_G13_4_the_readme_says_what_works_on_windows_feature_by_feature",
+        "test_G13_4_only_windows_is_windows_wsl_is_linux_and_the_platform_is_read_once",
+        "test_G13_4_on_windows_the_look_reads_writes_and_starts_nothing_and_draws_the_one_line",
+        "test_G13_4_the_question_the_band_names_is_the_one_the_skills_text_answers",
+        "test_G13_4_the_words_are_whole_or_a_shorter_whole_form"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
