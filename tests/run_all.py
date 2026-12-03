@@ -20,9 +20,14 @@ ROOT_NAMES = ("DASHBOARD_TEST_ROOT", "RUNNER_TEMP")
 
 
 def suite_root():
+    """None off Windows; on Windows the first of ROOT_NAMES that is set, or "" for none, or for one that sits inside
+    the person's profile (checked before anything is made, as the guard checks it)."""
     if os.name != "nt":
         return None
-    return next((os.environ[k] for k in ROOT_NAMES if os.environ.get(k)), "")
+    root = next((os.environ[k] for k in ROOT_NAMES if os.environ.get(k)), "")
+    home = os.path.normcase(os.path.realpath(os.environ.get("USERPROFILE") or os.path.expanduser("~")))
+    at = os.path.normcase(os.path.realpath(root)) if root else ""
+    return "" if not root or at == home or at.startswith(home + os.sep) else root
 
 
 def run_all(tests_dir=HERE, out=sys.stdout):
@@ -34,7 +39,7 @@ def run_all(tests_dir=HERE, out=sys.stdout):
     root = suite_root()
     if root == "":
         print("on Windows the suite's own folders go outside the person's profile: set DASHBOARD_TEST_ROOT to a folder "
-              "outside it; nothing ran, so this is not green", file=out)
+              "outside it (none was set, or the one set is inside it); nothing ran, so this is not green", file=out)
         return 1
     with tempfile.TemporaryDirectory(prefix="dashboard-finish-", dir=root) as d:
         for n in files:

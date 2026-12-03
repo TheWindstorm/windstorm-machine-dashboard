@@ -667,6 +667,20 @@ class Strand(unittest.TestCase):
                 self.assertEqual(run_all.suite_root(), "S")
             with mock.patch.dict(os.environ, dict(clean, RUNNER_TEMP="R"), clear=True):
                 self.assertEqual(run_all.suite_root(), "R")
+            with tempfile.TemporaryDirectory() as profile:
+                inside = os.path.join(profile, "AppData", "Local", "Temp")
+                for root in (inside, profile):  # a folder inside the profile, or the profile itself: refused
+                    with mock.patch.dict(os.environ, dict(clean, USERPROFILE=profile, DASHBOARD_TEST_ROOT=root,
+                                                          RUNNER_TEMP="R"), clear=True):
+                        self.assertEqual(run_all.suite_root(), "", root)
+                        with tempfile.TemporaryDirectory() as d:
+                            with open(os.path.join(d, "test_x.py"), "w", encoding="utf-8") as f:
+                                f.write("raise SystemExit('this file must never run')\n")
+                            said = io.StringIO()
+                            self.assertEqual(run_all.run_all(d, out=said), 1)
+                            self.assertIn("the one set is inside it", said.getvalue())
+                            self.assertNotIn("=== test_x.py", said.getvalue())
+                self.assertFalse(os.path.exists(inside))  # refused before anything was made there
             with mock.patch.dict(os.environ, clean, clear=True), tempfile.TemporaryDirectory() as d:
                 with open(os.path.join(d, "test_x.py"), "w", encoding="utf-8") as f:
                     f.write("raise SystemExit('this file must never run')\n")
