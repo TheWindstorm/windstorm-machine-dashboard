@@ -13,6 +13,16 @@ import sys
 import tempfile
 
 HERE = os.path.dirname(os.path.abspath(__file__))
+# Windows keeps TEMP inside the person's profile: there the suite's own folders (the finish lines here, the guard's
+# temporary home) go under a folder outside it, named by DASHBOARD_TEST_ROOT (a sitting sets it, and removes it after)
+# or by RUNNER_TEMP (a hosted runner's own). Elsewhere: None, and the system's temporary folder is used.
+ROOT_NAMES = ("DASHBOARD_TEST_ROOT", "RUNNER_TEMP")
+
+
+def suite_root():
+    if os.name != "nt":
+        return None
+    return next((os.environ[k] for k in ROOT_NAMES if os.environ.get(k)), "")
 
 
 def run_all(tests_dir=HERE, out=sys.stdout):
@@ -21,7 +31,12 @@ def run_all(tests_dir=HERE, out=sys.stdout):
         print("no test files found: nothing ran, so this is not green", file=out)
         return 1
     bad = []
-    with tempfile.TemporaryDirectory(prefix="dashboard-finish-") as d:
+    root = suite_root()
+    if root == "":
+        print("on Windows the suite's own folders go outside the person's profile: set DASHBOARD_TEST_ROOT to a folder "
+              "outside it; nothing ran, so this is not green", file=out)
+        return 1
+    with tempfile.TemporaryDirectory(prefix="dashboard-finish-", dir=root) as d:
         for n in files:
             finish = os.path.join(d, n + ".json")
             env = dict(os.environ, DASHBOARD_FINISH=finish)

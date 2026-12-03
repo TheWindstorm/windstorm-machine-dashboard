@@ -654,6 +654,32 @@ class Strand(unittest.TestCase):
         self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 
+    def test_G14_12_on_windows_the_suites_folders_are_outside_the_profile_or_nothing_runs(self):
+        import io
+        from unittest import mock
+        import run_all
+        self.assertEqual(run_all.ROOT_NAMES, ("DASHBOARD_TEST_ROOT", "RUNNER_TEMP"))  # a sitting's first, a runner's next
+        clean = {k: v for k, v in os.environ.items() if k not in run_all.ROOT_NAMES}
+        with mock.patch.object(run_all.os, "name", "posix"), mock.patch.dict(os.environ, clean, clear=True):
+            self.assertIsNone(run_all.suite_root())  # elsewhere: the system's own temporary folder
+        with mock.patch.object(run_all.os, "name", "nt"):
+            with mock.patch.dict(os.environ, dict(clean, RUNNER_TEMP="R", DASHBOARD_TEST_ROOT="S"), clear=True):
+                self.assertEqual(run_all.suite_root(), "S")
+            with mock.patch.dict(os.environ, dict(clean, RUNNER_TEMP="R"), clear=True):
+                self.assertEqual(run_all.suite_root(), "R")
+            with mock.patch.dict(os.environ, clean, clear=True), tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "test_x.py"), "w", encoding="utf-8") as f:
+                    f.write("raise SystemExit('this file must never run')\n")
+                said = io.StringIO()
+                self.assertEqual(run_all.run_all(d, out=said), 1)
+                self.assertIn("set DASHBOARD_TEST_ROOT", said.getvalue())
+                self.assertNotIn("=== test_x.py", said.getvalue())  # nothing ran
+        guard = fread(os.path.join(TESTS, "machine_guard.py"))
+        self.assertIn('os.environ.get("DASHBOARD_TEST_ROOT") or os.environ.get("RUNNER_TEMP")', guard)
+        for k in ("TEMP", "TMP", "TMPDIR"):
+            self.assertIn(f'"{k}"', guard)
+        self.assertIn("tempfile.tempdir = _TEMP", guard)
+
     def test_G14_12_the_windows_check_names_every_fault_and_passes_only_the_words(self):
         import subprocess as sp
         sys.path.insert(0, TESTS)
