@@ -35,7 +35,10 @@ honoured: it is taken out of the environment and fails the run with a line that 
 import atexit
 import contextlib
 import os
-import pwd
+try:
+    import pwd
+except ImportError:  # Windows: no account table; the person's home is their profile folder (the maintainer's ruling of 2026-12-03)
+    pwd = None
 import shutil
 import site
 import sys
@@ -71,7 +74,8 @@ LEFT_OFF = {
     **{n: _ON_PURPOSE for n in ("bash", "env", "python3", "git", "node")},
 }
 ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir if pwd is not None
+                             else os.environ.get("USERPROFILE") or os.path.expanduser("~"))
 _ASKED_OFF = os.environ.pop("DASHBOARD_GUARD_OFF", None) == "1"
 
 
@@ -108,6 +112,11 @@ os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", os.defpath)
 HOME = os.path.join(_TMP, "home")
 os.makedirs(HOME)
 os.environ["HOME"] = HOME
+if os.name == "nt":  # Windows finds the home and the program-data folders by these names, not by HOME (the maintainer's ruling of 2026-12-03)
+    os.environ["USERPROFILE"] = HOME
+    for _k, _sub in (("APPDATA", os.path.join("AppData", "Roaming")), ("LOCALAPPDATA", os.path.join("AppData", "Local"))):
+        os.environ[_k] = os.path.join(HOME, _sub)
+        os.makedirs(os.environ[_k])
 for _k, _sub in (("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"),
                  ("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")):
     os.environ[_k] = os.path.join(HOME, _sub)
