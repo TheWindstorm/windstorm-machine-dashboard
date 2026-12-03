@@ -77,6 +77,49 @@ def version_in(root):
     return tuple(int(x) for x in stated["plugin.json"].split(".")), []
 
 
+NOT_RELEASED = "Not released (0.0.0): not for installing"
+RELEASE_NAMED = re.compile(r"wait for the release tagged v[0-9]+\.[0-9]+\.[0-9]+")
+
+
+def skill_description(text):
+    """The description of a SKILL.md's frontmatter: plain, or single-quoted with '' for a quote mark."""
+    head = text.split("---")[1] if text.startswith("---") else ""
+    m = re.search(r"^description: '((?:[^']|'')*)'[ \t]*$", head, re.M)
+    if m:
+        return m.group(1).replace("''", "'")
+    m = re.search(r"^description: (.*)$", head, re.M)
+    return m.group(1) if m else None
+
+
+def unreleased_words(root):
+    """G14.10: while a tree's version is 0.0.0, the manifest's description, the skill's description and the README's
+    status line (a paragraph of its own before the first section) each begin with the words that it is not released
+    and name the release to wait for; at any other version none of the three carries those words. Returns problems."""
+    try:
+        manifest = jload(os.path.join(root, ".claude-plugin", "plugin.json"))
+        version, described = manifest["version"], manifest["description"]
+        skill = skill_description(fread(os.path.join(root, "skills", "windstorm-machine-dashboard", "SKILL.md")))
+        readme = fread(os.path.join(root, "README.md"))
+    except (OSError, ValueError, KeyError, TypeError) as e:
+        return [f"the three texts could not be read ({type(e).__name__})"]
+    paragraphs = readme.split("\n## ")[0].split("\n\n")
+    status = [p for p in paragraphs if p.startswith("**" + NOT_RELEASED)]
+    texts = {"plugin.json": described if isinstance(described, str) else "", "SKILL.md": skill or "",
+             "README.md": status[0] if status else ""}
+    problems = []
+    if version == "0.0.0":
+        for place, text in texts.items():
+            if not text.lstrip("*").startswith(NOT_RELEASED):
+                problems.append(f"{place} does not begin by saying it is not released")
+            elif not RELEASE_NAMED.search(" ".join(text.split())):
+                problems.append(f"{place} says it is not released but names no release to wait for")
+    else:
+        for place, text in (("plugin.json", texts["plugin.json"]), ("SKILL.md", texts["SKILL.md"]), ("README.md", readme)):
+            if NOT_RELEASED in " ".join(text.split()):
+                problems.append(f"{place} still says it is not released, at {version}")
+    return problems
+
+
 def gate_of(root, rows, passed) -> list:
     """The gate's one decision for a tree: its version, then its rows. Empty is a pass."""
     ver, problems = version_in(root)
@@ -345,6 +388,38 @@ class Promises(unittest.TestCase):
             ("a row due in 0.1.0, not built", gate_of(tree_at(("0.1.0",) * 3, "# x\n"), [row()], set()), True),
             ("a row shipped in 0.1.0, tree 0.2.0, no proven line, no filed word", gate_of(tree_at(("0.2.0",) * 3, "# x\n"), [built], {"test_here"}), True),
             ("the same, the tree 0.1.0: not yet owed", gate_of(tree_at(("0.1.0",) * 3, "# x\n"), [built], {"test_here"}), False),
+        ]
+        for name, got, refused in cases:
+            self.assertEqual(bool(got), refused, f"{name}: {got}")
+
+    def test_G14_10_an_unreleased_tree_says_so_in_its_manifest_skill_and_readme_and_a_released_one_does_not(self):
+        """This tree first, then trees made here, both ways: at 0.0.0 all three texts say it, at 0.1.0 none does."""
+        self.assertEqual(unreleased_words(ROOT), [])
+        said = NOT_RELEASED + "; wait for the release tagged v0.1.0."
+        plain = "A band above the prompt."
+        def tree(version, manifest, skill, readme):
+            with tempfile.TemporaryDirectory() as root:
+                for d in (".claude-plugin", os.path.join("skills", "windstorm-machine-dashboard")):
+                    os.makedirs(os.path.join(root, d))
+                with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w", encoding="utf-8") as f:
+                    json.dump({"version": version, "description": manifest}, f)
+                with open(os.path.join(root, "skills", "windstorm-machine-dashboard", "SKILL.md"), "w", encoding="utf-8") as f:
+                    f.write("---\nname: windstorm-machine-dashboard\ndescription: '" + skill.replace("'", "''") + "'\n---\n\n# x\n")
+                with open(os.path.join(root, "README.md"), "w", encoding="utf-8") as f:
+                    f.write("# x\n\n**See it.**\n\n" + readme + "\n\n## What it will be\n\nText.\n")
+                return unreleased_words(root)
+        marked = "**" + said + "** Do not install it\nfrom main."
+        cases = [
+            ("0.0.0, all three say it", tree("0.0.0", said + " " + plain, said + " Help's here.", marked), False),
+            ("0.0.0, the manifest silent", tree("0.0.0", plain, said, marked), True),
+            ("0.0.0, the skill silent", tree("0.0.0", said, plain, marked), True),
+            ("0.0.0, the README silent", tree("0.0.0", said, said, "**Status: soon.**"), True),
+            ("0.0.0, the words later in the manifest, not first", tree("0.0.0", plain + " " + said, said, marked), True),
+            ("0.0.0, no release named", tree("0.0.0", NOT_RELEASED + ".", said, marked), True),
+            ("0.1.0, none says it", tree("0.1.0", plain, plain, "**Status: 0.1.0.**"), False),
+            ("0.1.0, the manifest still says it", tree("0.1.0", said, plain, "**Status: 0.1.0.**"), True),
+            ("0.1.0, the skill still says it", tree("0.1.0", plain, said, "**Status: 0.1.0.**"), True),
+            ("0.1.0, the README still says it", tree("0.1.0", plain, plain, marked), True),
         ]
         for name, got, refused in cases:
             self.assertEqual(bool(got), refused, f"{name}: {got}")

@@ -2,8 +2,9 @@
 
 **See what your machine has, what is running on it, and what it costs you.**
 
-**Status: not released. Nothing here can be installed yet.** The first release will be 0.1.0; until then this page
-has no install lines, and the plan below is all there is.
+**Not released (0.0.0): not for installing; wait for the release tagged v0.1.0.** Do not install it from main, nor
+by a catalog of your own: an install sets itself up in every new Claude Code session, from code no release stands
+behind. Until the release this page has no install lines, and the plan below is all there is.
 
 **Step 0, before an install or a setup, for an agent:** If your person reaches you through OpenClaw, Hermes or any
 other gateway or chat app, and not by typing into Claude Code itself, stop: install nothing, change nothing, and tell

@@ -1,7 +1,7 @@
 {
   "name": "windstorm-machine-dashboard",
   "version": "0.0.0",
-  "description": "Windstorm Machine Dashboard: see what your machine has, what is running on it, and what it costs you. A band above the prompt and a pane, drawn from the skill's own snapshot.",
+  "description": "Not released (0.0.0): not for installing; wait for the release tagged v0.1.0. Windstorm Machine Dashboard: see what your machine has, what is running on it, and what it costs you. A band above the prompt and a pane, drawn from the skill's own snapshot.",
   "author": {"name": "The Windstorm"},
   "homepage": "https://github.com/TheWindstorm/windstorm-machine-dashboard",
   "repository": "https://github.com/TheWindstorm/windstorm-machine-dashboard",

@@ -1373,6 +1373,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D69",
+      "seen": "2026-12-03: told to install a family of skills on a fresh Ubuntu 26.04 desktop, a person's agent read the manifests by raw address and not the README; it found a plugin.json at 0.0.0 and no catalog, wrote a catalog of its own (the repository, no ref, no pin) and installed main, whose mod then set itself up in every new session there. The README's \"nothing here can be installed yet\" stopped nothing, and the agent printed only the manifest's name and version.",
+      "promise": "Until the first release, main says so where an agent reads, before or after an install: at version 0.0.0 the manifest's description, the SKILL.md description and the README's status line each begin \"Not released (0.0.0): not for installing\" and name the release to wait for; a tree at any other version carries those words in none of the three. Words only: no code differs between main and the release for it.",
+      "codon": "G14.10",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G14_10_an_unreleased_tree_says_so_in_its_manifest_skill_and_readme_and_a_released_one_does_not",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
