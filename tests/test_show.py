@@ -197,6 +197,57 @@ class Show(unittest.TestCase):
             self.assertIn("/mnt/locked could not be read", text)
             self.assertIn("/mnt/nas network share, not measured", text)
 
+    def test_G8_8_a_rate_left_out_is_drawn_as_its_name_alone_and_never_fails_the_drawing(self):
+        """Seen on a fresh desktop while its links were set up: a link (or a drive) new since the last reading, or
+        whose counters went backwards, has no rate, and the drawing failed on it, so the band and the pane lost their
+        rows. The band, the pane, the terminal view and the page draw its name with no figures, and go on."""
+        links = d.Answer(d.VALUE, [{"name": "eth0"}, {"name": "eth1"}, {"name": "usb0"}])
+        net = d.net_rates(d.Answer(d.VALUE, {"eth0": [0, 0], "eth1": [7000, 7000]}),  # eth1: there before, gone back
+                          d.Answer(d.VALUE, {"eth0": [4096, 2048], "eth1": [30, 30], "usb0": [9, 9]}), 4.0, links)
+        drives = d.Answer(d.VALUE, [{"name": "nvme0n1"}, {"name": "sdb"}])
+        disk = d.disk_rates(d.Answer(d.VALUE, {"nvme0n1": [0, 0], "sdb": [50, 50]}),
+                            d.Answer(d.VALUE, {"nvme0n1": [4096, 8192], "sdb": [10, 10]}), 4.0, drives)
+        # the readers' own answers, as written: a link new, a link and a drive whose counters went backwards
+        self.assertEqual((net.value["usb0"], net.value["eth1"], disk.value["sdb"]), (None, None, None))
+        snap = planted(machine__links=row([{"name": "eth0", "state": "up", "speed_mbps": 1000, "wifi": False},
+                                           {"name": "eth1", "state": "up", "speed_mbps": 2500, "wifi": False},
+                                           {"name": "usb0", "state": "up", "speed_mbps": None, "wifi": False}]),
+                       machine__drives=row([{"name": "nvme0n1", "model": "Planted SSD", "virtual": False, "spins": False},
+                                            {"name": "sdb", "model": "Planted Stick", "virtual": False, "spins": False}]),
+                       machine__net_rates=dict(net.as_dict(), window_s=4.0),
+                       machine__disk_rates=dict(disk.as_dict(), window_s=4.0))
+        snap = json.loads(json.dumps(snap))  # as the snapshot file carries it
+        views = d.views(snap, T0 + 2)
+        for size in ("line", "compact", "full"):
+            self.assertIsNotNone(views[size], size)  # the band's and the pane's rows
+        for size in ("compact", "full"):
+            text = "\n".join(draw(snap, size, 200))
+            self.assertIn("eth0 up 1000 Mb/s in 1.0 KiB/s out 512 B/s", text)
+            self.assertIn("nvme0n1 read 1.0 KiB/s write 2.0 KiB/s", text)
+            self.assertRegex(text, r"usb0 up(?! in)")
+            self.assertRegex(text, r"eth1 up 2500 Mb/s(?! in)")
+            self.assertRegex(text, r"\bsdb\b(?! read)")
+            self.assertNotIn("None", text)
+        import shutil
+        import subprocess
+        if not shutil.which("node"):
+            self.skipTest("no node program here to run the page's script (the drawings above passed)")
+        with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        tmp = tempfile.mkdtemp()
+        script, planted_snap = os.path.join(tmp, "page.js"), os.path.join(tmp, "snapshot.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(page.split("<script>", 1)[1].split("</script>", 1)[0])
+        with open(planted_snap, "w", encoding="utf-8") as f:
+            json.dump(snap, f)
+        out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
+                              planted_snap], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        texts = json.loads(out.stdout)["texts"]
+        for word in ("sdb", "usb0", "eth1", "up · 2500 Mb/s", "read 1.0 KiB/s · write 2.0 KiB/s",
+                     "Planted GPU 90"):  # the GPU row: drawn after
+            self.assertIn(word, texts)
+
     def test_G8_5_the_age_is_always_drawn_and_an_old_snapshot_says_so(self):
         snap = planted()
         for size in ("line", "compact", "full"):

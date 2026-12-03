@@ -84,7 +84,7 @@ function machine(m, sec) {
     else if (f.answer !== "value") row(sec, f.mount, "could not be read", "", "unread");
     else if (f.size) { const used = f.size - (f.free || 0); const c = row(sec, f.mount, `${pctText(used, f.size)}% of ${bytes(f.size)}`, f.type);
       c.append(meter(pct(used, f.size))); } } }, sec);
-  answer(m, "disk_rates", "Drives", v => { for (const [n, [r, w]] of Object.entries(v)) row(sec, n, `read ${bytes(r)}/s · write ${bytes(w)}/s`); }, sec);
+  answer(m, "disk_rates", "Drives", v => { for (const [n, r] of Object.entries(v)) row(sec, n, r ? `read ${bytes(r[0])}/s · write ${bytes(r[1])}/s` : ""); }, sec);
   answer(m, "links", "Network", v => { const rates = ((m.net_rates || {}).value) || {};
     for (const l of v) { const t = [l.wifi ? "Wi-Fi" : "", l.state, l.speed_mbps ? l.speed_mbps + " Mb/s" : ""].filter(Boolean).join(" · ");
       const r = rates[l.name]; row(sec, l.name, t, r ? `in ${bytes(r[0])}/s · out ${bytes(r[1])}/s` : ""); } }, sec);

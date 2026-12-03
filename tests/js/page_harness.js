@@ -10,7 +10,7 @@ const SNAP = snapPath ? JSON.parse(fs.readFileSync(snapPath, "utf8"))
   : { tool: "windstorm-machine-dashboard", format: 1, at: 1800000000, panels: {} };
 
 function el() {
-  return { textContent: "", className: "", childNodes: [], append(...k) { this.childNodes.push(...k); },
+  return { textContent: "", className: "", style: {}, childNodes: [], append(...k) { this.childNodes.push(...k); },
            replaceChildren(...k) { this.childNodes = k; } };
 }
 const byId = { age: el(), panels: el() };

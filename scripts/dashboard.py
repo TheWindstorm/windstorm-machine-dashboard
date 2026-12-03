@@ -3496,7 +3496,9 @@ def _machine(m, dr, size):
 
     rates = _row(m, "disk_rates")
     if rates and rates["answer"] == VALUE and rates["value"]:
-        items = [f"{clean(n)} read {human_bytes(r)}/s write {human_bytes(w)}/s" for n, (r, w) in rates["value"].items()]
+        # G8.8: a rate left out (a drive new since the last reading, or its counters went backwards) is the name alone
+        items = [f"{clean(n)} read {human_bytes(rw[0])}/s write {human_bytes(rw[1])}/s" if rw else clean(n)
+                 for n, rw in rates["value"].items()]
         (dr.each if full else dr.add)("Drives", items)
     links, net = _row(m, "links"), _row(m, "net_rates")
     if links and links["answer"] == VALUE and links["value"]:
@@ -3509,7 +3511,7 @@ def _machine(m, dr, size):
             t = f"{clean(ln['name'])}{' Wi-Fi' if ln.get('wifi') else ''}" + (f" {clean(state)}" if state else "")
             if ln.get("speed_mbps"):
                 t += f" {ln['speed_mbps']} Mb/s"
-            if ln["name"] in nr:
+            if nr.get(ln["name"]):  # G8.8: a link new since the last reading, or gone backwards, has no rate
                 rx, tx = nr[ln["name"]]
                 t += f" in {human_bytes(rx)}/s out {human_bytes(tx)}/s"
             items.append(t)
