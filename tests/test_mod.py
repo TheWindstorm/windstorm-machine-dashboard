@@ -1014,6 +1014,21 @@ class WindowsMod(unittest.TestCase):
         self.assertIn("run nothing", part)
         self.assertNotRegex(part, r"(?m)^\s*(python3|pip|winget|choco|curl)\b")  # no command to run
 
+    def test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words(self):
+        """On Windows the first python3 is the Store's alias: its words send a person to the Store. So the skill's
+        text fences Windows off before its first python3 line, names the Windows answer, and says never to hand those
+        words on (the maintainer's ruling of 2026-12-03)."""
+        with open(SKILL, encoding="utf-8") as f:
+            body = f.read().split("---", 2)[2]
+        fence = "On Windows itself (not WSL), run no python3 line of this text"
+        self.assertIn(fence, body)
+        at = body.index(fence)
+        self.assertNotIn("python3", body[:at])  # before the first python3 line, the Mac's own included
+        para = body[at:body.index("\n\n", at)]
+        self.assertIn("answer as under \"What does the machine dashboard do on Windows?\"", para)
+        self.assertIn("never hand on the Store's words", para)
+        self.assertIn("## What does the machine dashboard do on Windows?", body)
+
     def test_G13_4_the_words_are_whole_or_a_shorter_whole_form(self):
         forms = re.search(r"const WINDOWS_FORMS = \[WINDOWS_SAID, (.*)\]$", self.code, re.M).group(1)
         rest = re.findall(r"'([^']+)'", forms)

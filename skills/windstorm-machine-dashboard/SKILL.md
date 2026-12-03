@@ -5,6 +5,13 @@ description: 'Not released (0.0.0): not for installing; wait for the release tag
 
 # Windstorm Machine Dashboard
 
+## On Windows, first
+
+On Windows itself (not WSL), run no python3 line of this text, and never hand on the Store's words:
+answer as under "What does the machine dashboard do on Windows?" below. On Windows the first python3 is often the
+Microsoft Store's own stand-in, whose words send a person to the Store for Python; this version does not read Windows,
+so nothing there is to be started or added for it.
+
 ## On a Mac, before any python3 line here
 
 On a Mac, before the first `python3` line of this text in a session, run this one line, as it is. It is made of the

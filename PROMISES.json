@@ -1449,7 +1449,8 @@
         "test_G13_4_only_windows_is_windows_wsl_is_linux_and_the_platform_is_read_once",
         "test_G13_4_on_windows_the_look_reads_writes_and_starts_nothing_and_draws_the_one_line",
         "test_G13_4_the_question_the_band_names_is_the_one_the_skills_text_answers",
-        "test_G13_4_the_words_are_whole_or_a_shorter_whole_form"
+        "test_G13_4_the_words_are_whole_or_a_shorter_whole_form",
+        "test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words"
       ],
       "proven": "",
       "issue": null,
