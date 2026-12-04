@@ -430,9 +430,14 @@ def running_checks(base):
                 ("processes", b["processes"]), ("listening", b["listening"]), ("jobs", b["jobs"]),
                 ("agents", snap["panels"]["agents"]["claude_code"]), ("usage", snap["panels"]["fuel"]["claude_code"]),
                 ("account", snap["panels"]["fuel"]["account"]))))
+            ag = snap["panels"]["agents"]["claude_code"]
+            if ag["answer"] == d.VALUE:  # counts and who answered only: no session's name or folder printed
+                print(f"agents: by {ag['value'].get('answered_by')}; {ag['value'].get('counts')}; "
+                      f"{ag['value'].get('census_why')}")
             if b["processes"]["answer"] != d.VALUE:
                 faults.append(f"the snapshot's processes row: {b['processes']['answer']}")
-            for name, row in (("usage", snap["panels"]["fuel"]["claude_code"]),
+            for name, row in (("agents", snap["panels"]["agents"]["claude_code"]),
+                              ("usage", snap["panels"]["fuel"]["claude_code"]),
                               ("account", snap["panels"]["fuel"]["account"])):
                 if row["answer"] == d.UNREADABLE:  # read: a value, or not present where Claude Code is not there
                     faults.append(f"the snapshot's {name} row could not be read")

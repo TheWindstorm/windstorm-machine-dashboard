@@ -3465,8 +3465,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             keep["procs"] = procs_ticks
         if IS_WINDOWS:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
             listening, jobs = fenced(win_listening), fenced(win_jobs, folder, now)
-            agents = Answer(NOT_PRESENT, why=f"Claude Code sessions are {WIN_NOT_YET}")
-            usage = fenced(read_usage, root, None, folder, now, [])  # the home is Windows' own answer (win_home)
+            agents = fenced(read_agents, root, None, folder, now, path)  # the home is Windows' own answer (win_home)
+            running = [x["session_id"] for x in agents.value.get("sessions", [])
+                       if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
+                if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
+            usage = fenced(read_usage, root, None, folder, now, running)
             account = fenced(read_account, root, None, folder, now)
         else:
             if mac:  # G5.9, G5.10
@@ -3556,6 +3559,9 @@ SESSION_FIELDS = ("name", "status", "window", "folder", "started_at", "updated_a
 COUNT_FIELDS = ("running", "with_window", "hidden", "down", "waiting", "other_users")
 BY_CENSUS, BY_OWN = "Windstorm Tardigrade", "the dashboard's own read"
 NO_TARDIGRADE = "Windstorm Tardigrade is not set up on this machine; with it set up, the two rows above are read"
+TARDIGRADE_WINDOWS = (0, 1, 12)  # G15.1: the version of Tardigrade that brings Windows; before it, never asked there
+TARDIGRADE_NOT_ON_WINDOWS = "Windstorm Tardigrade does not run on Windows yet; the dashboard's own read answers"
+NOT_SIGNED_IN = "a session not yet signed in has no record of it, and is seen only if it runs as claude.exe"
 
 
 class Shape(Exception):
@@ -3659,30 +3665,94 @@ def _own_sessions(root, uid, home, ps=None):
         if not isinstance(sj, dict) or not isinstance(sj.get("sessionId"), str):
             missing += 1
             continue
-        if sj.get("kind", "interactive") != "interactive":
-            continue
-
-        def ms(k):
-            v = sj.get(k)
-            return int(v / 1000) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-        sessions.append({"name": clean(sj.get("name") or "") if isinstance(sj.get("name"), str) else "",
-                         "status": clean(sj["status"]) if isinstance(sj.get("status"), str) else "",
-                         "window": None, "folder": clean(sj["cwd"]) if isinstance(sj.get("cwd"), str) else "",
-                         "started_at": ms("startedAt"), "updated_at": ms("updatedAt"),
-                         "session_id": clean(sj["sessionId"])})
+        row = _session_row(sj)
+        if row:
+            sessions.append(row)
     counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None,
               "waiting": None,  # the word once counted was carried by no session file read so far: not read here
               "other_accounts": others, "no_session_file": missing}
     return {"sessions": sessions, "down": [], "counts": counts}
 
 
+def _session_row(sj):
+    """G6.4: the named fields of one session file Claude Code keeps (sessions/<pid>.json); None for one that is not
+    an interactive session. Nothing else of the file is kept."""
+    if sj.get("kind", "interactive") != "interactive":
+        return None
+
+    def ms(k):
+        v = sj.get(k)
+        return int(v / 1000) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return {"name": clean(sj.get("name") or "") if isinstance(sj.get("name"), str) else "",
+            "status": clean(sj["status"]) if isinstance(sj.get("status"), str) else "",
+            "window": None, "folder": clean(sj["cwd"]) if isinstance(sj.get("cwd"), str) else "",
+            "started_at": ms("startedAt"), "updated_at": ms("updatedAt"), "session_id": clean(sj["sessionId"])}
+
+
+def _own_sessions_win(home):
+    """G15.1 (slice two): this account's Claude Code sessions on Windows (the maintainer's ruling of 2026-12-04).
+    Claude Code's own record of a signed-in session (.claude/sessions/<pid>.json) names one whatever its program's
+    name (claude.exe, or node.exe for one started through Node) when that process is alive, is this account's, and
+    started before the record was last written; a number a later process took is not that session. Beside them each
+    claude.exe by its name: one of this account's with no record is counted as with no session file; another
+    account's counted; one whose account could not be read counted apart. The key file beside a record is never
+    opened: only names ending in .json are read."""
+    me = _win().token()[0]
+    procs = {p["pid"]: p for p in _win().process_list() if p.get("pid")}
+    folder = os.path.join(home, ".claude", "sessions")
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        names = []
+    except OSError as e:
+        raise Shape(f"Claude Code's session records could not be listed ({type(e).__name__})")
+    records = {}
+    for n in names:
+        if not (n.endswith(".json") and n[:-5].isdigit()):
+            continue
+        pid, p = int(n[:-5]), procs.get(int(n[:-5]))
+        if p is None:
+            continue  # its process has ended: a record left behind
+        try:
+            written = os.stat(os.path.join(folder, n)).st_mtime
+        except OSError:
+            continue
+        if p["created"] / 10_000_000 - FILETIME_EPOCH > written:
+            continue  # the number now names a process started after the record: not that session
+        records[pid] = os.path.join(folder, n)
+    named = {pid for pid, p in procs.items() if (p.get("name") or "").lower() == "claude.exe"}
+    sessions, others, missing, unread = [], 0, 0, 0
+    for pid in sorted(set(records) | named):
+        try:
+            owner = _win().account(pid)
+        except ProcessLookupError:
+            continue
+        except OSError:
+            unread += 1
+            continue
+        if owner != me:
+            others += 1
+            continue
+        sj = read_json(records[pid]) if pid in records else None
+        if not isinstance(sj, dict) or not isinstance(sj.get("sessionId"), str):
+            missing += 1
+            continue
+        row = _session_row(sj)
+        if row:
+            sessions.append(row)
+    counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None, "waiting": None,
+              "other_accounts": others, "no_session_file": missing, "account_unread": unread}
+    return {"sessions": sessions, "down": [], "counts": counts, "note": NOT_SIGNED_IN}
+
+
 def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     """G6: panel 4 for Claude Code. Tardigrade's census where its own setup installed it, asked at most once a minute
     with a time limit, named fields only; a slow or failed call keeps the last good answer with its time. An unknown
     shape, a version that cannot be read, or no copy: the dashboard's own narrower read answers. Says which answered."""
-    name, home = _passwd_entry(root, uid)
+    home, why_not = _home(root, uid, state)
     if not home:
-        return Answer(UNREADABLE, why="the person's home could not be found")
+        return Answer(UNREADABLE, why=why_not)
+    win = IS_WINDOWS and uid is None  # Windows' own way, as _home: a planted machine by user number is read as Linux
     cache = os.path.join(state, "agents.json") if state else None
     saved = read_json(cache) if cache else None
     saved = saved if isinstance(saved, dict) else {}
@@ -3690,7 +3760,10 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     why, fresh = "", False
     version = _tardigrade_version(root, home)
     copy = os.path.join(root, home.lstrip("/"), TARDIGRADE_COPY)
-    if not os.path.isfile(copy):
+    if win and not (os.path.isfile(copy) and version and
+                           tuple(int(x) for x in version.split(".")) >= TARDIGRADE_WINDOWS):
+        why, good = TARDIGRADE_NOT_ON_WINDOWS, None  # G15.1: never asked before the version that brings Windows
+    elif not os.path.isfile(copy):
         why, good = NO_TARDIGRADE, None  # a plugin's cache folder is never called: only the copy its setup made
     elif version is None:
         why, good = "Tardigrade's census could not be read: its version could not be read", None
@@ -3713,7 +3786,7 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
         v.update(answered_by=f"{BY_CENSUS} {good['version']}", census_at=good["at"], census_why=why)
         return Answer(VALUE, v, at=now)
     try:
-        v = _own_sessions(root, uid, home, ps)
+        v = _own_sessions_win(home) if win else _own_sessions(root, uid, home, ps)
     except Shape as e:
         return Answer(UNREADABLE, why=str(e))
     v.update(answered_by=BY_OWN, census_at=None, census_why=why)
@@ -4776,6 +4849,8 @@ def _agents(a, dr, size, now):
         items.append(f"{c['other_accounts']} of other accounts")
     if c.get("no_session_file"):
         items.append(f"{c['no_session_file']} with no session file")
+    if c.get("account_unread"):
+        items.append(f"{c['account_unread']} whose account could not be read")
     dr.add("Agents", items)
     dr.add("", [f"by {clean(v.get('answered_by', '?'))}"])
     sessions = v.get("sessions", [])
@@ -4798,6 +4873,8 @@ def _agents(a, dr, size, now):
             dr.add("", ["waiting on you: not read without Windstorm Tardigrade"])
         if v.get("census_why"):
             dr.add("", [clean(v["census_why"])])
+        if v.get("note"):
+            dr.add("", [clean(v["note"])])
         if isinstance(v.get("census_at"), (int, float)) and now - v["census_at"] > 2 * CENSUS_EVERY_S:
             dr.add("", [f"the census answered {human_time(now - v['census_at'])} ago"])
 

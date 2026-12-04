@@ -195,9 +195,9 @@ class Collect(unittest.TestCase):
             # read on Windows since slice two's usage and account: the planted profile holds no Claude Code file
             self.assertEqual(row["answer"], d.NOT_PRESENT, row)
             self.assertNotIn("not read on Windows by this build yet", row["why"])
-        row = snap["panels"]["agents"]["claude_code"]
-        self.assertEqual(row["answer"], d.NOT_PRESENT, row)
-        self.assertIn("not read on Windows by this build yet", row["why"])
+        row = snap["panels"]["agents"]["claude_code"]  # read on Windows since slice two's agents: none running
+        self.assertEqual((row["answer"], row["value"]["counts"]["running"]), (d.VALUE, 0), row)
+        self.assertNotIn("not read on Windows by this build yet", json.dumps(snap["panels"]["agents"]))
         for k in ("temperatures", "drives", "zones", "fans"):  # no Linux read of heat runs on Windows
             row = snap["panels"]["heat"][k]
             self.assertEqual(row["answer"], d.NOT_PRESENT, k)
