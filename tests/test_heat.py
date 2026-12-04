@@ -69,7 +69,8 @@ class Temperatures(Planted):
 
 
 class Drives(Planted):
-    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by; its "
+                     "Windows twin, a refusal by an access entry, is owed by D86",
                      "a refusal planted by a mode")
     def test_G4_4_a_device_command_has_one_reader_and_a_two_minute_cache(self):
         self.chip(1, "nvme", {"temp1_input": "48000", "temp1_label": "Composite", "temp1_crit": "84850"})

@@ -349,7 +349,8 @@ class PageJsonInTurns(unittest.TestCase):
         self.assertFalse(self.server._renew())
         self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (2, "a-third-start"))
 
-    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by; its "
+                     "Windows twin, a refusal by an access entry, is owed by D86",
                      "a refusal planted by a mode")
     def test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing(self):
         if os.geteuid() == 0:

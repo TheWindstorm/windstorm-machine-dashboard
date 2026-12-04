@@ -157,6 +157,7 @@ def main():
     left = os.path.exists(folder)
     print(f"removed: {'no, still there: ' + folder if left else 'yes'}")
     faults += tool_checks(base)
+    faults += refusal_checks(base, user)
     print(f"windows_state_real: {len(faults)} fault(s)" + "".join(f"\n  {x}" for x in faults))
     return 1 if faults or left else 0
 
@@ -225,3 +226,77 @@ def tool_checks(base):
 
 if __name__ == "__main__":
     sys.exit(main())
+
+
+def listing(top):
+    out = {}
+    for w, ds, fs in os.walk(top):
+        for name in fs:
+            p = os.path.join(w, name)
+            out[os.path.relpath(p, top)] = os.path.getsize(p)
+    return out
+
+
+def icacls(*args):
+    import subprocess
+    done = subprocess.run(["icacls"] + list(args), capture_output=True, text=True, encoding="utf-8",
+                          errors="replace", timeout=60, stdin=subprocess.DEVNULL)
+    return done.returncode
+
+
+def refusal_checks(base, user):
+    """D86 (G15.9): a refusal by an access entry, planted with icacls: a deny entry for the account and for the owner's
+    own rights (S-1-3-4), first on the state folder (read control: whose it is cannot be read), then on the lock file
+    (read and write). The tool's own collect and uninstall are read; nothing but the collector's own log line may be
+    made, and nothing is emptied or removed. The entries are taken away by icacls /remove:d before the folder goes."""
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+    import dashboard as d
+    faults = []
+    folder = os.path.join(base, f"windstorm-machine-dashboard-refusal-{os.getpid()}")
+    lock = os.path.join(folder, d.LOCK_NAME)
+    who = (f"*{user}", "*S-1-3-4")
+    os.makedirs(folder)
+    with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+        f.write("{}")
+    with open(lock, "w", encoding="ascii") as f:
+        f.write("1")
+    try:
+        before = listing(folder)
+        rc = [icacls(folder, "/deny", f"{w}:(RC)") for w in who]
+        print(f"deny read control on the folder: icacls exit {rc}")
+        word = d.collect(folder=folder, path="")
+        said = d.collect_said(word, folder)
+        print(f"collect: {said}")
+        if word != "refused" or "could not be read" not in said:
+            faults.append(f"the folder refused by an access entry: collect said {said!r}")
+        code, lines = d.uninstall(folder=folder, script="dashboard.py")
+        print(f"uninstall: exit {code}: {lines[0]}")
+        if code != d.REFUSED_EXIT:
+            faults.append(f"the folder refused by an access entry: uninstall exit {code}")
+        rc = [icacls(folder, "/remove:d", w) for w in who]
+        print(f"the folder's deny entries taken away: icacls exit {rc}")
+        if listing(folder) != before:
+            faults.append(f"the folder's files changed: {sorted(listing(folder))} from {sorted(before)}")
+        rc = [icacls(lock, "/deny", f"{w}:(R,W)") for w in who]
+        print(f"deny read and write on the lock file: icacls exit {rc}")
+        word = d.collect(folder=folder, path="")
+        said = d.collect_said(word, folder)
+        print(f"collect: {said}")
+        if word != "unlocked":
+            faults.append(f"the lock refused by an access entry: collect said {said!r}")
+        rc = [icacls(lock, "/remove:d", w) for w in who]
+        print(f"the lock's deny entries taken away: icacls exit {rc}")
+        after = listing(folder)
+        extra = {k: v for k, v in after.items() if k != "collector.log"}
+        print(f"the folder after: {sorted(after)}")
+        if extra != before:
+            faults.append(f"made, emptied or removed: {sorted(after)} from {sorted(before)}")
+    finally:
+        for w in who:
+            icacls(folder, "/remove:d", w)
+            icacls(lock, "/remove:d", w)
+        for name in sorted(os.listdir(folder)):
+            os.remove(os.path.join(folder, name))
+        os.rmdir(folder)
+    print(f"removed: {'no, still there: ' + folder if os.path.exists(folder) else 'yes'}")
+    return faults

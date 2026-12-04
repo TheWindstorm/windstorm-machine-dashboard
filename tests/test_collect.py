@@ -158,7 +158,8 @@ class Fences(unittest.TestCase):
         finally:
             d._owner = real
 
-    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by; its "
+                     "Windows twin, a refusal by an access entry, is owed by D86",
                      "a refusal planted by a mode")
     def test_G2_10_a_state_folder_that_cannot_be_made_is_refused_with_its_class(self):
         spot = self.outside("a file where the folder should be")

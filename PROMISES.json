@@ -1617,6 +1617,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D86",
+      "seen": "2026-12-04 (a MISS, read when D76 was built): on Windows no test plants a refusal of the state folder or of its lock file, so the read's third answer, could not be read, is held there by a stand-in alone; four tests that plant a refusal by a POSIX mode (000 or 500) do not run on Windows, which refuses by access entries.",
+      "promise": "On Windows a read of the state folder or of its lock file that an access entry refuses reads as could not be read: the collector writes nothing, and the uninstall takes nothing; nothing is made, emptied or removed but the collector's own log line. The Windows job plants a deny entry for the account (and for the owner's own rights) on the folder and on the lock file, reads the words printed, and takes the entries away.",
+      "codon": "G15.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
