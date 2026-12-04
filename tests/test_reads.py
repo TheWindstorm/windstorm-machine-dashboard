@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import standin  # noqa: E402  G1.7: one program of a test's own, on every system
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -63,14 +64,12 @@ class Reads(unittest.TestCase):
         a = d.read_text(self.root, "/proc/big")
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "/proc/big: longer than 1 MiB, so not read as if it were whole"))
 
-    @marks.not_on_windows_yet("D75", "a helper's environment and locale are set the POSIX way here")
     def test_G1_7_a_helper_runs_with_the_persons_environment_and_one_locale(self):
-        import stat as st
         b = tempfile.mkdtemp()
-        p = os.path.join(b, "nvidia-smi")
-        with open(p, "w", encoding="utf-8") as f:
-            f.write('#!/bin/sh\necho "LC_ALL=$LC_ALL LANGUAGE=${LANGUAGE-unset} HOME_SET=${HOME:+yes} ARGS=$*"\n')
-        os.chmod(p, os.stat(p).st_mode | st.S_IXUSR)
+        standin.program(b, "nvidia-smi", "import os\ne = os.environ\n"
+                        "say(f\"LC_ALL={e.get('LC_ALL', '')} LANGUAGE={e.get('LANGUAGE', 'unset')} \"\n"
+                        "    f\"HOME_SET={'yes' if e.get('HOME') else ''} ARGS={' '.join(argv)}\\n\")",
+                        os.path.join(b, "calls.log"))
         os.environ["LANGUAGE"] = "fr"
         try:
             a = d.helper("nvidia-smi", ["-q", "-d", "TEMPERATURE"], path=b)
