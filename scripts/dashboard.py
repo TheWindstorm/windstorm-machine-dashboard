@@ -2314,6 +2314,81 @@ def mac_jobs(root, state, now):
     return Answer(VALUE, out, at=now)
 
 
+_TASK_WORDS = {"LogonTrigger": "at sign-in", "BootTrigger": "at start-up", "IdleTrigger": "when idle",
+               "EventTrigger": "on an event", "RegistrationTrigger": "when registered",
+               "SessionStateChangeTrigger": "on a session change"}
+_ISO_SPAN = r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?"  # an ISO 8601 span, as a task's repetition
+
+
+def _task_trigger_words(t):
+    """One trigger of a task in words; its other elements (an event's query among them) are never read."""
+    import re
+    kind = t.tag
+    if kind == "TimeTrigger":
+        span = re.fullmatch(_ISO_SPAN, (t.findtext("Repetition/Interval") or "").strip())
+        if span and any(span.groups()):
+            dd, hh, mm, ss = (int(x or 0) for x in span.groups())
+            return f"every {human_time(dd * 86400 + hh * 3600 + mm * 60 + ss)}"
+        return "repeating" if t.find("Repetition") is not None else "once"
+    if kind == "CalendarTrigger":
+        start = (t.findtext("StartBoundary") or "").strip()
+        at = f" at {start[11:16]}" if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d.*", start) else ""
+        for by, one, many, every in (("ScheduleByDay", "daily", "days", "DaysInterval"),
+                                     ("ScheduleByWeek", "weekly", "weeks", "WeeksInterval")):
+            if t.find(by) is not None:
+                n = (t.findtext(f"{by}/{every}") or "1").strip()
+                return (one if n in ("", "1") or not n.isdigit() else f"every {int(n)} {many}") + at
+        return "monthly" + at if t.find("ScheduleByMonth") is not None or \
+            t.find("ScheduleByMonthDayOfWeek") is not None else "on a calendar" + at
+    return _TASK_WORDS.get(kind, "on a trigger")
+
+
+def _task_job(data):
+    """G15.1, slice two: one scheduled task's definition (Windows' own XML of it), named as a job is on Linux and a
+    Mac: the task's name, its triggers in words, and the last part of the program's path in its first action that
+    starts one. The arguments, the folder it starts in, a component's data, the description and the author are never
+    kept: the parse drops them here. A task turned off, or with no trigger on, is no job on a schedule (None). A
+    definition that names a document type or entities, or is over the cap, is refused before the parse."""
+    import re
+    import xml.etree.ElementTree as ET
+    if len(data) > READ_CAP:
+        raise ValueError("over 1 MiB")
+    text = data.decode("utf-16") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else data.decode("utf-8")
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise ValueError("names a document type")
+    root = ET.fromstring(re.sub(r"\A\s*<\?xml[^>]*\?>", "", text))
+    for el in root.iter():
+        el.tag = el.tag.rsplit("}", 1)[-1]
+    if (root.findtext("Settings/Enabled") or "").strip() == "false":
+        return None
+    triggers = [t for t in root.findall("Triggers/*") if (t.findtext("Enabled") or "").strip() != "false"]
+    if not triggers:
+        return None
+    words = list(dict.fromkeys(_task_trigger_words(t) for t in triggers))
+    schedule = "; ".join(words[:3]) + (f"; and {len(words) - 3} more" if len(words) > 3 else "")
+    actions = root.findall("Actions/*")
+    execs = [a for a in actions if a.tag == "Exec"]
+    job = {"schedule": schedule, "program": None, "label": None, "as": None}
+    uri = (root.findtext("RegistrationInfo/URI") or "").strip()
+    if uri:
+        job["label"] = clean(uri)[:120]
+    who = root.find("Principals/Principal")
+    if who is not None:
+        job["as"] = (who.findtext("UserId") or who.findtext("GroupId") or "").strip() or None
+    if not execs:
+        job["why"] = "starts a Windows component, not a program" if actions else "starts nothing"
+    else:
+        command = (execs[0].findtext("Command") or "").strip().strip('"').strip()
+        program = re.split(r"[\\/]", command)[-1] if command else ""
+        if program:
+            job["program"] = clean(program)[:120]
+        else:
+            job["why"] = "the program could not be named"
+    if len(actions) > 1:
+        job["steps"] = len(actions)  # as a Linux line with more steps says how many (G5.2)
+    return job
+
+
 # ---------------------------------------------------------------- G2 The collector and its snapshot
 
 NAME = "windstorm-machine-dashboard"
