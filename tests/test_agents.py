@@ -24,7 +24,7 @@ FAKE_COPY = r'''
 import json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, "asked.log"), "a") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or not sys.stdin.isatty() and sys.stdin.read() == ""}) + "\n")
+    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or sys.stdin.read() == ""}) + "\n")
 if os.path.exists(os.path.join(here, "slow")):
     time.sleep(30)
 if os.path.exists(os.path.join(here, "fail")):

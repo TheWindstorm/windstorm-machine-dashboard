@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -31,6 +32,13 @@ def _hook(event, args):
 
 
 sys.addaudithook(_hook)
+
+
+def planted_units():
+    """The planted Linux machine's clock tick and page size. The collector asks os.sysconf for them, which
+    Windows' Python does not have (seen on GitHub's Windows runner: the processes read "could not be read");
+    here they are the planted machine's own, on every system."""
+    return mock.patch.object(os, "sysconf", {"SC_CLK_TCK": HZ, "SC_PAGE_SIZE": 4096}.__getitem__, create=True)
 
 
 class Planted(unittest.TestCase):
@@ -136,7 +144,7 @@ class NeverRead(Planted):
         self.assertEqual([g["program"] for g in a.value["mine"]], ["python3"])
         self.assertEqual([k.split(":")[0] for k in ticks], ["100"])
         for pid in ("900", "901", "902"):
-            opened = [p for p in OPENED if f"/proc/{pid}/" in p]
+            opened = [p for p in OPENED if f"/proc/{pid}/" in p.replace(os.sep, "/")]  # in this comparison alone
             self.assertEqual([os.path.basename(p) for p in opened], ["status"], pid)
 
     def test_G5_7_no_command_line_environment_or_open_file_is_ever_opened(self):
@@ -152,13 +160,16 @@ class Collector(Planted):
     def test_G5_4_the_collector_keeps_ticks_and_says_cpu_now_on_the_next_run(self):
         state = tempfile.mkdtemp()
         self.proc(os.getpid(), "python3", ME)  # a pid number only: the planted root is what is read
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path="", **PLANTED), "written")
+        with planted_units():
+            self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path="", **PLANTED), "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             burning = json.load(f)["panels"]["burning"]
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python3")
         with open(os.path.join(state, "counters.json"), encoding="utf-8") as f:
             self.assertEqual(len(json.load(f)["procs"]), 1)
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True, **PLANTED), "written")
+        with planted_units():
+            self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True, **PLANTED),
+                             "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["burning"]["processes"]["value"]["mine"][0]["cpu_now"], 0.0)
 

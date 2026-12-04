@@ -26,6 +26,14 @@ T0 = 1_800_000_000.0
 # number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
 PLANTED = {"platform": "linux", "uid": 4242}
 
+def planted_units(hz):
+    """The planted Linux machine's clock tick and page size. The collector asks os.sysconf for them, which
+    Windows' Python does not have (seen on GitHub's Windows runner: the processes read "could not be read");
+    here they are the planted machine's own, on every system."""
+    return unittest.mock.patch.object(os, "sysconf", {"SC_CLK_TCK": hz, "SC_PAGE_SIZE": 4096}.__getitem__,
+                                      create=True)
+
+
 def planted_show(*a, **k):
     """show runs the collector: on a planted machine the collector is handed the planted platform and user number."""
     real = d.collect
@@ -700,7 +708,9 @@ class Cost(unittest.TestCase):
     def test_G2_6_one_run_costs_under_a_second_of_cpu(self):
         for k, (force, word) in enumerate(((False, "written"), (True, "written"))):  # the first run, and one with readings kept
             t = time.process_time()
-            self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10 * k, force=force, **PLANTED), word)
+            with planted_units(self.HZ):
+                self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10 * k, force=force, **PLANTED),
+                                 word)
             cpu = time.process_time() - t
             self.assertLess(cpu, 1.0, f"run {k + 1}: {cpu:.3f} s of CPU")
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
