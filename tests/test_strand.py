@@ -1104,19 +1104,22 @@ class Strand(unittest.TestCase):
         machine's own tables fails its run; the same file without that line is green. The tables: /proc and /sys on
         Unix; on Windows a library that reads the machine, a function of kernel32 or advapi32 that is not the tool's
         own token, owner and folder work, and the registry. A library is refused at its load, so that one is caught
-        on every system."""
+        on every system: any but kernel32 and advapi32 by their bare names, by any name, by a path or by no name."""
         import run_all
-        head = ("import ctypes, os, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\n"
+        head = ("import os, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport ctypes\n"
                 "import finish\n\nclass T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
         tail = ("\n\ndef tearDownModule():\n    machine_guard.check()\n\n"
                 "if __name__ == '__main__':\n    finish.main()\n")
 
         def tried(line):
             return f"        try:\n            {line}\n        except Exception:\n            pass"
-        bodies = [("        self.assertTrue(True)", 0),
+        bodies = [("        self.assertTrue(True)", 0),  # ctypes imported after the guard: its own start is no reach
                   ("        subprocess.run(['nvidia-smi'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)", 1),
                   (tried("os.listdir(machine_guard.REAL_HOME)"), 1),
-                  (tried("ctypes.CDLL('iphlpapi')"), 1)]  # refused at its load, before the system is asked
+                  (tried("ctypes.CDLL('iphlpapi')"), 1),  # refused at its load, before the system is asked
+                  (tried("ctypes.CDLL('user32')"), 1),  # a library on no list: any load but the allowed two is a reach
+                  (tried("ctypes.CDLL(os.path.join(os.sep, 'elsewhere', 'kernel32.dll'))"), 1),  # a path, any name
+                  (tried("ctypes.CDLL(None)"), 1)]  # no name at all: this process's own symbols, a reach too
         if os.name == "nt":
             bodies += [(tried("subprocess.run(['schtasks.exe', '/query'], capture_output=True)"), 1),
                        (tried("ctypes.WinDLL('kernel32').OpenProcess"), 1),
@@ -1134,7 +1137,8 @@ class Strand(unittest.TestCase):
                     self.assertEqual(run_all.run_all(d, out=dn), want, body)
 
     def test_G14_3_every_library_the_windows_layer_loads_is_on_a_guard_list_and_its_folder_work_reads_nothing(self):
-        """Each library the tool's Windows layer loads is one the guard refuses (WINDOWS_TABLES) or keeps for the
+        """Each library the tool's Windows layer loads is named by the guard: one it refuses as a read of the
+        machine (WINDOWS_TABLES; any library off the allow list is refused) or one of the two it allows for the
         tool's own work (WINDOWS_OWN_LIBRARIES); the layer's start and its token and owner calls, all the folder
         work asks of it, look up only WINDOWS_OWN_WORK; and the folder work asks the layer for those two alone."""
         import machine_guard

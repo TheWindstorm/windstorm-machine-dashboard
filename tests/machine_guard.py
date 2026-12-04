@@ -15,17 +15,21 @@ starts:
    module's own stand-in; starting a child whose environment names this account's real home as HOME, or no HOME,
    or a PATH that leaves out the stand-ins or puts anything but a temporary folder before them (a child of that
    child would find this machine's own claude, tmux, sudo or gh first); and opening, listing or changing anything in the real home outside the
-   checkout, the temporary folder and Python's libraries; and the machine's own tables: /proc and /sys on Unix, and
-   on Windows a library that reads the machine (WINDOWS_TABLES, at its load), a function of kernel32 or advapi32
-   that is not the tool's own token, owner and folder work (WINDOWS_OWN_WORK, at its lookup), and the registry.
-   Each is stopped at that call (MachineReached) and counted.
+   checkout, the temporary folder and Python's libraries; and the machine's own tables: /proc and /sys on Unix; on
+   every system a ctypes load of any library but kernel32 and advapi32 by their bare names (WINDOWS_OWN_LIBRARIES),
+   by any other name, by a path or by no name; a function of those two that is not the tool's own token, owner and
+   folder work (WINDOWS_OWN_WORK, at its lookup); and the registry. Each is stopped at that call (MachineReached)
+   and counted. ctypes is imported here before the hook goes in, so its own start (on Unix it loads Python's own
+   process by no name, on Windows it looks up kernel32's GetLastError) is done before anything is watched.
    A test may bring its own stand-in, in a temporary folder of its own.
 
 4. The count fails the test in its own result, also when the test swallowed the error; and check(), called by each
    test file's tearDownModule, fails the run on any count from 2 or 3.
 
 What this cannot see: a read that only stats a path (os.stat, os.path.exists: Python raises no audit event for it),
-and what a child does by itself; parts 1 and 2 are for that.
+and what a child does by itself; parts 1 and 2 are for that. Windows' own system folders (the Windows folder,
+ProgramData, other people's profiles) are not fenced as /proc and /sys are: the tool reads none of them today, and a
+fence for them is left for later.
 
 Left off FORBIDDEN, with why: LEFT_OFF below, one reason per name; a test holds every program the tool and its
 hooks list to one of the two.
@@ -67,10 +71,12 @@ FORBIDDEN = frozenset({
     # Windows' own: its scheduler, services, registry, processes, network and permissions, and its shells
     "schtasks", "sc", "reg", "tasklist", "taskkill", "netsh", "wmic", "powershell", "pwsh", "winget", "choco",
     "runas", "icacls", "takeown", "bcdedit", "shutdown"})
-# Windows (G15.1, G15.2): the libraries the tool's Windows layer reads the machine by, refused at their load; and of
-# the two it also keeps for its own work, the functions that are that work alone (this process's token, a file's
-# owner, a handle's end), every other one refused at its lookup. The tool's layer looks each function up at its
-# first use, so a test that only checks a folder never touches a read of the machine.
+# Windows (G15.1, G15.2): an ALLOW list. A ctypes load of kernel32 or advapi32, by its bare name, is the only one
+# allowed; any other load, by any name, by a path or by no name, is refused at the load. Of those two, the functions
+# that are the tool's own work alone (this process's token, a file's owner, a handle's end) are allowed; every other
+# one is refused at its lookup. The tool's layer looks each function up at its first use, so a test that only checks
+# a folder never touches a read of the machine. WINDOWS_TABLES names, for the words, the libraries the tool's layer
+# reads the machine by; each is refused as any library off the allow list is.
 WINDOWS_TABLES = frozenset({"userenv", "ntdll", "iphlpapi", "ole32", "oleaut32", "pdh", "psapi", "powrprof",
                             "wtsapi32", "netapi32", "taskschd", "setupapi", "wbemuuid", "secur32"})
 WINDOWS_OWN_LIBRARIES = frozenset({"kernel32", "advapi32"})
@@ -313,9 +319,17 @@ def _hook(event, args):
             what = _child(args[0], args[1], args[2] if len(args) > 2 else None)
         elif event == "os.system":
             what = _child(None, str(args[0]), None)
-        elif event == "ctypes.dlopen":  # (name)
-            if args and _library(args[0]) in WINDOWS_TABLES:
-                what = f"loaded {_library(args[0])}, a library that reads this machine"
+        elif event == "ctypes.dlopen":  # (name): an allow list, the two by their bare names alone
+            name = args[0] if args else None
+            name = os.fsdecode(name) if isinstance(name, bytes) else name
+            lib = _library(name)
+            if not isinstance(name, str):
+                what = "loaded this process by no name, its own symbols"
+            elif any(c in name for c in "/\\:"):
+                what = f"loaded {lib} by a path"
+            elif lib not in WINDOWS_OWN_LIBRARIES:
+                what = f"loaded {lib}, " + ("a library that reads this machine" if lib in WINDOWS_TABLES
+                                            else "a library on no allowed list")
         elif event == "ctypes.dlsym":  # (library, function name)
             lib = _library(getattr(args[0], "_name", "")) if args else ""
             fn = args[1] if len(args) > 1 and isinstance(args[1], str) else ""
@@ -371,4 +385,8 @@ def check():
 
 
 if not OFF:
+    try:  # ctypes' own start, before the hook: on Unix it loads Python's own process, on Windows it looks up GetLastError
+        import ctypes  # noqa: F401
+    except ImportError:  # a Python built without ctypes loads no library by it
+        pass
     sys.addaudithook(_hook)
