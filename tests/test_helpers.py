@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -73,6 +74,9 @@ class Helpers(unittest.TestCase):
                                                              "nothing was started"), (name, args))
         self.assertEqual(self.calls(), [])
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed(self):
         seen = []
         real = d.subprocess.run

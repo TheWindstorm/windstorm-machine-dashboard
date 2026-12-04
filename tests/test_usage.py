@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -680,6 +681,9 @@ class Account(Planted):
             f.write(raw if raw is not None else json.dumps(doc))
         return path
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G7_1_a_planted_account_file_leaves_only_plan_and_start(self):
         self.account({"firstStartTime": "2026-03-01T12:00:00.000Z", "userID": MARK, "numStartups": 7,
                       "projects": {f"/home/me/{MARK}": {"history": [MARK]}},
@@ -726,6 +730,9 @@ class Account(Planted):
         self.assertEqual(a.kind, d.UNREADABLE)
         self.assertNotIn("not json", a.why)
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes(self):
         p = self.account({"oauthAccount": {"planDisplayName": "Pro"}})
         self.assertEqual(d.read_account(self.root, ME, self.state, T0).value["plan"]["value"], "Pro")

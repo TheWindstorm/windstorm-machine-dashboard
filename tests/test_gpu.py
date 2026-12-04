@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -63,6 +64,9 @@ class Gpus(unittest.TestCase):
         with open(self.calls) as f:
             return sum(1 for line in f if line.strip() == first)
 
+    @marks.not_on_windows_yet("D75",
+                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
+                              'own way')
     def test_G3_9_nvidia_gpus_from_the_drivers_own_tool_with_their_own_limits(self):
         self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
         a = d.read_gpus(self.root, self.state, T0, path=self.bin)
@@ -82,6 +86,9 @@ class Gpus(unittest.TestCase):
         self.assertEqual(d.gpu_band(dict(g1, temp_c=90.0)), ("hot", "its own"))
         self.assertEqual(d.gpu_band({"temp_c": 90.0}), (None, None))  # no limit named: no band of ours on a GPU
 
+    @marks.not_on_windows_yet("D75",
+                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
+                              'own way')
     def test_G3_9_the_limits_are_asked_at_most_hourly(self):
         self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
         for t in (T0, T0 + 60, T0 + 3599):
@@ -90,6 +97,9 @@ class Gpus(unittest.TestCase):
         d.read_gpus(self.root, self.state, T0 + 3600, path=self.bin)
         self.assertEqual(self.ncalls("-q"), 2)
 
+    @marks.not_on_windows_yet("D75",
+                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
+                              'own way')
     def test_G3_9_a_failing_tool_is_could_not_be_read_in_its_own_words(self):
         self.stand_in('echo "Failed to initialize NVML: Driver/library version mismatch"; exit 9')
         a = d.read_gpus(self.root, self.state, T0, path=self.bin)
@@ -100,6 +110,9 @@ class Gpus(unittest.TestCase):
         self.assertEqual((b.kind, b.value[0]["vendor"], b.value[0]["busy"]), (d.VALUE, "NVIDIA", None))
         self.assertEqual(b.why, "nvidia-smi exit 9")  # beside a GPU that answered, the kind alone (G5.11)
 
+    @marks.not_on_windows_yet("D75",
+                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
+                              'own way')
     def test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit(self):
         self.stand_in("sleep 5")
         a = d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=0.5)
@@ -140,6 +153,9 @@ class Gpus(unittest.TestCase):
             out["page"] = "\n".join(json.loads(r.stdout)["texts"])
         return out
 
+    @marks.not_on_windows_yet("D75",
+                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
+                              'own way')
     def test_G5_11_a_gpu_that_could_not_be_read_is_said_beside_the_ones_that_were(self):
         for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
                      ("mem_info_vram_total", "8589934592")):

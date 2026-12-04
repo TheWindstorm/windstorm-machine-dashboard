@@ -8,6 +8,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+marks.whole_file(marks.not_on_windows_yet("D75",
+                                          'jobs on a timer are read from crontab and systemd timers; on Windows they '
+                                          'come from the Task Scheduler'))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402

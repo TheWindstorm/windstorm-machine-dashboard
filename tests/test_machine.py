@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -114,6 +115,9 @@ class Memory(Planted):
 
 
 class Disks(Planted):
+    @marks.not_on_windows_yet("D75",
+                              "drives are measured by os.statvfs, which Windows' Python does not have; Windows' "
+                              "drives are read their own way")
     def test_G3_6_each_real_file_system_once_with_its_own_name(self):
         self.folder("/")
         self.folder("/media/My Disk")
@@ -130,6 +134,9 @@ class Disks(Planted):
         self.put("/proc/mounts", "proc /proc proc rw 0 0\n")
         self.assertEqual(d.read_filesystems(self.root).kind, d.NOT_PRESENT)
 
+    @marks.not_on_windows_yet("D75",
+                              "drives are measured by os.statvfs, which Windows' Python does not have; Windows' "
+                              "drives are read their own way")
     def test_G3_10_a_network_share_is_listed_and_never_measured(self):
         self.folder("/")
         self.put("/proc/mounts", "/dev/sda1 / ext4 rw 0 0\nserver:/home /mnt/home nfs4 rw 0 0\n"
