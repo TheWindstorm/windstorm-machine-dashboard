@@ -382,6 +382,13 @@ def running_checks(base):
               f"{v['others']['unread']} whose account could not be read; {len(ticks)} kept for CPU now")
         if not v["mine"]:
             faults.append("processes: none of this account's own (this check's own Python is one)")
+    lis = d.win_listening()
+    if lis.kind != d.VALUE:
+        faults.append(f"listening could not be read: {lis.why}")
+        print(f"listening: {lis.kind}: {lis.why}")
+    else:
+        print(f"listening: yours {[(r['port'], r['scope'], r['program']) for r in lis.value['mine']]}; "
+              f"{lis.value['others']} of other accounts; {lis.value['unread']} whose account could not be read")
     folder = os.path.join(base, f"windstorm-machine-dashboard-collect-{os.getpid()}")
     try:
         word = d.collect(folder=folder, path="")

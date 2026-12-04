@@ -129,7 +129,8 @@ function burning(b, sec, at) {
         $("td", "n", bytes(g.memory)), $("td", "n", ago(g.oldest_s || 0))); t.append(tr); }
     sec.append(t); if (v.mine_more) sec.append($("div", "sub", `${v.mine_more} more not listed`)); }, sec);
   answer(b, "listening", "Listening", v => { for (const r of v.mine || []) row(sec, String(r.port), r.scope,
-      r.program || r.why || ""); if (v.others) row(sec, "Others", `${v.others} of other accounts`); }, sec);
+      r.program || r.why || ""); if (v.others) row(sec, "Others", `${v.others} of other accounts`);
+    if (v.unread) row(sec, "Not read", `${v.unread} whose account could not be read`); }, sec);
   answer(b, "jobs", "Jobs", v => { for (const j of v.mine || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, yours`);
     for (const j of v.system || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, the system's`);
     if (v.others) row(sec, "Others", `${v.others} of other accounts`);

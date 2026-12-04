@@ -2131,6 +2131,65 @@ def win_processes(now, before=None, seconds=None):
     return Answer(VALUE, value, why=why), ticks
 
 
+def _text_scope(text):
+    """Loopback, all interfaces, or one address, from an address as text."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return "all interfaces" if ip.is_unspecified else "loopback" if ip.is_loopback else "one address"
+
+
+def win_listening():
+    """G15.1 (slice two), by the rule of G5.3: this account's own listening servers by port, scope and program name;
+    another account's counted, one per port, scope and account, and nothing else of them read (INV3). Whose a server
+    is reads in three answers: this account's, another account's, or could not be read (counted apart). The table
+    is Windows' own; a program is named from the process list's image name, never a path or a command line."""
+    try:
+        socks = _win().tcp_listeners()
+        me = _win().token()[0]
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"the listening table could not be read ({type(e).__name__})")
+    mine, others, unread, accounts = {}, set(), set(), {}
+    for addr, port, pid in socks:
+        scope = _text_scope(addr)
+        if scope is None:
+            continue
+        if pid not in accounts:
+            try:
+                accounts[pid] = _win().account(pid)
+            except ProcessLookupError:
+                accounts[pid] = False  # it ended between the table and the read: not counted
+            except OSError:
+                accounts[pid] = None
+        sid = accounts[pid]
+        if sid is False:
+            continue
+        if sid is None:
+            unread.add((port, scope, pid))
+        elif sid != me:
+            others.add((port, scope, sid))
+        else:
+            mine.setdefault((port, scope), pid)
+    names = {}
+    if mine:
+        try:
+            names = {p["pid"]: p["name"] for p in _win().process_list() if p.get("pid")}
+        except OSError:
+            names = None
+    rows = []
+    for (port, scope), pid in sorted(mine.items()):
+        name = (names or {}).get(pid)
+        r = {"port": port, "scope": scope, "program": clean(name) if name else None}
+        if r["program"] is None:
+            r["why"] = "program could not be named"
+        rows.append(r)
+    return Answer(VALUE, {"mine": rows, "others": len(others), "unread": len(unread)})
+
+
 def _saved_read(cache, now, every):
     saved = read_json(cache) if cache else None
     if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
@@ -2443,6 +2502,41 @@ class _Win:
             if not e.next:
                 return out
             at += e.next
+
+    def tcp_listeners(self):
+        """Every listening TCP socket, IPv4 and IPv6, as (local address as text, port, owning process number), from
+        GetExtendedTcpTable (its owner-pid listener table, 3): Windows' own list; no process is opened."""
+        import ipaddress
+        c = self.c
+        ip = c.WinDLL("iphlpapi")
+
+        class Row4(c.Structure):
+            _fields_ = [(k, c.c_uint32) for k in ("state", "local", "port", "remote", "rport", "pid")]
+
+        class Row6(c.Structure):
+            _fields_ = [("local", c.c_ubyte * 16), ("scope", c.c_uint32), ("port", c.c_uint32),
+                        ("remote", c.c_ubyte * 16), ("rscope", c.c_uint32), ("rport", c.c_uint32),
+                        ("state", c.c_uint32), ("pid", c.c_uint32)]
+        out = []
+        for family, row in ((2, Row4), (23, Row6)):  # AF_INET, AF_INET6
+            size = c.c_uint32(0)
+            err = ip.GetExtendedTcpTable(None, c.byref(size), False, family, 3, 0)
+            for _ in range(8):  # the table grows between the asking and the answer: ask again with room to spare
+                buf = c.create_string_buffer(size.value + 4096)
+                size = c.c_uint32(len(buf))
+                err = ip.GetExtendedTcpTable(buf, c.byref(size), False, family, 3, 0)
+                if err != 122:  # ERROR_INSUFFICIENT_BUFFER
+                    break
+            if err:
+                raise self._error(err)
+            n = c.c_uint32.from_buffer(buf).value
+            for r in (row * n).from_buffer(buf, 4):
+                v = r.port & 0xFFFF  # the port in network order in the low two bytes
+                port = ((v & 0xFF) << 8) | (v >> 8)
+                addr = ipaddress.IPv4Address(r.local.to_bytes(4, "little")) if family == 2 else \
+                    ipaddress.IPv6Address(bytes(r.local))
+                out.append((str(addr), port, r.pid))
+        return out
 
     def account(self, pid):
         """The account SID of a process, from its token, the process opened for limited query alone;
@@ -3070,9 +3164,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
         if IS_WINDOWS:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
-            listening, jobs, agents, usage, account = (Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for what in (
-                "listening servers", "scheduled jobs", "Claude Code sessions", "Claude Code's usage figures",
-                "the account's figures"))
+            listening = fenced(win_listening)
+            jobs, agents, usage, account = (Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for what in (
+                "scheduled jobs", "Claude Code sessions", "Claude Code's usage figures", "the account's figures"))
         else:
             if mac:  # G5.9, G5.10
                 listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
@@ -4298,6 +4392,8 @@ def _burning(b, dr, size, now):
                                   for r in mine], none="none of yours")
             if lis["value"].get("others"):
                 dr.add("", [f"{lis['value']['others']} of other accounts"])
+            if lis["value"].get("unread"):  # G15.1: the third answer, said apart
+                dr.add("", [f"{lis['value']['unread']} whose account could not be read"])
         else:
             scopes = {}
             for r in mine:
@@ -4305,6 +4401,8 @@ def _burning(b, dr, size, now):
             items = [f"{len(mine)} of yours"] + [f"{n} {s}" for s, n in sorted(scopes.items())]
             if lis["value"].get("others"):
                 items.append(f"{lis['value']['others']} of other accounts")
+            if lis["value"].get("unread"):
+                items.append(f"{lis['value']['unread']} whose account could not be read")
             dr.add("Listening", items)
     elif lis and lis["answer"] == UNREADABLE:
         dr.add("Listening", [_said(lis, full, "listening servers")])

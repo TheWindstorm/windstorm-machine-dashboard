@@ -77,6 +77,9 @@ class World(Machine):
             raise self.procs
         return [dict(p) for p in self.procs]
 
+    def tcp_listeners(self):
+        return []
+
     def account(self, pid):
         got = self.accounts.get(pid, ProcessLookupError(pid))
         if isinstance(got, BaseException):
@@ -174,7 +177,8 @@ class Collect(unittest.TestCase):
         burning = snap["panels"]["burning"]
         self.assertEqual(burning["processes"]["answer"], d.VALUE)
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python.exe")
-        for row in (burning["listening"], burning["jobs"], snap["panels"]["agents"]["claude_code"],
+        self.assertEqual(burning["listening"]["answer"], d.VALUE)  # read on Windows since slice two's listening
+        for row in (burning["jobs"], snap["panels"]["agents"]["claude_code"],
                     snap["panels"]["fuel"]["claude_code"], snap["panels"]["fuel"]["account"]):
             self.assertEqual(row["answer"], d.NOT_PRESENT, row)
             self.assertIn("not read on Windows by this build yet", row["why"])
