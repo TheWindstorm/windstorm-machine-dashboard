@@ -159,7 +159,8 @@ def main():
     # each check apart: one that stops is a fault with its words, and the next still runs
     for name, check in (("the tool's own lock and names", lambda: tool_checks(base)),
                         ("D86, a refusal by an access entry", lambda: refusal_checks(base, user, elevated)),
-                        ("D75, the machine's own rows", machine_checks)):
+                        ("D75, the machine's own rows", machine_checks),
+                        ("D75, what is running and a whole collect", lambda: running_checks(base))):
         try:
             faults += check()
         except Exception as e:  # noqa: BLE001  a check that stops is said, never an absence
@@ -357,6 +358,54 @@ def machine_checks():
         print(f"machine row {k}: {a.kind}: {a.value if a.kind == d.VALUE else a.why}")
         if a.kind == d.UNREADABLE:
             faults.append(f"machine row {k} could not be read: {a.why}")
+    return faults
+
+
+def running_checks(base):
+    """G15.1 (slice two) on this Windows: what is running, by the tool's own reader, printed by its counts and its
+    first program names; then one whole collect into a folder of this check's own, which must say written and hold a
+    snapshot whose processes row is read; the folder taken away after, file by file. A row that could not be read is
+    a fault."""
+    import json
+    import time
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+    import dashboard as d
+    faults = []
+    a, ticks = d.win_processes(time.time())
+    if a.kind != d.VALUE:
+        faults.append(f"processes could not be read: {a.why}")
+        print(f"processes: {a.kind}: {a.why}")
+    else:
+        v = a.value
+        print(f"processes: {v['total']} running; yours in {len(v['mine']) + v['mine_more']} programs, the first "
+              f"{[g['program'] for g in v['mine'][:3]]}; {v['others']['accounts']} other accounts; "
+              f"{v['others']['unread']} whose account could not be read; {len(ticks)} kept for CPU now")
+        if not v["mine"]:
+            faults.append("processes: none of this account's own (this check's own Python is one)")
+    folder = os.path.join(base, f"windstorm-machine-dashboard-collect-{os.getpid()}")
+    try:
+        word = d.collect(folder=folder, path="")
+        print(f"collect: {d.collect_said(word, folder)}")
+        if word != "written":
+            faults.append(f"a whole collect on Windows said {word!r}")
+        else:
+            with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
+                snap = json.load(f)
+            b = snap["panels"]["burning"]
+            print("the snapshot: " + "; ".join(f"{k} {r['answer']}" for k, r in (
+                ("processes", b["processes"]), ("listening", b["listening"]), ("jobs", b["jobs"]),
+                ("agents", snap["panels"]["agents"]["claude_code"]))))
+            if b["processes"]["answer"] != d.VALUE:
+                faults.append(f"the snapshot's processes row: {b['processes']['answer']}")
+    finally:
+        if os.path.isdir(folder):
+            for w, ds, fs in os.walk(folder, topdown=False):
+                for name in fs:
+                    os.remove(os.path.join(w, name))
+                for name in ds:
+                    os.rmdir(os.path.join(w, name))
+            os.rmdir(folder)
+    print(f"removed: {'no, still there: ' + folder if os.path.exists(folder) else 'yes'}")
     return faults
 
 

@@ -984,6 +984,12 @@ def collect_heat(root, folder, now, rows, platform=None, path=None):
             heat[k] = Answer(NOT_PRESENT, why="not read on a Mac in 0.1.0")
         rows.pop("throttling", None)
         return heat
+    if IS_WINDOWS:  # G15.1: heat is not read on Windows yet, and no read of Linux's runs there
+        heat = {k: Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for k, what in (
+            ("temperatures", "temperatures"), ("drives", "drive temperatures"), ("zones", "thermal zones"),
+            ("fans", "fans"))}
+        heat["throttling"] = rows.pop("throttling")
+        return heat
     return {"temperatures": fenced(read_temperatures, root), "drives": fenced(read_drive_temperatures, root, folder, now),
             "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
 
@@ -2061,6 +2067,70 @@ def mac_processes(root, uid, now, before=None, seconds=None, said=None):
     return Answer(VALUE, value, why=why), ticks
 
 
+FILETIME_EPOCH = 11644473600  # seconds from 1601, Windows' FILETIME start, to 1970
+WIN_NOT_YET = "not read on Windows by this build yet"
+
+
+def win_processes(now, before=None, seconds=None):
+    """G15.1 (slice two): what is running on Windows, grouped as on Linux and a Mac, from the Windows layer's process
+    list: each process's program name (Windows' own image name, never a path), start, CPU time and working set; never
+    its command line, environment or memory (the maintainer's ruling of 2026-12-04). Whose it is reads in three
+    answers: this account's; another account's, counted by program name and nothing else of it read (INV3); or could
+    not be read, counted apart. A terminal, a starter and defunct processes are not things Windows keeps as Linux
+    does: said by None, never 0. Returns (Answer, ticks to keep for the next run)."""
+    try:
+        listed = _win().process_list()
+        me = _win().token()[0]
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"the process list could not be read ({type(e).__name__})"), {}
+    groups, others, accounts, unread, total, ticks = {}, {}, set(), 0, 0, {}
+    rate_ok = before is not None and seconds is not None and seconds >= MIN_WINDOW
+    for p in listed:
+        name = p.get("name")
+        if not p.get("pid") or not name:
+            continue  # the idle count (number 0) is no process
+        prog = clean(name)
+        try:
+            sid = _win().account(p["pid"])
+        except ProcessLookupError:
+            continue  # it ended between the list and the read
+        except OSError:
+            sid = None
+        total += 1
+        if sid != me:
+            others[prog] = others.get(prog, 0) + 1
+            if sid is None:
+                unread += 1
+            else:
+                accounts.add(sid)
+            continue
+        cpu = p["cpu"] / 10_000_000
+        age = max(0.0, now - (p["created"] / 10_000_000 - FILETIME_EPOCH))
+        key = f"{p['pid']}:{p['created']}"
+        ticks[key] = [round(cpu * 100)]
+        g = groups.setdefault(prog, {"program": prog, "count": 0, "cpu_now": 0.0 if rate_ok else None,
+                                     "cpu_since_start": 0.0, "memory": 0, "oldest_s": 0.0, "with_terminal": None,
+                                     "started_by": None, "long_with_no_terminal": None, "left_by_starter": None})
+        g["count"] += 1
+        g["memory"] += p["memory"]
+        g["oldest_s"] = max(g["oldest_s"], round(age, 1))
+        g["cpu_since_start"] += cpu / age * 100.0 if age > 0 else 0.0
+        if rate_ok and key in before:
+            g["cpu_now"] += max(0, cpu * 100 - before[key][0]) / 100 / seconds * 100.0
+    if not total:
+        return Answer(UNREADABLE, why="Windows listed no process"), {}
+    mine = sorted(groups.values(), key=lambda g: (-(g["cpu_now"] or 0), -g["cpu_since_start"], -g["memory"], g["program"]))
+    for g in mine:
+        g["cpu_since_start"] = round(g["cpu_since_start"], 1)
+        if g["cpu_now"] is not None:
+            g["cpu_now"] = round(g["cpu_now"], 1)
+    value = {"total": total, "zombies": None, "mine": mine[:TOP_PROGRAMS], "mine_more": max(0, len(mine) - TOP_PROGRAMS),
+             "others": {"accounts": len(accounts), "by_program": dict(sorted(others.items(), key=lambda kv: (-kv[1], kv[0]))),
+                        "unread": unread}}
+    why = "" if rate_ok else "CPU now needs two readings at least three seconds apart"
+    return Answer(VALUE, value, why=why), ticks
+
+
 def _saved_read(cache, now, every):
     saved = read_json(cache) if cache else None
     if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
@@ -2335,6 +2405,60 @@ class _Win:
             if not self.k32.QueryFullProcessImageNameW(h, 0, buf, c.byref(size)):
                 raise self._error()
             return sid, buf.value
+        finally:
+            self.k32.CloseHandle(h)
+
+    # G15.1 (slice two): what is running, by program name and times alone
+    def process_list(self):
+        """Every process as Windows lists it, from NtQuerySystemInformation (its process class, 5): each one's number,
+        image name (Windows' own short name, never a path), start (FILETIME), CPU time (user and kernel, in 100 ns)
+        and working set. Nothing more is taken from the list: never a command line, an environment or memory."""
+        c = self.c
+
+        class Entry(c.Structure):
+            _fields_ = [("next", c.c_uint32), ("threads", c.c_uint32), ("private_ws", c.c_int64),
+                        ("hard_faults", c.c_uint32), ("threads_high", c.c_uint32), ("cycles", c.c_uint64),
+                        ("created", c.c_int64), ("user", c.c_int64), ("kernel", c.c_int64),
+                        ("name_len", c.c_uint16), ("name_max", c.c_uint16), ("name", c.c_void_p),
+                        ("priority", c.c_int32), ("pid", c.c_void_p), ("parent", c.c_void_p),
+                        ("handles", c.c_uint32), ("session", c.c_uint32), ("key", c.c_void_p),
+                        ("peak_vm", c.c_size_t), ("vm", c.c_size_t), ("faults", c.c_uint32),
+                        ("peak_ws", c.c_size_t), ("ws", c.c_size_t)]
+        query = c.WinDLL("ntdll").NtQuerySystemInformation
+        size = 1 << 20
+        for _ in range(8):  # the list grows between the asking and the answer: ask again with room to spare
+            buf = c.create_string_buffer(size)
+            got = c.c_uint32()
+            status = query(5, buf, size, c.byref(got)) & 0xFFFFFFFF
+            if status != 0xC0000004:  # STATUS_INFO_LENGTH_MISMATCH
+                break
+            size = max(size * 2, got.value + (1 << 16))
+        if status:
+            raise OSError(errno.EIO, f"NtQuerySystemInformation: status {status:#x}")
+        out, at = [], 0
+        while True:
+            e = Entry.from_buffer(buf, at)
+            out.append({"pid": e.pid or 0, "name": c.wstring_at(e.name, e.name_len // 2) if e.name else "",
+                        "created": e.created, "cpu": e.user + e.kernel, "memory": e.ws})
+            if not e.next:
+                return out
+            at += e.next
+
+    def account(self, pid):
+        """The account SID of a process, from its token, the process opened for limited query alone;
+        ProcessLookupError where there is none of that number, PermissionError where this account may not look."""
+        h = self.k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            code = self.c.get_last_error()
+            if code == 87:  # ERROR_INVALID_PARAMETER: no process has that number
+                raise ProcessLookupError(pid)
+            raise self._error(code)
+        try:
+            t = self._open_token(h)
+            try:
+                return self._token_sid(t, 1)
+            finally:
+                self.k32.CloseHandle(t)
         finally:
             self.k32.CloseHandle(h)
 
@@ -2934,7 +3058,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         procs_before = procs_before if isinstance(procs_before, dict) else None
         ps_said = fenced(mac_ask, root, "ps") if mac else None  # G5.8, G6.4: one start of ps for Burning and Agents
         try:
-            if mac:
+            if IS_WINDOWS:  # G15.1: by the Windows layer; no user number on Windows
+                procs, procs_ticks = win_processes(now, procs_before, window)
+            elif mac:
                 procs, procs_ticks = mac_processes(root, os.getuid(), now, procs_before, window, ps_said)
             else:
                 procs, procs_ticks = read_processes(root, os.getuid(), procs_before, window,
@@ -2943,16 +3069,22 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             procs, procs_ticks = Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})"), {}
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
-        if mac:  # G5.9, G5.10
-            listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
+        if IS_WINDOWS:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
+            listening, jobs, agents, usage, account = (Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for what in (
+                "listening servers", "scheduled jobs", "Claude Code sessions", "Claude Code's usage figures",
+                "the account's figures"))
         else:
-            listening = fenced(read_listening, root, os.getuid(), folder, now)
-            jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
-        agents = fenced(read_agents, root, os.getuid(), folder, now, path, ps_said)
-        running = [x["session_id"] for x in agents.value.get("sessions", [])
-                   if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
-            if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
-        usage = fenced(read_usage, root, os.getuid(), folder, now, running)
+            if mac:  # G5.9, G5.10
+                listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
+            else:
+                listening = fenced(read_listening, root, os.getuid(), folder, now)
+                jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
+            agents = fenced(read_agents, root, os.getuid(), folder, now, path, ps_said)
+            running = [x["session_id"] for x in agents.value.get("sessions", [])
+                       if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
+                if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
+            usage = fenced(read_usage, root, os.getuid(), folder, now, running)
+            account = fenced(read_account, root, os.getuid(), folder, now)
         try:
             heat = collect_heat(root, folder, now, rows, platform, path)
         except Exception as e:  # noqa: BLE001  G2.9: the panel's failure is its row's answer, never the run's end
@@ -2965,7 +3097,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                                        "jobs": jobs.as_dict()},
                            "agents": {"claude_code": agents.as_dict()},
                            "fuel": {"claude_code": usage.as_dict(),
-                                    "account": fenced(read_account, root, os.getuid(), folder, now).as_dict()}}}
+                                    "account": account.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         try:
@@ -4133,7 +4265,10 @@ def _burning(b, dr, size, now):
         if v.get("zombies"):
             items.append(f"{v['zombies']} defunct")
         if oth.get("accounts"):
-            items.append(f"{sum(oth.get('by_program', {}).values())} processes of {oth['accounts']} other accounts")
+            items.append(f"{sum(oth.get('by_program', {}).values()) - (oth.get('unread') or 0)} processes of "
+                         f"{oth['accounts']} other accounts")
+        if oth.get("unread"):  # G15.1: the third answer, never folded into another account's
+            items.append(f"{oth['unread']} processes whose account could not be read")
         dr.add("Burning", items)
         groups = v.get("mine", [])
         for g in groups if full else groups[:5]:
