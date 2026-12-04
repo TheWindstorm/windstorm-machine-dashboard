@@ -1,6 +1,5 @@
 """G3.9: GPUs, from nvidia-smi (a stand-in of the test's own, never this machine's) and from the kernel's files."""
 import os
-import stat
 import sys
 import tempfile
 import unittest
@@ -8,6 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import standin  # noqa: E402  G1.7: one program of a test's own, on every system
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -45,12 +45,14 @@ class Gpus(unittest.TestCase):
     def stand_in(self, body):
         """An nvidia-smi of the test's own, in the test's own folder: it logs its arguments and answers as told."""
         for name, text in (("query.txt", QUERY), ("limits.txt", LIMITS)):
-            with open(os.path.join(self.bin, name), "w", encoding="utf-8") as f:
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8", newline="") as f:
                 f.write(text)
-        p = os.path.join(self.bin, "nvidia-smi")
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(f'#!/bin/sh\necho "$1" >> "{self.calls}"\n{body}\n')
-        os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+        standin.program(self.bin, "nvidia-smi", body, self.calls)
+
+    def answers(self):
+        """A body that says the limits to -q and the query to the rest."""
+        limits, query = os.path.join(self.bin, "limits.txt"), os.path.join(self.bin, "query.txt")
+        return f"with open({limits!r} if argv[:1] == ['-q'] else {query!r}, 'rb') as f:\n    say(f.read())"
 
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
@@ -59,16 +61,10 @@ class Gpus(unittest.TestCase):
             f.write(text)
 
     def ncalls(self, first):
-        if not os.path.exists(self.calls):
-            return 0
-        with open(self.calls, encoding="utf-8") as f:
-            return sum(1 for line in f if line.strip() == first)
+        return sum(1 for c in standin.calls(self.calls) if c["argv"][:1] == [first])
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G3_9_nvidia_gpus_from_the_drivers_own_tool_with_their_own_limits(self):
-        self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
+        self.stand_in(self.answers())
         a = d.read_gpus(self.root, self.state, T0, path=self.bin)
         self.assertEqual(a.kind, d.VALUE)
         g0, g1 = a.value
@@ -86,22 +82,16 @@ class Gpus(unittest.TestCase):
         self.assertEqual(d.gpu_band(dict(g1, temp_c=90.0)), ("hot", "its own"))
         self.assertEqual(d.gpu_band({"temp_c": 90.0}), (None, None))  # no limit named: no band of ours on a GPU
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G3_9_the_limits_are_asked_at_most_hourly(self):
-        self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
+        self.stand_in(self.answers())
         for t in (T0, T0 + 60, T0 + 3599):
             d.read_gpus(self.root, self.state, t, path=self.bin)
         self.assertEqual(self.ncalls("-q"), 1)
         d.read_gpus(self.root, self.state, T0 + 3600, path=self.bin)
         self.assertEqual(self.ncalls("-q"), 2)
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G3_9_a_failing_tool_is_could_not_be_read_in_its_own_words(self):
-        self.stand_in('echo "Failed to initialize NVML: Driver/library version mismatch"; exit 9')
+        self.stand_in('say("Failed to initialize NVML: Driver/library version mismatch\\n"); sys.exit(9)')
         a = d.read_gpus(self.root, self.state, T0, path=self.bin)
         self.assertEqual(a.kind, d.UNREADABLE)
         self.assertEqual(a.why, "nvidia-smi exit 9: Failed to initialize NVML: Driver/library version mismatch")
@@ -111,10 +101,10 @@ class Gpus(unittest.TestCase):
         self.assertEqual(b.why, "nvidia-smi exit 9")  # beside a GPU that answered, the kind alone (G5.11)
 
     @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
+                              "on Windows a helper that is a launcher (a .cmd) starting a child is not yet stopped at "
+                              "its time limit: the tool waits on output its child still holds")
     def test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit(self):
-        self.stand_in("sleep 5")
+        self.stand_in("time.sleep(5)")
         a = d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=0.5)
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
 
@@ -153,15 +143,12 @@ class Gpus(unittest.TestCase):
             out["page"] = "\n".join(json.loads(r.stdout)["texts"])
         return out
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G5_11_a_gpu_that_could_not_be_read_is_said_beside_the_ones_that_were(self):
         for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
                      ("mem_info_vram_total", "8589934592")):
             self.put(f"/sys/class/drm/card1/device/{k}", v + "\n")
         self.put("/sys/class/drm/card0/device/vendor", "0x10de\n")  # an NVIDIA card the kernel sees
-        cases = {"fails": ('echo "Failed to initialize NVML: Planted words"; exit 9', "nvidia-smi exit 9"),
+        cases = {"fails": ('say("Failed to initialize NVML: Planted words\\n"); sys.exit(9)', "nvidia-smi exit 9"),
                  "absent": (None, "an NVIDIA GPU, and no nvidia-smi to read it")}
         for case, (body, kind) in cases.items():
             with self.subTest(case=case):

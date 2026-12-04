@@ -1,7 +1,6 @@
 """G1.7: a helper is only ever started with an argument list written in the tool, its standard input closed."""
 import ast
 import os
-import stat
 import subprocess
 import sys
 import tempfile
@@ -9,7 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
-import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import standin  # noqa: E402  G1.7: one program of a test's own, on every system
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -29,19 +28,12 @@ class Helpers(unittest.TestCase):
     def setUp(self):
         self.bin = tempfile.mkdtemp()
         self.log = os.path.join(self.bin, "calls.log")
-        for name in PINNED:
-            p = os.path.join(self.bin, name)
-            # each stand-in logs its arguments, and whether anything came on its input
-            with open(p, "w", encoding="utf-8") as f:
-                f.write(f'#!/bin/sh\nif read -r x; then in=data; else in=closed; fi\n'
-                        f'echo "{name} $# $* stdin:$in" >> "{self.log}"\n')
-            os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+        for name in PINNED:  # each stand-in logs its arguments, and whether anything came on its input
+            standin.program(self.bin, name, "", self.log)
 
     def calls(self):
-        if not os.path.exists(self.log):
-            return []
-        with open(self.log, encoding="utf-8") as f:
-            return f.read().splitlines()
+        return [f"{c['name']} {len(c['argv'])} {' '.join(c['argv'])} stdin:{'closed' if c['stdin_closed'] else 'data'}"
+                for c in standin.calls(self.log)]
 
     def test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one(self):
         self.assertEqual({k: set(v) for k, v in d.HELPER_LISTS.items()}, PINNED)
@@ -75,8 +67,6 @@ class Helpers(unittest.TestCase):
                                                              "nothing was started"), (name, args))
         self.assertEqual(self.calls(), [])
 
-    @marks.not_on_windows_yet("D75", "the helpers' stand-ins here are POSIX shell scripts, which Windows does not "
-                              "start; a Windows stand-in comes with the GPU's reads")
     def test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed(self):
         seen = []
         real = d.subprocess.run
@@ -86,7 +76,7 @@ class Helpers(unittest.TestCase):
             return real(argv, **kw)
         try:
             d.subprocess.run = run
-            d.read_jobs(tempfile.mkdtemp(), os.getuid(), path=self.bin)
+            d.read_jobs(tempfile.mkdtemp(), 4242, path=self.bin)  # a planted user number: crontab is asked as on Linux
             d.read_gpus(tempfile.mkdtemp(), tempfile.mkdtemp(), 1_800_000_000.0, path=self.bin)
         finally:
             d.subprocess.run = real
