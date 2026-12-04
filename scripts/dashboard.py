@@ -1729,7 +1729,7 @@ def _passwd_entry(root, uid):
 
 def _home(root, uid, state=None):
     """(the person's home, why not): on Windows, where no account has a user number (uid None, as collect asks there),
-    Windows' own answer (win_home: the token's profile folder, held to be the person's own, never USERPROFILE);
+    Windows' own answer (win_home: the token's profile folder, never USERPROFILE);
     with a user number, the account database's under the root, as on Linux (a test's planted machine, on any
     system)."""
     if IS_WINDOWS and uid is None:
@@ -2971,22 +2971,15 @@ def _mine(path):
 
 def win_home(folder=None):
     """G15.1 (slice two): the person's home on Windows, for the reads of Claude Code's own files: Windows' own answer,
-    the profile folder of this process's own token, never an environment variable, which anyone may set; held to be
-    the person's own as the state folder is (G15.2). Three answers: the person's own (the folder); not theirs, or
-    could not be read (said, and nothing in it read). A USERPROFILE naming another folder is said in the tool's log,
-    without either path, and never followed (the maintainer's ruling of 2026-12-04)."""
+    the profile folder of this process's own token, never an environment variable, which anyone may set. It is the
+    system's own answer, as the account database's home is on Unix, so no owner test is made on the folder itself;
+    the files in it are read as on Unix, nothing more (the maintainer's rulings of 2026-12-04). Two answers: the
+    folder, or could not be found (said, and nothing read). A USERPROFILE naming another folder is said in the
+    tool's log, without either path, and never followed."""
     try:
         home = _win().profile()
     except OSError as e:
         return Answer(UNREADABLE, why=f"this account's profile folder could not be found ({type(e).__name__})")
-    try:
-        own = _mine(home)
-    except OSError as e:
-        return Answer(UNREADABLE, why="this account's profile folder was found, but whose it is could not be read "
-                                      f"({type(e).__name__}); nothing in it was read")
-    if not own:
-        return Answer(UNREADABLE, why="the profile folder Windows names is not this account's own; nothing in it "
-                                      "was read")
     told = os.environ.get("USERPROFILE")
     if told and folder and os.path.normcase(os.path.normpath(told)) != os.path.normcase(os.path.normpath(home)):
         log(folder, "USERPROFILE names another folder than Windows' own profile of this account; Windows' own is "

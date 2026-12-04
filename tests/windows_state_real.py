@@ -400,21 +400,22 @@ def running_checks(base):
               f"{v['others']} of other accounts; {v['tasks_unread']} whose account could not be read")
     home = d.win_home()
     if home.kind != d.VALUE:
-        faults.append(f"the home could not be read: {home.why}")
+        faults.append(f"the home could not be found: {home.why}")
         print(f"home: {home.kind}: {home.why}")
-        try:  # whose the profile folder is, by a well-known name only: never another account's SID
+    else:  # no path printed: whether USERPROFILE names the same folder as Windows' answer
+        told = os.environ.get("USERPROFILE") or ""
+        print(f"home: Windows' profile folder of this token; USERPROFILE names the same: "
+              f"{os.path.normcase(os.path.normpath(told)) == os.path.normcase(os.path.normpath(home.value))}")
+        try:  # whose the profile folder is, a seen fact only (no owner test is made on the home), by a well-known
+            # name only: never another account's SID
             user, made_as = d._win().token()
-            sid = d._win().owner(d._win().profile())
+            sid = d._win().owner(home.value)
             names = {user: "this account", "S-1-5-18": "SYSTEM", "S-1-5-32-544": "the administrators",
                      "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464": "TrustedInstaller"}
             print(f"home: the profile folder's owner: {names.get(sid, 'another account')}; this run gives what it "
                   f"makes to {names.get(made_as, 'another account')}")
         except OSError as e:
             print(f"home: the profile folder's owner could not be read ({type(e).__name__})")
-    else:  # no path printed: whether Windows' answer is this account's own, and whether USERPROFILE names the same
-        told = os.environ.get("USERPROFILE") or ""
-        print(f"home: Windows' profile folder of this token, this account's own; USERPROFILE names the same: "
-              f"{os.path.normcase(os.path.normpath(told)) == os.path.normcase(os.path.normpath(home.value))}")
     folder = os.path.join(base, f"windstorm-machine-dashboard-collect-{os.getpid()}")
     try:
         word = d.collect(folder=folder, path="")
@@ -431,6 +432,10 @@ def running_checks(base):
                 ("account", snap["panels"]["fuel"]["account"]))))
             if b["processes"]["answer"] != d.VALUE:
                 faults.append(f"the snapshot's processes row: {b['processes']['answer']}")
+            for name, row in (("usage", snap["panels"]["fuel"]["claude_code"]),
+                              ("account", snap["panels"]["fuel"]["account"])):
+                if row["answer"] == d.UNREADABLE:  # read: a value, or not present where Claude Code is not there
+                    faults.append(f"the snapshot's {name} row could not be read")
     finally:
         if os.path.isdir(folder):
             for w, ds, fs in os.walk(folder, topdown=False):

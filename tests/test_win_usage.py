@@ -1,7 +1,7 @@
 """G15.1 (D75), slice two: Claude Code's usage figures and account file on Windows (G7). The same files under the
 person's home, read by the same readers as on Linux and a Mac; only the home is found Windows' way (win_home): the
-profile folder of this process's own token, held to be the person's own, never USERPROFILE (the maintainer's ruling
-of 2026-12-04). What Claude Code keeps on Windows is not claimed as seen until it is.
+profile folder of this process's own token, never USERPROFILE, with no owner test on the folder itself, as on Unix
+(the maintainer's rulings of 2026-12-04). What Claude Code keeps on Windows is not claimed as seen until it is.
 
 Windows' answers come through a stand-in for the layer."""
 import json
@@ -18,7 +18,7 @@ import machine_guard  # noqa: E402,F401  first, so no test here reaches this mac
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 from test_usage import MARK, T0, assistant, user  # noqa: E402
-from test_win_home import OTHER, Profile  # noqa: E402
+from test_win_home import SYSTEM, Profile  # noqa: E402
 
 UID = 4242
 ACCOUNT = {"firstStartTime": "2026-03-01T12:00:00.000Z", "userID": MARK,
@@ -93,11 +93,12 @@ class SameReaders(unittest.TestCase):
         self.assertEqual(win.value["plan"]["value"], "Max")  # never Elsewhere
         self.assertNotIn(MARK, json.dumps(win.as_dict()))
 
-    def test_G15_1_a_profile_folder_not_the_persons_own_is_not_read_for_usage_or_the_account(self):
-        for read in (d.read_usage, d.read_account):
-            a = self.windows(read, Profile(self.home, owners={self.home: OTHER}))
-            self.assertEqual(a.kind, d.UNREADABLE, read.__name__)
-            self.assertIn("is not this account's own", a.why, read.__name__)
+    def test_G15_1_a_profile_folder_the_system_owns_is_read_for_usage_and_the_account_as_on_unix(self):
+        for read in (d.read_usage, d.read_account):  # the hosted runner's profile folder is SYSTEM's
+            linux = self.linux(read)
+            a = self.windows(read, Profile(self.home, owners={self.home: SYSTEM}))
+            self.assertEqual(a.kind, d.VALUE, read.__name__)
+            self.assertEqual(unstamped(a.as_dict()), unstamped(linux.as_dict()), read.__name__)
 
 
 if __name__ == "__main__":
