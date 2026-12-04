@@ -17,12 +17,21 @@ import time
 # and what it runs on, makes nothing and ends. The whole file is kept readable by Python 3.6's grammar, so an older
 # Python reaches these words and not a SyntaxError (tests/test_floor.py).
 if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
+    if os.name == "nt" and hasattr(sys.stdout, "reconfigure"):  # G15.3: the floor's words name a path, in UTF-8
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
                      "The Python running it is %s (%s).\nNothing was made or changed.\n"
                      "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
                      "newer. The system's own python3 is never to be replaced for it.\n"
                      % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
     sys.exit(7)
+
+# G15.3: on Windows Python writes a pipe in the code page, which has no room for most names; past the floor, what the
+# tool prints there is UTF-8 whatever the code page.
+if __name__ == "__main__" and os.name == "nt":
+    for _stream in (sys.stdout, sys.stderr):
+        if _stream is not None:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
 
 try:
     import fcntl  # Linux and macOS; the tool runs on nothing else

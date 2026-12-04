@@ -1513,7 +1513,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
+      "test": "test_G15_3_on_windows_what_the_tool_prints_is_utf_8_whatever_the_code_page",
       "proven": "",
       "issue": null,
       "moved_why": "",
