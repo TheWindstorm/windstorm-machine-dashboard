@@ -434,6 +434,16 @@ def running_checks(base):
             if ag["answer"] == d.VALUE:  # counts and who answered only: no session's name or folder printed
                 print(f"agents: by {ag['value'].get('answered_by')}; {ag['value'].get('counts')}; "
                       f"{ag['value'].get('census_why')}")
+            us, ac = snap["panels"]["fuel"]["claude_code"], snap["panels"]["fuel"]["account"]
+            if us["answer"] == d.VALUE:  # counts only: no session id, project or figure of a day printed
+                u = us["value"]
+                print(f"usage: {len(u.get('sessions') or {})} session(s) and {u.get('sessions_more')} more; "
+                      f"{len(u.get('days') or {})} day(s); {len(u.get('all') or {})} model(s); lines not read "
+                      f"{u.get('not_read_lines')}; bytes behind {u.get('behind_bytes')}; cost "
+                      f"{(u.get('cost') or {}).get('answer')}")
+            if ac["answer"] == d.VALUE:  # each field's kind only, never the plan's name or the time
+                print("account: " + "; ".join(f"{k} {(ac['value'].get(k) or {}).get('answer')}"
+                                              for k in ("plan", "first_start")))
             if b["processes"]["answer"] != d.VALUE:
                 faults.append(f"the snapshot's processes row: {b['processes']['answer']}")
             for name, row in (("agents", snap["panels"]["agents"]["claude_code"]),
