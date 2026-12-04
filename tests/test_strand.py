@@ -700,6 +700,27 @@ class Strand(unittest.TestCase):
             if name.startswith("test_") and name.endswith(".py"):
                 self.assertEqual(disguised_skips(os.path.join(TESTS, name)), [], name)
 
+    def test_G14_4_a_file_that_prints_bytes_that_are_not_utf_8_never_stops_the_run(self):
+        """On Windows a test process writes its pipe in the code page (a middle dot is byte 0xb7 in cp1252): run_all
+        reads what a file printed with a replacement for such a byte, and decides green from the finish line alone,
+        so the run goes on to every file after it."""
+        import io
+        import run_all
+        head = "import sys, unittest\nsys.path.insert(0, %r)\nimport finish\n\n" % TESTS
+        loud = head + ("class T(unittest.TestCase):\n    def test_dot(self):\n"
+                       "        sys.stdout.buffer.write(b'up \\xb7 2500\\n'); sys.stdout.flush()\n\n"
+                       "if __name__ == '__main__':\n    finish.main()\n")
+        after = head + ("class T(unittest.TestCase):\n    def test_fine(self):\n        self.assertTrue(True)\n\n"
+                        "if __name__ == '__main__':\n    finish.main()\n")
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in (("test_a.py", loud), ("test_b.py", after)):
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            said = io.StringIO()
+            self.assertEqual(run_all.run_all(d, out=said), 0)
+            self.assertIn("up \ufffd 2500", said.getvalue())
+            self.assertIn("--- test_b.py: finished, 1 ran", said.getvalue())
+
     def test_G14_4_a_run_that_ends_early_is_never_green(self):
         """A test that calls os._exit(0) ends its process with exit 0 and no summary: run_all refuses it, and says
         green for a file only from the finish line the file's own result wrote."""

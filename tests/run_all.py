@@ -48,8 +48,11 @@ def run_all(tests_dir=HERE, out=sys.stdout):
             finish = os.path.join(d, n + ".json")
             env = dict(os.environ, DASHBOARD_FINISH=finish)
             print(f"=== {n}", file=out, flush=True)
+            # what a file printed is shown, never decided on (its finish line decides): on Windows a test process
+            # writes its pipe in the code page, so a byte that is not UTF-8 is shown replaced and the run goes on
             r = subprocess.run([sys.executable, "-I", os.path.join(tests_dir, n), "-v"], env=env, cwd=tests_dir,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8",
+                               errors="replace")
             out.write(r.stdout)
             said = finish_of(finish)
             if said is not None and r.returncode == 0 and isinstance(said.get("not_run_here"), str):
