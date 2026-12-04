@@ -125,7 +125,8 @@ class Processes(unittest.TestCase):
         self.assertEqual(set(world.asked), {"token", "process_list", "account"})
 
     def test_G15_1_the_windows_layer_names_no_call_that_reads_a_processs_command_line_or_memory(self):
-        src = open(d.__file__, encoding="utf-8").read()
+        with open(d.__file__, encoding="utf-8") as f:
+            src = f.read()
         start = src.index("\nclass _Win:")
         layer = src[start:re.compile(r"\n(?:def |class )").search(src, start + 1).start()]
         self.assertIn("def process_list", layer)
@@ -151,8 +152,9 @@ class Burning(unittest.TestCase):
             drawn = "\n".join(d.draw(snap, size, 200, now=T0))
             self.assertIn("1 process whose account could not be read", drawn, size)
             self.assertIn("2 processes of 2 other accounts", drawn, size)  # the two read; the unread said apart
-        page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
-                    encoding="utf-8").read()
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
+                  encoding="utf-8") as f:
+            page = f.read()
         self.assertIn("whose account could not be read", page)
 
 

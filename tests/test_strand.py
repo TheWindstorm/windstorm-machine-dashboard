@@ -309,6 +309,13 @@ def tests_of(r):
     return None
 
 
+def opens_left_open(src):
+    """The lines where open() is called and its file used at once, never bound to a name or a with, so never closed
+    by the code; open(p, "w").close(), which makes an empty file and closes it, is not one."""
+    return sorted({n.lineno for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Attribute) and n.attr != "close"
+                   and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id == "open"})
+
+
 def text_calls_without_encoding(text):
     """G14.12: the lines of the calls that open a file for text with no encoding: open() and os.fdopen() with no
     binary mode written out, a Path's read_text() and write_text(). os.open (bytes) and the tool's own
@@ -1004,6 +1011,20 @@ class Strand(unittest.TestCase):
                 if n.endswith(".py"):
                     found += [f"{n}:{line}" for line in text_calls_without_encoding(fread(os.path.join(folder, n)))]
         self.assertEqual(found, [])
+
+    def test_G14_12_every_file_a_test_opens_is_closed_by_it(self):
+        """A file read as open(p).read() is closed only when the interpreter gets to it: each such file is a
+        ResourceWarning in the log of every run (seen on the hosted runner, on Linux and on Windows). A file is opened
+        in a with, or read by a helper that closes it. The tool's own files are held the same."""
+        found = []
+        for folder in (TESTS, os.path.join(ROOT, "scripts")):
+            for n in sorted(os.listdir(folder)):
+                if n.endswith(".py"):
+                    found += [f"{n}:{line}" for line in opens_left_open(fread(os.path.join(folder, n)))]
+        self.assertEqual(found, [])
+        self.assertEqual(opens_left_open("open(p).read()\nopen(p, encoding='utf-8').readlines()\n"
+                                         "with open(p) as f:\n    f.read()\nfread(p)\nos.open(p, 0)\n"
+                                         "open(p, 'w').close()\n"), [1, 2])
 
     def test_G14_12_the_check_of_text_calls_tells_each_form(self):
         said = text_calls_without_encoding(

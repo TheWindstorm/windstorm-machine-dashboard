@@ -81,8 +81,9 @@ class Rows(unittest.TestCase):
         for size in ("compact", "full"):
             drawn = "\n".join(d.draw(snap, size, 240, now=T0))
             self.assertIn("1 whose account could not be read", drawn, size)
-        page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
-                    encoding="utf-8").read()
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
+                  encoding="utf-8") as f:
+            page = f.read()
         self.assertIn("v.unread", page[page.index('answer(b, "listening"'):][:400])
 
 

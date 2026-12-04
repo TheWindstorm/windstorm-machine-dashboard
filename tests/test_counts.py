@@ -51,7 +51,8 @@ class Counts(unittest.TestCase):
         self.assertIn("2 of 2 fans turning", fans(2))
 
     def test_G8_9_no_drawn_count_stands_before_a_noun_that_cannot_agree_with_it(self):
-        src = open(d.__file__, encoding="utf-8").read()
+        with open(d.__file__, encoding="utf-8") as f:
+            src = f.read()
         start = src.index("def _row(panel, name):")
         views = src[start:src.index("\ndef views(snap, now):", start)]
         # a number put straight before a plural noun in an f-string is the form this row refuses: the noun must come
@@ -59,8 +60,9 @@ class Counts(unittest.TestCase):
         bad = re.findall(r"\{[^{}]*\}\s+(?:more\s+|other\s+)?(?:processes|programs|sessions|lines|fans|accounts)\b",
                          views)
         self.assertEqual(bad, [])
-        page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
-                    encoding="utf-8").read()
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
+                  encoding="utf-8") as f:
+            page = f.read()
         self.assertNotRegex(page, r"\$\{[^}]*\}\s+other accounts")
 
     def test_G8_9_counted_gives_one_and_many(self):
