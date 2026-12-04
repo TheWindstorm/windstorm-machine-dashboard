@@ -17,7 +17,7 @@ so nothing there is to be started or added for it.
 On a Mac, before the first `python3` line of this text in a session, run this one line, as it is. It is made of the
 shell's own `case`, `command -v` and file tests, so it starts no program, and it prints `ok` on a system that is not a
 Mac:
-`case "${OSTYPE:-darwin}" in darwin*) p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ]; then echo no-tools; else echo ok; fi;; *) echo ok;; esac`
+`case "${OSTYPE:-darwin}" in darwin*) p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ] && [ ! -e /Applications/Xcode.app/Contents/Developer/usr/bin/python3 ]; then echo no-tools; else echo ok; fi;; *) echo ok;; esac`
 If it says `ok`, go on. If it says `none` or `no-tools`, run no `python3` line: answer as under "Why is the machine
 dashboard waiting for Python?" below. Wherever python3 itself answers with words about a licence or an install,
 stop, give the person those words, and run nothing for it.
