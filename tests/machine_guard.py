@@ -15,7 +15,10 @@ starts:
    module's own stand-in; starting a child whose environment names this account's real home as HOME, or no HOME,
    or a PATH that leaves out the stand-ins or puts anything but a temporary folder before them (a child of that
    child would find this machine's own claude, tmux, sudo or gh first); and opening, listing or changing anything in the real home outside the
-   checkout, the temporary folder and Python's libraries. Each is stopped at that call (MachineReached) and counted.
+   checkout, the temporary folder and Python's libraries; and the machine's own tables: /proc and /sys on Unix, and
+   on Windows a library that reads the machine (WINDOWS_TABLES, at its load), a function of kernel32 or advapi32
+   that is not the tool's own token, owner and folder work (WINDOWS_OWN_WORK, at its lookup), and the registry.
+   Each is stopped at that call (MachineReached) and counted.
    A test may bring its own stand-in, in a temporary folder of its own.
 
 4. The count fails the test in its own result, also when the test swallowed the error; and check(), called by each
@@ -60,7 +63,19 @@ FORBIDDEN = frozenset({
     "gh", "docker", "podman", "tmux", "claude",
     # this machine's hardware and its other programs' answers: a test hands the tool a stand-in instead
     "nvidia-smi", "sensors", "smartctl", "nvme", "ioreg", "system_profiler", "powermetrics", "macmon", "fastfetch",
-    "lsof", "virsh", "tardigrade", "mount", "top", "ps"})
+    "lsof", "virsh", "tardigrade", "mount", "top", "ps",
+    # Windows' own: its scheduler, services, registry, processes, network and permissions, and its shells
+    "schtasks", "sc", "reg", "tasklist", "taskkill", "netsh", "wmic", "powershell", "pwsh", "winget", "choco",
+    "runas", "icacls", "takeown", "bcdedit", "shutdown"})
+# Windows (G15.1, G15.2): the libraries the tool's Windows layer reads the machine by, refused at their load; and of
+# the two it also keeps for its own work, the functions that are that work alone (this process's token, a file's
+# owner, a handle's end), every other one refused at its lookup. The tool's layer looks each function up at its
+# first use, so a test that only checks a folder never touches a read of the machine.
+WINDOWS_TABLES = frozenset({"userenv", "ntdll", "iphlpapi", "ole32", "oleaut32", "pdh", "psapi", "powrprof",
+                            "wtsapi32", "netapi32", "taskschd", "setupapi", "wbemuuid", "secur32"})
+WINDOWS_OWN_LIBRARIES = frozenset({"kernel32", "advapi32"})
+WINDOWS_OWN_WORK = frozenset({"GetCurrentProcess", "CloseHandle", "LocalFree", "OpenProcessToken",
+                              "GetTokenInformation", "ConvertSidToStringSidW", "GetNamedSecurityInfoW"})
 _FILES = "a file tool: acts only on the path a test hands it, and the default home is the temporary one"
 _READS = "reads only"
 _ON_PURPOSE = "the tests run it on purpose, inside the temporary home"
@@ -229,11 +244,27 @@ def _in_machine(p):
 
 
 def _name(first):
+    """A program's name as FORBIDDEN holds it: on Windows without .exe, .cmd, .bat or .com, in any case."""
     if isinstance(first, (list, tuple)):
         first = first[0] if first else ""
     if isinstance(first, bytes):
         first = os.fsdecode(first)
-    return os.path.basename(str(first or "").split()[0]) if str(first or "").split() else ""
+    name = os.path.basename(str(first or "").split()[0]) if str(first or "").split() else ""
+    if os.name == "nt":
+        name = name.lower()
+        stem, ext = os.path.splitext(name)
+        name = stem if ext in (".exe", ".cmd", ".bat", ".com") else name
+    return name
+
+
+def _library(name):
+    """A library's name as WINDOWS_TABLES holds it: its file's name, in lower case, without .dll."""
+    if isinstance(name, bytes):
+        name = os.fsdecode(name)
+    if not isinstance(name, str):
+        return ""
+    name = os.path.basename(name).lower()
+    return name[:-4] if name.endswith(".dll") else name
 
 
 def _child(exe, argv, env):
@@ -282,6 +313,16 @@ def _hook(event, args):
             what = _child(args[0], args[1], args[2] if len(args) > 2 else None)
         elif event == "os.system":
             what = _child(None, str(args[0]), None)
+        elif event == "ctypes.dlopen":  # (name)
+            if args and _library(args[0]) in WINDOWS_TABLES:
+                what = f"loaded {_library(args[0])}, a library that reads this machine"
+        elif event == "ctypes.dlsym":  # (library, function name)
+            lib = _library(getattr(args[0], "_name", "")) if args else ""
+            fn = args[1] if len(args) > 1 and isinstance(args[1], str) else ""
+            if lib in WINDOWS_TABLES or (lib in WINDOWS_OWN_LIBRARIES and fn not in WINDOWS_OWN_WORK):
+                what = f"looked up {lib}'s {fn}, a read of this machine"
+        elif event.startswith("winreg."):
+            what = f"{event} of this machine's registry"
         elif event in ("open", "os.listdir", "os.scandir", "os.mkdir", "os.remove", "os.rmdir", "os.rename",
                        "os.replace", "os.chmod", "os.chown", "os.symlink", "os.link", "shutil.rmtree", "os.truncate",
                        "os.utime"):

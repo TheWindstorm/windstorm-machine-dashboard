@@ -2542,11 +2542,8 @@ class _Win:
         a = self.adv = ctypes.WinDLL("advapi32", use_last_error=True)
         k = self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
         k.GetCurrentProcess.restype = w.HANDLE
-        k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
-        k.OpenProcess.restype = w.HANDLE
         k.CloseHandle.argtypes = [w.HANDLE]
         k.LocalFree.argtypes = [ctypes.c_void_p]
-        k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
         a.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
         a.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
         a.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(w.LPWSTR)]
@@ -2618,11 +2615,22 @@ class _Win:
         finally:
             self.k32.CloseHandle(h)
 
+    def _open_process(self, pid):
+        """A process opened for limited query alone. Its calls are declared here, at their first use, never with the
+        layer: the tool's own folder work (its token, a folder's owner) looks up nothing that reads the machine."""
+        k, w = self.k32, self.w
+        if "OpenProcess" not in self.__dict__.get("_declared", ()):
+            k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+            k.OpenProcess.restype = w.HANDLE
+            k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, self.c.POINTER(w.DWORD)]
+            self._declared = ("OpenProcess", "QueryFullProcessImageNameW")
+        return k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+
     def process(self, pid):
         """(the account SID, the image path) of a process; ProcessLookupError where there is none of that number,
         PermissionError where this account may not look."""
         c, w = self.c, self.w
-        h = self.k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        h = self._open_process(pid)  # PROCESS_QUERY_LIMITED_INFORMATION
         if not h:
             code = c.get_last_error()
             if code == 87:  # ERROR_INVALID_PARAMETER: no process has that number
@@ -2823,7 +2831,7 @@ class _Win:
     def account(self, pid):
         """The account SID of a process, from its token, the process opened for limited query alone;
         ProcessLookupError where there is none of that number, PermissionError where this account may not look."""
-        h = self.k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        h = self._open_process(pid)
         if not h:
             code = self.c.get_last_error()
             if code == 87:  # ERROR_INVALID_PARAMETER: no process has that number

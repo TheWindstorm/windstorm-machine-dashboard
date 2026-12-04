@@ -1099,30 +1099,68 @@ class Strand(unittest.TestCase):
                 finally:
                     sys.stdout = old
 
-    @marks.not_on_windows_yet("D75", "the planted reaches are this machine's Unix ones (pwd, /proc, /sys); the "
-                              "guard's own Windows reaches come with the reads' row")
     def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
-        """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or opens the
-        machine's own tables (/proc, /sys), fails its run; the same file without that line is green."""
+        """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or reads the
+        machine's own tables fails its run; the same file without that line is green. The tables: /proc and /sys on
+        Unix; on Windows a library that reads the machine, a function of kernel32 or advapi32 that is not the tool's
+        own token, owner and folder work, and the registry. A library is refused at its load, so that one is caught
+        on every system."""
         import run_all
-        head = ("import os, pwd, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport finish\n\n"
-                "class T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
+        head = ("import ctypes, os, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\n"
+                "import finish\n\nclass T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
         tail = ("\n\ndef tearDownModule():\n    machine_guard.check()\n\n"
                 "if __name__ == '__main__':\n    finish.main()\n")
-        bodies = (("        self.assertTrue(True)", 0),
+
+        def tried(line):
+            return f"        try:\n            {line}\n        except Exception:\n            pass"
+        bodies = [("        self.assertTrue(True)", 0),
                   ("        subprocess.run(['nvidia-smi'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)", 1),
-                  ("        try:\n            os.listdir(pwd.getpwuid(os.getuid()).pw_dir)\n"
-                   "        except Exception:\n            pass", 1),
-                  # the machine's own tables: the hook refuses the open before it happens, so nothing real is read
-                  ("        try:\n            open('/proc/net/tcp').close()\n"
-                   "        except Exception:\n            pass", 1),
-                  ("        open('/proc/self/status').close()", 0))  # the interpreter's own entries stay allowed
+                  (tried("os.listdir(machine_guard.REAL_HOME)"), 1),
+                  (tried("ctypes.CDLL('iphlpapi')"), 1)]  # refused at its load, before the system is asked
+        if os.name == "nt":
+            bodies += [(tried("subprocess.run(['schtasks.exe', '/query'], capture_output=True)"), 1),
+                       (tried("ctypes.WinDLL('kernel32').OpenProcess"), 1),
+                       (tried("ctypes.WinDLL('advapi32').GetNamedSecurityInfoW"), 0),  # the folder's owner: own work
+                       (tried("import winreg; winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE')"), 1)]
+        else:
+            # the machine's own tables: the hook refuses the open before it happens, so nothing real is read
+            bodies += [(tried("open('/proc/net/tcp').close()"), 1),
+                       ("        open('/proc/self/status').close()", 0)]  # the interpreter's own entries stay allowed
         for body, want in bodies:
             with tempfile.TemporaryDirectory() as d:
                 with open(os.path.join(d, "test_reach.py"), "w", encoding="utf-8") as f:
                     f.write(head + body + tail)
                 with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, body)
+
+    def test_G14_3_every_library_the_windows_layer_loads_is_on_a_guard_list_and_its_folder_work_reads_nothing(self):
+        """Each library the tool's Windows layer loads is one the guard refuses (WINDOWS_TABLES) or keeps for the
+        tool's own work (WINDOWS_OWN_LIBRARIES); the layer's start and its token and owner calls, all the folder
+        work asks of it, look up only WINDOWS_OWN_WORK; and the folder work asks the layer for those two alone."""
+        import machine_guard
+        src = fread(os.path.join(ROOT, "scripts", "dashboard.py"))
+        tree = ast.parse(src)
+        loaded = {n.args[0].value.lower() for n in ast.walk(tree) if isinstance(n, ast.Call)
+                  and getattr(n.func, "attr", "") == "WinDLL" and n.args and isinstance(n.args[0], ast.Constant)}
+        self.assertTrue(loaded)
+        self.assertEqual(loaded - machine_guard.WINDOWS_TABLES - machine_guard.WINDOWS_OWN_LIBRARIES, set())
+        layer = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "_Win")
+        own = ("__init__", "_error", "_sid", "_token_sid", "_open_token", "token", "owner")
+        looked = set()
+        for fn in layer.body:
+            if isinstance(fn, ast.FunctionDef) and fn.name in own:
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Attribute) and (
+                            (isinstance(n.value, ast.Name) and n.value.id in ("k", "a")) or
+                            (isinstance(n.value, ast.Attribute) and n.value.attr in ("k32", "adv"))):
+                        looked.add(n.attr)
+        self.assertTrue(looked)
+        self.assertEqual(looked - machine_guard.WINDOWS_OWN_WORK, set())
+        for name in ("_mine", "_why_not_mine", "own_folder", "uninstall"):
+            fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+            asked = {n.attr for n in ast.walk(fn) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Call)
+                     and getattr(n.value.func, "id", "") == "_win"}
+            self.assertEqual(asked - {"token", "owner"}, set(), name)
 
     def test_G14_3_every_program_the_tool_starts_is_on_a_guard_list(self):
         """Every program the tool can start is named in the source, and the guard holds each one to FORBIDDEN (a
