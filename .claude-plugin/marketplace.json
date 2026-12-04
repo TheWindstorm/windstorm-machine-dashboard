@@ -1,0 +1,19 @@
+{
+  "name": "windstorm-machine-dashboard",
+  "description": "Windstorm Machine Dashboard, a Claude Code plugin by The Windstorm.",
+  "owner": {
+    "name": "The Windstorm",
+    "url": "https://github.com/TheWindstorm"
+  },
+  "plugins": [
+    {
+      "name": "windstorm-machine-dashboard",
+      "source": {
+        "source": "url",
+        "url": "https://github.com/TheWindstorm/windstorm-machine-dashboard.git",
+        "ref": "v0.1.0"
+      },
+      "description": "Windstorm Machine Dashboard: see what your machine has, what is running on it, and what it costs you."
+    }
+  ]
+}

@@ -1,0 +1,15 @@
+# Changelog
+
+## 0.1.0 (not yet tagged)
+
+- **The first release.** A band above the prompt and a pane in Claude Code, a page in a browser tab on this
+  machine, and a terminal command, all drawn from one snapshot the dashboard's own collector writes. Five
+  panels: Machine, Heat, Burning now, Agents, Fuel and money. Only what this machine answers is shown; what could not
+  be read is said in words. It only looks: it ends, restarts and changes nothing, names programs and never their
+  command lines, and nothing it reads leaves the machine. Linux and macOS; Python 3.9 or newer, standard library only.
+  On Windows itself (outside WSL) it reads nothing yet: every command but `--version` says so in its own words and
+  makes nothing, and the band and the pane say the same line; reading Windows comes in v0.2.0. Under WSL it is on
+  Linux.
+  Inside Claude Code, the Fuel part also shows each limit window the session reports, with its part used and its
+  reset, asked of Claude Code at most once a minute in a session; seen so far only in a session that reported none.
+  What was and was not seen on a real machine is on the release page.

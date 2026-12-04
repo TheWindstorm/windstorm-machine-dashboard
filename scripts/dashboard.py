@@ -48,7 +48,7 @@ WIN = None                     # G15.2: the Windows layer, made at its first use
 
 sys.dont_write_bytecode = True
 
-VERSION = "0.0.0"
+VERSION = "0.1.0"
 
 VALUE, NOT_PRESENT, UNREADABLE = "value", "not present", "could not be read"
 READ_CAP = 1 << 20  # bytes: a longer file is could not be read, never parsed as if the first part were all of it
@@ -2704,7 +2704,7 @@ WINDOWS_EXIT = 8             # G13.4: Windows outside WSL: this version reads no
 WINDOWS_SAID = ("Windstorm Machine Dashboard {v} does not read a Windows machine yet.\n"
                 "On Windows only --version answers; under WSL the dashboard runs as on Linux.\n"
                 "Nothing was read, made or changed.\n"
-                "Next: nothing to do now; reading Windows is planned for a later version, and the README says which.")
+                "Next: nothing to do now; reading Windows comes in v0.2.0.")
 
 
 def on_windows():

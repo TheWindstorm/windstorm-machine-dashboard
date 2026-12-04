@@ -49,7 +49,7 @@ class Windows(unittest.TestCase):
                 self.assertIn("On Windows only --version answers; under WSL the dashboard runs as on Linux.", said, args)
                 self.assertIn("Nothing was read, made or changed.", said, args)
                 self.assertTrue(said[-1].startswith("Next: "), args)  # the one next step, last
-                self.assertIn("the README says which", said[-1], args)
+                self.assertEqual("Next: nothing to do now; reading Windows comes in v0.2.0.", said[-1], args)
                 self.assertEqual(made(home), [], args)  # no state folder, no log, nothing at all
             finally:
                 shutil.rmtree(home)

@@ -25,7 +25,7 @@ const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, s
 const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
 const NEWER_EXIT = 6 // as the collector's own: a newer version of the tool is at work in the folder (G2.12)
 const OFF_EXIT = 5 // as the collector's own: collect --if-made found no state folder, so it was taken off (G13.2)
-const VERSION = '0.0.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
+const VERSION = '0.1.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
@@ -319,9 +319,12 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 // entry that is not absolute, or whose python3 cannot be read, is passed over. One that lands on Apple's own
 // /usr/bin/python3 is started only where the tools read says yes; no python3, or Apple's without the tools (no, or
 // could not be read), starts nothing, with no mark and no count, and the read comes again at most every 5 minutes.
+// The tools read is three places, any one there is yes (D84): the selected-folder link, the command line tools'
+// python3, and Xcode's own python3 (a Mac where Xcode is the selected folder needs no link file, seen 2026-12-04).
 const APPLE_PYTHON = '/usr/bin/python3'
 const TOOLS_LINK = '/var/db/xcode_select_link'
 const TOOLS_PYTHON = '/Library/Developer/CommandLineTools/usr/bin/python3'
+const XCODE_PYTHON = '/Applications/Xcode.app/Contents/Developer/usr/bin/python3'
 const MAC_READ_AGAIN_S = 300
 type Look = { kind: string | null; realPath: string | null; error: string | null }
 type Found = { file: string; lands: string }
@@ -348,10 +351,9 @@ function firstPython(entries: string[], looks: Look[]): Found | null {
   return null
 }
 
-function toolsWord(link: Look, clt: Look): string {
-  const a = lookWord(link, 'dir')
-  const b = lookWord(clt, 'file')
-  return a === 'there' || b === 'there' ? 'yes' : a === 'unread' || b === 'unread' ? 'unread' : 'no'
+function toolsWord(link: Look, clt: Look, xcode: Look): string {
+  const w = [lookWord(link, 'dir'), lookWord(clt, 'file'), lookWord(xcode, 'file')]
+  return w.includes('there') ? 'yes' : w.includes('unread') ? 'unread' : 'no'
 }
 
 function macStart(found: Found | null, tools: string | null): string | null {
@@ -390,7 +392,7 @@ async function pythonHere($: EngineInterface, now: number): Promise<string | nul
   }
   // the tools read comes before EVERY start of Apple's python3: it is never kept from an earlier start
   const tools = pyFound !== null && pyFound.lands === APPLE_PYTHON
-    ? toolsWord(await look($, TOOLS_LINK), await look($, TOOLS_PYTHON)) : null
+    ? toolsWord(await look($, TOOLS_LINK), await look($, TOOLS_PYTHON), await look($, XCODE_PYTHON)) : null
   pyKept = macStart(pyFound, tools)
   if (pyKept === null) pyReadAt = now
   return pyKept

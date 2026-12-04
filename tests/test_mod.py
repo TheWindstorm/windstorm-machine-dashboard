@@ -92,7 +92,8 @@ class Mod(unittest.TestCase):
             self.assertNotIn(bad, self.code, bad)
         self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["exists", "read", "stat", "write"])
         self.assertEqual(self.code.count("$.fs.stat("), 1)  # inside look() alone: a read, never a write (G10.17)
-        self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON"])
+        self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON",
+                                                                                         "XCODE_PYTHON"])  # D84
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
         self.assertEqual(self.code.count("$.fs.exists("), 1)
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
@@ -506,12 +507,19 @@ out.words = [lookWord(L("file", "/a"), "file"), lookWord(ENOENT, "file"), lookWo
 out.homebrew = macStart(firstPython(["/opt/homebrew/bin", "/usr/bin"], [L("file", "/opt/homebrew/Cellar/python@3.15/bin/python3.15")]), null)
 const apple = firstPython(["/usr/local/sbin", "/usr/bin"], [ENOENT, L("file", "/usr/bin/python3")])
 out.apple = apple
-out.appleLinkYes = macStart(apple, toolsWord(L("dir", "/Applications/Xcode.app/Contents/Developer"), ENOENT))
-out.appleCltYes = macStart(apple, toolsWord(ENOENT, L("file", "/Library/Developer/CommandLineTools/usr/bin/python3")))
-out.appleNo = macStart(apple, toolsWord(ENOENT, ENOENT))
-out.appleUnread = macStart(apple, toolsWord(EACCES, ENOENT))
-out.appleUnknown = macStart(apple, toolsWord(L("other", null), ENOENT))
-out.wrapperLandsOnApple = macStart(firstPython(["/h/bin"], [L("file", "/usr/bin/python3")]), toolsWord(ENOENT, ENOENT))
+const XCODE = "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"
+out.appleLinkYes = macStart(apple, toolsWord(L("dir", "/Applications/Xcode.app/Contents/Developer"), ENOENT, ENOENT))
+out.appleCltYes = macStart(apple, toolsWord(ENOENT, L("file", "/Library/Developer/CommandLineTools/usr/bin/python3"), ENOENT))
+out.appleNo = macStart(apple, toolsWord(ENOENT, ENOENT, ENOENT))
+out.appleUnread = macStart(apple, toolsWord(EACCES, ENOENT, ENOENT))
+out.appleUnknown = macStart(apple, toolsWord(L("other", null), ENOENT, ENOENT))
+out.wrapperLandsOnApple = macStart(firstPython(["/h/bin"], [L("file", "/usr/bin/python3")]), toolsWord(ENOENT, ENOENT, ENOENT))
+// D84: Xcode's own python3, the third tools read: yes, no and could not be read, each with the other two absent
+out.xcodeWords = [toolsWord(ENOENT, ENOENT, L("file", XCODE)), toolsWord(ENOENT, ENOENT, ENOENT),
+                  toolsWord(ENOENT, ENOENT, EACCES), toolsWord(ENOENT, ENOENT, L("other", null)),
+                  toolsWord(ENOENT, ENOENT, L("dir", XCODE))]
+out.xcodeOnly = macStart(apple, toolsWord(ENOENT, ENOENT, L("file", XCODE)))
+out.xcodeUnreadCltYes = macStart(apple, toolsWord(ENOENT, L("file", "/Library/Developer/CommandLineTools/usr/bin/python3"), EACCES))
 out.unreadPassedOver = firstPython(["/a", "/b"], [EACCES, L("file", "/b/python3")])
 out.none = [macStart(firstPython(["/a"], [ENOENT]), null), macStart(firstPython([], []), null)]
 out.again = [readAgain(0, 299), readAgain(0, 300), readAgain(100, 50)]
@@ -535,8 +543,15 @@ files[CLT] = { kind: "file", realPath: CLT }
   files[CLT] = { kind: "file", realPath: CLT }
   await at(200)        // put back, still inside the 5 minutes: held, no read
   await at(320)        // read again: the walk and the tools read
-  await at(330)        // the next start of Apple's: the tools read again (2), the walk kept
+  await at(330)        // the next start of Apple's: the tools read again (3), the walk kept
   out.sequence = seq
+  // D84: a Mac with Xcode alone (no link, no command line tools): Apple's python3 is started, read by the module itself
+  delete files[CLT]
+  files[XCODE] = { kind: "file", realPath: "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3" }
+  const before = stats
+  out.xcodeOnlyModule = [await pythonHere(planted, 700), stats - before]
+  delete files[XCODE]
+  out.noneOfThreeModule = [await pythonHere(planted, 720), stats - before]
   console.log(JSON.stringify(out))
 })()
 """
@@ -679,9 +694,18 @@ class MacFence(unittest.TestCase):
         self.assertEqual(self.out["again"], [False, True, True])
 
     def test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3(self):
-        self.assertEqual(self.out["sequence"], [[0, "/usr/bin/python3", 3], [20, None, 2], [60, None, 0],
-                                                [200, None, 0], [320, "/usr/bin/python3", 3],
-                                                [330, "/usr/bin/python3", 2]])
+        self.assertEqual(self.out["sequence"], [[0, "/usr/bin/python3", 4], [20, None, 3], [60, None, 0],
+                                                [200, None, 0], [320, "/usr/bin/python3", 4],
+                                                [330, "/usr/bin/python3", 3]])
+
+    def test_G10_17_xcodes_own_python3_is_a_third_tools_read(self):
+        # D84: Xcode's own python3 read as the third tools place (a Mac where Xcode is the selected developer folder
+        # and no link file is there, seen 2026-12-04); each answer in turn, the other two absent
+        self.assertEqual(self.out["xcodeWords"], ["yes", "no", "unread", "unread", "no"])
+        self.assertEqual(self.out["xcodeOnly"], "/usr/bin/python3")  # Xcode alone: Apple's python3 is started
+        self.assertEqual(self.out["xcodeUnreadCltYes"], "/usr/bin/python3")  # one place there is enough
+        self.assertEqual(self.out["xcodeOnlyModule"], ["/usr/bin/python3", 3])  # the module's own reads: three
+        self.assertEqual(self.out["noneOfThreeModule"], [None, 6])  # none of the three: held, nothing started
 
     def test_G10_17_held_is_no_failure_and_the_band_names_the_question(self):
         code = source()
@@ -718,7 +742,8 @@ class MacFence(unittest.TestCase):
         self.assertEqual(sorted(set(words)), ["[", "command", "echo"], line)
         self.assertIn("p=$(command -v python3)", line)  # the shell's own lookup, as a session's PATH finds python3
         self.assertIn('[ "$p" -ef /usr/bin/python3 ]', line)  # where it lands decides, as in the mod
-        for place in ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools/usr/bin/python3"):
+        for place in ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools/usr/bin/python3",
+                      "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"):  # D84: the third place
             self.assertIn(f"[ ! -e {place} ]", line)
         self.assertEqual(re.findall(r"echo (\S+?);?(?= |$)", line), ["none", "no-tools", "ok"])
         s = skill[skill.index("## Why is the machine dashboard waiting for Python?"):skill.index("## Taking")]

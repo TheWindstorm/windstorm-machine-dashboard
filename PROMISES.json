@@ -1009,12 +1009,12 @@
         "test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them",
         "test_G9_7_the_pages_script_draws_panels_4_and_5_as_text"
       ],
-      "proven": "",
+      "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: the page in a browser (chromium from the guest's own store) beside a full-size show of the same snapshot; 17 items of Agents, Fuel and Cost compared, 16 found whole and 1 with a duration within the snapshot's age plus 5 s, none missing.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock guest in a browser, with the two panels drawn beside a full-size show of the same snapshot",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -1096,12 +1096,12 @@
         "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off",
         "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder"
       ],
-      "proven": "",
+      "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: a session open across the tool's own uninstall (the skill's own line); its band row went, with no blank row and no engine line; the state folder was there at 0 of 30 reads over 300 s, and at 0 of 12 over 120 s after a /clear.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "on the release walk at the release head (0.1.0's tag waits for it): a session open across the tool's own uninstall; the folder stays gone for several minutes and through a /clear; that session's row goes, with no blank row and no engine line. An earlier sitting is an early look, never this proof.",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -1132,12 +1132,12 @@
         "test_G13_3_beside_a_newer_versions_files_with_nothing_fresh_it_names_that_version",
         "test_G13_3_every_stop_ends_on_its_one_next_step_its_command_last_on_the_line"
       ],
-      "proven": "",
+      "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: the tool's uninstall took its 12 files and its state folder (exit 0); the plugin's own line took the plugin off; the uninstall once more said nothing of the dashboard is here and took nothing (exit 0); the folder gone and a neighbour folder's sum unchanged.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock guest: the tool's uninstall, then the plugin's line, then the uninstall once more saying nothing of the dashboard is here; the folder gone and its neighbours untouched",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -1158,13 +1158,13 @@
         "test_G10_17_the_skills_mac_line_starts_no_program",
         "test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3"
       ],
-      "proven": "",
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), Claude Code 2.1.336 from its maker's installer, never signed in, at bc8c889, the release head then, 2026-12-04: a missing folder, a closed folder, a link that leads nowhere and a relative entry on the PATH passed over; Apple's python3 started where the tools read said they are there (this Mac had both Xcode and the command line tools; Apple's python3 ran Xcode's 3.9.6); Homebrew's python3 started by its full path where it came first; with no python3 on the PATH nothing started and the band drew the waiting-for-Python words with their question; the skill's Mac line said ok under bash and under zsh. The same was seen at 973edd1 (log sha256 03e4a69458b73240). The tools-not-there answer was seen only on GitHub's hosted macOS images on 2026-11-29 (steered: the tools moved aside). The sitting's log: sha256 b64233029a7cbd2c.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the Mac proving sitting: every answer of the engine's file calls the fence relies on, seen on a Mac (the types' claim until then), and the band's held words drawn there"
+      "proof_owed": ""
     },
     {
       "id": "D58",
@@ -1248,13 +1248,13 @@
         "test_G4_8_a_form_macmon_does_not_give_by_its_page_is_could_not_be_read",
         "test_G4_8_an_intel_mac_draws_nothing_of_macmon"
       ],
-      "proven": "",
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), at 973edd1, the release head then, 2026-12-04, macmon v0.12.1 installed for the sitting from its release, its digest checked: one JSON line of 3090 bytes, exit 0, in 1.55 s; the CPU average drawn (62 C); macmon gave no GPU average there (its value null) and the panel said it could not be read. A Mac whose macmon gives both averages has not been seen. The sitting's log: sha256 f0c00c0afd59d586.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the real macmon at v0.12.1 seen on an Apple silicon Mac: its line's shape, its exit and its time, and the two temperatures drawn"
+      "proof_owed": ""
     },
     {
       "id": "D62",
@@ -1437,7 +1437,7 @@
     {
       "id": "D73",
       "seen": "2026-12-03 (read in the code, then run with this machine's Python told it is Windows; not yet run on Windows itself): on Windows outside WSL, collect, show and page each made the state folder under the person's home and then ended in Python's own error words, because they reach a call Windows' Python does not have (the person's user number); nothing said that this version does not read a Windows machine, and the floor's own words named Linux and macOS only. What the band and the pane show on Windows, and what the mod's start of python3 does on a Windows with no Python, were not seen. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code 2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran collect, show and page, and each made the state folder under the person's home and then stopped with Python's own error words (os has no getuid); with this row built, every command but --version printed the four lines and ended with exit 8, nothing made, and the band and the pane showed the not-on-Windows words.",
-      "promise": "On Windows outside WSL, every command's first act after the Python floor says, in the tool's own words, that this version does not read a Windows machine yet, says what does work there and that the README names the version that reads Windows, and ends, making nothing (no folder, no file, no process). --version still answers. Inside Claude Code the band and the pane say the same line and start nothing more. Under WSL the tool is on Linux, and the README says so as its own world. The README says, feature by feature, what works on Windows.",
+      "promise": "On Windows outside WSL, every command's first act after the Python floor says, in the tool's own words, that this version does not read a Windows machine yet, says what does work there and that reading Windows comes in v0.2.0, and ends, making nothing (no folder, no file, no process). --version still answers. Inside Claude Code the band and the pane say the same line and start nothing more. Under WSL the tool is on Linux, and the README says so as its own world. The README says, feature by feature, what works on Windows.",
       "codon": "G13.4",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1452,7 +1452,7 @@
         "test_G13_4_the_words_are_whole_or_a_shorter_whole_form",
         "test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words"
       ],
-      "proven": "",
+      "proven": "Windows 11, a test account on a laptop of ours with a Python we installed (3.14.2), not a stock Windows; commit f3f6f0d, 2026-12-03, Claude Code 2.1.336: every command but --version printed the four lines and ended with exit 8, nothing made, --version answered, and the band and the pane showed the not-on-Windows words (the words then named a later version; this head names v0.2.0). Beside it, GitHub's stock windows-2025 runner, run 47231281120 at commit d1441f2: every command held the words, exit 8, nothing made, and --version answered.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1617,6 +1617,27 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D84",
+      "seen": "2026-12-04, on a test account on a Mac of ours (Apple silicon M4, macOS 27) with both Xcode and the command line tools: the link file /var/db/xcode_select_link absent, xcode-select -p naming Xcode's folder, DEVELOPER_DIR unset, and Apple's python3 ran Xcode's 3.9.6 (the reads' log: sha256 f2bf665161cfeae3; the proving sitting's log: sha256 03e4a69458b73240). Apple's own pages say xcode-select sets the system default and DEVELOPER_DIR overrides it, and name a default search with no order. So on a Mac with Xcode alone the two reads of the fence before this row would both say no, and the band would wait for Python where python3 works: a FALSE by reading, not seen (the maintainer's ruling of 2026-12-04). Limits, not seen: an Xcode whose first-launch step or licence is not done may make python3 answer with words, and the skill's text then has the agent stop and give the person those words.",
+      "promise": "On a Mac where Xcode is the selected developer folder, with no link file and no command line tools, the dashboard starts Apple's own python3 and the skill's Mac line says ok: Xcode's own python3 is the third place of the tools read, beside the link file and the command line tools' python3, read as a file and starting nothing. Not read: a folder named by DEVELOPER_DIR, and an Xcode under another name or place.",
+      "codon": "G10.17",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_17_xcodes_own_python3_is_a_third_tools_read",
+        "test_G10_17_the_skills_mac_line_starts_no_program",
+        "test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3"
+      ],
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), Claude Code 2.1.336 from its maker's installer, never signed in, at bc8c889, the release head then, 2026-12-04: the sitting's own read of the three places found the command line tools' python3 there, the link file absent and Xcode's own python3 there; Apple's python3 was started and ran Xcode's 3.9.6, and the skill's Mac line said ok under bash and under zsh. With the command line tools there too, the start does not show which place said yes; a Mac with Xcode alone was not seen. The sitting's log: sha256 b64233029a7cbd2c.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": ""
     },
     {
       "id": "D86",
