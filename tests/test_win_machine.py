@@ -88,13 +88,18 @@ class Rows(unittest.TestCase):
         with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", machine):
             return d.win_machine_rows(T0)
 
-    def test_G15_1_identity_names_windows_by_its_build_and_the_maker_and_model(self):
+    def test_G15_1_identity_names_windows_by_its_build_a_server_by_its_own_name_and_the_maker_and_model(self):
         r = self.rows(Machine())["identity"]
         self.assertEqual(r.kind, d.VALUE)
         self.assertEqual(r.value, {"system": "Windows 11 (build 26100)", "kernel": "10.0.26100", "maker": "Maker Inc.",
                                    "model": "Book 14", "kind": None, "virtual": None})
         self.assertEqual(self.rows(Machine(version=(10, 0, 19045)))["identity"].value["system"],
                          "Windows 10 (build 19045)")
+        nt = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"
+        server = Machine(reg={(nt, "InstallationType"): "Server", (nt, "ProductName"): "Windows Server 2025 Datacenter"})
+        self.assertEqual(self.rows(server)["identity"].value["system"], "Windows Server 2025 Datacenter (build 26100)")
+        client = Machine(reg={(nt, "InstallationType"): "Client", (nt, "ProductName"): "Windows 10 Pro"})
+        self.assertEqual(self.rows(client)["identity"].value["system"], "Windows 11 (build 26100)")  # never its ProductName
         none = self.rows(Machine(reg={}))["identity"].value  # a key not there: not known, never a guess
         self.assertEqual((none["maker"], none["model"]), (None, None))
         self.assertEqual(self.rows(Machine(version=REFUSED))["identity"].kind, d.UNREADABLE)

@@ -1020,6 +1020,7 @@ def collect_mac_machine(root, saved, now):
 
 _WIN_BIOS = "HARDWARE\\DESCRIPTION\\System\\BIOS"
 _WIN_CPU0 = "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"
+_WIN_NT = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"
 
 
 def win_machine_rows(now):
@@ -1027,7 +1028,15 @@ def win_machine_rows(now):
     keep says so, and a read that fails is its own row's answer."""
     def identity():
         major, minor, build = _win().version()
-        name = f"Windows {11 if build >= 22000 else 10}" if (major, minor) == (10, 0) else f"Windows {major}.{minor}"
+        # A server says so in InstallationType, and its ProductName names it truly ("Windows Server 2025 ..."); a
+        # client's ProductName still says "Windows 10" on Windows 11, so a client is named by its build.
+        product = _win().reg(_WIN_NT, "ProductName") if _win().reg(_WIN_NT, "InstallationType") == "Server" else None
+        if product and product.strip():
+            name = clean(product.strip())
+        elif (major, minor) == (10, 0):
+            name = f"Windows {11 if build >= 22000 else 10}"
+        else:
+            name = f"Windows {major}.{minor}"
         maker, model = _win().reg(_WIN_BIOS, "SystemManufacturer"), _win().reg(_WIN_BIOS, "SystemProductName")
         return Answer(VALUE, {"system": f"{name} (build {build})", "kernel": f"{major}.{minor}.{build}",
                               "maker": clean(maker.strip()) or None if maker else None,
