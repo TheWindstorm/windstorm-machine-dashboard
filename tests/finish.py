@@ -20,5 +20,6 @@ def main():
         with open(where, "w", encoding="utf-8") as f:
             f.write(json.dumps({"file": os.path.basename(sys.argv[0]), "ran": r.testsRun, "ok": ok,
                                 "failures": len(r.failures), "errors": len(r.errors),
-                                "skipped": len(r.skipped)}) + "\n")
+                                "skipped": len(r.skipped),
+                                "not_run_here": [f"{t._testMethodName}: {why}" for t, why in r.skipped]}) + "\n")
     sys.exit(0 if ok else 1)

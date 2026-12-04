@@ -4,7 +4,9 @@ Run: python3 -I tests/run_all.py            (what CI runs; every test file with 
 
 A file is green only when its process exits 0 AND it wrote its finish line (tests/finish.py) saying it ran at
 least one test and succeeded. Exit 0 with no finish line is a run that ended early: refused, whatever it printed.
-The last line printed here is "all N test files finished green" only when every file did.
+The last line printed here is "all N test files finished green" only when every file did. A test not run here (a
+machine skip, or a Windows mark, tests/marks.py) is listed with its reason and counted in the last line, never as a
+pass; a whole file marked on Windows ran nothing, is never green, and is counted by its tests.
 """
 import json
 import os
@@ -35,7 +37,7 @@ def run_all(tests_dir=HERE, out=sys.stdout):
     if not files:
         print("no test files found: nothing ran, so this is not green", file=out)
         return 1
-    bad = []
+    bad, skips, whole = [], [], []
     root = suite_root()
     if root == "":
         print("on Windows the suite's own folders go outside the person's profile: set DASHBOARD_TEST_ROOT to a folder "
@@ -49,11 +51,11 @@ def run_all(tests_dir=HERE, out=sys.stdout):
             r = subprocess.run([sys.executable, "-I", os.path.join(tests_dir, n), "-v"], env=env, cwd=tests_dir,
                                stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
             out.write(r.stdout)
-            try:
-                with open(finish, encoding="utf-8") as f:
-                    said = json.loads(f.read())
-            except (OSError, ValueError):
-                said = None
+            said = finish_of(finish)
+            if said is not None and r.returncode == 0 and isinstance(said.get("not_run_here"), str):
+                # G14.12: a whole file marked on Windows ran nothing: listed with its reason and count, never green
+                whole.append((n, said.get("tests", 0), said["not_run_here"]))
+                continue
             if said is None:
                 bad.append(f"{n}: exit {r.returncode} and no finish line: the run ended before its last test")
             elif r.returncode != 0 or not said.get("ok"):
@@ -61,12 +63,39 @@ def run_all(tests_dir=HERE, out=sys.stdout):
                            f"errors {said.get('errors')}")
             else:
                 print(f"--- {n}: finished, {said['ran']} ran, {said['skipped']} skipped", file=out)
+                skips += [(n, why) for why in said.get("not_run_here") or []]
+    for n, why in skips:
+        print(f"not run here: {n}: {why}", file=out)
+    for n, count, why in whole:
+        print(f"not run here: {n}, {count} tests: {why}", file=out)
     for line in bad:
         print(f"NOT GREEN: {line}", file=out)
     if bad:
         return 1
-    print(f"all {len(files)} test files finished green", file=out)
+    print(last_line(len(files) - len(whole), len(skips), whole), file=out)
     return 0
+
+
+def finish_of(path):
+    """A file's finish line, as its own result wrote it; None when there is none or it cannot be read."""
+    try:
+        with open(path, encoding="utf-8") as f:
+            return json.loads(f.read())
+    except (OSError, ValueError):
+        return None
+
+
+def last_line(green, skipped, whole):
+    """G14.12: green counts only the files that ran; a test not run here is counted and said, never a pass."""
+    if not skipped and not whole:
+        return f"all {green} test files finished green"
+    in_whole = sum(count for _, count, _ in whole)
+    head = f"all {green} test files that ran finished green" if whole else f"all {green} test files finished green"
+    said = f"{head}; {skipped + in_whole} tests not run here"
+    if whole:
+        files = f"{len(whole)} whole file" + ("s" if len(whole) > 1 else "")
+        said += f", in {files}" if not skipped else f", {in_whole} of them in {files}"
+    return said
 
 
 if __name__ == "__main__":
