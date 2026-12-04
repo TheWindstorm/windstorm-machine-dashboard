@@ -8,7 +8,9 @@ import errno
 import json
 import os
 import re
+import shutil
 import sys
+import tempfile
 import unittest
 from unittest import mock
 
@@ -17,7 +19,7 @@ import machine_guard  # noqa: E402,F401  first, so no test here reaches this mac
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
-from test_state_windows import ME  # noqa: E402
+from test_state_windows import ME, Msvcrt  # noqa: E402
 from test_win_processes import World  # noqa: E402
 
 MARK = "MARK-of-an-argument-5c1e"
@@ -192,6 +194,39 @@ class Layer(unittest.TestCase):
         calls = re.findall(r"(?<!def )_vcall\(\s*[^,]+,\s*([^,)]+)", layer)  # each call, never its def
         self.assertTrue(calls)
         self.assertTrue(all(re.fullmatch(r'"\w+"', x) and x.strip('"') in d._TASK_CALLS for x in calls), calls)
+
+
+class Snapshot(unittest.TestCase):
+    def setUp(self):
+        self.top = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.top, True)
+        self.local = os.path.join(self.top, "AppData", "Local")
+        os.makedirs(self.local)
+        self.folder = os.path.join(self.local, d.NAME)
+
+    def test_G15_1_another_accounts_task_is_a_count_and_nothing_of_it_reaches_the_snapshot(self):
+        """Another account's task is counted, and of its definition nothing but what the count needs is kept: its
+        name, its program, its arguments, its description and its account are in no file the tool writes (the
+        maintainer's ruling of 2026-12-04)."""
+        theirs = task(DAILY, exe(f"C:\\Users\\them\\{MARK}.exe"), uri=f"\\{MARK}-their-task", principal=who(OTHER))
+        world = Tasks(tasks=[theirs, TASKS[0]])
+
+        def no_uid():
+            raise AttributeError("module 'os' has no attribute 'getuid'")
+        with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", world), \
+                mock.patch.object(d, "_msvcrt", lambda: Msvcrt()), mock.patch("os.getuid", no_uid, create=True), \
+                mock.patch.dict(os.environ, {"LOCALAPPDATA": self.local}):
+            self.assertEqual(d.collect(root=self.top, folder=self.folder, now=1_800_000_000.0, path=""), "written")
+        with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
+            jobs = json.load(f)["panels"]["burning"]["jobs"]
+        self.assertEqual((jobs["answer"], jobs["value"]["others"], len(jobs["value"]["mine"])), (d.VALUE, 1, 1))
+        for name in sorted(os.listdir(self.folder)):
+            path = os.path.join(self.folder, name)
+            if os.path.isfile(path):
+                with open(path, "rb") as f:
+                    body = f.read()
+                for kept in (MARK, OTHER, "their-task"):
+                    self.assertNotIn(kept.encode("utf-8"), body, (name, kept))
 
 
 if __name__ == "__main__":
