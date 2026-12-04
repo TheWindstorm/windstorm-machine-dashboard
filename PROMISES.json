@@ -1648,9 +1648,10 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": [
-        "test_G15_2_whose_it_is_reads_in_three_answers_by_the_accounts_sid"
+        "test_G15_2_whose_it_is_reads_in_three_answers_by_the_accounts_sid",
+        "test_G15_9_a_lock_file_an_access_entry_refuses_reads_unlocked_nothing_read_nothing_made"
       ],
-      "proven": "Seen on a standard account (Medium level) of a Windows 11 laptop of ours (build 26300), at 0f62227, 2026-12-04: a deny of read control on the state folder, for the account and for the owner's own rights, bit (its owner could not be read, winerror 5): collect said refused, could not be read, nothing written; the uninstall exit 3, nothing taken. A deny of read and write on the lock file bit (it could not be opened): collect said unlocked, nothing read, the collector's own log line the one new file. Each folder removed after. The log's sha256 b72f0aaafdfd6dd0. Its test passed on the hosted runner at 0f62227.",
+      "proven": "Seen on a standard account (Medium level) of a Windows 11 laptop of ours (build 26300), at 0f62227, 2026-12-04: a deny of read control on the state folder, for the account and for the owner's own rights, bit (its owner could not be read, winerror 5): collect said refused, could not be read, nothing written; the uninstall exit 3, nothing taken. A deny of read and write on the lock file bit (it could not be opened): collect said unlocked, nothing read, the collector's own log line the one new file. Each folder removed after. The log's sha256 b72f0aaafdfd6dd0. Its folder test passed on the hosted runner at 0f62227.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",

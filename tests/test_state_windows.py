@@ -259,6 +259,40 @@ class Lock(Base):
         self.assertEqual((word, word.why), ("busy", "held by process 4242 (python.exe)"))
 
 
+class AccessRefusal(Base):
+    """G15.9 (D86): Windows refuses a file by an access entry, not by a mode. The lock file's open refused so is a
+    lock that could not be taken: unlocked, nothing read, never busy (no other run holds it) and never free; nothing
+    is made but the collector's own log line (seen so on a laptop and on the hosted runner, 2026-12-04)."""
+
+    def test_G15_9_a_lock_file_an_access_entry_refuses_reads_unlocked_nothing_read_nothing_made(self):
+        os.makedirs(self.folder)
+        lock_path = os.path.join(self.folder, d.LOCK_NAME)
+        for name, text in (("snapshot.json", "{}"), (d.LOCK_NAME, "4242")):
+            with open(os.path.join(self.folder, name), "w", encoding="ascii") as f:
+                f.write(text)
+        before = {n: os.path.getsize(os.path.join(self.folder, n)) for n in os.listdir(self.folder)}
+        lock = Msvcrt()
+        self.world(StandIn(STANDARD, procs={4242: (ME, "C:\\Tools\\python.exe")}), lock)
+        real_open = os.open
+
+        def refused(path, *a, **k):  # the access entry: a deny of read and write on the lock file alone
+            if os.path.normcase(os.fspath(path)) == os.path.normcase(lock_path):
+                raise PermissionError(errno.EACCES, "Access is denied", path)
+            return real_open(path, *a, **k)
+        with mock.patch("os.open", refused):
+            word = d.collect(root=self.top, folder=self.folder, path="")
+        self.assertEqual(word, "unlocked")
+        said = d.collect_said(word, self.folder)
+        self.assertIn("nothing was read", said)
+        self.assertNotIn("busy", said)
+        self.assertEqual(lock.calls, [])  # no lock asked of a file that could not be opened
+        after = {n: os.path.getsize(os.path.join(self.folder, n)) for n in os.listdir(self.folder)}
+        self.assertEqual(sorted(set(after) - set(before)), ["collector.log"])
+        self.assertEqual({n: after[n] for n in before}, before)  # nothing emptied or removed
+        with open(os.path.join(self.folder, "collector.log"), encoding="utf-8") as f:
+            self.assertIn("the lock file could not be opened (PermissionError); nothing was read", f.read())
+
+
 class Holder(Base):
     def test_G15_2_the_holder_reads_in_three_answers_and_is_never_free(self):
         win = self.world(StandIn(procs={1: (ME, "C:\\Tools\\python.exe"), 2: (OTHER, "C:\\x\\y.exe"),

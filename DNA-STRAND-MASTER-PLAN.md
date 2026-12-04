@@ -454,7 +454,7 @@ Windows yet names one of these rows in its mark, and the gate holds the mark to 
 | G15.6 | Commands for Windows name python (or py -3), one to a line, no && or ||, no VAR=value prefix, and say what to do when only the Store's stand-in answers; a test reads every such command. | none yet |
 | G15.7 | The rows below the prompt on Windows, seen in Windows Terminal first. | none yet |
 | G15.8 | The README feature by feature for native Windows, and WSL as Linux. | none yet |
-| G15.9 | On Windows a refusal by an access entry, planted on the runner by a deny entry on the state folder and on its lock file, reads as could not be read; nothing is written or taken (the maintainer's ruling of 2026-12-04). | none yet |
+| G15.9 | On Windows a refusal by an access entry, planted on the runner by a deny entry on the state folder and on its lock file, reads as could not be read; nothing is written or taken (the maintainer's ruling of 2026-12-04). | `test_G15_2_whose_it_is_reads_in_three_answers_by_the_accounts_sid`, `test_G15_9_a_lock_file_an_access_entry_refuses_reads_unlocked_nothing_read_nothing_made` |
 
 ## Part 6. Repository layout
 
