@@ -80,6 +80,9 @@ class World(Machine):
     def tcp_listeners(self):
         return []
 
+    def task_definitions(self):
+        return []
+
     def account(self, pid):
         got = self.accounts.get(pid, ProcessLookupError(pid))
         if isinstance(got, BaseException):
@@ -180,7 +183,8 @@ class Collect(unittest.TestCase):
         self.assertEqual(burning["processes"]["answer"], d.VALUE)
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python.exe")
         self.assertEqual(burning["listening"]["answer"], d.VALUE)  # read on Windows since slice two's listening
-        for row in (burning["jobs"], snap["panels"]["agents"]["claude_code"],
+        self.assertEqual(burning["jobs"]["answer"], d.VALUE)  # and the scheduled tasks since slice two's jobs
+        for row in (snap["panels"]["agents"]["claude_code"],
                     snap["panels"]["fuel"]["claude_code"], snap["panels"]["fuel"]["account"]):
             self.assertEqual(row["answer"], d.NOT_PRESENT, row)
             self.assertIn("not read on Windows by this build yet", row["why"])

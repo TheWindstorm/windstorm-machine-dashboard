@@ -2389,6 +2389,61 @@ def _task_job(data):
     return job
 
 
+def _task_side(who, me):
+    """Whose a task is, by the account its definition names (its principal), as read_jobs sorts a cron line: this
+    account's; the system's (a service account or a group Windows itself makes, as root's lines are on Linux);
+    another person's account (one a machine or domain made, S-1-5-21-...); or None, could not be read (no account
+    named, or one named by a name, which this read does not look up)."""
+    if not who:
+        return None
+    if who == me:
+        return "mine"
+    if who.startswith("S-1-5-21-"):
+        return "others"
+    if who.startswith("S-1-"):
+        return "system"
+    return None
+
+
+def win_jobs(state, now):
+    """G15.1, slice two: jobs on a schedule on Windows, from the definitions of the scheduled tasks this account can
+    read, at most once a minute. Whose each is reads in three answers (G15.1, as for a process): this account's are
+    drawn by name, schedule and program; the system's the same, as root's are on Linux; another account's counted and
+    nothing else of them kept; a task whose definition or account could not be read counted apart. A list that
+    cannot be read at all is said, never no tasks."""
+    cache = os.path.join(state, "jobs-windows.json") if state else None
+    fresh = _saved_read(cache, now, JOBS_EVERY_S)
+    if fresh:
+        return Answer(VALUE, fresh["value"], at=fresh["at"])
+    try:
+        me = WIN.token()[0]
+        defs = WIN.task_definitions()
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"the scheduled tasks could not be read ({type(e).__name__})")
+    out = {"mine": [], "system": [], "others": 0, "tasks_unread": 0}
+    for one in defs:
+        if isinstance(one, BaseException):
+            out["tasks_unread"] += 1
+            continue
+        try:
+            job = _task_job(one)
+        except Exception:  # noqa: BLE001  a definition that does not parse: counted, never a byte of it said
+            out["tasks_unread"] += 1
+            continue
+        if job is None:
+            continue
+        side = _task_side(job.pop("as"), me)
+        if side is None:
+            out["tasks_unread"] += 1
+        elif side == "others":
+            out["others"] += 1
+        else:
+            out[side].append(dict(job, **{"from": "your scheduled tasks" if side == "mine" else "scheduled tasks"}))
+    if cache and now is not None:
+        write_whole(cache, json.dumps({"at": now, "value": out}))
+    return Answer(VALUE, out, at=now)
+
+
 # ---------------------------------------------------------------- G2 The collector and its snapshot
 
 NAME = "windstorm-machine-dashboard"
@@ -2446,6 +2501,22 @@ class Word(str):
 
 def _owner(path):
     return os.stat(path).st_uid
+
+
+# G15.1 (slice two): the Task Scheduler's read calls, by name: (the call's slot in its interface's table, as taskschd.h
+# orders them after IUnknown's three and IDispatch's four; its arguments after the object). Each name is in one
+# interface only. No call that runs, ends, makes, changes or removes a task is here, and the layer reaches the Task
+# Scheduler through this table alone.
+_TASK_CALLS = {
+    "Release": (2, ()),                                              # IUnknown
+    "GetFolder": (7, ("void_p", "out")),                             # ITaskService: the root folder, by a BSTR path
+    "Connect": (10, ("variant",) * 4),                               # ITaskService: this machine, this account
+    "GetFolders": (10, ("long", "out")),                             # ITaskFolder: its folders
+    "GetTasks": (14, ("long", "out")),                               # ITaskFolder: its tasks (1: the hidden ones too)
+    "get_Count": (7, ("long_out",)),                                 # either collection
+    "get_Item": (8, ("variant", "out")),                             # either collection, from 1
+    "get_Xml": (20, ("out",)),                                       # IRegisteredTask: its definition, a BSTR
+}
 
 
 class _Win:
@@ -2612,6 +2683,113 @@ class _Win:
                     ipaddress.IPv6Address(bytes(r.local))
                 out.append((str(addr), port, r.pid))
         return out
+
+    # G15.1 (slice two): the scheduled tasks, from the Task Scheduler's own interface
+    def _variant(self, number=None):
+        """A VARIANT, empty or a number (VT_I4); its type made once, so every call's argument is of the one type."""
+        c = self.c
+        if not hasattr(self, "_Variant"):
+            class Value(c.Union):
+                _fields_ = [("long", c.c_int32), ("room", c.c_void_p * 2)]
+
+            class Variant(c.Structure):
+                _fields_ = [("vt", c.c_ushort), ("r1", c.c_ushort), ("r2", c.c_ushort), ("r3", c.c_ushort),
+                            ("v", Value)]
+            self._Variant = Variant
+        v = self._Variant()
+        if number is not None:
+            v.vt, v.v.long = 3, number  # VT_I4
+        return v
+
+    def _vcall(self, obj, name, *args):
+        """One call of the Task Scheduler's, by its name in _TASK_CALLS; a failing HRESULT is an OSError of it."""
+        c = self.c
+        slot, kinds = _TASK_CALLS[name]
+        types = {"void_p": c.c_void_p, "out": c.POINTER(c.c_void_p), "long": c.c_int32,
+                 "long_out": c.POINTER(c.c_int32), "variant": type(self._variant())}  # the one type
+        table = c.cast(c.c_void_p(obj), c.POINTER(c.POINTER(c.c_void_p))).contents
+        hr = c.WINFUNCTYPE(c.c_long, c.c_void_p, *(types[k] for k in kinds))(table[slot])(obj, *args)
+        if name != "Release" and hr < 0:
+            hr &= 0xFFFFFFFF
+            raise self._error(hr & 0xFFFF) if hr >> 16 == 0x8007 else OSError(errno.EIO, f"{name}: HRESULT {hr:#x}")
+        return hr
+
+    def task_definitions(self):
+        """Each scheduled task's definition this account may read, as Windows' own XML of it (UTF-8 bytes), from the
+        Task Scheduler's own interface: every folder, the hidden tasks too, at most 4096. The interface answers a
+        standard account where the definitions' own folder cannot be listed (seen on a Windows 11 laptop,
+        2026-12-04). A definition refused, or a folder whose tasks or folders could not be listed, is the error
+        it raised, in the list's place of it. Nothing of a task but its definition is asked."""
+        c = self.c
+        ole, oa = c.WinDLL("ole32"), c.WinDLL("oleaut32")
+        oa.SysAllocString.restype, oa.SysAllocString.argtypes = c.c_void_p, [c.c_wchar_p]
+        oa.SysFreeString.argtypes = [c.c_void_p]
+        ole.CoInitializeEx.argtypes = [c.c_void_p, c.c_uint32]
+        ole.CoCreateInstance.argtypes = [c.c_void_p, c.c_void_p, c.c_uint32, c.c_void_p, c.POINTER(c.c_void_p)]
+        ole.CLSIDFromString.argtypes = [c.c_wchar_p, c.c_void_p]
+        started = (ole.CoInitializeEx(None, 0) & 0xFFFFFFFF) in (0, 1)  # COINIT_MULTITHREADED; S_OK or S_FALSE
+        held, out = [], []
+
+        def obj():
+            p = c.c_void_p()
+            held.append(p)
+            return p
+
+        def count(coll):
+            n = c.c_int32()
+            self._vcall(coll, "get_Count", c.byref(n))
+            return n.value
+
+        try:
+            clsid, iid = (c.c_ubyte * 16)(), (c.c_ubyte * 16)()
+            ole.CLSIDFromString("{0F87369F-A4E5-4CFC-BD3E-73E6154572DD}", c.byref(clsid))  # the Task Scheduler
+            ole.CLSIDFromString("{2FABA4C7-4DA9-4013-9697-20CC3FD40F85}", c.byref(iid))    # its service interface
+            svc = obj()
+            hr = ole.CoCreateInstance(c.byref(clsid), None, 1, c.byref(iid), c.byref(svc)) & 0xFFFFFFFF  # CLSCTX_INPROC_SERVER
+            if hr >> 31:
+                raise self._error(hr & 0xFFFF) if hr >> 16 == 0x8007 else OSError(errno.EIO, f"HRESULT {hr:#x}")
+            empty = self._variant()
+            self._vcall(svc.value, "Connect", empty, empty, empty, empty)
+            root, path = obj(), oa.SysAllocString("\\")
+            try:
+                self._vcall(svc.value, "GetFolder", path, c.byref(root))
+            finally:
+                oa.SysFreeString(path)
+            folders = [root]
+            while folders and len(out) < 4096:
+                folder = folders.pop()
+                try:
+                    tasks = obj()
+                    self._vcall(folder.value, "GetTasks", 1, c.byref(tasks))  # TASK_ENUM_HIDDEN
+                    for i in range(1, min(count(tasks.value), 4096 - len(out)) + 1):
+                        task, xml = obj(), c.c_void_p()
+                        try:
+                            self._vcall(tasks.value, "get_Item", self._variant(i), c.byref(task))
+                            self._vcall(task.value, "get_Xml", c.byref(xml))
+                            out.append(c.wstring_at(xml.value).encode("utf-8") if xml.value else b"")
+                        except OSError as e:
+                            out.append(e)
+                        finally:
+                            if xml.value:
+                                oa.SysFreeString(xml)
+                except OSError as e:
+                    out.append(e)
+                try:
+                    subs = obj()
+                    self._vcall(folder.value, "GetFolders", 0, c.byref(subs))
+                    for i in range(1, count(subs.value) + 1):
+                        sub = obj()
+                        self._vcall(subs.value, "get_Item", self._variant(i), c.byref(sub))
+                        folders.append(sub)
+                except OSError as e:
+                    out.append(e)
+            return out
+        finally:
+            for p in reversed(held):
+                if p.value:
+                    self._vcall(p.value, "Release")
+            if started:
+                ole.CoUninitialize()
 
     def account(self, pid):
         """The account SID of a process, from its token, the process opened for limited query alone;
@@ -3239,9 +3417,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
         if IS_WINDOWS:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
-            listening = fenced(win_listening)
-            jobs, agents, usage, account = (Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for what in (
-                "scheduled jobs", "Claude Code sessions", "Claude Code's usage figures", "the account's figures"))
+            listening, jobs = fenced(win_listening), fenced(win_jobs, folder, now)
+            agents, usage, account = (Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for what in (
+                "Claude Code sessions", "Claude Code's usage figures", "the account's figures"))
         else:
             if mac:  # G5.9, G5.10
                 listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
@@ -4486,7 +4664,9 @@ def _burning(b, dr, size, now):
         v = jobs["value"]
         said = v.get("crontab_said") if isinstance(v.get("crontab_said"), str) else ""
         failed = said.startswith("your crontab could not be read")
-        part = bool(v.get("unread") or v.get("lines_not_read"))  # G5.11: a part of the count could not be read
+        part = bool(v.get("unread") or v.get("lines_not_read") or v.get("tasks_unread"))  # G5.11: a part not read
+        tasks_unread = f"{counted(v['tasks_unread'], 'scheduled task')} whose account could not be read" \
+            if v.get("tasks_unread") else ""
         if full:
             dr.each("Jobs", [f"{clean(j.get('schedule') or 'schedule not read')} "
                              f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, yours)"
@@ -4502,6 +4682,8 @@ def _burning(b, dr, size, now):
             if v.get("lines_not_read"):
                 n = v["lines_not_read"]
                 dr.add("", [f"{n} cron line{'' if n == 1 else 's'} could not be read"])
+            if tasks_unread:
+                dr.add("", [tasks_unread])
             if isinstance(v.get("crontab_at"), (int, float)):
                 dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
             if said:
@@ -4513,7 +4695,9 @@ def _burning(b, dr, size, now):
                 [f"{len(v.get('system', []))} of the system"]
             if v.get("others"):
                 items.append(f"{v['others']} of other accounts")
-            if part:
+            if tasks_unread:
+                items.append(tasks_unread)
+            elif part:
                 items.append("part could not be read")
             if isinstance(v.get("crontab_at"), (int, float)):
                 items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
@@ -5249,7 +5433,7 @@ class PageServer:
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
-    "listening-names.json", "jobs-mac.json", "listening-mac.json", "macmon.json"))
+    "listening-names.json", "jobs-mac.json", "jobs-windows.json", "listening-mac.json", "macmon.json"))
 LOCK_NAME = "collector.lock"
 UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
 UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded

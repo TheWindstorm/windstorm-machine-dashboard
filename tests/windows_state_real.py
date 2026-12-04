@@ -389,7 +389,16 @@ def running_checks(base):
     else:
         print(f"listening: yours {[(r['port'], r['scope'], r['program']) for r in lis.value['mine']]}; "
               f"{lis.value['others']} of other accounts; {lis.value['unread']} whose account could not be read")
-    folder = os.path.join(base, f"windstorm-machine-dashboard-collect-{os.getpid()}")
+    jobs = d.win_jobs(None, time.time())
+    if jobs.kind != d.VALUE:
+        faults.append(f"scheduled tasks could not be read: {jobs.why}")
+        print(f"jobs: {jobs.kind}: {jobs.why}")
+    else:
+        v = jobs.value
+        print(f"jobs: yours {[(j['schedule'], j['program'] or j.get('why')) for j in v['mine'][:5]]}; the system's "
+              f"{len(v['system'])}, the first {[j['program'] or j.get('why') for j in v['system'][:3]]}; "
+              f"{v['others']} of other accounts; {v['tasks_unread']} whose account could not be read")
+    folder =os.path.join(base, f"windstorm-machine-dashboard-collect-{os.getpid()}")
     try:
         word = d.collect(folder=folder, path="")
         print(f"collect: {d.collect_said(word, folder)}")

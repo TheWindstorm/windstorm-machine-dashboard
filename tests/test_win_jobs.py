@@ -4,15 +4,21 @@ of 2026-12-04). A task's definition is Windows' own XML of it; of it only the ta
 part of each program's path are kept, and every other element (the arguments, the folder it starts in, a component's
 data, the description, the author) is dropped in the function that parsed it. A task that is turned off, or that has
 no trigger, is no job on a schedule. A definition that does not parse is named by the error's class, never a byte."""
+import errno
+import json
 import os
+import re
 import sys
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
+from test_state_windows import ME  # noqa: E402
+from test_win_processes import World  # noqa: E402
 
 MARK = "MARK-of-an-argument-5c1e"
 NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
@@ -87,6 +93,105 @@ class Definition(unittest.TestCase):
             d._task_job(bomb)
         with self.assertRaises(ValueError):
             d._task_job(b"x" * (d.READ_CAP + 1))
+
+
+def who(sid):
+    return f"<UserId>{sid}</UserId>"
+
+
+OTHER = "S-1-5-21-1000-2000-3000-1002"
+TASKS = [task(DAILY, exe("C:\\Users\\me\\backup.exe"), uri="\\Backup", principal=who(ME)),
+         task(HOURLY, exe("%windir%\\system32\\cleanmgr.exe"), uri="\\Microsoft\\Clean", principal=who("S-1-5-18")),
+         task(LOGON, COM, uri="\\Microsoft\\Sync", principal="<GroupId>S-1-5-32-545</GroupId>"),  # the Users group
+         task(DAILY, exe("their.exe"), uri="\\Theirs", principal=who(OTHER)),
+         task(WEEKLY, exe("their2.exe"), uri="\\Theirs2", principal=who(OTHER)),
+         task(DAILY, exe("off.exe"), enabled=False, principal=who(OTHER)),    # turned off: no job, not counted
+         PermissionError(errno.EACCES, "Access is denied"),                   # a definition this account may not read
+         f"<Task>{MARK}".encode("utf-16"),                                    # one that does not parse
+         task(DAILY, exe("nobody.exe"), principal="")]                       # one that names no account
+
+
+class Tasks(World):
+    def __init__(self, tasks=None, **over):
+        super().__init__(**over)
+        self.__dict__["tasks"] = TASKS if tasks is None else tasks
+
+    def __getattribute__(self, name):
+        if name == "tasks":
+            return object.__getattribute__(self, "__dict__")["tasks"]
+        return super().__getattribute__(name)
+
+    def task_definitions(self):
+        if isinstance(self.tasks, BaseException):
+            raise self.tasks
+        return list(self.tasks)
+
+
+class Whose(unittest.TestCase):
+    def read(self, world, now=1_800_000_000.0):
+        with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", world):
+            return d.win_jobs(None, now)
+
+    def test_G15_1_this_accounts_tasks_by_name_schedule_and_program_the_systems_shown_anothers_counted(self):
+        a = self.read(Tasks())
+        self.assertEqual(a.kind, d.VALUE)
+        v = a.value
+        self.assertEqual(v["mine"], [{"schedule": "daily at 03:15", "program": "backup.exe", "label": "\\Backup",
+                                      "from": "your scheduled tasks"}])
+        self.assertEqual(v["system"], [
+            {"schedule": "every 1h 0m", "program": "cleanmgr.exe", "label": "\\Microsoft\\Clean",
+             "from": "scheduled tasks"},
+            {"schedule": "at sign-in", "program": None, "label": "\\Microsoft\\Sync", "from": "scheduled tasks",
+             "why": "starts a Windows component, not a program"}])
+        self.assertEqual(v["others"], 2)  # another account's, counted and nothing else of them kept
+
+    def test_G15_1_a_task_whose_account_could_not_be_read_is_counted_apart(self):
+        v = self.read(Tasks()).value
+        self.assertEqual(v["tasks_unread"], 3)  # refused, not parsed, no account named: never another's, never none
+        snap = {"tool": d.NAME, "format": d.FORMAT, "at": 1_800_000_000.0,
+                "panels": {"burning": {"jobs": self.read(Tasks()).as_dict()}}}
+        for size in ("compact", "full"):
+            self.assertIn("3 scheduled tasks whose account could not be read",
+                          "\n".join(d.draw(snap, size, 240, now=1_800_000_000.0)), size)
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
+                  encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("v.tasks_unread", page[page.index('answer(b, "jobs"'):][:1200])
+
+    def test_G15_1_no_argument_and_no_account_leaves_the_read(self):
+        world = Tasks()
+        a = self.read(world)
+        said = json.dumps(a.as_dict())
+        for kept in (MARK, OTHER, ME, "S-1-5-18", "their.exe", "Theirs"):
+            self.assertNotIn(kept, said, kept)
+        self.assertEqual(set(world.asked), {"token", "task_definitions"})
+
+    def test_G15_1_a_list_of_tasks_that_cannot_be_read_is_said_never_no_tasks(self):
+        a = self.read(Tasks(tasks=PermissionError(errno.EACCES, "x")))
+        self.assertEqual(a.kind, d.UNREADABLE)
+        self.assertEqual(self.read(Tasks(tasks=[])).value,
+                         {"mine": [], "system": [], "others": 0, "tasks_unread": 0})  # no crontab on Windows: nothing said of one
+
+
+class Layer(unittest.TestCase):
+    def test_G15_1_the_task_scheduler_is_asked_through_its_read_calls_alone(self):
+        """The layer reads the tasks from the Task Scheduler's own interface, the one a standard account is answered
+        by (seen on a Windows 11 laptop, 2026-12-04: its definition folder cannot be listed by that account), and
+        through a table of its read calls by name: no call that runs, stops, makes, changes or removes a task is in
+        it, and none is named anywhere in the layer."""
+        with open(d.__file__, encoding="utf-8") as f:
+            src = f.read()
+        start = src.index("\nclass _Win:")
+        layer = src[start:re.compile(r"\n(?:def |class )").search(src, start + 1).start()]
+        self.assertIn("def task_definitions", layer)
+        self.assertEqual(set(d._TASK_CALLS), {"Release", "Connect", "GetFolder", "GetFolders", "GetTasks",
+                                              "get_Count", "get_Item", "get_Xml"})
+        for bad in ("RunEx", ".Run(", '"Run"', "Stop", "NewTask", "RegisterTask", "DeleteTask", "DeleteFolder",
+                    "CreateFolder", "put_Enabled", "SetSecurityDescriptor", "schtasks"):
+            self.assertNotIn(bad, layer, bad)
+        calls = re.findall(r"(?<!def )_vcall\(\s*[^,]+,\s*([^,)]+)", layer)  # each call, never its def
+        self.assertTrue(calls)
+        self.assertTrue(all(re.fullmatch(r'"\w+"', x) and x.strip('"') in d._TASK_CALLS for x in calls), calls)
 
 
 if __name__ == "__main__":

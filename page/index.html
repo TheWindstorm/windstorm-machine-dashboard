@@ -135,6 +135,7 @@ function burning(b, sec, at) {
     for (const j of v.system || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, the system's`);
     if (v.others) row(sec, "Others", `${v.others} of other accounts`);
     for (const f of v.unread || []) row(sec, "Not read", `${f} could not be read`);
+    if (v.tasks_unread) row(sec, "Not read", `${v.tasks_unread} scheduled task${v.tasks_unread === 1 ? "" : "s"} whose account could not be read`);
     if (v.lines_not_read) row(sec, "Not read", `${v.lines_not_read} cron line${v.lines_not_read === 1 ? "" : "s"} could not be read`);
     if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${ago(at - v.crontab_at)} before this snapshot`);
     if (typeof v.crontab_said === "string") row(sec, "Crontab", v.crontab_said); }, sec);
