@@ -12,6 +12,9 @@ import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
 T0 = 1_800_000_000.0
 
 
@@ -135,12 +138,10 @@ class Throttling(Planted):
         os.makedirs(os.path.join(vm, "sys/devices/system/cpu/cpu0"))
         self.assertEqual(d.throttle_counters(vm).kind, d.NOT_PRESENT)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G4_7_the_collector_puts_heat_in_its_own_panel(self):
         self.chip(0, "coretemp", {"temp1_input": "40000"})
         self.put("/proc/uptime", "1.0 1.0\n")
-        d.collect(self.root, self.state, path="", now=T0)
+        d.collect(self.root, self.state, path="", now=T0, **PLANTED)
         with open(os.path.join(self.state, "snapshot.json"), encoding="utf-8") as f:
             heat = json.load(f)["panels"]["heat"]
         self.assertEqual(sorted(heat), ["drives", "fans", "temperatures", "throttling", "zones"])

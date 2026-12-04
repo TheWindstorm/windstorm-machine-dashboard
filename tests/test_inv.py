@@ -83,8 +83,9 @@ class Invariants(unittest.TestCase):
                             "os.write", "os.ftruncate")
                    or (c == "os.open" and fn != "read_text")}
         # every one of these writes only under the skill's own state folder; a new writer is read before it joins
-        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall",
-                                   "_open_lock"})  # G15.2: the lock file, at the path its two callers make in the folder
+        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "collect", "read_usage", "uninstall",
+                                   "_open_no_link"})  # G15.2: the lock file and the log, at the paths made in the folder
+        self.assertEqual({fn for fn, c in calls(self.py) if c == "_open_no_link"}, {"_open_lock", "log"})
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
         for bad in (r"\bkill\b", r"\bsignal\s*\(", r"\brenice\b", r"\$\.process\.(?!run\b)\w+"):
             self.assertIsNone(re.search(bad, code, re.I), bad)

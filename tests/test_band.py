@@ -15,6 +15,9 @@ import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
 T0 = 1_800_000_000.0
 
 
@@ -38,10 +41,8 @@ class Planted(unittest.TestCase):
 
 
 class Views(Planted):
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file(self):
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         v, snap = self.load("views.json"), self.load("snapshot.json")
         self.assertEqual(sorted(v), ["at", "format", "tool", "version", "views"])  # version: G2.12
         self.assertEqual((v["tool"], v["format"], v["at"]), (d.NAME, d.FORMAT, T0))
@@ -52,17 +53,15 @@ class Views(Planted):
 
 
 class Held(Planted):
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_14_the_bands_numbers_are_held_30_seconds(self):
-        d.collect(self.root, self.folder, path="", now=T0)
+        d.collect(self.root, self.folder, path="", now=T0, **PLANTED)
         first = self.load("views.json")["views"]["line"][0]["items"]
         self.put("/proc/uptime", "55.0 10.0\n")
         self.put("/proc/loadavg", "0.99 0.30 0.20 1/100 999\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 10)
+        d.collect(self.root, self.folder, path="", now=T0 + 10, **PLANTED)
         self.assertEqual(self.load("views.json")["views"]["line"][0]["items"], first)  # the same text: no redraw
         self.assertNotEqual(self.load("views.json")["views"]["compact"], [])  # the pane's rows are written too
-        d.collect(self.root, self.folder, path="", now=T0 + 10 + d.BAND_HOLD_S)
+        d.collect(self.root, self.folder, path="", now=T0 + 10 + d.BAND_HOLD_S, **PLANTED)
         later = [i[0] for i in self.load("views.json")["views"]["line"][0]["items"]]
         self.assertIn("load 0.99", later)
         self.assertEqual(d.BAND_HOLD_S, 30.0)
@@ -119,23 +118,19 @@ class Pane(Planted):
                      ("hottest 54 C ok", "hottest 74 C warm"), ("CPU 12%", "CPU busy could not be read")):
             self.assertNotEqual(shape(a), shape(b), (a, b))
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_13_the_small_file_carries_no_full_size(self):
-        d.collect(self.root, self.folder, path="", now=T0)
+        d.collect(self.root, self.folder, path="", now=T0, **PLANTED)
         self.assertEqual(sorted(self.load("views.json")["views"]), ["compact", "line"])
         self.assertIn("full", self.load("snapshot.json")["views"])
 
 
 class Starts(Planted):
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_15_a_good_run_clears_the_mark_of_failed_starts(self):
         os.makedirs(self.folder, mode=0o700)
         mark = os.path.join(self.folder, "starts.json")
         with open(mark, "w", encoding="utf-8") as f:
             json.dump({"failed": 3, "next_at": T0 + 300}, f)
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, force=True), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, force=True, **PLANTED), "written")
         self.assertFalse(os.path.exists(mark))
         self.assertEqual(d.STARTS_FILE, "starts.json")
 

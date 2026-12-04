@@ -346,6 +346,29 @@ class Reparse(Base):
         self.assertEqual(d.collect(root=self.top, folder=self.folder, path=""), "unlocked")
         self.assertFalse(os.path.exists(os.path.join(self.folder, "snapshot.json")))
 
+    def test_G15_2_the_log_is_never_written_through_a_link_or_a_reparse_point(self):
+        self.world(StandIn())
+        os.makedirs(self.folder)
+        patch = mock.patch.object(d, "O_NOFOLLOW", 0)  # Windows has none
+        patch.start()
+        self.addCleanup(patch.stop)
+        log = os.path.join(self.folder, "collector.log")
+        with open(log, "w", encoding="utf-8") as f:
+            f.write("old\n")
+        self.marked(log)
+        d.log(self.folder, "a line")
+        with open(log, encoding="utf-8") as f:
+            self.assertEqual(f.read(), "old\n")  # a reparse point there: nothing written
+        if hasattr(os, "symlink") and os.name != "nt":  # and through a link the system makes here
+            os.remove(log)
+            target = os.path.join(self.top, "elsewhere.txt")
+            with open(target, "w", encoding="utf-8") as f:
+                f.write("keep these\n")
+            os.symlink(target, log)
+            d.log(self.folder, "a line")
+            with open(target, encoding="utf-8") as f:
+                self.assertEqual(f.read(), "keep these\n")
+
     def test_G15_2_the_uninstall_takes_no_reparse_point_and_counts_and_names_each(self):
         self.world(StandIn())
         os.makedirs(os.path.join(self.folder, "usage-ids-1"))

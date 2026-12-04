@@ -984,7 +984,7 @@ def collect_heat(root, folder, now, rows, platform=None, path=None):
             heat[k] = Answer(NOT_PRESENT, why="not read on a Mac in 0.1.0")
         rows.pop("throttling", None)
         return heat
-    if IS_WINDOWS:  # G15.1: heat is not read on Windows yet, and no read of Linux's runs there
+    if IS_WINDOWS and platform is None:  # G15.1: heat is not read on Windows yet, and no read of Linux's runs there
         heat = {k: Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for k, what in (
             ("temperatures", "temperatures"), ("drives", "drive temperatures"), ("zones", "thermal zones"),
             ("fans", "fans"))}
@@ -3049,9 +3049,14 @@ def _lock_drop(fd):
 
 
 def _open_lock(path):
-    """G2.11, G15.2: the lock file, made if not there, never through a link: O_NOFOLLOW where the system has it; on
-    Windows a reparse point or anything not a plain file there is refused, before the open and after it (the same
-    file both times)."""
+    """G2.11, G15.2: the lock file, made if not there, never through a link (_open_no_link)."""
+    return _open_no_link(path, os.O_RDWR | os.O_CREAT)
+
+
+def _open_no_link(path, flags):
+    """G2.10, G15.2: a file of the tool's own, opened with flags, made if they say so, never through a link:
+    O_NOFOLLOW where the system has it; on Windows a reparse point or anything not a plain file there is refused,
+    before the open and after it (the same file both times)."""
     import stat as st_
     if IS_WINDOWS:
         try:
@@ -3060,7 +3065,7 @@ def _open_lock(path):
             st = None
         if st is not None and (_reparse(st) or not st_.S_ISREG(st.st_mode)):
             raise OSError(errno.ELOOP, "a reparse point or no plain file", path)
-    fd = os.open(path, os.O_RDWR | os.O_CREAT | O_NOFOLLOW | O_BINARY, 0o600)
+    fd = os.open(path, flags | O_NOFOLLOW | O_BINARY, 0o600)
     if IS_WINDOWS:
         try:
             st, there = os.fstat(fd), os.lstat(path)
@@ -3153,7 +3158,7 @@ def log(folder, line):
             with open(path, encoding="utf-8", errors="replace") as f:
                 keep = f.read()[-LOG_LIMIT // 2:]
             write_whole(path, keep[keep.find("\n") + 1:])
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | O_NOFOLLOW | O_BINARY, 0o600)
+        fd = _open_no_link(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
         _narrow(fd)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(f"{stamp} {line}\n")
@@ -3383,11 +3388,22 @@ def settle_line(folder, items, now):
     return items
 
 
-def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False, platform=None):
+def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False, platform=None,
+            uid=None):
     """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
     written whole. Returns one word: "fresh", "busy", "written", "refused" (the state folder is not the person's own,
     G2.10) or "unlocked" (the lock could not be taken for another reason than another run, G2.11). `path` is where
-    helpers are looked for: the person's PATH when None; a test hands its own folder, or "" for none."""
+    helpers are looked for: the person's PATH when None; a test hands its own folder, or "" for none.
+    `platform` and `uid` are a test's planted machine only (G15.1): with a platform named, the root is read that
+    platform's way on any system, and `uid` is that machine's user number; the real run names neither."""
+    if uid is not None and platform is None:
+        raise ValueError("collect: a user number is taken only with a named platform (a planted machine's); "
+                         "the real run names neither")
+    if platform is not None and uid is None and IS_WINDOWS:
+        raise ValueError("collect: a named platform on Windows needs its planted user number; Windows has none of "
+                         "its own to give")
+    win = IS_WINDOWS and platform is None  # G15.1: Windows' own readers only for the machine this runs on
+    me = None if win else (uid if uid is not None else os.getuid())
     folder = folder or state_folder()
     try:
         own_folder(folder, make=not if_made)
@@ -3452,18 +3468,18 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         procs_before = procs_before if isinstance(procs_before, dict) else None
         ps_said = fenced(mac_ask, root, "ps") if mac else None  # G5.8, G6.4: one start of ps for Burning and Agents
         try:
-            if IS_WINDOWS:  # G15.1: by the Windows layer; no user number on Windows
+            if win:  # G15.1: by the Windows layer; no user number on Windows
                 procs, procs_ticks = win_processes(now, procs_before, window)
             elif mac:
-                procs, procs_ticks = mac_processes(root, os.getuid(), now, procs_before, window, ps_said)
+                procs, procs_ticks = mac_processes(root, me, now, procs_before, window, ps_said)
             else:
-                procs, procs_ticks = read_processes(root, os.getuid(), procs_before, window,
+                procs, procs_ticks = read_processes(root, me, procs_before, window,
                                                     os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"))
         except Exception as e:  # noqa: BLE001  G2.9: its own row's answer, never the run's end
             procs, procs_ticks = Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})"), {}
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
-        if IS_WINDOWS:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
+        if win:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
             listening, jobs = fenced(win_listening), fenced(win_jobs, folder, now)
             agents = fenced(read_agents, root, None, folder, now, path)  # the home is Windows' own answer (win_home)
             running = [x["session_id"] for x in agents.value.get("sessions", [])
@@ -3475,14 +3491,14 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             if mac:  # G5.9, G5.10
                 listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
             else:
-                listening = fenced(read_listening, root, os.getuid(), folder, now)
-                jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
-            agents = fenced(read_agents, root, os.getuid(), folder, now, path, ps_said)
+                listening = fenced(read_listening, root, me, folder, now)
+                jobs = fenced(read_jobs, root, me, folder, now, path)
+            agents = fenced(read_agents, root, me, folder, now, path, ps_said)
             running = [x["session_id"] for x in agents.value.get("sessions", [])
                        if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
                 if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
-            usage = fenced(read_usage, root, os.getuid(), folder, now, running)
-            account = fenced(read_account, root, os.getuid(), folder, now)
+            usage = fenced(read_usage, root, me, folder, now, running)
+            account = fenced(read_account, root, me, folder, now)
         try:
             heat = collect_heat(root, folder, now, rows, platform, path)
         except Exception as e:  # noqa: BLE001  G2.9: the panel's failure is its row's answer, never the run's end

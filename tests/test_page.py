@@ -17,6 +17,9 @@ import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
 T0 = 1_800_000_000.0
 CHILD_PAGE = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
               "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); sys.exit(d.main(['dashboard.py', 'page']))")
@@ -530,8 +533,6 @@ class PanelsFourAndFive(unittest.TestCase):
         self.assertEqual(served["page"], self.full["page"])
         self.assertIn("SECRET", json.dumps(self.full))  # the snapshot itself keeps it, for the transcripts (G6.2)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them(self):
         root, folder = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "state")
         for path, text in (("proc/stat", "cpu  100 0 100 700 100 0 0 0\ncpu0 100 0 100 700 100 0 0 0\n"),
@@ -539,7 +540,7 @@ class PanelsFourAndFive(unittest.TestCase):
             os.makedirs(os.path.join(root, os.path.dirname(path)), exist_ok=True)
             with open(os.path.join(root, path), "w", encoding="utf-8") as f:
                 f.write(text)
-        self.assertEqual(d.collect(root, folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(root, folder, path="", now=T0, **PLANTED), "written")
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             snap = json.load(f)
         self.assertEqual(snap["page"], d.page_rows(snap, T0))

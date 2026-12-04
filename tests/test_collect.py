@@ -7,6 +7,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -21,6 +22,15 @@ except ImportError:  # pragma: no cover
     fcntl = None
 
 T0 = 1_800_000_000.0
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
+
+def planted_show(*a, **k):
+    """show runs the collector: on a planted machine the collector is handed the planted platform and user number."""
+    real = d.collect
+    with unittest.mock.patch.object(d, "collect", lambda *x, **y: real(*x, **dict(PLANTED, **y))):
+        return d.show(*a, **k)
 
 
 class Collector(unittest.TestCase):
@@ -40,10 +50,8 @@ class Collector(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             return json.load(f)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_2_every_value_carries_its_age(self):
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         s = self.snap()
         self.assertEqual((s["tool"], s["format"], s["at"]), ("windstorm-machine-dashboard", 1, T0))
         rows = s["panels"]["machine"]
@@ -54,38 +62,34 @@ class Collector(unittest.TestCase):
         self.assertEqual(rows["uptime"]["value"], 50.0)
         self.assertEqual(rows["power"]["answer"], d.NOT_PRESENT)  # a planted root with nothing: not drawn, not empty
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_3_the_collector_keeps_counters_across_runs_for_a_window_of_three_seconds(self):
-        d.collect(self.root, self.folder, path="", now=T0)
+        d.collect(self.root, self.folder, path="", now=T0, **PLANTED)
         self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.UNREADABLE)
         self.put("/proc/stat", "cpu  150 0 150 750 100 0 0 0\ncpu0 150 0 150 750 100 0 0 0\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 1, force=True)  # too close: no rate, and the first readings stay
+        d.collect(self.root, self.folder, path="", now=T0 + 1, force=True, **PLANTED)  # too close: no rate, and the first readings stay
         busy = self.snap()["panels"]["machine"]["cpu_busy"]
         self.assertEqual(busy["answer"], d.UNREADABLE)
         self.assertIn("1.0 s apart", busy["why"])
         self.put("/proc/stat", "cpu  200 0 200 800 100 0 0 0\ncpu0 200 0 200 800 100 0 0 0\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 4, force=True)
+        d.collect(self.root, self.folder, path="", now=T0 + 4, force=True, **PLANTED)
         busy = self.snap()["panels"]["machine"]["cpu_busy"]
         self.assertEqual((busy["answer"], busy["value"]["total"], busy["window_s"]), (d.VALUE, 66.7, 4.0))
         self.put("/proc/stat", "cpu  300 0 300 900 100 0 0 0\ncpu0 300 0 300 900 100 0 0 0\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 4 + d.MAX_WINDOW + 1, force=True)  # the kept readings are too old
+        d.collect(self.root, self.folder, path="", now=T0 + 4 + d.MAX_WINDOW + 1, force=True, **PLANTED)  # the kept readings are too old
         self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.UNREADABLE)
         self.put("/proc/stat", "cpu  400 0 400 1000 100 0 0 0\ncpu0 400 0 400 1000 100 0 0 0\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 4 + d.MAX_WINDOW + 5, force=True)  # a new window from that run
+        d.collect(self.root, self.folder, path="", now=T0 + 4 + d.MAX_WINDOW + 5, force=True, **PLANTED)  # a new window from that run
         self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.VALUE)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_7_a_fresh_snapshot_starts_no_run(self):
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         self.put("/proc/uptime", "99.0 10.0\n")
-        self.assertEqual(d.collect(self.root, self.folder, path="", interval=5, now=T0 + 4.9), "fresh")
+        self.assertEqual(d.collect(self.root, self.folder, path="", interval=5, now=T0 + 4.9, **PLANTED), "fresh")
         self.assertEqual(self.snap()["panels"]["machine"]["uptime"]["value"], 50.0)
-        self.assertEqual(d.collect(self.root, self.folder, path="", interval=5, now=T0 + 5), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", interval=5, now=T0 + 5, **PLANTED), "written")
         self.assertEqual(self.snap()["panels"]["machine"]["uptime"]["value"], 99.0)
         # a snapshot from the future (a clock set back) is not fresh
-        self.assertEqual(d.collect(self.root, self.folder, path="", interval=5, now=T0 - 60), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", interval=5, now=T0 - 60, **PLANTED), "written")
 
     @marks.unix_only("the lock is held here with fcntl",
                      "fcntl's lock",
@@ -141,22 +145,20 @@ class Fences(unittest.TestCase):
             f.write(text)
         return p
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_10_a_state_folder_that_is_not_the_persons_is_refused_and_nothing_is_written(self):
-        real = d._owner
+        real = d._mine  # whose the folder is, by the system's own way (_owner on Unix, Windows' owner there)
         try:
-            d._owner = lambda path: os.getuid() + 1
-            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "refused")
+            d._mine = lambda path: False
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path="", **PLANTED), "refused")
             self.assertEqual(os.listdir(self.folder), [])
 
             def cannot(path):
                 raise PermissionError(13, "refused")
-            d._owner = cannot
-            self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "refused")
+            d._mine = cannot
+            self.assertEqual(d.collect(self.root, self.folder, now=T0, path="", **PLANTED), "refused")
             self.assertEqual(os.listdir(self.folder), [])
         finally:
-            d._owner = real
+            d._mine = real
 
     @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by; its "
                      "Windows twin, a refusal by an access entry, is owed by D86",
@@ -264,13 +266,11 @@ class Fences(unittest.TestCase):
         self.assertEqual(d.BUSY_EXIT, 4)
         self.assertIn('else BUSY_EXIT if word == "busy"', d.__loader__.get_source("dashboard"))
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed(self):
         os.makedirs(self.folder)
         target = self.outside("keep these bytes")
         os.symlink(target, os.path.join(self.folder, "collector.lock"))
-        self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "unlocked")
+        self.assertEqual(d.collect(self.root, self.folder, now=T0, path="", **PLANTED), "unlocked")
         with open(target, encoding="utf-8") as f:
             self.assertEqual(f.read(), "keep these bytes")
         os.remove(os.path.join(self.folder, "collector.lock"))
@@ -279,7 +279,7 @@ class Fences(unittest.TestCase):
         target2 = self.outside("and these")
         os.remove(os.path.join(self.folder, "collector.log")) if os.path.exists(os.path.join(self.folder, "collector.log")) else None
         os.symlink(target2, os.path.join(self.folder, "collector.log"))
-        self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "written")
+        self.assertEqual(d.collect(self.root, self.folder, now=T0, path="", **PLANTED), "written")
         with open(target2, encoding="utf-8") as f:
             self.assertEqual(f.read(), "and these")
 
@@ -309,10 +309,9 @@ class Fences(unittest.TestCase):
     # The tool's own work on its own folder and files, not a read of the machine: a fault there is the run's.
     OWN = frozenset({"collect", "collect_machine", "fenced", "own_folder", "_owner", "_narrow", "clear_litter",
                      "read_json", "write_whole", "newer_at_work", "version_key",
-                     "_mine", "_reparse", "_open_lock", "_lock_take", "_lock_drop", "_head"})  # G15.2
+                     "_mine", "_reparse", "_open_lock", "_open_no_link", "_lock_take", "_lock_drop", "_head",
+                     "_win", "_msvcrt"})  # G15.2: Windows' own folder and lock work
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_9_a_read_that_raises_is_its_own_rows_answer_and_the_rest_land(self):
         """Every function of the tool but its own folder and file work raises in turn; each time the run is written,
         the raising read's row says so by the error's class, and the error's text is nowhere."""
@@ -330,7 +329,7 @@ class Fences(unittest.TestCase):
             folder = os.path.join(tempfile.mkdtemp(), "state")
             try:
                 setattr(d, name, broken)
-                self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written", name)
+                self.assertEqual(d.collect(self.root, folder, now=T0, path="", **PLANTED), "written", name)
             finally:
                 setattr(d, name, real)
             for n in os.listdir(folder):
@@ -339,7 +338,7 @@ class Fences(unittest.TestCase):
         real = d.read_load
         try:
             d.read_load = lambda root: 1 / 0
-            d.collect(self.root, self.folder, now=T0, path="")
+            d.collect(self.root, self.folder, now=T0, path="", **PLANTED)
         finally:
             d.read_load = real
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
@@ -357,7 +356,7 @@ class TwoVersions(unittest.TestCase):
     def as_version(self, v, now, **k):
         kept, d.VERSION = d.VERSION, v
         try:
-            return d.collect(self.root, self.folder, path="", now=now, **k)
+            return d.collect(self.root, self.folder, path="", now=now, **dict(PLANTED, **k))
         finally:
             d.VERSION = kept
 
@@ -377,8 +376,6 @@ class TwoVersions(unittest.TestCase):
         for bad in ("0.1.0rc1", "0.1.0-dev", "v0.1.0", "", "1..2", ".1", "1.", None, 3, "0.1.0 ", "١.٢"):
             self.assertIsNone(d.version_key(bad), repr(bad))
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_the_older_writes_nothing_while_the_newer_is_at_work_and_takes_over_after_stale_s(self):
         self.assertEqual(self.as_version("0.1.0.1", T0), "written")  # a four-part patch version is the newer
         self.assertEqual(self.snap()["version"], "0.1.0.1")
@@ -396,8 +393,6 @@ class TwoVersions(unittest.TestCase):
         self.assertEqual(self.as_version("0.1.0.1", T0 + d.STALE_S + 6), "written")  # the newer never stands down
         self.assertEqual(self.as_version("0.1.0", T0 + d.STALE_S + 12), "newer")
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_a_snapshot_that_is_not_a_newer_versions_at_work_holds_nothing(self):
         os.makedirs(self.folder, mode=0o700)
         path = os.path.join(self.folder, "snapshot.json")
@@ -412,19 +407,17 @@ class TwoVersions(unittest.TestCase):
                 json.dump(dict({"tool": d.NAME, "format": 99}, **head), f)
             self.assertEqual(self.as_version("0.1.0", T0), "written", name)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_two_runs_together_end_the_same_way_through_the_check_under_the_lock(self):
         self.assertEqual(self.as_version("0.1.0", T0 - 600), "written")  # an old snapshot: the first check passes
         newer = {"tool": d.NAME, "version": "0.2.0", "format": 2, "at": T0 - 1}
-        real = d.fcntl.flock
+        real = d._lock_take
 
-        def flock(fd, op):  # a newer run finished between this run's first check and its lock
+        def take(fd):  # a newer run finished between this run's first check and its lock (fcntl's or Windows')
             with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(newer, f)
-            return real(fd, op)
-        d.fcntl.flock = flock
-        self.addCleanup(setattr, d.fcntl, "flock", real)
+            return real(fd)
+        d._lock_take = take
+        self.addCleanup(setattr, d, "_lock_take", real)
         with open(os.path.join(self.folder, "collector.lock"), "rb") as f:
             lock_before = f.read()
         self.assertEqual(self.as_version("0.1.0", T0), "newer")
@@ -453,11 +446,9 @@ class TwoVersions(unittest.TestCase):
         self.assertEqual(d.NEWER_EXIT, 6)
         self.assertEqual(out.getvalue().rstrip("\n").split("\n")[-1], lines[-1])  # the block is the last thing printed
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_an_older_show_draws_a_known_format_and_says_the_block_for_an_unknown_one(self):
         self.assertEqual(self.as_version("0.2.0", T0), "written")  # format 1, a newer version
-        code, lines = d.show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
+        code, lines = planted_show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
         self.assertEqual(code, d.NEWER_EXIT)
         self.assertTrue(any("Machine" in ln for ln in lines), lines)  # drawn as it is
         self.assertTrue(lines[-1].startswith("2. If a restart changes nothing"), lines)  # and the exit's why, last
@@ -466,21 +457,17 @@ class TwoVersions(unittest.TestCase):
         snap["format"] = 99
         with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
             json.dump(snap, f)
-        code, lines = d.show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
+        code, lines = planted_show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
         self.assertEqual(code, d.NEWER_EXIT)
         self.assertTrue(lines[0].startswith("newer: version 0.2.0 of this dashboard wrote here"), lines)
         self.assertTrue(lines[-1].startswith("2. If a restart changes nothing"))
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_the_newer_asking_one_second_after_the_olders_write_writes(self):
         self.assertEqual(self.as_version("0.1.0", T0), "written")
         self.assertEqual(self.as_version("0.1.0.1", T0 + 1), "written")  # an older version's snapshot is never fresh
         self.assertEqual(self.snap()["version"], "0.1.0.1")
         self.assertEqual(self.as_version("0.1.0.1", T0 + 2), "fresh")  # its own is
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_two_timers_in_phase_end_with_the_newer_holding_from_its_first_look(self):
         seen = []
         for k in range(12):  # the older writes every 10 s, the newer asks 3 s after each
@@ -488,19 +475,15 @@ class TwoVersions(unittest.TestCase):
         self.assertEqual(seen, [("written", "written")] + [("newer", "written")] * 11)
         self.assertEqual(self.snap()["version"], "0.1.1")
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_a_snapshot_whose_version_is_no_version_is_never_fresh(self):
         os.makedirs(self.folder, mode=0o700)
         for name, head in (("none", {}), ("a word", {"version": "x"}), ("a number", {"version": 1}),
                            ("past the bound", {"version": "9" * 5000})):
             with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(dict({"tool": d.NAME, "format": d.FORMAT, "at": T0 - 1}, **head), f)
-            self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written", name)
+            self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written", name)
             self.assertEqual(self.snap()["version"], d.VERSION, name)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_a_version_past_32_characters_is_no_version_and_never_ends_a_run(self):
         self.assertEqual(d.VERSION_MOST, 32)
         self.assertIsNotNone(d.version_key("1." * 15 + "12"))  # 32 characters
@@ -510,12 +493,10 @@ class TwoVersions(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
             json.dump({"tool": d.NAME, "format": 2, "version": "9" * 5000, "at": T0 - 1}, f)
         self.assertIsNone(d.newer_at_work(d.read_json(os.path.join(self.folder, "snapshot.json")), T0))
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G2_12_the_snapshot_carries_the_scripts_own_version(self):
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         self.assertEqual(self.snap()["version"], d.VERSION)
         self.assertIsNotNone(d.version_key(d.VERSION))
         with open(os.path.join(self.folder, "views.json"), encoding="utf-8") as f:
@@ -580,19 +561,15 @@ class IfMade(unittest.TestCase):
         parent = os.path.dirname(self.folder)
         return sorted(os.listdir(parent))
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G13_2_with_no_state_folder_if_made_says_off_and_makes_nothing(self):
         before = self.above()
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, if_made=True), "off")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, if_made=True, **PLANTED), "off")
         self.assertEqual((self.above(), os.path.exists(self.folder)), (before, False))
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")  # the first look makes it
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")  # the first look makes it
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED), "written")
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G13_2_a_folder_taken_away_midway_ends_on_off_and_nothing_makes_it_again(self):
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         real = d.collect_machine
 
         def taken(*a, **k):  # the uninstall removes the folder while this run reads
@@ -602,7 +579,7 @@ class IfMade(unittest.TestCase):
         d.collect_machine = taken
         self.addCleanup(setattr, d, "collect_machine", real)
         before = [n for n in self.above() if n != os.path.basename(self.folder)]
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True), "off")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED), "off")
         self.assertEqual((self.above(), os.path.exists(self.folder)), (before, False))
 
     def test_G13_2_gone_right_after_the_read_nothing_makes_the_folder(self):
@@ -619,27 +596,25 @@ class IfMade(unittest.TestCase):
         if before is not None:
             self.assertEqual(self.above(), before)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused(self):
         parent = os.path.dirname(self.folder)
         os.makedirs(parent, exist_ok=True)
         with open(self.folder, "w", encoding="utf-8") as f:  # a regular file in the folder's place
             f.write("x")
-        w = d.collect(self.root, self.folder, path="", now=T0, if_made=True)
+        w = d.collect(self.root, self.folder, path="", now=T0, if_made=True, **PLANTED)
         self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
         os.unlink(self.folder)
         os.symlink(os.path.join(parent, "nowhere"), self.folder)  # a link that leads nowhere
-        w = d.collect(self.root, self.folder, path="", now=T0, if_made=True)
+        w = d.collect(self.root, self.folder, path="", now=T0, if_made=True, **PLANTED)
         self.assertEqual((w, w.why, os.path.lexists(os.path.join(parent, "nowhere"))), ("refused", "NotADirectoryError", False))
         os.unlink(self.folder)
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         before = sorted(os.listdir(self.folder))
         os.chmod(parent, 0o600)  # a parent that cannot be searched: the folder and its files are still there
         self.addCleanup(os.chmod, parent, 0o700)
         if os.access(self.folder, os.F_OK):  # an account every folder answers (root): the case cannot be made here
             self.skipTest("this account searches a folder of mode 600")
-        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True)
+        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED)
         self.assertEqual((w, w.why), ("refused", "PermissionError"))
         os.chmod(parent, 0o700)
         self.assertEqual(sorted(os.listdir(self.folder)), before)
@@ -647,10 +622,8 @@ class IfMade(unittest.TestCase):
         self.assertTrue(said.startswith("refused: "), said)
         self.assertNotIn("taken off", said)
 
-    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
-                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off(self):
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         real = d.collect_machine
 
         def swapped(*a, **k):  # the folder replaced by a file while this run reads
@@ -661,7 +634,7 @@ class IfMade(unittest.TestCase):
             return out
         d.collect_machine = swapped
         self.addCleanup(setattr, d, "collect_machine", real)
-        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True)
+        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED)
         self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
 
     @marks.not_on_windows_yet("D75",
@@ -724,6 +697,58 @@ class Cost(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             procs = json.load(f)["panels"]["burning"]["processes"]
         self.assertEqual(procs["answer"], d.VALUE)  # the planted machine was read whole, not skipped
+
+
+class PlantedMachine(unittest.TestCase):
+    """G15.1: collect takes a user number only with a named platform, and the real run names neither."""
+
+    def setUp(self):
+        self.root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.root, True)
+        self.top = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.top, True)
+        self.folder = os.path.join(self.top, "state")
+
+    def test_G15_1_a_user_number_with_no_platform_named_stops_at_once_and_names_the_fault(self):
+        with self.assertRaises(ValueError) as e:
+            d.collect(self.root, self.folder, path="", now=T0, uid=4242)
+        self.assertIn("a user number is taken only with a named platform", str(e.exception))
+        self.assertFalse(os.path.lexists(self.folder))  # stopped before anything was made
+
+    def test_G15_1_a_platform_named_with_no_user_number_on_windows_stops_with_words_and_never_asks_getuid(self):
+        def asked():
+            raise AssertionError("os.getuid was asked")
+        real = getattr(os, "getuid", None)
+        os.getuid = asked
+        try:
+            with unittest.mock.patch.object(d, "IS_WINDOWS", True), self.assertRaises(ValueError) as e:
+                d.collect(self.root, self.folder, path="", now=T0, platform="linux")
+        finally:
+            if real is None:
+                del os.getuid
+            else:
+                os.getuid = real
+        self.assertIn("a named platform on Windows needs its planted user number", str(e.exception))
+        self.assertFalse(os.path.lexists(self.folder))
+
+    def test_G15_1_no_caller_outside_the_tests_names_a_platform_or_a_user_number_for_collect(self):
+        import re
+        top = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for folder, _, names in os.walk(top):
+            if os.path.relpath(folder, top).split(os.sep)[0] in ("tests", ".git"):
+                continue
+            for name in names:
+                if not name.endswith((".py", ".tsx", ".ts", ".js", ".md", ".html")):
+                    continue
+                with open(os.path.join(folder, name), encoding="utf-8") as f:
+                    src = f.read()
+                for m in re.finditer(r"(?<![\w.])(?<!def )collect\(", src):
+                    depth, i = 1, m.end()
+                    while depth and i < len(src):
+                        depth += {"(": 1, ")": -1}.get(src[i], 0)
+                        i += 1
+                    call = src[m.end():i]
+                    self.assertNotRegex(call, r"\b(platform|uid)\s*=", f"{name}: collect({call}")
 
 
 if __name__ == "__main__":
