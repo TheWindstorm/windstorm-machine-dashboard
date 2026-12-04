@@ -38,9 +38,8 @@ class Planted(unittest.TestCase):
 
 
 class Views(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
+                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
         v, snap = self.load("views.json"), self.load("snapshot.json")
@@ -53,9 +52,8 @@ class Views(Planted):
 
 
 class Held(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
+                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_14_the_bands_numbers_are_held_30_seconds(self):
         d.collect(self.root, self.folder, path="", now=T0)
         first = self.load("views.json")["views"]["line"][0]["items"]
@@ -121,9 +119,8 @@ class Pane(Planted):
                      ("hottest 54 C ok", "hottest 74 C warm"), ("CPU 12%", "CPU busy could not be read")):
             self.assertNotEqual(shape(a), shape(b), (a, b))
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
+                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_13_the_small_file_carries_no_full_size(self):
         d.collect(self.root, self.folder, path="", now=T0)
         self.assertEqual(sorted(self.load("views.json")["views"]), ["compact", "line"])
@@ -131,9 +128,8 @@ class Pane(Planted):
 
 
 class Starts(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
+                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G10_15_a_good_run_clears_the_mark_of_failed_starts(self):
         os.makedirs(self.folder, mode=0o700)
         mark = os.path.join(self.folder, "starts.json")

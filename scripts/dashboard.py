@@ -34,9 +34,17 @@ if __name__ == "__main__" and os.name == "nt":
             _stream.reconfigure(encoding="utf-8", errors="replace")
 
 try:
-    import fcntl  # Linux and macOS; the tool runs on nothing else
+    import fcntl  # Linux and macOS; on Windows the lock is msvcrt's (G15.2)
 except ImportError:  # pragma: no cover
     fcntl = None
+
+IS_WINDOWS = os.name == "nt"   # G15.2: read at each call, so a test sets Windows' world on any machine
+ADMINISTRATORS = "S-1-5-32-544"
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+LOCK_AT = 1 << 20              # G15.2: the one byte the lock holds on Windows, past the pid text read while held
+O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+O_BINARY = getattr(os, "O_BINARY", 0)
+WIN = None                     # G15.2: the Windows layer, made at its first use there; a test sets a stand-in
 
 sys.dont_write_bytecode = True
 
@@ -2059,7 +2067,27 @@ LOG_LIMIT = 256 * 1024   # bytes: the log is cut to its newer half past this
 
 
 def state_folder():
-    """The skill's own folder under the person's home: the system's data folder for the person."""
+    """The skill's own folder under the person's home: the system's data folder for the person. On Windows under
+    LOCALAPPDATA, in three answers (G15.2): there; not set or empty, or no folder, a stop with words (never the home
+    folder in its place); could not be read, said so."""
+    if IS_WINDOWS:
+        import stat as st_
+        base = os.environ.get("LOCALAPPDATA")
+        nothing = "nothing was read or made"
+        if not base:
+            raise NoPlace(f"LOCALAPPDATA is not set, so the dashboard has no folder of its own here; {nothing}. "
+                          "Next: start it from a session of your own Windows account, where Windows sets LOCALAPPDATA")
+        try:
+            folder = st_.S_ISDIR(os.stat(base).st_mode)
+        except (FileNotFoundError, NotADirectoryError):
+            folder = False
+        except OSError as e:
+            raise NoPlace(f"LOCALAPPDATA ({base}) could not be read ({type(e).__name__}); {nothing}. Next: ask "
+                          "again once that folder can be read by your account")
+        if not folder:
+            raise NoPlace(f"LOCALAPPDATA ({base}) is not a folder; {nothing}. Next: LOCALAPPDATA must name your "
+                          "account's local application data folder")
+        return os.path.join(base, NAME)
     if sys.platform == "darwin":
         return os.path.join(os.path.expanduser("~"), "Library", "Application Support", NAME)
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
@@ -2070,9 +2098,9 @@ class NotOurs(Exception):
     """The state folder is not the person's own, whose it is could not be read, or it could not be made (G2.10).
     `made` names the error's class when the folder could not be made."""
 
-    def __init__(self, folder, made=""):
+    def __init__(self, folder, made="", why=""):
         super().__init__(folder)
-        self.made = made
+        self.made, self.why = made, why
 
 
 class Word(str):
@@ -2086,6 +2114,217 @@ class Word(str):
 
 def _owner(path):
     return os.stat(path).st_uid
+
+
+class _Win:
+    """G15.2: the tool's one Windows layer, by ctypes against advapi32 and kernel32, the W calls alone (a path is
+    text, never bytes of a code page). Each failure is an OSError of Windows' own error, never an absence."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes as w
+        self.c = ctypes
+        a = self.adv = ctypes.WinDLL("advapi32", use_last_error=True)
+        k = self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = w.HANDLE
+        k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+        k.OpenProcess.restype = w.HANDLE
+        k.CloseHandle.argtypes = [w.HANDLE]
+        k.LocalFree.argtypes = [ctypes.c_void_p]
+        k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, ctypes.POINTER(w.DWORD)]
+        a.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+        a.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
+        a.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(w.LPWSTR)]
+        a.GetNamedSecurityInfoW.argtypes = [w.LPCWSTR, ctypes.c_int, w.DWORD] + [ctypes.POINTER(ctypes.c_void_p)] * 5
+        a.GetNamedSecurityInfoW.restype = w.DWORD
+        self.w = w
+
+    def _error(self, code=None):
+        return self.c.WinError(self.c.get_last_error() if code is None else code)
+
+    def _sid(self, psid):
+        out = self.w.LPWSTR()
+        if not self.adv.ConvertSidToStringSidW(psid, self.c.byref(out)):
+            raise self._error()
+        try:
+            return out.value
+        finally:
+            self.k32.LocalFree(self.c.cast(out, self.c.c_void_p))
+
+    def _token_sid(self, handle, kind):
+        c, w = self.c, self.w
+        need = w.DWORD()
+        self.adv.GetTokenInformation(handle, kind, None, 0, c.byref(need))
+        buf = c.create_string_buffer(max(need.value, 8))
+        if not self.adv.GetTokenInformation(handle, kind, buf, len(buf), c.byref(need)):
+            raise self._error()
+        return self._sid(c.c_void_p.from_buffer(buf).value)  # TOKEN_USER and TOKEN_OWNER start with the SID's address
+
+    def _open_token(self, process):
+        h = self.w.HANDLE()
+        if not self.adv.OpenProcessToken(process, 0x0008, self.c.byref(h)):  # TOKEN_QUERY
+            raise self._error()
+        return h
+
+    def token(self):
+        """This process's token: (its user's SID, the SID it gives new objects as their owner)."""
+        h = self._open_token(self.k32.GetCurrentProcess())
+        try:
+            return self._token_sid(h, 1), self._token_sid(h, 4)  # TokenUser, TokenOwner
+        finally:
+            self.k32.CloseHandle(h)
+
+    def owner(self, path):
+        """The owner SID of a file or folder."""
+        c = self.c
+        owner, sd = c.c_void_p(), c.c_void_p()
+        err = self.adv.GetNamedSecurityInfoW(path, 1, 0x1, c.byref(owner), None, None, None, c.byref(sd))
+        if err:
+            raise self._error(err)
+        try:
+            return self._sid(owner.value)
+        finally:
+            self.k32.LocalFree(sd)
+
+    def process(self, pid):
+        """(the account SID, the image path) of a process; ProcessLookupError where there is none of that number,
+        PermissionError where this account may not look."""
+        c, w = self.c, self.w
+        h = self.k32.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            code = c.get_last_error()
+            if code == 87:  # ERROR_INVALID_PARAMETER: no process has that number
+                raise ProcessLookupError(pid)
+            raise self._error(code)
+        try:
+            t = self._open_token(h)
+            try:
+                sid = self._token_sid(t, 1)
+            finally:
+                self.k32.CloseHandle(t)
+            size = w.DWORD(32768)
+            buf = c.create_unicode_buffer(size.value)
+            if not self.k32.QueryFullProcessImageNameW(h, 0, buf, c.byref(size)):
+                raise self._error()
+            return sid, buf.value
+        finally:
+            self.k32.CloseHandle(h)
+
+
+def _win():
+    global WIN
+    if WIN is None:
+        WIN = _Win()
+    return WIN
+
+
+def _msvcrt():
+    import msvcrt
+    return msvcrt
+
+
+def _reparse(st):
+    """G15.2: a reparse point (a link, a junction, any other) by the lstat read's own mark; never on Linux or a Mac."""
+    return bool(getattr(st, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+ADMIN_MADE = "admin"  # G15.2: the folder is the administrators', made by a run as administrator
+
+
+def _mine(path):
+    """G2.10, G15.2: whether path is the person's own (True or False); OSError where whose it is could not be read.
+    On Windows by SID: the token's user, or the administrators where this very token gives them what it makes (an
+    elevated administrator's run, seen on a laptop and on the hosted runner)."""
+    if not IS_WINDOWS:
+        return _owner(path) == os.getuid()
+    user, new_owner = _win().token()
+    sid = _win().owner(path)
+    return sid == user or (sid == new_owner == ADMINISTRATORS)
+
+
+def _why_not_mine(path):
+    """G15.2: the way back's cause, where a folder not read as the person's own is the administrators'."""
+    if not IS_WINDOWS:
+        return ""
+    try:
+        return ADMIN_MADE if _win().owner(path) == ADMINISTRATORS else ""
+    except OSError:
+        return ""
+
+
+ADMIN_WAY_BACK = ("it was made by a run as administrator; run the uninstall once as administrator, or start the "
+                  "dashboard as administrator")
+
+
+class NoPlace(Exception):
+    """G15.2: on Windows the state folder has no place: LOCALAPPDATA is not set, is empty, is no folder or could not
+    be read. Its text is the tool's own words, with the one next step."""
+
+
+def _head(fd):
+    """G15.2: the lock file's pid text, read from its start wherever the file stands (Windows has no pread)."""
+    os.lseek(fd, 0, os.SEEK_SET)
+    return os.read(fd, 64).decode("ascii", "replace")
+
+
+def _lock_take(fd):
+    """G2.11, G15.2: True where this run now holds the lock, False where another run holds it; OSError for any other
+    refusal, never taken as free. On Windows one byte at LOCK_AT, sought before the call (msvcrt locks from where the
+    file stands), so the pid text at the start stays readable while the lock is held."""
+    if not IS_WINDOWS:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError as e:
+            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
+                return False
+            raise
+    m = _msvcrt()
+    os.lseek(fd, LOCK_AT, os.SEEK_SET)
+    try:
+        m.locking(fd, m.LK_NBLCK, 1)
+        return True
+    except OSError as e:
+        if e.errno in (errno.EACCES, errno.EDEADLK):
+            return False
+        raise
+
+
+def _lock_drop(fd):
+    """G15.2: on Windows the byte is let go before the file is closed, sought first; on Linux and a Mac the close does
+    it. A refusal here is let pass: the close that follows ends the lock as well."""
+    if not IS_WINDOWS:
+        return
+    m = _msvcrt()
+    try:
+        os.lseek(fd, LOCK_AT, os.SEEK_SET)
+        m.locking(fd, m.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
+def _open_lock(path):
+    """G2.11, G15.2: the lock file, made if not there, never through a link: O_NOFOLLOW where the system has it; on
+    Windows a reparse point or anything not a plain file there is refused, before the open and after it (the same
+    file both times)."""
+    import stat as st_
+    if IS_WINDOWS:
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            st = None
+        if st is not None and (_reparse(st) or not st_.S_ISREG(st.st_mode)):
+            raise OSError(errno.ELOOP, "a reparse point or no plain file", path)
+    fd = os.open(path, os.O_RDWR | os.O_CREAT | O_NOFOLLOW | O_BINARY, 0o600)
+    if IS_WINDOWS:
+        try:
+            st, there = os.fstat(fd), os.lstat(path)
+            if _reparse(there) or (st.st_ino, st.st_dev) != (there.st_ino, there.st_dev):
+                raise OSError(errno.ELOOP, "a reparse point or no plain file", path)
+        except BaseException:
+            os.close(fd)
+            raise
+    return fd
 
 
 class TakenOff(Exception):
@@ -2108,7 +2347,9 @@ def own_folder(folder, make=True):
         except OSError as e:  # a parent that refuses, a file where the folder should be: nothing is written
             raise NotOurs(folder, made=type(e).__name__)
     try:
-        mine = _owner(folder) == os.getuid()
+        if IS_WINDOWS and _reparse(os.lstat(folder)):  # G15.2: its files would be elsewhere
+            raise NotOurs(folder)
+        mine = _mine(folder)
     except FileNotFoundError:
         if not make:
             raise TakenOff(folder)  # gone right after the read: off, as at the two places midway
@@ -2116,7 +2357,9 @@ def own_folder(folder, make=True):
     except OSError:
         mine = False
     if not mine:
-        raise NotOurs(folder)
+        raise NotOurs(folder, why=_why_not_mine(folder))
+    if IS_WINDOWS:
+        return  # G15.2: no mode there; the folder is read by whom the profile's inherited entries name
     try:
         os.chmod(folder, 0o700)
     except FileNotFoundError:
@@ -2147,6 +2390,8 @@ def _gone(folder):
 
 def _narrow(fd):
     """A file of ours that was there before keeps its mode on open: say 600 again where it is ours (G2.8)."""
+    if IS_WINDOWS:
+        return  # G15.2: no mode there
     try:
         if os.fstat(fd).st_uid == os.getuid():
             os.fchmod(fd, 0o600)
@@ -2163,7 +2408,7 @@ def log(folder, line):
             with open(path, encoding="utf-8", errors="replace") as f:
                 keep = f.read()[-LOG_LIMIT // 2:]
             write_whole(path, keep[keep.find("\n") + 1:])
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | O_NOFOLLOW | O_BINARY, 0o600)
         _narrow(fd)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(f"{stamp} {line}\n")
@@ -2298,8 +2543,10 @@ def collect_said(word, folder):
                 f"; next: ask again in a minute; if {'the same process' if 'process' in getattr(word, 'why', '') else 'it'}"
                 " still holds it then, that run is stuck; whether to end it is the person's own decision, never an agent's (it may"
                 " be the page's own program, or a run they started by hand); this tool ends nothing",
-        "refused": f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
-                   f"written; next: the folder at {folder} must belong to your own account",
+        "refused": (f"refused: the state folder {folder} is not yours: {ADMIN_WAY_BACK}; nothing was written"
+                    if getattr(word, "cause", "") == ADMIN_MADE else
+                    f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
+                    f"written; next: the folder at {folder} must belong to your own account"),
         "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",
         "off": f"off: the state folder {folder} is not there (taken off here, or never set up here); nothing was read or "
                "made; next: nothing to do; a session started from now on sets it up again only if the plugin is still "
@@ -2350,6 +2597,18 @@ def _lock_holder(root, text):
     pid = text.strip()
     if not pid.isdigit():
         return "held, with no holder named"
+    if IS_WINDOWS:  # G15.2: three answers, and a process this account may not look at is never "free"
+        try:
+            sid, image = _win().process(int(pid))
+            user, _ = _win().token()
+        except ProcessLookupError:
+            return "held, with no holder named"
+        except PermissionError:
+            return "held by a process this account cannot name"
+        except OSError:
+            return "held; its holder could not be read"
+        name = image.replace("/", "\\").rsplit("\\", 1)[-1]  # the program's name, never its path
+        return f"held by process {pid} ({clean(name)})" if sid == user else f"held by process {pid}, not one of yours"
     try:
         name = _lock_holder_name(root, int(pid))
     except FileNotFoundError:
@@ -2388,7 +2647,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
     except TakenOff:
         return "off"  # G13.2: taken off here; nothing read, nothing made
     except NotOurs as e:
-        return Word("refused", e.made)
+        word = Word("refused", e.made)
+        word.cause = e.why
+        return word
     snap_path = os.path.join(folder, "snapshot.json")
     now = time.time() if now is None else now
     old = read_json(snap_path)
@@ -2404,30 +2665,31 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         return "fresh"
     lock_path = os.path.join(folder, "collector.lock")
     try:
-        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = _open_lock(lock_path)
     except OSError as e:
         gone = _gone(folder)  # G13.2: the folder went before the lock: nothing made (no file is made in a missing one)
         if gone is not None:
             return gone
         log(folder, f"the lock file could not be opened ({type(e).__name__}); nothing was read")
         return "unlocked"
+    held = False
     _narrow(fd)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held = _lock_take(fd)
         except OSError as e:
-            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
-                try:
-                    holder = _lock_holder(root, os.pread(fd, 64, 0).decode("ascii", "replace"))
-                except OSError:
-                    holder = "held; its holder could not be read"
-                return Word("busy", holder)
             log(folder, f"the lock could not be taken ({type(e).__name__}); nothing was read")
             return "unlocked"
+        if not held:
+            try:
+                holder = _lock_holder(root, _head(fd))
+            except OSError:
+                holder = "held; its holder could not be read"
+            return Word("busy", holder)
         newer = newer_at_work(read_json(snap_path), now)  # G2.12 again under the lock: two runs that start together
         if newer:
             return Word("newer", newer)
-        last = os.read(fd, 64).decode("ascii", "replace").strip()
+        last = _head(fd).strip()
         if last:  # a run that ended without clearing the lock file: the kernel freed its lock when it ended
             log(folder, f"the run before (process {last[:12]}) ended before it finished; this run goes on")
         os.lseek(fd, 0, os.SEEK_SET)
@@ -2524,6 +2786,8 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             return gone
         raise
     finally:
+        if held:
+            _lock_drop(fd)
         os.close(fd)
 
 
@@ -4509,7 +4773,12 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
         own_folder(folder, make=False)
     except TakenOff:
         return 0, gone
-    except NotOurs:
+    except NotOurs as e:
+        if e.why == ADMIN_MADE:  # G15.2: the way back, named; nothing is taken and no ownership is taken
+            return REFUSED_EXIT, [f"refused: the state folder {folder} is not yours: it was made by a run as "
+                                  "administrator; nothing was taken away.",
+                                  "Next: run the uninstall once as administrator, or start the dashboard as "
+                                  f"administrator: {again}"]
         return REFUSED_EXIT, [f"refused: the state folder {folder} is not yours, or whose it is could not be read; "
                               "nothing was taken away; it never takes away a folder that is not yours.", gone[1]]
 
@@ -4529,21 +4798,31 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
     if theirs is not None and version_key(VERSION) is not None and theirs > version_key(VERSION):
         at = head.get("at")
         later = (head["version"], now - at if isinstance(at, (int, float)) and not isinstance(at, bool) else None)
-    me = os.getuid()
-    removed, kept, unread, done = 0, [], [], False
+    me = None if IS_WINDOWS else os.getuid()
+    lock_path = os.path.join(folder, LOCK_NAME)
+
+    def theirs_to_take(path, st):
+        """G13.3, G15.2: a plain file of this account, never a reparse point; on Windows whose it is by SID."""
+        if not st_.S_ISREG(st.st_mode) or _reparse(st):
+            return False
+        return _mine(path) if IS_WINDOWS else st.st_uid == me
+    removed, kept, unread, reparse, done = 0, [], [], [], False
     for _ in range(UNINSTALL_PASSES):
-        kept, unread = [], []
+        kept, unread, reparse = [], [], []
         try:
-            fd = os.open(os.path.join(folder, LOCK_NAME), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            fd = _open_lock(lock_path)
         except OSError as e:
             unread.append(f"{LOCK_NAME} ({type(e).__name__})")
             break
+        held = False
         try:
             end = time.monotonic() + wait_s
             while True:
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
+                    held = _lock_take(fd)
+                    if held:
+                        break
+                    raise BlockingIOError(errno.EWOULDBLOCK, "held")
                 except OSError as e:
                     if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN) or time.monotonic() >= end:
                         took = f"{removed} of its files were taken away; " if removed else "nothing was taken away; "
@@ -4577,7 +4856,15 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                 except OSError as e:
                     unread.append(f"{name} ({type(e).__name__})")
                     continue
-                if st_.S_ISREG(st.st_mode) and st.st_uid == me and own_entry(name, False):  # another account's: kept
+                if _reparse(st):  # G15.2: a link or junction is never taken, counted and named
+                    reparse.append(name)
+                    continue
+                try:
+                    take = own_entry(name, False) and theirs_to_take(path, st)  # another account's: kept
+                except OSError as e:
+                    unread.append(f"{name} ({type(e).__name__})")
+                    continue
+                if take:
                     try:
                         os.unlink(path)
                         removed += 1
@@ -4595,7 +4882,10 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                         p = os.path.join(path, sub)
                         try:
                             sub_st = os.lstat(p)
-                            ok = st_.S_ISREG(sub_st.st_mode) and sub_st.st_uid == me and own_id(sub)
+                            if _reparse(sub_st):
+                                reparse.append(f"{name}/{sub}")
+                                continue
+                            ok = own_id(sub) and theirs_to_take(p, sub_st)
                         except FileNotFoundError:
                             continue
                         except OSError as e:
@@ -4616,19 +4906,40 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                     except FileNotFoundError:
                         pass
                     except OSError:
-                        if not any(k.startswith(name + "/") for k in kept + unread):
+                        if not any(k.startswith(name + "/") for k in kept + unread + reparse):
                             unread.append(f"{name} (not empty)")
                 else:
                     kept.append(name)
+            if not IS_WINDOWS:
+                try:
+                    os.unlink(lock_path)  # the lock last, while it is still held
+                except FileNotFoundError:
+                    pass
+                except OSError as e:
+                    unread.append(f"{LOCK_NAME} ({type(e).__name__})")
+        finally:
+            if held:
+                _lock_drop(fd)
+            os.close(fd)
+        if IS_WINDOWS:  # G15.2: Windows removes no file still open: let go, closed, then removed
             try:
-                os.unlink(os.path.join(folder, LOCK_NAME))  # the lock last, while it is still held
+                os.unlink(lock_path)
             except FileNotFoundError:
                 pass
             except OSError as e:
-                unread.append(f"{LOCK_NAME} ({type(e).__name__})")
-        finally:
-            os.close(fd)
-        if kept or unread:
+                if getattr(e, "winerror", None) != 32:  # not ERROR_SHARING_VIOLATION: it says why, as any file
+                    unread.append(f"{LOCK_NAME} ({type(e).__name__})")
+                else:  # another run took the lock in that gap and keeps it
+                    try:
+                        with open(lock_path, "rb") as f:
+                            holder = _lock_holder("", f.read(64).decode("ascii", "replace"))
+                    except OSError:
+                        holder = "held; its holder could not be read"
+                    took = f"{removed} of its files were taken away; " if removed else "nothing was taken away; "
+                    return BUSY_EXIT, [f"busy: the dashboard's lock is held by another run ({holder}); {took}the "
+                                       "folder stays.",
+                                       f"1. Run the uninstall again when it ends: {again}"]
+        if kept or unread or reparse:
             break  # the folder stays for what was kept
         try:
             os.rmdir(folder)  # only when empty; the folders above it are never touched
@@ -4639,7 +4950,7 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             break
         except OSError:
             continue  # a collector started between the lock's removal and now: one more pass
-    if not done and not kept and not unread:
+    if not done and not kept and not unread and not reparse:
         try:
             unread = [f"{n} (made again during the uninstall)" for n in sorted(os.listdir(folder))]
         except OSError as e:
@@ -4652,12 +4963,14 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                f"Kept, as not this copy's own: {_names(kept)}; the folder stays for them."]
         if unread:
             out.append(f"Kept, as it could not be read or taken away: {_names(unread)}.")
+        if reparse:
+            out.append(_reparse_said(reparse))
         out += [f"newer: version {clean(version)} of this dashboard wrote here{when}; this copy is version {VERSION}, "
                 f"and what is kept may be that version's own.",
                 f"1. Ask for the uninstall again in a session started since the update: that session runs version "
                 f"{clean(version)}."]
         return NEWER_EXIT, out
-    if kept and not removed and not done and not unread:  # took nothing, read everything: no second run is asked for
+    if kept and not removed and not done and not unread and not reparse:  # took nothing, read everything: no second run is asked for
         return 0, [f"uninstall: nothing of the dashboard's own is left in {folder}; nothing was taken away.",
                    f"Kept, as not the dashboard's own: {_names(kept)}; they are yours or another program's, so the "
                    "folder stays for them.",
@@ -4667,11 +4980,19 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
         out.append(f"Kept, as not the dashboard's own: {_names(kept)}; the folder stays for them.")
     if unread:
         out.append(f"Kept, as it could not be read or taken away: {_names(unread)}.")
+    if reparse:
+        out.append(_reparse_said(reparse))
     out += [f"1. Take off the plugin (a session started or resumed before this can make the folder again at its first "
             f"look; step 2 then takes it away): {PLUGIN_LINE}",
             f"2. Then run this uninstall once more; it says that nothing of the dashboard is here, or what it took "
             f"away: {again}"]
-    return (1 if unread else 0), out
+    return (1 if unread or reparse else 0), out
+
+
+def _reparse_said(names):
+    """G15.2: the uninstall's count and names of what it never takes: a link or a junction (a reparse point)."""
+    return (f"Kept, as {len(names)} reparse point(s) (a link or a junction), never taken nor followed: "
+            f"{_names(names)}; the folder stays for them.")
 
 def main(argv):
     if argv[1:2] == ["--version"]:

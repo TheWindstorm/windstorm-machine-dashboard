@@ -69,9 +69,8 @@ class Temperatures(Planted):
 
 
 class Drives(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode")
     def test_G4_4_a_device_command_has_one_reader_and_a_two_minute_cache(self):
         self.chip(1, "nvme", {"temp1_input": "48000", "temp1_label": "Composite", "temp1_crit": "84850"})
         self.chip(2, "coretemp", {"temp1_input": "50000"})
@@ -135,9 +134,8 @@ class Throttling(Planted):
         os.makedirs(os.path.join(vm, "sys/devices/system/cpu/cpu0"))
         self.assertEqual(d.throttle_counters(vm).kind, d.NOT_PRESENT)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
+                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G4_7_the_collector_puts_heat_in_its_own_panel(self):
         self.chip(0, "coretemp", {"temp1_input": "40000"})
         self.put("/proc/uptime", "1.0 1.0\n")

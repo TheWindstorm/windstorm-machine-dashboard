@@ -24,9 +24,8 @@ class Reads(unittest.TestCase):
             f.write(data)
         os.chmod(full, mode)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode")
     def test_G1_1_every_read_has_three_answers(self):
         self.put("/proc/uptime", b"12.5 40.0\n")
         self.put("/proc/refused", b"x", mode=0o000)

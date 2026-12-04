@@ -1,8 +1,9 @@
 """D76 on a real Windows, a sighting before any rule is coded (the maintainer's ruling of 2026-12-04): what owner and
 which access entries a folder made by this process gets under %LOCALAPPDATA%, beside the process's own token (its
 user, the owner it gives new objects, and whether it is elevated). Run by Windows' own Python, never by the suite (its
-name is not test_*). It reads and prints; the one folder and one file it makes are its own, under a name of its own,
-and are removed by their exact paths before it ends.
+name is not test_*). It reads and prints; the folders and files it makes are its own, under a name of its own, and
+are removed by their exact paths before it ends. Then the tool's own functions are held to what Windows does (G15.2):
+a folder under a name outside cp1252, the lock's pid text read while the lock is held, and an open file not removed.
 
 Every SID is printed by a label where it is a well-known one or the token's own (the account, SYSTEM, the
 administrators, the creator owner, the users), else as the SID itself: no account name is printed. It ends 0 only
@@ -155,8 +156,71 @@ def main():
                 pass
     left = os.path.exists(folder)
     print(f"removed: {'no, still there: ' + folder if left else 'yes'}")
-    print(f"windows_state_real: {len(faults)} read(s) failed" + "".join(f"\n  {x}" for x in faults))
+    faults += tool_checks(base)
+    print(f"windows_state_real: {len(faults)} fault(s)" + "".join(f"\n  {x}" for x in faults))
     return 1 if faults or left else 0
+
+
+CHILD = ("import os, sys\nsys.path.insert(0, sys.argv[1])\nimport dashboard as d\n"
+         "with open(sys.argv[2], 'rb') as f:\n    head = f.read(64).decode('ascii', 'replace')\n"
+         "fd = d._open_lock(sys.argv[2])\ntook = d._lock_take(fd)\nif took:\n    d._lock_drop(fd)\nos.close(fd)\n"
+         "print(head + ' ' + str(took))\n")
+
+
+def tool_checks(base):
+    """G15.2 by the tool's own functions on this Windows: a folder under a name outside cp1252 reads as the person's
+    own through the W calls; the lock's pid text is read by another process while the lock is held, which that process
+    cannot take; let go, it can; a file still open is not removed (Windows' sharing violation, 32)."""
+    import subprocess
+    scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+    sys.path.insert(0, scripts)
+    import dashboard as d
+    faults = []
+    top = os.path.join(base, f"windstorm-machine-dashboard-sighting-{os.getpid()}")
+    folder = os.path.join(top, "Zo\u00eb \u674e")
+    lock = os.path.join(folder, d.LOCK_NAME)
+    os.makedirs(folder)
+    try:
+        mine = d._mine(folder)
+        print(f"the tool reads a folder under a name outside cp1252 as yours: {mine}")
+        if mine is not True:
+            faults.append("a folder this run made is not read as its own")
+        fd = d._open_lock(lock)
+        try:
+            os.lseek(fd, 0, os.SEEK_SET)
+            os.write(fd, str(os.getpid()).encode())
+            if not d._lock_take(fd):
+                faults.append("the lock could not be taken by the run that made it")
+            child = subprocess.run([sys.executable, "-I", "-c", CHILD, scripts, lock], capture_output=True, text=True,
+                                   encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+            said = child.stdout.strip()
+            print(f"while held, another process read: {said!r} (exit {child.returncode})")
+            if said != f"{os.getpid()} False":
+                faults.append(f"while held: {said!r} {child.stderr.strip()[-200:]!r}")
+            try:
+                os.unlink(lock)
+                faults.append("an open lock file was removed")
+            except OSError as e:
+                print(f"removing the lock file while it is open: {type(e).__name__}, winerror {getattr(e, 'winerror', None)}")
+                if getattr(e, "winerror", None) != 32:
+                    faults.append(f"removing an open file: {e!r}")
+            d._lock_drop(fd)
+        finally:
+            os.close(fd)
+        child = subprocess.run([sys.executable, "-I", "-c", CHILD, scripts, lock], capture_output=True, text=True,
+                               encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+        said = child.stdout.strip()
+        print(f"let go, another process read: {said!r} (exit {child.returncode})")
+        if said != f"{os.getpid()} True":
+            faults.append(f"let go: {said!r} {child.stderr.strip()[-200:]!r}")
+    finally:
+        for p, rm in ((lock, os.remove), (folder, os.rmdir), (top, os.rmdir)):
+            try:
+                rm(p)
+            except FileNotFoundError:
+                pass
+    print(f"removed: {'no, still there: ' + top if os.path.exists(top) else 'yes'}")
+    return faults
 
 
 if __name__ == "__main__":

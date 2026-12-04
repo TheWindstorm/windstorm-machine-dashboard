@@ -1063,8 +1063,8 @@ class Strand(unittest.TestCase):
                 finally:
                     sys.stdout = old
 
-    @marks.not_on_windows_yet("D76", "the planted reaches are this machine's Unix ones (pwd, /proc, /sys); the "
-                                     "guard's own Windows reaches come with the state folder's row")
+    @marks.not_on_windows_yet("D75", "the planted reaches are this machine's Unix ones (pwd, /proc, /sys); the "
+                              "guard's own Windows reaches come with the reads' row")
     def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
         """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or opens the
         machine's own tables (/proc, /sys), fails its run; the same file without that line is green."""

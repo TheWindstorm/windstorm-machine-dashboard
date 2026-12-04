@@ -104,9 +104,9 @@ class Key(unittest.TestCase):
         for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}", f"[::1]:{self.port}", "127.0.0.1"):
             self.assertNotEqual(get(self.port, f"/{self.key}/", host=host), b"", host)
 
-    @marks.not_on_windows_yet("D76",
-                              'modes 700 and 600 are POSIX; on Windows the state folder is kept by the account that '
-                              'holds it')
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
     def test_G9_1_the_key_is_random_kept_600_and_never_logged(self):
         self.assertGreaterEqual(len(self.key), 43)  # 32 random bytes, URL-safe
         kept = os.path.join(self.folder, "page.json")
@@ -179,9 +179,9 @@ class Key(unittest.TestCase):
         self.assertEqual(got, b"")
         self.assertLess(waited, 3.0, "a sender of single bytes held the connection past the deadline")
 
-    @marks.not_on_windows_yet("D76",
-                              'modes 700 and 600 are POSIX; on Windows the state folder is kept by the account that '
-                              'holds it')
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
     def test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends(self):
         kept = os.path.join(self.folder, "page.json")
         d.PAGE_BEAT_S, beat = 0.2, d.PAGE_BEAT_S
@@ -349,9 +349,8 @@ class PageJsonInTurns(unittest.TestCase):
         self.assertFalse(self.server._renew())
         self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (2, "a-third-start"))
 
-    @marks.not_on_windows_yet("D76",
-                              "the page checks its file's owner by the user number (os.geteuid), which Windows' "
-                              "Python does not have")
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode")
     def test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing(self):
         if os.geteuid() == 0:
             self.skipTest("an account that reads every file")
@@ -530,9 +529,8 @@ class PanelsFourAndFive(unittest.TestCase):
         self.assertEqual(served["page"], self.full["page"])
         self.assertIn("SECRET", json.dumps(self.full))  # the snapshot itself keeps it, for the transcripts (G6.2)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
+                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them(self):
         root, folder = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "state")
         for path, text in (("proc/stat", "cpu  100 0 100 700 100 0 0 0\ncpu0 100 0 100 700 100 0 0 0\n"),

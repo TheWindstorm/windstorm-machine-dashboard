@@ -83,7 +83,8 @@ class Invariants(unittest.TestCase):
                             "os.write", "os.ftruncate")
                    or (c == "os.open" and fn != "read_text")}
         # every one of these writes only under the skill's own state folder; a new writer is read before it joins
-        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall"})
+        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall",
+                                   "_open_lock"})  # G15.2: the lock file, at the path its two callers make in the folder
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
         for bad in (r"\bkill\b", r"\bsignal\s*\(", r"\brenice\b", r"\$\.process\.(?!run\b)\w+"):
             self.assertIsNone(re.search(bad, code, re.I), bad)
@@ -139,7 +140,7 @@ class Invariants(unittest.TestCase):
             self.assertIsNone(re.search(r"status_?line", src, re.I), name)
 
     def test_INV11_every_import_is_on_the_written_out_list_of_the_standard_library(self):
-        allowed = {"base64", "calendar", "datetime", "errno", "fcntl", "hashlib", "hmac", "ipaddress", "json", "os", "plistlib",
+        allowed = {"base64", "calendar", "ctypes", "datetime", "errno", "fcntl", "msvcrt", "hashlib", "hmac", "ipaddress", "json", "os", "plistlib",
                    "pwd", "re", "secrets", "shlex", "shutil", "signal", "socket", "socketserver", "stat", "subprocess",
                    "sys", "threading", "time", "unicodedata"}  # each read in the standard library's own list
         imported = {v.split(".")[0] for v in aliases(ast.parse(self.py)).values()}

@@ -131,9 +131,8 @@ class Show(unittest.TestCase):
         finally:
             d.collect = real
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.not_on_windows_yet("D75", "collect reads processes, servers, jobs, agents and usage by the person's "
+                              "user number (os.getuid); Windows' own readers come with the reads' row")
     def test_G8_1_show_runs_the_collector_on_the_root_it_is_handed(self):
         root = tempfile.mkdtemp()
         os.makedirs(os.path.join(root, "proc"))

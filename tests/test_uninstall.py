@@ -13,9 +13,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D76",
-                                          "the uninstall holds the state folder's lock with fcntl, which Windows' "
-                                          "Python does not have"))
+marks.whole_file(marks.unix_only("the uninstall's lock is held here with fcntl and other accounts' files "
+                                    "are planted by user number", "fcntl's lock",
+                                    windows_twin="test_G15_2_the_lock_is_removed_after_it_is_let_go_and_a_run_that_takes_it_between_is_named"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
