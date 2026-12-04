@@ -64,12 +64,17 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 - **macmon** is your own choice: the dashboard never installs it. Where it is at one of its three usual places
   (`/opt/homebrew/bin/macmon`, `/usr/local/bin/macmon`, `/opt/local/bin/macmon`) and the file is yours or the
   system's, and other accounts cannot change it, the dashboard asks it for two temperatures at most every two
-  minutes. Its own page says it needs no admin rights.
-- **Python on a Mac.** On a Mac the dashboard starts Apple's own python3 only where Apple's developer tools are there;
-  where they are not, and no other python3 comes first on the PATH, it starts nothing and the band says it is waiting
-  for Python. Ask your agent why, and it says the two ways; either is yours to choose.
-- **Seen on a Mac: not yet.** The Mac reads were built with planted programs and checked on GitHub's hosted macOS
-  machines (Apple silicon and Intel) for their forms and counts; a person's own Mac has not shown them yet.
+  minutes. Its own page says it needs no admin rights. On some Macs macmon gives no GPU average; the panel then says
+  the GPU temperature could not be read.
+- **Python on a Mac.** On a Mac the dashboard starts Apple's own python3 only where Apple's developer tools (Xcode, or
+  the command line tools) are there; where they are not, and no other python3 comes first on the PATH, it starts
+  nothing and the band says it is waiting for Python. Ask your agent why, and it says the two ways; either is yours to
+  choose.
+- **Seen on a Mac.** On a test account on a Mac of ours (Apple silicon, macOS 27), never signed in: every program the
+  dashboard asks answered at its fixed place, the band and the page drew, the snapshot held no name of the machine,
+  its links or its volumes, and Python was found as said above; macmon v0.12.1 there gave the CPU average and no GPU
+  average. There your listening servers read as could not be read, because lsof also warned of drives that account
+  cannot look at; a fix is due in 0.1.1. An Intel Mac has been seen only on GitHub's hosted macOS machines.
 - **Seen on real Linux hardware: once, in part.** The Machine and Heat rows were read and drawn once on one desktop
   with an NVIDIA GPU, by the dashboard's own readers called on their own, not by a whole run. Not seen on a real
   machine yet: a whole run, a battery, an AMD GPU, a laptop.
