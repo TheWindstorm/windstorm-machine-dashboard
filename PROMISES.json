@@ -1594,6 +1594,27 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D84",
+      "seen": "2026-12-04, on a test account on a Mac of ours (Apple silicon M4, macOS 27) with both Xcode and the command line tools: the link file /var/db/xcode_select_link absent, xcode-select -p naming Xcode's folder, DEVELOPER_DIR unset, and Apple's python3 ran Xcode's 3.9.6 (the reads' log: sha256 f2bf665161cfeae3; the proving sitting's log: sha256 03e4a69458b73240). Apple's own pages say xcode-select sets the system default and DEVELOPER_DIR overrides it, and name a default search with no order. So on a Mac with Xcode alone the two reads of the fence before this row would both say no, and the band would wait for Python where python3 works: a FALSE by reading, not seen (the maintainer's ruling of 2026-12-04). Limits, not seen: an Xcode whose first-launch step or licence is not done may make python3 answer with words, and the skill's text then has the agent stop and give the person those words.",
+      "promise": "On a Mac where Xcode is the selected developer folder, with no link file and no command line tools, the dashboard starts Apple's own python3 and the skill's Mac line says ok: Xcode's own python3 is the third place of the tools read, beside the link file and the command line tools' python3, read as a file and starting nothing. Not read: a folder named by DEVELOPER_DIR, and an Xcode under another name or place.",
+      "codon": "G10.17",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_17_xcodes_own_python3_is_a_third_tools_read",
+        "test_G10_17_the_skills_mac_line_starts_no_program",
+        "test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": "the Mac proving sitting at the release head on a Mac with both Xcode and the command line tools: Apple's python3 started and the Xcode read seen as there; a Mac with Xcode alone is not seen"
     }
   ],
   "declined": []
