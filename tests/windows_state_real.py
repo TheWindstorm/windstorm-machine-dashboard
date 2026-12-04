@@ -250,72 +250,83 @@ def icacls(*args):
 
 def refusal_checks(base, user):
     """D86 (G15.9): a refusal by an access entry, planted with icacls: a deny entry for the account and for the owner's
-    own rights (S-1-3-4), first on the state folder (read control: whose it is cannot be read), then on the lock file
-    (read and write). The tool's own collect and uninstall are read; nothing but the collector's own log line may be
-    made, and nothing is emptied or removed. The entries are taken away by icacls /remove:d before the folder goes."""
+    own rights (S-1-3-4), on the state folder (read control: whose it is cannot be read) in one folder, and on the lock
+    file (read and write) in another; each folder its own, as a deny on read control also keeps icacls from taking
+    the entries away again (seen: exit 5). Windows is asked first whether the deny bit this account; the tool's own
+    collect and uninstall are read only where it did. Nothing but the collector's own log line may be made, and nothing
+    is emptied or removed; each folder is removed after, whose removal needs no read of its entries."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
     import dashboard as d
     faults = []
-    folder = os.path.join(base, f"windstorm-machine-dashboard-refusal-{os.getpid()}")
-    lock = os.path.join(folder, d.LOCK_NAME)
     who = (f"*{user}", "*S-1-3-4")
-    os.makedirs(folder)
-    with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
-        f.write("{}")
-    with open(lock, "w", encoding="ascii") as f:
-        f.write("1")
-    try:
+
+    def planted(on, rights, what):
+        rc = [icacls(on, "/deny", f"{w}:{rights}") for w in who]
+        print(f"deny {what}: icacls exit {rc}")
+        if rc != [0, 0]:
+            faults.append(f"deny {what}: the plant did not take (icacls exit {rc})")
+        return rc == [0, 0]
+
+    def one(tag, act):
+        folder = os.path.join(base, f"windstorm-machine-dashboard-refusal-{tag}-{os.getpid()}")
+        os.makedirs(folder)
+        with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        with open(os.path.join(folder, d.LOCK_NAME), "w", encoding="ascii") as f:
+            f.write("1")
         before = listing(folder)
-        rc = [icacls(folder, "/deny", f"{w}:(RC)") for w in who]
-        print(f"deny read control on the folder: icacls exit {rc}")
+        try:
+            act(folder)
+            after = listing(folder)
+            print(f"the folder after: {sorted(after)}")
+            if {k: v for k, v in after.items() if k != "collector.log"} != before:
+                faults.append(f"{tag}: made, emptied or removed: {sorted(after)} from {sorted(before)}")
+        finally:
+            for name in sorted(os.listdir(folder)):
+                os.remove(os.path.join(folder, name))
+            os.rmdir(folder)
+        print(f"removed: {'no, still there: ' + folder if os.path.exists(folder) else 'yes'}")
+
+    def on_folder(folder):
+        if not planted(folder, "(RC)", "read control on the folder"):
+            return
         try:  # whether the deny bit this account, asked of Windows itself before the tool is
             print(f"the deny did not bite: the folder's owner read as {d._win().owner(folder)}; collect and uninstall"
                   " not asked (they would read on)")
+            return
         except OSError as e:
             print(f"the deny bit: the folder's owner could not be read ({type(e).__name__}, winerror "
                   f"{getattr(e, 'winerror', None)})")
-            word = d.collect(folder=folder, path="")
-            said = d.collect_said(word, folder)
-            print(f"collect: {said}")
-            if word != "refused" or "could not be read" not in said:
-                faults.append(f"the folder refused by an access entry: collect said {said!r}")
-            code, lines = d.uninstall(folder=folder, script="dashboard.py")
-            print(f"uninstall: exit {code}: {lines[0]}")
-            if code != d.REFUSED_EXIT:
-                faults.append(f"the folder refused by an access entry: uninstall exit {code}")
-        rc = [icacls(folder, "/remove:d", w) for w in who]
-        print(f"the folder's deny entries taken away: icacls exit {rc}")
-        if listing(folder) != before:
-            faults.append(f"the folder's files changed: {sorted(listing(folder))} from {sorted(before)}")
-        rc = [icacls(lock, "/deny", f"{w}:(R,W)") for w in who]
-        print(f"deny read and write on the lock file: icacls exit {rc}")
+        word = d.collect(folder=folder, path="")
+        said = d.collect_said(word, folder)
+        print(f"collect: {said}")
+        if word != "refused" or "could not be read" not in said:
+            faults.append(f"the folder refused by an access entry: collect said {said!r}")
+        code, lines = d.uninstall(folder=folder, script="dashboard.py")
+        print(f"uninstall: exit {code}: {lines[0]}")
+        if code != d.REFUSED_EXIT:
+            faults.append(f"the folder refused by an access entry: uninstall exit {code}")
+
+    def on_lock(folder):
+        lock = os.path.join(folder, d.LOCK_NAME)
+        if not planted(lock, "(R,W)", "read and write on the lock file"):
+            return
         try:
             with open(lock, "rb") as f:
                 f.read(1)
             print("the deny did not bite: the lock file opened and read; collect not asked (it would read on)")
+            return
         except OSError as e:
             print(f"the deny bit: the lock file could not be opened ({type(e).__name__}, winerror "
                   f"{getattr(e, 'winerror', None)})")
-            word = d.collect(folder=folder, path="")
-            said = d.collect_said(word, folder)
-            print(f"collect: {said}")
-            if word != "unlocked":
-                faults.append(f"the lock refused by an access entry: collect said {said!r}")
-        rc = [icacls(lock, "/remove:d", w) for w in who]
-        print(f"the lock's deny entries taken away: icacls exit {rc}")
-        after = listing(folder)
-        extra = {k: v for k, v in after.items() if k != "collector.log"}
-        print(f"the folder after: {sorted(after)}")
-        if extra != before:
-            faults.append(f"made, emptied or removed: {sorted(after)} from {sorted(before)}")
-    finally:
-        for w in who:
-            icacls(folder, "/remove:d", w)
-            icacls(lock, "/remove:d", w)
-        for name in sorted(os.listdir(folder)):
-            os.remove(os.path.join(folder, name))
-        os.rmdir(folder)
-    print(f"removed: {'no, still there: ' + folder if os.path.exists(folder) else 'yes'}")
+        word = d.collect(folder=folder, path="")
+        said = d.collect_said(word, folder)
+        print(f"collect: {said}")
+        if word != "unlocked":
+            faults.append(f"the lock refused by an access entry: collect said {said!r}")
+
+    one("folder", on_folder)
+    one("lock", on_lock)
     return faults
 
 
