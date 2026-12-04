@@ -142,7 +142,7 @@ class Invariants(unittest.TestCase):
     def test_INV11_every_import_is_on_the_written_out_list_of_the_standard_library(self):
         allowed = {"base64", "calendar", "ctypes", "datetime", "errno", "fcntl", "msvcrt", "hashlib", "hmac", "ipaddress", "json", "os", "plistlib",
                    "pwd", "re", "secrets", "shlex", "shutil", "signal", "socket", "socketserver", "stat", "subprocess",
-                   "sys", "threading", "time", "unicodedata"}  # each read in the standard library's own list
+                   "sys", "threading", "time", "unicodedata", "winreg"}  # each read in the standard library's own list
         imported = {v.split(".")[0] for v in aliases(ast.parse(self.py)).values()}
         self.assertEqual(imported - allowed, set())
         if hasattr(sys, "stdlib_module_names"):  # Python 3.10 and newer: the list is the library's own

@@ -158,6 +158,7 @@ def main():
     print(f"removed: {'no, still there: ' + folder if left else 'yes'}")
     faults += tool_checks(base)
     faults += refusal_checks(base, user)
+    faults += machine_checks()
     print(f"windows_state_real: {len(faults)} fault(s)" + "".join(f"\n  {x}" for x in faults))
     return 1 if faults or left else 0
 
@@ -299,4 +300,23 @@ def refusal_checks(base, user):
             os.remove(os.path.join(folder, name))
         os.rmdir(folder)
     print(f"removed: {'no, still there: ' + folder if os.path.exists(folder) else 'yes'}")
+    return faults
+
+
+def machine_checks():
+    """G15.1 (slice one) on this Windows: every machine row the tool reads here, by the tool's own readers, printed
+    with its answer; busy from two readings a second apart. A row that could not be read is a fault, with its why."""
+    import time
+    sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
+    import dashboard as d
+    faults = []
+    rows = d.win_machine_rows(time.time())
+    first = d.win_cpu_counters()
+    time.sleep(1.0)
+    rows["cpu_busy"] = d.cpu_busy(first, d.win_cpu_counters())
+    for k in ("identity", "uptime", "cpu", "memory", "load", "pressure", "filesystems", "power", "cpu_busy"):
+        a = rows[k]
+        print(f"machine row {k}: {a.kind}: {a.value if a.kind == d.VALUE else a.why}")
+        if a.kind == d.UNREADABLE:
+            faults.append(f"machine row {k} could not be read: {a.why}")
     return faults

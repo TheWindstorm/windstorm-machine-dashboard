@@ -1016,6 +1016,125 @@ def collect_mac_machine(root, saved, now):
     return rows, keep, win
 
 
+# ---------------------------------------------------------------- G15.1 the machine on Windows
+
+_WIN_BIOS = "HARDWARE\\DESCRIPTION\\System\\BIOS"
+_WIN_CPU0 = "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"
+
+
+def win_machine_rows(now):
+    """G15.1: the machine's own rows on Windows, each from one call of the Windows layer; a part Windows does not
+    keep says so, and a read that fails is its own row's answer."""
+    def identity():
+        major, minor, build = _win().version()
+        name = f"Windows {11 if build >= 22000 else 10}" if (major, minor) == (10, 0) else f"Windows {major}.{minor}"
+        maker, model = _win().reg(_WIN_BIOS, "SystemManufacturer"), _win().reg(_WIN_BIOS, "SystemProductName")
+        return Answer(VALUE, {"system": f"{name} (build {build})", "kernel": f"{major}.{minor}.{build}",
+                              "maker": clean(maker.strip()) or None if maker else None,
+                              "model": clean(model.strip()) or None if model else None, "kind": None, "virtual": None})
+
+    def uptime():
+        return Answer(VALUE, round(_win().uptime_ms() / 1000.0, 3))
+
+    def cpu():
+        n = _win().processors()
+        if not n:
+            return Answer(UNREADABLE, why="Windows counted no processor")
+        brand = _win().reg(_WIN_CPU0, "ProcessorNameString")
+        return Answer(VALUE, {"models": [clean(brand.strip())] if brand and brand.strip() else [], "logical": n})
+
+    def memory():
+        m = _win().memory()
+        if not m.get("total"):
+            return Answer(UNREADABLE, why="Windows gave no memory size")
+        return Answer(VALUE, {"total": m["total"], "used": max(0, m["total"] - m["available"])})
+
+    rows = {"identity": fenced(identity), "uptime": fenced(uptime), "cpu": fenced(cpu), "memory": fenced(memory),
+            "load": Answer(NOT_PRESENT, why="Windows keeps no load average"),
+            "pressure": Answer(NOT_PRESENT, why="Windows keeps no pressure figures like Linux's"),
+            "filesystems": fenced(win_filesystems), "power": fenced(win_power)}
+    for k, what in (("drives", "drives"), ("links", "network links"), ("gpus", "GPUs")):
+        rows[k] = Answer(NOT_PRESENT, why=f"{what} are not read on Windows by this build yet")
+    return rows
+
+
+def win_filesystems():
+    """G15.1: every drive letter once: a drive of this machine measured; a network drive listed and never asked
+    anything (a share whose server is gone can wait for ever, as G3.10); a drive with no disc in it not listed; one
+    that refuses, said so."""
+    out = []
+    for root, kind in _win().drives():
+        if kind == "remote":
+            out.append({"mount": None, "type": None, "answer": VALUE, "network": True, "measured": False})
+            continue
+        try:
+            size, free = _win().space(root)
+        except OSError as e:
+            if getattr(e, "winerror", None) == 21:  # ERROR_NOT_READY: no disc, so no file system there
+                continue
+            row = {"mount": root, "type": None, "answer": UNREADABLE}
+        else:
+            if not size:
+                continue
+            row = {"mount": root, "type": None, "answer": VALUE, "size": size, "free": free}
+        try:
+            row["type"] = _win().fs_name(root)
+        except OSError:
+            pass
+        out.append({k: row[k] for k in ("mount", "type", "answer", "size", "free") if k in row})
+    if not out:
+        return Answer(NOT_PRESENT, why="no drive that holds files")
+    return Answer(VALUE, out)
+
+
+def win_power():
+    """G15.1: the battery's percent and state, and whether mains power is on (255 is Windows' "unknown"). No system
+    battery: no power row."""
+    ac, flag, percent = _win().power()
+    if flag == 255 and ac == 255:
+        return Answer(UNREADABLE, why="Windows says it does not know the power state")
+    if flag & 128:
+        return Answer(NOT_PRESENT, why="no system battery")
+    pct = None if percent == 255 else percent
+    status = "Charging" if flag & 8 else "Discharging" if ac == 0 else "Full" if ac == 1 and pct == 100 else None
+    return Answer(VALUE, {"batteries": [{"name": "battery", "percent": pct, "status": status, "health": None,
+                                         "cycles": None}], "mains": {0: False, 1: True}.get(ac)})
+
+
+def win_cpu_counters():
+    """G15.1: the busy figure's counters on Windows, in cpu_counters' own shape: {"cpu": (total, idle), "cpu0": ...};
+    a core's total is kernel plus user time, kernel time holding idle time."""
+    times = _win().core_times()
+    if not times:
+        return Answer(UNREADABLE, why="Windows gave no processor times")
+    out = {f"cpu{i}": (k + u, i_) for i, (i_, k, u) in enumerate(times)}
+    out["cpu"] = (sum(t for t, _ in out.values()), sum(x for _, x in out.values()))
+    return Answer(VALUE, out)
+
+
+def collect_win_machine(root, saved, now):
+    """G15.1 on Windows: the same rows as on Linux, from the Windows layer; busy from two readings kept between runs
+    as on Linux; what is not read on Windows says so."""
+    rows = win_machine_rows(now)
+    counters = fenced(win_cpu_counters)
+    then = (saved or {}).get("at")
+    window = (now - then) if isinstance(then, (int, float)) else None
+    old = window is not None and window > MAX_WINDOW
+    before = None if old else fenced(_kept, saved, "cpu")
+    win = None if old else window
+    rows["cpu_busy"] = fenced(cpu_busy, before, counters) if win is None or win >= MIN_WINDOW else \
+        Answer(UNREADABLE, why=f"the two readings are {win:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
+    for k, what in (("disk_rates", "drive rates"), ("net_rates", "network rates"), ("throttling", "throttling")):
+        rows[k] = Answer(NOT_PRESENT, why=f"{what} are not read on Windows by this build yet")
+    if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
+        keep = saved
+    else:
+        keep = {"at": now}
+        if counters.kind == VALUE:
+            keep["cpu"] = {n: list(p) for n, p in counters.value.items()}
+    return rows, keep, win
+
+
 # ---------------------------------------------------------------- G3.9 GPUs
 
 NVIDIA_FIELDS = ("index", "name", "utilization.gpu", "memory.used", "memory.total", "temperature.gpu", "power.draw",
@@ -2210,6 +2329,105 @@ class _Win:
         finally:
             self.k32.CloseHandle(h)
 
+    # G15.1: the machine's own counts, each one call
+    def version(self):
+        """(major, minor, build) from RtlGetVersion, which no compatibility setting bends."""
+        c, w = self.c, self.w
+
+        class Info(c.Structure):
+            _fields_ = [("size", w.DWORD), ("major", w.DWORD), ("minor", w.DWORD), ("build", w.DWORD),
+                        ("platform", w.DWORD), ("csd", w.WCHAR * 128)]
+        info = Info()
+        info.size = c.sizeof(Info)
+        status = c.WinDLL("ntdll").RtlGetVersion(c.byref(info))
+        if status:
+            raise OSError(errno.EIO, f"RtlGetVersion: status {status & 0xFFFFFFFF:#x}")
+        return info.major, info.minor, info.build
+
+    def reg(self, key, name):
+        """A text value under HKEY_LOCAL_MACHINE; None where the key or the value is not there."""
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
+                v, kind = winreg.QueryValueEx(k, name)
+        except FileNotFoundError:
+            return None
+        return v if isinstance(v, str) else None
+
+    def uptime_ms(self):
+        self.k32.GetTickCount64.restype = self.c.c_uint64
+        return self.k32.GetTickCount64()
+
+    def processors(self):
+        self.k32.GetActiveProcessorCount.restype = self.w.DWORD
+        self.k32.GetActiveProcessorCount.argtypes = [self.w.WORD]
+        return self.k32.GetActiveProcessorCount(0xFFFF)  # ALL_PROCESSOR_GROUPS
+
+    def memory(self):
+        c, w = self.c, self.w
+
+        class Status(c.Structure):
+            _fields_ = [("length", w.DWORD), ("load", w.DWORD)] + [(n, c.c_uint64) for n in (
+                "total", "available", "page_total", "page_available", "virtual_total", "virtual_available", "ext")]
+        m = Status()
+        m.length = c.sizeof(Status)
+        if not self.k32.GlobalMemoryStatusEx(c.byref(m)):
+            raise self._error()
+        return {"total": m.total, "available": m.available}
+
+    def core_times(self):
+        """[(idle, kernel, user)] per processor, in 100 ns, from NtQuerySystemInformation (its processor performance
+        class, 8); kernel time holds idle time."""
+        c = self.c
+
+        class Times(c.Structure):
+            _fields_ = [(n, c.c_int64) for n in ("idle", "kernel", "user", "dpc", "interrupt")] + [("count", c.c_uint32)]
+        buf = (Times * 256)()
+        got = c.c_uint32()
+        status = c.WinDLL("ntdll").NtQuerySystemInformation(8, c.byref(buf), c.sizeof(buf), c.byref(got))
+        if status:
+            raise OSError(errno.EIO, f"NtQuerySystemInformation: status {status & 0xFFFFFFFF:#x}")
+        return [(t.idle, t.kernel, t.user) for t in buf[:got.value // c.sizeof(Times)]]
+
+    DRIVE_KINDS = {2: "removable", 3: "fixed", 4: "remote", 5: "cdrom", 6: "ramdisk"}
+
+    def drives(self):
+        """[(root, kind)] of every drive letter, by GetLogicalDriveStringsW and GetDriveTypeW (no drive is touched)."""
+        c = self.c
+        buf = c.create_unicode_buffer(1024)
+        n = self.k32.GetLogicalDriveStringsW(len(buf), buf)
+        if not n:
+            raise self._error()
+        roots = [r for r in buf[:n].split("\0") if r]
+        return [(r, self.DRIVE_KINDS.get(self.k32.GetDriveTypeW(r), "unknown")) for r in roots]
+
+    def space(self, root):
+        """(size, free to this account) of a drive, in bytes."""
+        c = self.c
+        free, total = c.c_uint64(), c.c_uint64()
+        if not self.k32.GetDiskFreeSpaceExW(root, c.byref(free), c.byref(total), None):
+            raise self._error()
+        return total.value, free.value
+
+    def fs_name(self, root):
+        c = self.c
+        name = c.create_unicode_buffer(64)
+        if not self.k32.GetVolumeInformationW(root, None, 0, None, None, None, name, len(name)):
+            raise self._error()
+        return name.value or None
+
+    def power(self):
+        """(mains line, battery flags, percent) from GetSystemPowerStatus; 255 is Windows' own "unknown"."""
+        c = self.c
+
+        class Status(c.Structure):
+            _fields_ = [("ac", c.c_ubyte), ("flag", c.c_ubyte), ("percent", c.c_ubyte), ("saver", c.c_ubyte),
+                        ("left", c.c_uint32), ("full", c.c_uint32)]
+        st = Status()
+        if not self.k32.GetSystemPowerStatus(c.byref(st)):
+            raise self._error()
+        return st.ac, st.flag, st.percent
+
 
 def _win():
     global WIN
@@ -2448,6 +2666,8 @@ def collect_machine(root, saved, now, state=None, path=None, platform=None):
     """G3 rows and the counters to keep for the next run's rates (G2.3)."""
     if (platform or sys.platform) == "darwin":
         return collect_mac_machine(root, saved, now)
+    if IS_WINDOWS and platform is None:  # G15.1
+        return collect_win_machine(root, saved, now)
     rows = {k: fenced(fn, root) for k, fn in (
         ("identity", read_identity), ("uptime", read_uptime), ("cpu", read_cpu), ("load", read_load),
         ("memory", read_memory), ("pressure", read_pressure), ("filesystems", read_filesystems),
