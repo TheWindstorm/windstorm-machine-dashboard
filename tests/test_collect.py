@@ -568,6 +568,9 @@ class IfMade(unittest.TestCase):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")  # the first look makes it
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED), "written")
 
+    @marks.unix_only("seen on GitHub's Windows runner (Server 2025): removing the state folder while a run holds "
+                     "its lock open is refused (WinError 32), so the folder cannot be taken away midway there",
+                     "a folder taken away under a running collector")
     def test_G13_2_a_folder_taken_away_midway_ends_on_off_and_nothing_makes_it_again(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         real = d.collect_machine
@@ -607,7 +610,12 @@ class IfMade(unittest.TestCase):
         os.symlink(os.path.join(parent, "nowhere"), self.folder)  # a link that leads nowhere
         w = d.collect(self.root, self.folder, path="", now=T0, if_made=True, **PLANTED)
         self.assertEqual((w, w.why, os.path.lexists(os.path.join(parent, "nowhere"))), ("refused", "NotADirectoryError", False))
-        os.unlink(self.folder)
+
+    @marks.unix_only("a refusal is planted by mode 600, which Windows does not refuse by",
+                     "a refusal planted by a mode",
+                     windows_twin="test_G15_9_a_lock_file_an_access_entry_refuses_reads_unlocked_nothing_read_nothing_made")
+    def test_G13_2_a_parent_that_cannot_be_searched_is_refused_never_off(self):
+        parent = os.path.dirname(self.folder)
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         before = sorted(os.listdir(self.folder))
         os.chmod(parent, 0o600)  # a parent that cannot be searched: the folder and its files are still there
@@ -622,6 +630,9 @@ class IfMade(unittest.TestCase):
         self.assertTrue(said.startswith("refused: "), said)
         self.assertNotIn("taken off", said)
 
+    @marks.unix_only("seen on GitHub's Windows runner (Server 2025): removing the state folder while a run holds "
+                     "its lock open is refused (WinError 32), so the folder cannot be taken away midway there",
+                     "a folder taken away under a running collector")
     def test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         real = d.collect_machine

@@ -49,6 +49,12 @@ class Views(Planted):
         self.assertEqual(v["views"], {k: snap["views"][k] for k in ("line", "compact")})
         self.assertLess(os.path.getsize(os.path.join(self.folder, "views.json")),
                         os.path.getsize(os.path.join(self.folder, "snapshot.json")))
+
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
+    def test_G10_13_the_small_file_is_600(self):
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, "views.json")).st_mode), 0o600)
 
 

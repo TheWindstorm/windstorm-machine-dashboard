@@ -5,6 +5,9 @@
 - **A count agrees with its number.** The band and the page said "1 processes" and "of 1 other accounts"; a count
   now takes its noun's number: "1 process", "1 other account", "1 more program", "1 of 1 fan turning". The same
   words were in 0.1.0.
+- **Tests changed.** Two tests of 0.1.0 each lose their POSIX mode's check to a test of its own that runs on Unix
+  only, beside its Windows counterpart: the small file of the band's rows (the 600 mode of `views.json`), and an
+  error is never an absence (a parent folder that cannot be searched). What each still holds runs on Windows too.
 
 ## 0.1.0 (not yet tagged)
 
