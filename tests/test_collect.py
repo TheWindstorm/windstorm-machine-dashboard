@@ -687,7 +687,7 @@ class Cost(unittest.TestCase):
         put("/proc/uptime", f"{self.UPTIME} 1.0\n")
         put("/proc/meminfo", "MemTotal: 8000000 kB\nMemFree: 4000000 kB\nMemAvailable: 6000000 kB\nSwapTotal: 0 kB\nSwapFree: 0 kB\n")
         put("/proc/loadavg", "0.10 0.20 0.30 1/150 999\n")
-        me = os.getuid()
+        me = PLANTED["uid"]
         for i in range(150):  # 24 of the person's own, the rest of 8 other accounts, as the stock guest listed
             pid, uid = 1000 + i, me if i < 24 else me + 1 + i % 8
             comm = ("claude", "python3", "tmux: server", "bash", "systemd", "sshd")[i % 6]
@@ -697,12 +697,10 @@ class Cost(unittest.TestCase):
             put(f"/proc/{pid}/cgroup", "0::/user.slice/user-1.slice/user@1.service/app.slice/x.scope\n")
             os.makedirs(os.path.join(self.root, f"proc/{pid}/fd"), exist_ok=True)
 
-    @marks.not_on_windows_yet("D75", "the test plants processes, accounts or jobs by user number for the "
-                              "readers; Windows' own readers come with the reads' row")
     def test_G2_6_one_run_costs_under_a_second_of_cpu(self):
         for k, (force, word) in enumerate(((False, "written"), (True, "written"))):  # the first run, and one with readings kept
             t = time.process_time()
-            self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10 * k, force=force), word)
+            self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10 * k, force=force, **PLANTED), word)
             cpu = time.process_time() - t
             self.assertLess(cpu, 1.0, f"run {k + 1}: {cpu:.3f} s of CPU")
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:

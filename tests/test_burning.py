@@ -7,16 +7,15 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
-import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D75",
-                                          'processes are read from /proc and planted by the user number (os.getuid); '
-                                          'Windows reads its processes its own way'))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
-ME = os.getuid()
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+ME = 4242
 OTHER = ME + 1
+PLANTED = {"platform": "linux", "uid": ME}
 MARK = "PLANTED-SECRET-4Z9"
 HZ = 100
 UPTIME = 100000.0
@@ -152,13 +151,13 @@ class Collector(Planted):
     def test_G5_4_the_collector_keeps_ticks_and_says_cpu_now_on_the_next_run(self):
         state = tempfile.mkdtemp()
         self.proc(os.getpid(), "python3", ME)  # a pid number only: the planted root is what is read
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path=""), "written")
+        self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path="", **PLANTED), "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             burning = json.load(f)["panels"]["burning"]
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python3")
         with open(os.path.join(state, "counters.json"), encoding="utf-8") as f:
             self.assertEqual(len(json.load(f)["procs"]), 1)
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True), "written")
+        self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True, **PLANTED), "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["burning"]["processes"]["value"]["mine"][0]["cpu_now"], 0.0)
 

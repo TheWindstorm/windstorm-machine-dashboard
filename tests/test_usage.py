@@ -1,12 +1,14 @@
 """G7.2, G7.4: the transcripts' numbers. From each transcript under the person's Claude Code folder the collector
 takes the usage numbers, the model's id and the time, and nothing else; no message text enters the index, the
 snapshot or a view. It reads only what was added since its last run, a bounded amount per run."""
+import contextlib
 import json
 import os
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -17,6 +19,9 @@ import dashboard as d  # noqa: E402
 
 ME = 4242
 HOME = "/home/me"
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": ME}
 MARK = "PLANTED-TEXT-91c2"
 T0 = 1_800_000_000.0
 
@@ -682,8 +687,6 @@ class Account(Planted):
             f.write(raw if raw is not None else json.dumps(doc))
         return path
 
-    @marks.not_on_windows_yet("D75", "the test plants processes, accounts or jobs by user number for the "
-                              "readers; Windows' own readers come with the reads' row")
     def test_G7_1_a_planted_account_file_leaves_only_plan_and_start(self):
         self.account({"firstStartTime": "2026-03-01T12:00:00.000Z", "userID": MARK, "numStartups": 7,
                       "projects": {f"/home/me/{MARK}": {"history": [MARK]}},
@@ -705,11 +708,9 @@ class Account(Planted):
         os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
         with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("5.0 1.0\n")
-        # collect() reads as the running account
-        with open(os.path.join(self.root, "etc/passwd"), "a", encoding="utf-8") as f:
-            f.write(f"me2:x:{os.getuid()}:{os.getuid()}::{HOME}:/bin/bash\n")
+        # collect() reads as the planted account
         folder = os.path.join(tempfile.mkdtemp(), "state")
-        self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written")
+        self.assertEqual(d.collect(self.root, folder, now=T0, path="", **PLANTED), "written")
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             raw = f.read()
         self.assertNotIn(MARK, raw)
@@ -731,8 +732,6 @@ class Account(Planted):
         self.assertEqual(a.kind, d.UNREADABLE)
         self.assertNotIn("not json", a.why)
 
-    @marks.not_on_windows_yet("D75", "the test plants processes, accounts or jobs by user number for the "
-                              "readers; Windows' own readers come with the reads' row")
     def test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes(self):
         p = self.account({"oauthAccount": {"planDisplayName": "Pro"}})
         self.assertEqual(d.read_account(self.root, ME, self.state, T0).value["plan"]["value"], "Pro")
@@ -752,20 +751,49 @@ class Account(Planted):
         again = d.read_account(self.root, ME, state, T0 + 60)
         self.assertEqual((again.kind, again.why), (d.UNREADABLE, "the account file is not JSON"))
         self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
-        # a failure that is not a fact of the bytes (a refused read) is believed inside the window only, never by the
-        # file's size and time alone: put right with the same size and time, it is read again after five minutes
-        if os.getuid() != 0:
-            state = os.path.join(tempfile.mkdtemp(), "state")
-            os.makedirs(state, mode=0o700)
-            os.utime(p, (T0 + 2, T0 + 2))
+
+    def refused_read_is_believed_inside_the_window_only(self, refuse):
+        """A failure that is not a fact of the bytes (a refused read) is believed inside the window only, never by
+        the file's size and time alone: put right with the same size and time, it is read again after five minutes."""
+        p = self.account({"oauthAccount": {"planDisplayName": "Max"}})
+        state = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(state, mode=0o700)
+        os.utime(p, (T0 + 2, T0 + 2))
+        with refuse(p):
+            self.assertIn("permission refused", d.read_account(self.root, ME, state, T0).why)
+        self.assertIn("permission refused", d.read_account(self.root, ME, state, T0 + 60).why)
+        self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+
+    @marks.unix_only("a file's 0 mode is a POSIX refusal; on Windows os.chmod sets the read-only flag alone, so the "
+                     "file stays readable",
+                     "a refused read by a file's 0 mode",
+                     windows_twin="test_G15_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only")
+    def test_G7_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only(self):
+        if os.getuid() == 0:
+            self.skipTest("root reads a file of mode 0: the refusal cannot be made as root")
+
+        @contextlib.contextmanager
+        def refuse(p):
             os.chmod(p, 0)
             try:
-                self.assertIn("permission refused", d.read_account(self.root, ME, state, T0).why)
+                yield
             finally:
                 os.chmod(p, 0o600)
-            self.assertIn("permission refused", d.read_account(self.root, ME, state, T0 + 60).why)
-            self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+        self.refused_read_is_believed_inside_the_window_only(refuse)
 
+    def test_G15_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only(self):
+        """The same, on every system: the refusal is a stand-in at the reader's open, as Windows refuses a read."""
+        real = open
+
+        @contextlib.contextmanager
+        def refuse(p):
+            def opener(path, *a, **k):
+                if os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(p)):
+                    raise PermissionError(13, "Access is denied")
+                return real(path, *a, **k)
+            with mock.patch.object(d, "open", opener, create=True):
+                yield
+        self.refused_read_is_believed_inside_the_window_only(refuse)
 
 if __name__ == "__main__":
     import finish

@@ -75,8 +75,8 @@ class Helpers(unittest.TestCase):
                                                              "nothing was started"), (name, args))
         self.assertEqual(self.calls(), [])
 
-    @marks.not_on_windows_yet("D75", "the test plants processes, accounts or jobs by user number for the "
-                              "readers; Windows' own readers come with the reads' row")
+    @marks.not_on_windows_yet("D75", "the helpers' stand-ins here are POSIX shell scripts, which Windows does not "
+                              "start; a Windows stand-in comes with the GPU's reads")
     def test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed(self):
         seen = []
         real = d.subprocess.run
