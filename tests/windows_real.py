@@ -31,7 +31,8 @@ def run(args, home):
                LOCALAPPDATA=os.path.join(home, "AppData", "Local"))
     for k in ("XDG_DATA_HOME", "XDG_STATE_HOME", "XDG_CONFIG_HOME", "XDG_CACHE_HOME"):
         env.pop(k, None)
-    return subprocess.run([sys.executable, "-I", TOOL] + args, capture_output=True, text=True, env=env, timeout=60,
+    return subprocess.run([sys.executable, "-I", TOOL] + args, capture_output=True, text=True, encoding="utf-8",
+                          env=env, timeout=60,
                           stdin=subprocess.DEVNULL)
 
 

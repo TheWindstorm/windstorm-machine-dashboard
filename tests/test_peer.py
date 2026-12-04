@@ -14,6 +14,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -76,9 +77,9 @@ class Account(unittest.TestCase):
     def test_G9_5_the_tables_are_read_from_the_root_they_are_handed(self):
         root = tempfile.mkdtemp()
         os.makedirs(os.path.join(root, "proc/net"))
-        with open(os.path.join(root, "proc/net/tcp"), "w") as f:
+        with open(os.path.join(root, "proc/net/tcp"), "w", encoding="utf-8") as f:
             f.write(table(LISTEN, SERVER_END_6))
-        with open(os.path.join(root, "proc/net/tcp6"), "w") as f:
+        with open(os.path.join(root, "proc/net/tcp6"), "w", encoding="utf-8") as f:
             f.write(table(CLIENT_6))
         self.assertEqual(d.table_owner(root, 1001)(PEER_6, SERVER), d.PEER_OWN)
         self.assertEqual(d.table_owner(root, 1002)(PEER_6, SERVER), d.PEER_OTHER)
@@ -110,7 +111,7 @@ class Server(unittest.TestCase):
     def setUp(self):
         self.folder = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(self.folder, mode=0o700)
-        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+        with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
             json.dump({"tool": d.NAME, "format": d.FORMAT, "at": time.time(), "panels": {}}, f)
         self.said, self.answer = [], {"kind": d.PEER_OWN}
         self.asked = []
@@ -126,6 +127,9 @@ class Server(unittest.TestCase):
         self.addCleanup(s.stop)
         return s
 
+    @marks.not_on_windows_yet("D75",
+                              'whose connection it is is read from /proc/net on Linux; Windows reads its own '
+                              'connection table')
     def test_G9_5_another_accounts_connection_gets_nothing_with_the_key_or_without_it(self):
         s = self.server().start()
         self.assertEqual(self.asked[0][1][1], s.port)  # the start's own check, before any link
@@ -171,7 +175,7 @@ class Server(unittest.TestCase):
             with self.assertRaises(OSError):
                 socket.create_connection(("127.0.0.1", port), timeout=2).close()  # nothing stays listening
             self.assertFalse(os.path.exists(os.path.join(self.folder, "page.json")) and
-                             "key" in json.load(open(os.path.join(self.folder, "page.json"))))
+                             "key" in json.load(open(os.path.join(self.folder, "page.json"), encoding="utf-8")))
         self.assertIn("terminal view", d.SAID_NOT_STARTED)
 
     def test_G9_5_the_start_check_judges_only_its_own_connection_and_one_ahead_of_it_gets_nothing(self):
@@ -216,9 +220,9 @@ class Server(unittest.TestCase):
         os.makedirs(os.path.join(root, "proc/net"))
         filler = ["   %d: 0100007F:%04X 0100007F:8ADB 01 00000000:00000000 00:00000000 00000000  1002        0 %d 1 "
                   "0000000000000000 20 0 0 10 -1" % (i, 0x1000 + i % 0xE000, 20000 + i) for i in range(8000)]
-        with open(os.path.join(root, "proc/net/tcp"), "w") as f:
+        with open(os.path.join(root, "proc/net/tcp"), "w", encoding="utf-8") as f:
             f.write(table(LISTEN, *filler, CLIENT_4))
-        with open(os.path.join(root, "proc/net/tcp6"), "w") as f:
+        with open(os.path.join(root, "proc/net/tcp6"), "w", encoding="utf-8") as f:
             f.write(table())
         self.assertGreater(os.path.getsize(os.path.join(root, "proc/net/tcp")), d.READ_CAP)  # past seven thousand rows
         self.assertEqual(d.table_owner(root, 1001)(PEER_4, SERVER), d.PEER_OWN)
@@ -267,6 +271,9 @@ class Server(unittest.TestCase):
         self.assertIn("not promised to be for you only", d.SAID_MAC)
         self.assertIn("terminal view", d.SAID_MAC)
 
+    @marks.not_on_windows_yet("D75",
+                              'whose connection it is is read from /proc/net on Linux; Windows reads its own '
+                              'connection table')
     def test_G9_5_on_linux_the_default_check_is_the_table_of_connections(self):
         s = d.PageServer(self.folder, port=0, platform="linux")
         self.assertEqual(s.owner_of.__qualname__, d.table_owner(d.TABLE_ROOT, os.getuid()).__qualname__)

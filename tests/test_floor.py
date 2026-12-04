@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "scripts", "dashboard.py")
@@ -38,7 +39,8 @@ def run(args, home, python=sys.executable, old=True, tool=TOOL):
     env = dict(os.environ, HOME=home, XDG_STATE_HOME=os.path.join(home, "state"), XDG_DATA_HOME=os.path.join(home, "data"),
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
     line = [python, "-I", "-c", GUARD + (OLD if old else "") + RUN, tool] + args
-    return subprocess.run(line, capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
+    return subprocess.run(line, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
+                          stdin=subprocess.DEVNULL)
 
 
 def made(home):
@@ -68,6 +70,7 @@ class Floor(unittest.TestCase):
         self.assertEqual((out.returncode, out.stdout.split()[0]), (0, "windstorm-machine-dashboard"))
         self.assertNotIn("Python 3.9 or newer", out.stdout)
 
+    @marks.unix_only("this test makes its copy under /var/tmp, a Unix place", "/var")
     def test_G13_1_the_floor_words_hold_for_a_copy_whose_folder_is_under_var(self):
         # A release run keeps its temp folder under /var/tmp: the child's guard stops the machine's own folders, never
         # the tool's own tree or the run's own temp folder, wherever they are.

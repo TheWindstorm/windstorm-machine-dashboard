@@ -7,6 +7,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+marks.whole_file(marks.not_on_windows_yet("D75",
+                                          'listening servers are read from /proc/net; Windows reads its own '
+                                          'connection table'))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -42,7 +46,7 @@ class Listening(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def proc(self, pid, name, uid, links=(), mode=None):
@@ -100,7 +104,7 @@ class Listening(unittest.TestCase):
         self.assertFalse(any("fdinfo" in p or "/cwd" in p or "/maps" in p for e, p in LISTED))  # (e)
         texts = [json.dumps(a.as_dict())]
         for n in os.listdir(self.state):
-            with open(os.path.join(self.state, n)) as f:
+            with open(os.path.join(self.state, n), encoding="utf-8") as f:
                 texts.append(f.read())
         for t in texts:
             self.assertNotIn(MARK, t)  # (c, d) a link that is not a socket's is never kept; a socket by its number
@@ -157,7 +161,7 @@ class Listening(unittest.TestCase):
         self.proc(10, "node", ME, ["socket:[111]", f"/srv/{MARK}/a.db", os.path.join(state, "collector.lock")])
         trap = self.proc(11, "python3", ME, ["socket:[112]"], mode=0o000)
         os.makedirs(state)
-        with open(os.path.join(state, "collector.lock"), "w") as f:
+        with open(os.path.join(state, "collector.lock"), "w", encoding="utf-8") as f:
             f.write("424242")  # so this run writes a log line too
         try:
             WATCH[0] = True
@@ -165,14 +169,14 @@ class Listening(unittest.TestCase):
         finally:
             WATCH[0] = False
             os.chmod(trap, 0o755)
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             listening = json.load(f)["panels"]["burning"]["listening"]
         self.assertEqual(listening["value"]["mine"][0], {"port": 8080, "scope": "loopback", "program": "node"})
         self.assertEqual(sorted(os.listdir(state)), ["band.json", "collector.lock", "collector.log", "counters.json",
                                                      "drive-temperatures.json", "jobs.json", "listening-names.json",
                                                      "pane.json", "snapshot.json", "views.json"])
         for n in os.listdir(state):
-            with open(os.path.join(state, n)) as f:
+            with open(os.path.join(state, n), encoding="utf-8") as f:
                 self.assertNotIn(MARK, f.read(), n)
         opened_lock = [p for e, p in LISTED if e == "open" and p.startswith(os.path.join(root, "proc"))
                        and "collector.lock" in p]

@@ -6,6 +6,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -23,6 +24,9 @@ class Reads(unittest.TestCase):
             f.write(data)
         os.chmod(full, mode)
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G1_1_every_read_has_three_answers(self):
         self.put("/proc/uptime", b"12.5 40.0\n")
         self.put("/proc/refused", b"x", mode=0o000)
@@ -59,11 +63,12 @@ class Reads(unittest.TestCase):
         a = d.read_text(self.root, "/proc/big")
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "/proc/big: longer than 1 MiB, so not read as if it were whole"))
 
+    @marks.not_on_windows_yet("D75", "a helper's environment and locale are set the POSIX way here")
     def test_G1_7_a_helper_runs_with_the_persons_environment_and_one_locale(self):
         import stat as st
         b = tempfile.mkdtemp()
         p = os.path.join(b, "nvidia-smi")
-        with open(p, "w") as f:
+        with open(p, "w", encoding="utf-8") as f:
             f.write('#!/bin/sh\necho "LC_ALL=$LC_ALL LANGUAGE=${LANGUAGE-unset} HOME_SET=${HOME:+yes} ARGS=$*"\n')
         os.chmod(p, os.stat(p).st_mode | st.S_IXUSR)
         os.environ["LANGUAGE"] = "fr"
@@ -90,12 +95,12 @@ class Snapshot(unittest.TestCase):
                 d.write_whole(path, '{"n": 2}')
         finally:
             os.replace = real_replace
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             self.assertEqual(f.read(), '{"n": 1}')
         self.assertEqual(sorted(os.listdir(folder)), ["snapshot.json"])  # the cut write cleaned its own file
         # litter a killed run would leave, and a person's file that only looks alike
         for name in (".snapshot.json.4242.tmp", ".snapshot.json.mine.tmp", "notes.tmp"):
-            open(os.path.join(folder, name), "w").close()
+            open(os.path.join(folder, name), "w", encoding="utf-8").close()
         self.assertEqual(d.clear_litter(path), 1)
         self.assertEqual(sorted(os.listdir(folder)), [".snapshot.json.mine.tmp", "notes.tmp", "snapshot.json"])
 

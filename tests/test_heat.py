@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -22,7 +23,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text, mode=None):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
         if mode is not None:
             os.chmod(full, mode)
@@ -68,6 +69,9 @@ class Temperatures(Planted):
 
 
 class Drives(Planted):
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G4_4_a_device_command_has_one_reader_and_a_two_minute_cache(self):
         self.chip(1, "nvme", {"temp1_input": "48000", "temp1_label": "Composite", "temp1_crit": "84850"})
         self.chip(2, "coretemp", {"temp1_input": "50000"})
@@ -83,7 +87,7 @@ class Drives(Planted):
         os.chmod(os.path.join(self.root, "sys/class/hwmon/hwmon1/temp1_input"), 0o644)
         c = d.read_drive_temperatures(self.root, self.state, T0 + 120)
         self.assertEqual((c.value[0]["c"], c.at), (99.0, T0 + 120))
-        with open(os.path.join(self.state, "drive-temperatures.json")) as f:
+        with open(os.path.join(self.state, "drive-temperatures.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["at"], T0 + 120)
         self.assertEqual(d.read_drive_temperatures(self.root, self.state, T0 - 10).at, T0 - 10)  # clock set back
 
@@ -131,11 +135,14 @@ class Throttling(Planted):
         os.makedirs(os.path.join(vm, "sys/devices/system/cpu/cpu0"))
         self.assertEqual(d.throttle_counters(vm).kind, d.NOT_PRESENT)
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G4_7_the_collector_puts_heat_in_its_own_panel(self):
         self.chip(0, "coretemp", {"temp1_input": "40000"})
         self.put("/proc/uptime", "1.0 1.0\n")
         d.collect(self.root, self.state, path="", now=T0)
-        with open(os.path.join(self.state, "snapshot.json")) as f:
+        with open(os.path.join(self.state, "snapshot.json"), encoding="utf-8") as f:
             heat = json.load(f)["panels"]["heat"]
         self.assertEqual(sorted(heat), ["drives", "fans", "temperatures", "throttling", "zones"])
         self.assertEqual(heat["temperatures"]["value"][0]["c"], 40.0)

@@ -10,6 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -28,15 +29,18 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def load(self, name):
-        with open(os.path.join(self.folder, name)) as f:
+        with open(os.path.join(self.folder, name), encoding="utf-8") as f:
             return json.load(f)
 
 
 class Views(Planted):
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
         v, snap = self.load("views.json"), self.load("snapshot.json")
@@ -49,6 +53,9 @@ class Views(Planted):
 
 
 class Held(Planted):
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G10_14_the_bands_numbers_are_held_30_seconds(self):
         d.collect(self.root, self.folder, path="", now=T0)
         first = self.load("views.json")["views"]["line"][0]["items"]
@@ -74,12 +81,12 @@ class Held(Planted):
                            (T0 + 8, ["up 1m", "CPU 9%", "agents 4", "hottest 71 C warm", "top node 4%"]),  # an item
                            (T0 + 9, ["up 1m", "CPU could not be read", "agents 4", "hottest 71 C warm", "top node 4%"])):
             self.assertEqual(d.settle_line(folder, items, now), items, items)
-        with open(os.path.join(folder, "band.json")) as f:
+        with open(os.path.join(folder, "band.json"), encoding="utf-8") as f:
             self.assertEqual(sorted(json.load(f)), ["items", "made_at", "shape"])
 
     def test_G10_14_a_kept_band_that_does_not_read_is_made_anew(self):
         os.makedirs(self.folder, mode=0o700)
-        with open(os.path.join(self.folder, "band.json"), "w") as f:
+        with open(os.path.join(self.folder, "band.json"), "w", encoding="utf-8") as f:
             f.write("{not json")
         self.assertEqual(d.settle_line(self.folder, ["up 1m"], T0), ["up 1m"])
         self.assertEqual(d.settle_line(self.folder, ["up 2m"], T0 - 100), ["up 2m"])  # a clock moved back: made anew
@@ -114,6 +121,9 @@ class Pane(Planted):
                      ("hottest 54 C ok", "hottest 74 C warm"), ("CPU 12%", "CPU busy could not be read")):
             self.assertNotEqual(shape(a), shape(b), (a, b))
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G10_13_the_small_file_carries_no_full_size(self):
         d.collect(self.root, self.folder, path="", now=T0)
         self.assertEqual(sorted(self.load("views.json")["views"]), ["compact", "line"])
@@ -121,10 +131,13 @@ class Pane(Planted):
 
 
 class Starts(Planted):
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G10_15_a_good_run_clears_the_mark_of_failed_starts(self):
         os.makedirs(self.folder, mode=0o700)
         mark = os.path.join(self.folder, "starts.json")
-        with open(mark, "w") as f:
+        with open(mark, "w", encoding="utf-8") as f:
             json.dump({"failed": 3, "next_at": T0 + 300}, f)
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, force=True), "written")
         self.assertFalse(os.path.exists(mark))
