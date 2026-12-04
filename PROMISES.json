@@ -1437,7 +1437,7 @@
     {
       "id": "D73",
       "seen": "2026-12-03 (read in the code, then run with this machine's Python told it is Windows; not yet run on Windows itself): on Windows outside WSL, collect, show and page each made the state folder under the person's home and then ended in Python's own error words, because they reach a call Windows' Python does not have (the person's user number); nothing said that this version does not read a Windows machine, and the floor's own words named Linux and macOS only. What the band and the pane show on Windows, and what the mod's start of python3 does on a Windows with no Python, were not seen. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code 2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran collect, show and page, and each made the state folder under the person's home and then stopped with Python's own error words (os has no getuid); with this row built, every command but --version printed the four lines and ended with exit 8, nothing made, and the band and the pane showed the not-on-Windows words.",
-      "promise": "On Windows outside WSL, every command's first act after the Python floor says, in the tool's own words, that this version does not read a Windows machine yet, says what does work there and that the README names the version that reads Windows, and ends, making nothing (no folder, no file, no process). --version still answers. Inside Claude Code the band and the pane say the same line and start nothing more. Under WSL the tool is on Linux, and the README says so as its own world. The README says, feature by feature, what works on Windows.",
+      "promise": "On Windows outside WSL, every command's first act after the Python floor says, in the tool's own words, that this version does not read a Windows machine yet, says what does work there and that reading Windows comes in v0.2.0, and ends, making nothing (no folder, no file, no process). --version still answers. Inside Claude Code the band and the pane say the same line and start nothing more. Under WSL the tool is on Linux, and the README says so as its own world. The README says, feature by feature, what works on Windows.",
       "codon": "G13.4",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1452,7 +1452,7 @@
         "test_G13_4_the_words_are_whole_or_a_shorter_whole_form",
         "test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words"
       ],
-      "proven": "",
+      "proven": "Windows 11, a test account on a laptop of ours with a Python we installed (3.14.2), not a stock Windows; commit f3f6f0d, 2026-12-03, Claude Code 2.1.336: every command but --version printed the four lines and ended with exit 8, nothing made, --version answered, and the band and the pane showed the not-on-Windows words (the words then named a later version; this head names v0.2.0). Beside it, GitHub's stock windows-2025 runner, run 47231281120 at commit d1441f2: every command held the words, exit 8, nothing made, and --version answered.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",

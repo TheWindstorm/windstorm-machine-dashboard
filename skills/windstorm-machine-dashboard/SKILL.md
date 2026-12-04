@@ -87,7 +87,7 @@ run nothing:
 1. This version of the dashboard does not read a Windows machine yet: the band and the pane say so, and nothing was
    read, made or changed.
 2. Under WSL the dashboard is on Linux: a Claude Code session started inside WSL shows it as on Linux.
-3. Reading Windows is planned for a later version; the dashboard's README says which, once it is decided.
+3. Reading Windows comes in v0.2.0 of the dashboard.
 
 ## Taking the machine dashboard off
 

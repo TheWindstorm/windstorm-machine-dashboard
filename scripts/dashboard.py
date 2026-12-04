@@ -2230,7 +2230,7 @@ WINDOWS_EXIT = 8             # G13.4: Windows outside WSL: this version reads no
 WINDOWS_SAID = ("Windstorm Machine Dashboard {v} does not read a Windows machine yet.\n"
                 "On Windows only --version answers; under WSL the dashboard runs as on Linux.\n"
                 "Nothing was read, made or changed.\n"
-                "Next: nothing to do now; reading Windows is planned for a later version, and the README says which.")
+                "Next: nothing to do now; reading Windows comes in v0.2.0.")
 
 
 def on_windows():

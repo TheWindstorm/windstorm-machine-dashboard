@@ -69,7 +69,12 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
   the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
   pane says the same line. Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
-  Reading Windows is planned for a later version; this README names it once it is decided. Seen on Windows: not yet.
+  Reading Windows comes in v0.2.0. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
+  2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran `collect`, `show` and `page`, and
+  each made the state folder under the person's home and then stopped with Python's own error words (os has no
+  getuid); with the code of this version (its last line then still said "a later version"), every command but
+  `--version` printed the four lines and ended with exit 8, nothing made, and the band and the pane showed the
+  not-on-Windows words. GitHub's stock Windows 2025 runner runs every command at this version in CI.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its
