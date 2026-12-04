@@ -3,6 +3,7 @@ import json
 import os
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -114,13 +115,15 @@ class Gpus(unittest.TestCase):
         self.assertEqual((b.kind, b.value[0]["vendor"], b.value[0]["busy"]), (d.VALUE, "NVIDIA", None))
         self.assertEqual(b.why, "nvidia-smi exit 9")  # beside a GPU that answered, the kind alone (G5.11)
 
-    @marks.not_on_windows_yet("D75",
-                              "on Windows a helper that is a launcher (a .cmd) starting a child is not yet stopped at "
-                              "its time limit: the tool waits on output its child still holds")
     def test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit(self):
+        """The stand-in is a launcher whose child sleeps 5 s (on Windows a .cmd, which starts Python as its child):
+        at a limit of 0.5 s the tool says so and stops waiting well before the child would end (D88)."""
         self.stand_in("time.sleep(5)")
+        t = time.monotonic()
         a = d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=0.5)
+        waited = time.monotonic() - t
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
+        self.assertLess(waited, 2.0, f"waited {waited:.1f} s at a limit of 0.5 s")
 
     def test_G3_9_amd_and_intel_gpus_from_the_kernels_own_files(self):
         for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
