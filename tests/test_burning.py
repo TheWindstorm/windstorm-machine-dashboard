@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run here says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -55,7 +56,7 @@ class Planted(unittest.TestCase):
         self.put(f"/proc/{pid}/environ", f"SECRET={MARK}\0")
         os.makedirs(os.path.join(self.root, f"proc/{pid}/fd"), exist_ok=True)
         if exe:
-            os.symlink(f"/opt/{exe}", os.path.join(self.root, f"proc/{pid}/exe"))
+            marks.link(f"/opt/{exe}", os.path.join(self.root, f"proc/{pid}/exe"))
         return f"{pid}:{start}"
 
     def read(self, before=None, seconds=None):

@@ -482,7 +482,7 @@ class Usage(Planted):
         for n in os.listdir(ids):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
-        os.symlink(elsewhere, ids)
+        marks.link(elsewhere, ids)
         os.remove(os.path.join(self.state, d.USAGE_INDEX))
         self.read(now=T0 + 1200)
         self.assertTrue(os.path.exists(kept))
@@ -496,7 +496,7 @@ class Usage(Planted):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
         elsewhere = tempfile.mkdtemp()
-        os.symlink(elsewhere, ids)
+        marks.link(elsewhere, ids)
         self.transcript("-p", "sid-1", [assistant(T0 + 2, out=1, mid="m3")], append=True)
         v = self.read(now=T0 + 600).value
         self.assertEqual(os.listdir(elsewhere), [])  # nothing written where the link pointed

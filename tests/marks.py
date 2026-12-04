@@ -7,6 +7,9 @@ Two marks, and a form for a whole file (the maintainer's ruling of 2026-12-03):
 - unix_only(reason, subject, windows_twin=None): the test's subject is a Unix one. Where Windows reads the same thing
   its own way, windows_twin names the Windows test, which must exist and, from 0.2.0, pass on Windows. Where the
   subject has no Windows counterpart (/var, macmon, Apple's python3), windows_twin is None.
+- link(target, path): every link a test makes. A Windows account that may not make links (WinError 1314: a standard
+  account without Developer Mode) is a condition of the machine: the test is not run here, in words that name the
+  refusal, never a pass. Any other failure is the test's own and is raised.
 - whole_file(mark): as a file's first act, for a file that cannot even be imported on Windows. On Windows, run as a
   script, it writes the file's finish line (no test ran, why, and how many tests the file holds, counted by reading
   it) and ends 0; imported by a test loader, it raises SkipTest with the same words. Elsewhere it does nothing.
@@ -43,6 +46,17 @@ def not_on_windows_yet(row, reason):
 
 def unix_only(reason, subject, windows_twin=None):
     return Mark("unix", reason, subject=subject, windows_twin=windows_twin)
+
+
+def link(target, path):
+    try:
+        os.symlink(target, path)
+    except OSError as e:
+        if getattr(e, "winerror", None) == 1314:
+            raise unittest.SkipTest("this Windows account may not make a link (WinError 1314: the privilege is not "
+                                    "held, as for a standard account without Developer Mode); the test needs one, "
+                                    "so it is not run here") from None
+        raise
 
 
 def tests_in(path):

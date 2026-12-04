@@ -269,7 +269,7 @@ class Fences(unittest.TestCase):
     def test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed(self):
         os.makedirs(self.folder)
         target = self.outside("keep these bytes")
-        os.symlink(target, os.path.join(self.folder, "collector.lock"))
+        marks.link(target, os.path.join(self.folder, "collector.lock"))
         self.assertEqual(d.collect(self.root, self.folder, now=T0, path="", **PLANTED), "unlocked")
         with open(target, encoding="utf-8") as f:
             self.assertEqual(f.read(), "keep these bytes")
@@ -278,7 +278,7 @@ class Fences(unittest.TestCase):
             f.write("424242")  # so the run writes a log line
         target2 = self.outside("and these")
         os.remove(os.path.join(self.folder, "collector.log")) if os.path.exists(os.path.join(self.folder, "collector.log")) else None
-        os.symlink(target2, os.path.join(self.folder, "collector.log"))
+        marks.link(target2, os.path.join(self.folder, "collector.log"))
         self.assertEqual(d.collect(self.root, self.folder, now=T0, path="", **PLANTED), "written")
         with open(target2, encoding="utf-8") as f:
             self.assertEqual(f.read(), "and these")
@@ -607,7 +607,7 @@ class IfMade(unittest.TestCase):
         w = d.collect(self.root, self.folder, path="", now=T0, if_made=True, **PLANTED)
         self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
         os.unlink(self.folder)
-        os.symlink(os.path.join(parent, "nowhere"), self.folder)  # a link that leads nowhere
+        marks.link(os.path.join(parent, "nowhere"), self.folder)  # a link that leads nowhere
         w = d.collect(self.root, self.folder, path="", now=T0, if_made=True, **PLANTED)
         self.assertEqual((w, w.why, os.path.lexists(os.path.join(parent, "nowhere"))), ("refused", "NotADirectoryError", False))
 

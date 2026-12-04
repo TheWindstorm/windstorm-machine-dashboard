@@ -54,7 +54,7 @@ class Listening(unittest.TestCase):
         fd = os.path.join(self.root, f"proc/{pid}/fd")
         os.makedirs(fd, exist_ok=True)
         for i, target in enumerate(links):
-            os.symlink(target, os.path.join(fd, str(i + 3)))
+            marks.link(target, os.path.join(fd, str(i + 3)))
         self.put(f"/proc/{pid}/fdinfo/3", f"pos: 0 {MARK}\n")
         if mode is not None:
             os.chmod(fd, mode)

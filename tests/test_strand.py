@@ -912,6 +912,38 @@ class Strand(unittest.TestCase):
         self.assertEqual(gate_findings(rows, v("0.1.0"), set(), not_run={"test_a"}), [])
         self.assertFalse(is_proven(rows[0]))
 
+    def test_G14_12_a_link_this_account_may_not_make_is_not_run_here_in_words_never_a_pass(self):
+        """A standard Windows account without Developer Mode is refused a link (WinError 1314, the privilege not
+        held). A test that needs one is then not run here, in words that name the refusal; any other failure to make
+        a link is the test's own and stays an error. On a machine that allows it the link is made."""
+        with tempfile.TemporaryDirectory() as top:
+            target, path = os.path.join(top, "target"), os.path.join(top, "link")
+            refused = OSError(1, "A required privilege is not held by the client")
+            refused.winerror = 1314
+            with mock.patch("os.symlink", side_effect=refused):
+                with self.assertRaises(unittest.SkipTest) as said:
+                    marks.link(target, path)
+            self.assertIn("may not make a link (WinError 1314", str(said.exception))
+            other = OSError(17, "File exists")
+            with mock.patch("os.symlink", side_effect=other):
+                with self.assertRaises(OSError) as raised:
+                    marks.link(target, path)
+            self.assertIs(raised.exception, other)
+            made = []
+            with mock.patch("os.symlink", side_effect=lambda t, p, *a, **k: made.append((t, p))):
+                marks.link(target, path)
+            self.assertEqual(made, [(target, path)])
+
+    def test_G14_12_every_link_a_test_makes_goes_through_the_marks_link(self):
+        """So a refused link is never a pass and never a bare error: no test file calls os.symlink itself."""
+        bare = []
+        for name in sorted(os.listdir(TESTS)):
+            if name.endswith(".py") and name != "marks.py":
+                for n in ast.walk(ast.parse(fread(os.path.join(TESTS, name)))):
+                    if isinstance(n, ast.Attribute) and n.attr == "symlink" and getattr(n.value, "id", "") == "os":
+                        bare.append(f"{name}:{n.lineno}")
+        self.assertEqual(bare, [])
+
     def test_G14_12_every_mark_in_the_suite_holds(self):
         marks, problems = read_marks(TESTS)
         self.assertEqual(problems, [])

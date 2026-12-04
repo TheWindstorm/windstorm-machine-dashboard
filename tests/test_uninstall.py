@@ -88,7 +88,7 @@ class Uninstall(unittest.TestCase):
         self.put("usage-ids-2/not-a-hex-name", "the person's")
         target = os.path.join(self.beside, "keep.txt")
         os.unlink(os.path.join(self.folder, "views.json"))
-        os.symlink(target, os.path.join(self.folder, "views.json"))  # one of its names, but a link: not its own
+        marks.link(target, os.path.join(self.folder, "views.json"))  # one of its names, but a link: not its own
         os.mkdir(os.path.join(self.folder, "snapshot.json.d"))
         code, lines = self.run_it()
         self.assertEqual(code, 0, lines)
@@ -126,7 +126,7 @@ class Uninstall(unittest.TestCase):
         self.every_own_name()
         real = os.path.join(self.top, "elsewhere")
         os.rename(self.folder, real)
-        os.symlink(real, self.folder)
+        marks.link(real, self.folder)
         before = listing(real)
         code, lines = self.run_it()
         self.assertEqual((code, listing(real), os.path.islink(self.folder)), (d.REFUSED_EXIT, before, True))
@@ -192,7 +192,7 @@ class Uninstall(unittest.TestCase):
             f.write("x")
         worlds["no folder"] = self.run_it()
         os.unlink(self.folder)
-        real = os.path.join(self.top, "elsewhere"); os.mkdir(real); os.symlink(real, self.folder)
+        real = os.path.join(self.top, "elsewhere"); os.mkdir(real); marks.link(real, self.folder)
         worlds["a link"] = self.run_it()
         os.unlink(self.folder)
         fresh(); owner = d._owner; d._owner = lambda p: os.getuid() + 1
@@ -232,7 +232,7 @@ class Uninstall(unittest.TestCase):
     def test_G13_3_a_run_that_took_nothing_does_not_ask_for_another(self):
         self.every_own_name()
         self.put("my-notes.txt", "the person's")
-        os.symlink(os.path.join(self.beside, "keep.txt"), os.path.join(self.folder, "a-link"))
+        marks.link(os.path.join(self.beside, "keep.txt"), os.path.join(self.folder, "a-link"))
         first = self.run_it()
         self.assertEqual(first[0], 0, first)
         self.assertTrue(first[1][-1].startswith("2. Then run this uninstall once more"), first)  # it took something

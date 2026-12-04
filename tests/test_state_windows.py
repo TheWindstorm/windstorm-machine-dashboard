@@ -20,6 +20,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run here says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -364,7 +365,7 @@ class Reparse(Base):
             target = os.path.join(self.top, "elsewhere.txt")
             with open(target, "w", encoding="utf-8") as f:
                 f.write("keep these\n")
-            os.symlink(target, log)
+            marks.link(target, log)
             d.log(self.folder, "a line")
             with open(target, encoding="utf-8") as f:
                 self.assertEqual(f.read(), "keep these\n")
