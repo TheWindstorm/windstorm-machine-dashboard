@@ -225,9 +225,6 @@ def tool_checks(base):
     return faults
 
 
-if __name__ == "__main__":
-    sys.exit(main())
-
 
 def listing(top):
     out = {}
@@ -320,3 +317,7 @@ def machine_checks():
         if a.kind == d.UNREADABLE:
             faults.append(f"machine row {k} could not be read: {a.why}")
     return faults
+
+
+if __name__ == "__main__":
+    sys.exit(main())

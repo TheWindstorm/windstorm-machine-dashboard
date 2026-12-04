@@ -811,6 +811,21 @@ class Strand(unittest.TestCase):
         self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 
+    def test_G14_12_every_script_a_step_runs_starts_its_main_last(self):
+        """A script the workflow runs calls main() from its entry lines; a function put below those lines is not yet
+        defined when main() runs, and the step stops on a NameError before it reads anything (seen on the runner,
+        2026-12-04). So the entry is each such script's last statement."""
+        wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
+        scripts = sorted(set(re.findall(r"(?m)^\s*run: python\S* -I (tests/\w+\.py)\s*$", wf)))
+        self.assertIn("tests/windows_state_real.py", scripts)
+        for rel in scripts:
+            body = ast.parse(fread(os.path.join(ROOT, rel))).body
+            last = body[-1]
+            self.assertTrue(isinstance(last, ast.If) and "__main__" in ast.dump(last.test),
+                            f"{rel}: its last statement is not the entry (if __name__ == '__main__')")
+            entries = [n.lineno for n in body if isinstance(n, ast.If) and "__main__" in ast.dump(n.test)]
+            self.assertEqual(len(entries), 1, f"{rel}: entries at lines {entries}")
+
     def test_G14_13_every_text_file_keeps_lf_line_ends_by_the_repositorys_own_attributes(self):
         path = os.path.join(ROOT, ".gitattributes")
         self.assertTrue(os.path.isfile(path), "no .gitattributes: a Windows checkout may turn every line end into CRLF")
