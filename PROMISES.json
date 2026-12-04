@@ -759,7 +759,7 @@
     {
       "id": "D43",
       "seen": "2026-11-28: a second account that had come by the page's key was answered, seen once on a stock Linux machine with a stand-in for the browser. 2026-11-28: the start's check took the first connection in the new listener's queue, whatever it was, as its own, so a connection ahead of it could stop the start or pass it (the maintainer's read of fea1556); a table passes the 1 MiB read cap at about 7,000 connections (the maintainer's count, about 150 bytes a row).",
-      "promise": "On Linux, the page answers only a connection whose other end belongs to the person's own account, read from the system's table of connections; another account's connection gets nothing, with the key or without it. On a Mac that other people also log in to, the page is not promised to be for the person only; the page's program and the README say so, and the terminal view shows the same.",
+      "promise": "On Linux, the page answers only a connection whose other end belongs to the person's own account, read from the system's table of connections; another account's connection gets nothing, with the key or without it; this computer's administrators can still act as the person and see it. On a Mac that other people also log in to, the page is not promised to be for the person only; the page's program and the README say so, and the terminal view shows the same.",
       "codon": "G9.5",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",

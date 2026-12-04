@@ -49,8 +49,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 
 - **The page is for you.** On Linux, the page answers only a connection whose other end belongs to the person's own
   account, read from the system's table of connections; another account's connection gets nothing, with the key or
-  without it. What that costs you: your own browser reaching the page through another account's program (a proxy, a
-  forward) gets nothing too, and the terminal view (`dashboard.py show`) shows the same.
+  without it; this computer's administrators can still act as you and see it. What that costs you: your own browser
+  reaching the page through another account's program (a proxy, a forward) gets nothing too, and the terminal view
+  (`dashboard.py show`) shows the same.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
@@ -63,9 +64,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   GPU, drive rates, fans, throttling and your crontab.
 - **macmon** is your own choice: the dashboard never installs it. Where it is at one of its three usual places
   (`/opt/homebrew/bin/macmon`, `/usr/local/bin/macmon`, `/opt/local/bin/macmon`) and the file is yours or the
-  system's, and other accounts cannot change it, the dashboard asks it for two temperatures at most every two
-  minutes. Its own page says it needs no admin rights. On some Macs macmon gives no GPU average; the panel then says
-  the GPU temperature could not be read.
+  system's, and no account but yours and this computer's administrators can change it, the dashboard asks it for two
+  temperatures at most every two minutes. Its own page says it needs no admin rights. On some Macs macmon gives no
+  GPU average; the panel then says the GPU temperature could not be read.
 - **Python on a Mac.** On a Mac the dashboard starts Apple's own python3 only where Apple's developer tools (Xcode, or
   the command line tools) are there; where they are not, and no other python3 comes first on the PATH, it starts
   nothing and the band says it is waiting for Python. Ask your agent why, and it says the two ways; either is yours to
