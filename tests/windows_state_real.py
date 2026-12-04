@@ -1,0 +1,163 @@
+"""D76 on a real Windows, a sighting before any rule is coded (the maintainer's ruling of 2026-12-04): what owner and
+which access entries a folder made by this process gets under %LOCALAPPDATA%, beside the process's own token (its
+user, the owner it gives new objects, and whether it is elevated). Run by Windows' own Python, never by the suite (its
+name is not test_*). It reads and prints; the one folder and one file it makes are its own, under a name of its own,
+and are removed by their exact paths before it ends.
+
+Every SID is printed by a label where it is a well-known one or the token's own (the account, SYSTEM, the
+administrators, the creator owner, the users), else as the SID itself: no account name is printed. It ends 0 only
+where every read answered; a read that failed is printed with its error and ends 1. An error is never an absence."""
+import os
+import sys
+
+WELL_KNOWN = {"S-1-5-18": "SYSTEM", "S-1-5-32-544": "the administrators", "S-1-3-0": "the creator owner",
+              "S-1-5-32-545": "the users", "S-1-5-11": "authenticated users", "S-1-1-0": "everyone",
+              "S-1-3-4": "the owner rights"}
+ACE_KINDS = {0: "allow", 1: "deny"}
+INHERITED_ACE = 0x10
+
+
+class Fault(Exception):
+    pass
+
+
+def api():
+    import ctypes
+    from ctypes import wintypes
+    adv = ctypes.WinDLL("advapi32", use_last_error=True)
+    k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    k32.GetCurrentProcess.restype = wintypes.HANDLE
+    adv.OpenProcessToken.argtypes = [wintypes.HANDLE, wintypes.DWORD, ctypes.POINTER(wintypes.HANDLE)]
+    adv.GetTokenInformation.argtypes = [wintypes.HANDLE, ctypes.c_int, ctypes.c_void_p, wintypes.DWORD,
+                                        ctypes.POINTER(wintypes.DWORD)]
+    adv.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(wintypes.LPWSTR)]
+    adv.GetNamedSecurityInfoW.argtypes = [wintypes.LPCWSTR, ctypes.c_int, wintypes.DWORD,
+                                          ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+                                          ctypes.POINTER(ctypes.c_void_p), ctypes.POINTER(ctypes.c_void_p),
+                                          ctypes.POINTER(ctypes.c_void_p)]
+    adv.GetNamedSecurityInfoW.restype = wintypes.DWORD
+    adv.GetAce.argtypes = [ctypes.c_void_p, wintypes.DWORD, ctypes.POINTER(ctypes.c_void_p)]
+    k32.LocalFree.argtypes = [ctypes.c_void_p]
+    k32.CloseHandle.argtypes = [wintypes.HANDLE]
+    return ctypes, wintypes, adv, k32
+
+
+def sid_text(ctypes, wintypes, adv, k32, psid):
+    out = wintypes.LPWSTR()
+    if not adv.ConvertSidToStringSidW(psid, ctypes.byref(out)):
+        raise Fault(f"ConvertSidToStringSidW: error {ctypes.get_last_error()}")
+    try:
+        return out.value
+    finally:
+        k32.LocalFree(ctypes.cast(out, ctypes.c_void_p))
+
+
+def token():
+    """The process token's user SID, the owner SID it gives new objects, and whether it is elevated."""
+    ctypes, wintypes, adv, k32 = api()
+    h = wintypes.HANDLE()
+    if not adv.OpenProcessToken(k32.GetCurrentProcess(), 0x0008, ctypes.byref(h)):  # TOKEN_QUERY
+        raise Fault(f"OpenProcessToken: error {ctypes.get_last_error()}")
+    try:
+        def info(kind):
+            need = wintypes.DWORD()
+            adv.GetTokenInformation(h, kind, None, 0, ctypes.byref(need))
+            buf = ctypes.create_string_buffer(max(need.value, 4))
+            if not adv.GetTokenInformation(h, kind, buf, len(buf), ctypes.byref(need)):
+                raise Fault(f"GetTokenInformation({kind}): error {ctypes.get_last_error()}")
+            return buf
+        user = sid_text(ctypes, wintypes, adv, k32, ctypes.c_void_p.from_buffer(info(1)).value)   # TokenUser
+        owner = sid_text(ctypes, wintypes, adv, k32, ctypes.c_void_p.from_buffer(info(4)).value)  # TokenOwner
+        elevated = bool(wintypes.DWORD.from_buffer(info(20)).value)                                # TokenElevation
+        return user, owner, elevated
+    finally:
+        k32.CloseHandle(h)
+
+
+def owner_and_entries(path):
+    """The owner SID of path and its access entries: (kind, inherited, mask, SID) each."""
+    ctypes, wintypes, adv, k32 = api()
+    owner, dacl, sd = ctypes.c_void_p(), ctypes.c_void_p(), ctypes.c_void_p()
+    err = adv.GetNamedSecurityInfoW(path, 1, 0x1 | 0x4, ctypes.byref(owner), None, ctypes.byref(dacl), None,
+                                    ctypes.byref(sd))  # SE_FILE_OBJECT; OWNER and DACL
+    if err:
+        raise Fault(f"GetNamedSecurityInfoW: error {err}")
+    try:
+        entries = []
+        if dacl.value:
+            count = ctypes.c_uint16.from_address(dacl.value + 4).value  # ACL: revision, sbz1, size, count, sbz2
+            for i in range(count):
+                ace = ctypes.c_void_p()
+                if not adv.GetAce(dacl, i, ctypes.byref(ace)):
+                    raise Fault(f"GetAce({i}): error {ctypes.get_last_error()}")
+                kind = ctypes.c_uint8.from_address(ace.value).value
+                flags = ctypes.c_uint8.from_address(ace.value + 1).value
+                mask = ctypes.c_uint32.from_address(ace.value + 4).value
+                sid = sid_text(ctypes, wintypes, adv, k32, ace.value + 8) if kind in ACE_KINDS else None
+                entries.append((ACE_KINDS.get(kind, f"kind {kind}"), bool(flags & INHERITED_ACE), mask, sid))
+        return sid_text(ctypes, wintypes, adv, k32, owner.value), (entries if dacl.value else None)
+    finally:
+        k32.LocalFree(sd)
+
+
+def label(sid, user):
+    if sid is None:
+        return "(no SID in this kind of entry)"
+    if sid == user:
+        return "the account (the token's user)"
+    return f"{WELL_KNOWN[sid]} ({sid})" if sid in WELL_KNOWN else sid
+
+
+def show(name, path, user, faults):
+    try:
+        owner, entries = owner_and_entries(path)
+    except (Fault, OSError) as e:
+        faults.append(f"{name}: {e}")
+        print(f"{name}: could not be read: {e}")
+        return
+    print(f"{name}: owner {label(owner, user)}")
+    if entries is None:
+        print("  no access list (everyone may do everything)")
+    for kind, inherited, mask, sid in entries or ():
+        print(f"  {kind} {label(sid, user)}, mask 0x{mask:08x}, {'inherited' if inherited else 'its own'}")
+
+
+def main():
+    if os.name != "nt":
+        print("windows_state_real: this reads a real Windows only; nothing was read here.")
+        return 0
+    print(f"Python {sys.version.split()[0]} at {sys.executable}")
+    faults = []
+    try:
+        user, owner, elevated = token()
+    except (Fault, OSError) as e:
+        print(f"the token could not be read: {e}")
+        return 1
+    print(f"token: user is the account; new objects owned by {label(owner, user)}; elevated: {elevated}")
+    base = os.environ.get("LOCALAPPDATA")
+    if not base or not os.path.isdir(base):
+        print(f"LOCALAPPDATA: {'unset or empty' if not base else 'not a folder'}; nothing made")
+        return 1
+    show("LOCALAPPDATA", base, user, faults)
+    folder = os.path.join(base, f"windstorm-machine-dashboard-sighting-{os.getpid()}")
+    inner = os.path.join(folder, "collector.lock")
+    os.mkdir(folder)
+    try:
+        with open(inner, "w", encoding="ascii") as f:
+            f.write(str(os.getpid()))
+        show("a folder made here", folder, user, faults)
+        show("a file made in it", inner, user, faults)
+    finally:
+        for p, rm in ((inner, os.remove), (folder, os.rmdir)):
+            try:
+                rm(p)
+            except FileNotFoundError:
+                pass
+    left = os.path.exists(folder)
+    print(f"removed: {'no, still there: ' + folder if left else 'yes'}")
+    print(f"windows_state_real: {len(faults)} read(s) failed" + "".join(f"\n  {x}" for x in faults))
+    return 1 if faults or left else 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

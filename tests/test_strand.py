@@ -806,7 +806,8 @@ class Strand(unittest.TestCase):
         self.assertNotIn("wsl", steps.lower())  # Windows' own Python, never WSL
         self.assertIn("actions/setup-python", job.group(1))
         runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
-        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py"])
+        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/windows_state_real.py",
+                                "python -I tests/run_all.py"])  # D76: the state folder's owner, seen before coded
         self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 

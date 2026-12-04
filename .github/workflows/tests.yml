@@ -60,6 +60,9 @@ jobs:
           python-version: "3.13"
       - name: Every command on Windows' own Python says this version does not read Windows, and makes nothing (G13.4)
         run: python -I tests/windows_real.py
+      - name: The owner and access entries a folder made under LOCALAPPDATA gets, beside the token (D76, a sighting)
+        if: ${{ always() }}
+        run: python -I tests/windows_state_real.py
       - name: Every test file in a process of its own, on Windows' own Python (G14.12)
         if: ${{ always() }}
         run: python -I tests/run_all.py
