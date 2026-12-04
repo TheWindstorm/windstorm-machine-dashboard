@@ -241,7 +241,8 @@ class Show(unittest.TestCase):
         with open(planted_snap, "w", encoding="utf-8") as f:
             json.dump(snap, f)
         out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
-                              planted_snap], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                              planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
+                              stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)
         texts = json.loads(out.stdout)["texts"]
         for word in ("sdb", "usb0", "eth1", "up · 2500 Mb/s", "read 1.0 KiB/s · write 2.0 KiB/s",
@@ -363,7 +364,7 @@ def page_texts(snap):
     with open(path, "w") as f:
         json.dump(d.served_snapshot(snap), f)
     r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
-                       capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                       capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)["texts"]
 

@@ -47,7 +47,7 @@ def run_all(tests_dir=HERE, out=sys.stdout):
             env = dict(os.environ, DASHBOARD_FINISH=finish)
             print(f"=== {n}", file=out, flush=True)
             r = subprocess.run([sys.executable, "-I", os.path.join(tests_dir, n), "-v"], env=env, cwd=tests_dir,
-                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True)
+                               stdout=subprocess.PIPE, stderr=subprocess.STDOUT, text=True, encoding="utf-8")
             out.write(r.stdout)
             try:
                 with open(finish, encoding="utf-8") as f:

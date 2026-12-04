@@ -38,7 +38,8 @@ def run(args, home, python=sys.executable, old=True, tool=TOOL):
     env = dict(os.environ, HOME=home, XDG_STATE_HOME=os.path.join(home, "state"), XDG_DATA_HOME=os.path.join(home, "data"),
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
     line = [python, "-I", "-c", GUARD + (OLD if old else "") + RUN, tool] + args
-    return subprocess.run(line, capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
+    return subprocess.run(line, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
+                          stdin=subprocess.DEVNULL)
 
 
 def made(home):

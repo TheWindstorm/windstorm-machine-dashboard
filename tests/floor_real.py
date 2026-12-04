@@ -25,7 +25,7 @@ def main():
         home = tempfile.mkdtemp()
         out = subprocess.run([sys.executable, "-I", TOOL] + args, env={"HOME": home, "PATH": "/usr/bin:/bin"},
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-                             universal_newlines=True, timeout=60)
+                             universal_newlines=True, encoding="utf-8", timeout=60)
         made = [os.path.join(w, n) for w, ds, fs in os.walk(home) for n in ds + fs]
         missing = [w for w in WORDS if w not in out.stdout]
         if out.returncode != 7 or missing or out.stderr or made:

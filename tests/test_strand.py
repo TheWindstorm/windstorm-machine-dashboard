@@ -403,7 +403,8 @@ class Promises(unittest.TestCase):
                     os.makedirs(os.path.join(root, d))
                 with open(os.path.join(root, ".claude-plugin", "plugin.json"), "w", encoding="utf-8") as f:
                     json.dump({"version": version, "description": manifest}, f)
-                with open(os.path.join(root, "skills", "windstorm-machine-dashboard", "SKILL.md"), "w", encoding="utf-8") as f:
+                with open(os.path.join(root, "skills", "windstorm-machine-dashboard", "SKILL.md"), "w",
+                encoding="utf-8") as f:
                     f.write("---\nname: windstorm-machine-dashboard\ndescription: '" + skill.replace("'", "''") + "'\n---\n\n# x\n")
                 with open(os.path.join(root, "README.md"), "w", encoding="utf-8") as f:
                     f.write("# x\n\n**See it.**\n\n" + readme + "\n\n## What it will be\n\nText.\n")
@@ -680,6 +681,21 @@ class Strand(unittest.TestCase):
                     if b"\r" in f.read():
                         found.append(os.path.relpath(os.path.join(top, n), ROOT))
         self.assertEqual(found, [], "a carriage return in these files: read on Windows they differ from what was tested")
+
+    def test_G14_12_every_test_call_that_decodes_a_programs_output_names_its_encoding(self):
+        """On Windows a call with text=True and no encoding decodes in the code page (cp1252 on the hosted runner and
+        on a laptop), so a character of ours such as the middle dot comes back as two: every such call names its
+        encoding."""
+        found = []
+        for n in sorted(os.listdir(TESTS)):
+            if not n.endswith(".py"):
+                continue
+            for call in ast.walk(ast.parse(fread(os.path.join(TESTS, n)))):
+                if isinstance(call, ast.Call):
+                    kw = {k.arg for k in call.keywords if k.arg}
+                    if kw & {"text", "universal_newlines"} and "encoding" not in kw:
+                        found.append(f"{n}:{call.lineno}")
+        self.assertEqual(found, [])
 
     def test_G14_12_on_windows_the_suites_folders_are_outside_the_profile_or_nothing_runs(self):
         import io

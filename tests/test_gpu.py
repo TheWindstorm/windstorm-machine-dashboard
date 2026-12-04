@@ -135,7 +135,7 @@ class Gpus(unittest.TestCase):
             with open(path, "w") as f:
                 json.dump(d.served_snapshot(snap), f)
             r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
-                               capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                               capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
             self.assertEqual(r.returncode, 0, r.stderr)
             out["page"] = "\n".join(json.loads(r.stdout)["texts"])
         return out

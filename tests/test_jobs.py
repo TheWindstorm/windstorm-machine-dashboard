@@ -206,7 +206,8 @@ class NeverReadWhereNotRead(unittest.TestCase):
         import shutil
         import subprocess
         if shutil.which("node"):  # the page's own script, run as the page test runs it
-            with open(os.path.join(os.path.dirname(self.HARNESS), "..", "..", "page", "index.html"), encoding="utf-8") as f:
+            with open(os.path.join(os.path.dirname(self.HARNESS), "..", "..", "page", "index.html"),
+            encoding="utf-8") as f:
                 html = f.read()
             folder = tempfile.mkdtemp()
             script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
@@ -214,7 +215,8 @@ class NeverReadWhereNotRead(unittest.TestCase):
                 f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
             with open(path, "w") as f:
                 json.dump(d.served_snapshot(snap), f)
-            r = subprocess.run(["node", self.HARNESS, script, json.dumps(["ok"]), path], capture_output=True, text=True,
+            r = subprocess.run(["node", self.HARNESS, script, json.dumps(["ok"]), path], capture_output=True,
+                               text=True, encoding="utf-8",
                                timeout=30, stdin=subprocess.DEVNULL)
             self.assertEqual(r.returncode, 0, r.stderr)
             out["page"] = "\n".join(json.loads(r.stdout)["texts"])
