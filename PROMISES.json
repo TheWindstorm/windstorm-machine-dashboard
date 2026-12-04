@@ -1477,7 +1477,7 @@
     },
     {
       "id": "D75",
-      "seen": "2026-12-03 (read in the code, and each source asked once on a Windows 11 laptop's test account without admin, counts only): every source a panel needs answered (CPU, memory, drives, uptime, battery, processes and their times, listening sockets, the per-core, heat, GPU, drive and network counters, the scheduled tasks); one process of 242 could not be timed. The tool reads none of them yet: on Windows every command stops at its first act.",
+      "seen": "2026-12-03 (read in the code, and each source asked once on a Windows 11 laptop's test account without admin, counts only): every source a panel needs answered (CPU, memory, drives, uptime, battery, processes and their times, listening sockets, the per-core, heat, GPU, drive and network counters, the scheduled tasks); one process of 242 could not be timed. The tool reads none of them yet: on Windows every command stops at its first act. 2026-12-04, slice one (the machine's own rows) on a Windows 11 laptop (build 26300): every row read, none unreadable, and each matched the laptop's own figures read beside it (CIM and the registry), except cpu_busy: unchecked until it is compared with the machine's own counter in the same minute.",
       "promise": "On native Windows the dashboard reads every panel it reads on Linux, from Windows' own sources, by the standard library alone: the terminal view, the band and pane, and the page. A part a machine does not have says so in its own words; a value that could not be read says so, never zero. Other accounts' processes are counted by their program's name only, never with their command lines or paths.",
       "codon": "G15.1",
       "owner": "maintainer",
@@ -1641,14 +1641,16 @@
     },
     {
       "id": "D86",
-      "seen": "2026-12-04 (a MISS, read when D76 was built): on Windows no test plants a refusal of the state folder or of its lock file, so the read's third answer, could not be read, is held there by a stand-in alone; four tests that plant a refusal by a POSIX mode (000 or 500) do not run on Windows, which refuses by access entries.",
-      "promise": "On Windows a read of the state folder or of its lock file that an access entry refuses reads as could not be read: the collector writes nothing, and the uninstall takes nothing; nothing is made, emptied or removed but the collector's own log line. The Windows job plants a deny entry for the account (and for the owner's own rights) on the folder and on the lock file, reads the words printed, and takes the entries away.",
+      "seen": "2026-12-04 (a MISS, read when D76 was built): on Windows no test plants a refusal of the state folder or of its lock file, so the read's third answer, could not be read, is held there by a stand-in alone; four tests that plant a refusal by a POSIX mode (000 or 500) do not run on Windows, which refuses by access entries. 2026-12-04, on a Windows 11 laptop (build 26300): an elevated administrator's folder deny did not bite (its owner still read), its lock deny did; both bit a standard account; on the hosted runner (Windows Server 2025, build 26100), an elevated administrator, both bit; icacls /remove:d is refused once read control is denied, so each plant gets a folder of its own.",
+      "promise": "On Windows a read of the state folder or of its lock file that an access entry refuses reads as could not be read: the collector writes nothing, and the uninstall takes nothing; nothing is made, emptied or removed but the collector's own log line. The Windows job plants a deny entry for the account (and for the owner's own rights) on the folder and on the lock file, reads the words printed, each plant in a folder of its own that is removed after (a deny on read control keeps the entries from being taken away).",
       "codon": "G15.9",
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
-      "proven": "",
+      "test": [
+        "test_G15_2_whose_it_is_reads_in_three_answers_by_the_accounts_sid"
+      ],
+      "proven": "Seen on a standard account (Medium level) of a Windows 11 laptop of ours (build 26300), at 0f62227, 2026-12-04: a deny of read control on the state folder, for the account and for the owner's own rights, bit (its owner could not be read, winerror 5): collect said refused, could not be read, nothing written; the uninstall exit 3, nothing taken. A deny of read and write on the lock file bit (it could not be opened): collect said unlocked, nothing read, the collector's own log line the one new file. Each folder removed after. The log's sha256 b72f0aaafdfd6dd0. Its test passed on the hosted runner at 0f62227.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",

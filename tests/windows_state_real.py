@@ -158,7 +158,7 @@ def main():
     print(f"removed: {'no, still there: ' + folder if left else 'yes'}")
     # each check apart: one that stops is a fault with its words, and the next still runs
     for name, check in (("the tool's own lock and names", lambda: tool_checks(base)),
-                        ("D86, a refusal by an access entry", lambda: refusal_checks(base, user)),
+                        ("D86, a refusal by an access entry", lambda: refusal_checks(base, user, elevated)),
                         ("D75, the machine's own rows", machine_checks)):
         try:
             faults += check()
@@ -248,13 +248,18 @@ def icacls(*args):
     return done.returncode
 
 
-def refusal_checks(base, user):
+def refusal_checks(base, user, elevated):
     """D86 (G15.9): a refusal by an access entry, planted with icacls: a deny entry for the account and for the owner's
     own rights (S-1-3-4), on the state folder (read control: whose it is cannot be read) in one folder, and on the lock
     file (read and write) in another; each folder its own, as a deny on read control also keeps icacls from taking
     the entries away again (seen: exit 5). Windows is asked first whether the deny bit this account; the tool's own
     collect and uninstall are read only where it did. Nothing but the collector's own log line may be made, and nothing
-    is emptied or removed; each folder is removed after, whose removal needs no read of its entries."""
+    is emptied or removed; each folder is removed after, whose removal needs no read of its entries.
+
+    The folder's deny did not bite an elevated owner on a laptop, which still read its own folder's owner, though it
+    bit the hosted runner's elevated owner (both seen 2026-12-04): where it does not bite an elevated owner it is said
+    as seen, never a fault. A standard account's must bite, and the lock's must bite in both (the maintainer's ruling
+    of 2026-12-04)."""
     sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
     import dashboard as d
     faults = []
@@ -291,8 +296,13 @@ def refusal_checks(base, user):
         if not planted(folder, "(RC)", "read control on the folder"):
             return
         try:  # whether the deny bit this account, asked of Windows itself before the tool is
-            print(f"the deny did not bite: the folder's owner read as {d._win().owner(folder)}; collect and uninstall"
-                  " not asked (they would read on)")
+            sid = d._win().owner(folder)
+            if elevated:
+                print(f"the deny did not bite, elevated owner: the folder's owner read as {sid}; collect and uninstall"
+                      " not asked (they would read on)")
+            else:
+                print(f"the deny did not bite: the folder's owner read as {sid}")
+                faults.append(f"the folder's deny did not bite a standard account: its owner read as {sid}")
             return
         except OSError as e:
             print(f"the deny bit: the folder's owner could not be read ({type(e).__name__}, winerror "
@@ -315,6 +325,7 @@ def refusal_checks(base, user):
             with open(lock, "rb") as f:
                 f.read(1)
             print("the deny did not bite: the lock file opened and read; collect not asked (it would read on)")
+            faults.append("the lock file's deny did not bite: it opened and read")
             return
         except OSError as e:
             print(f"the deny bit: the lock file could not be opened ({type(e).__name__}, winerror "
