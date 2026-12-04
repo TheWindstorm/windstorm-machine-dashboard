@@ -4688,7 +4688,8 @@ def main(argv):
         if newer:
             print(collect_said(Word("newer", newer), server.folder))
             return NEWER_EXIT
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
+        if os.name != "nt":  # G15.4: no signal is set on a path that runs on Windows; there Ctrl-C ends it
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
         try:  # the start and the link inside: a signal at any moment after the key is made still ends in finally
             server.start()
             print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)

@@ -76,6 +76,48 @@ class Windows(unittest.TestCase):
             self.assertIn(feature, part, feature)
 
 
+    def test_G15_4_no_signal_is_set_or_sent_on_a_path_that_runs_on_windows(self):
+        """Read from the tool's text: nothing sends a signal or a console event anywhere (no os.kill, no killpg, no
+        raise_signal, no pthread_kill, no GenerateConsoleCtrlEvent), and a handler is set only under a not-Windows
+        guard (if os.name != "nt"), never in its else. The mod starts the tool and ends nothing either."""
+        import ast
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        sends = {("os", "kill"), ("os", "killpg"), ("signal", "raise_signal"), ("signal", "pthread_kill")}
+
+        def not_windows(test):
+            return (isinstance(test, ast.Compare) and len(test.ops) == 1 and isinstance(test.ops[0], ast.NotEq)
+                    and ast.unparse(test.left) == "os.name" and ast.unparse(test.comparators[0]) in ("'nt'", '"nt"'))
+
+        found = []
+
+        def walk(node, guarded, name):
+            for child in ast.iter_child_nodes(node):
+                if isinstance(node, ast.If) and not_windows(node.test):
+                    inside = guarded or child in node.body
+                else:
+                    inside = guarded
+                if isinstance(child, ast.Attribute) and isinstance(child.value, ast.Name):
+                    pair = (child.value.id, child.attr)
+                    if pair in sends or "ConsoleCtrl" in child.attr:
+                        found.append(f"{name}:{child.lineno} sends: {ast.unparse(child)}")
+                    elif child.value.id == "signal" and child.attr in ("signal", "alarm", "setitimer") and not inside:
+                        found.append(f"{name}:{child.lineno} sets a signal on a path that runs on Windows")
+                if isinstance(child, ast.Name) and "ConsoleCtrl" in child.id:
+                    found.append(f"{name}:{child.lineno} names {child.id}")
+                walk(child, inside, name)
+
+        scripts = os.path.join(root, "scripts")
+        for n in sorted(os.listdir(scripts)):
+            if n.endswith(".py"):
+                with open(os.path.join(scripts, n), encoding="utf-8") as f:
+                    walk(ast.parse(f.read()), False, n)
+        with open(os.path.join(root, "hooks", "register.tsx"), encoding="utf-8") as f:
+            for i, line in enumerate(f, 1):
+                code = line.split("//")[0]
+                if ".kill(" in code or "GenerateConsoleCtrlEvent" in code:
+                    found.append(f"register.tsx:{i} ends a process: {code.strip()}")
+        self.assertEqual(found, [])
+
 if __name__ == "__main__":
     import finish
     finish.main()
