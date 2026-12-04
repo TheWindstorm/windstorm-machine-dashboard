@@ -191,7 +191,8 @@ def tests_that_ran(tests_dir: str = TESTS) -> set:
                 self.passed.append(test)
 
         res = Passed()
-        with open(os.devnull, "w") as dn, contextlib.redirect_stdout(dn), contextlib.redirect_stderr(dn):
+        with open(os.devnull, "w", encoding="utf-8") as dn, contextlib.redirect_stdout(dn), \
+                contextlib.redirect_stderr(dn):
             unittest.TestSuite(tests).run(res)
         ran |= {t._testMethodName for t in res.passed}
         for test, why in res.skipped:  # an honest skip is "not run here", never a pass
@@ -305,6 +306,30 @@ def tests_of(r):
     if isinstance(t, list) and all(isinstance(x, str) and x.startswith("test") for x in t):
         return t
     return None
+
+
+def text_calls_without_encoding(text):
+    """G14.12: the lines of the calls that open a file for text with no encoding: open() and os.fdopen() with no
+    binary mode written out, a Path's read_text() and write_text(). os.open (bytes) and the tool's own
+    read_text(root, path) are not such calls."""
+    out = []
+    for call in ast.walk(ast.parse(text)):
+        if not isinstance(call, ast.Call):
+            continue
+        f, kw = call.func, {k.arg for k in call.keywords if k.arg}
+        name = f.id if isinstance(f, ast.Name) else f.attr if isinstance(f, ast.Attribute) else None
+        if "encoding" in kw:
+            continue
+        if (name == "open" and isinstance(f, ast.Name)) or (name == "fdopen" and isinstance(f, ast.Attribute)):
+            mode = call.args[1] if len(call.args) > 1 else next((k.value for k in call.keywords if k.arg == "mode"),
+                                                                None)
+            if isinstance(mode, ast.Constant) and isinstance(mode.value, str) and "b" in mode.value:
+                continue
+            out.append(call.lineno)
+        elif isinstance(f, ast.Attribute) and ((name == "read_text" and not call.args)
+                                               or (name == "write_text" and len(call.args) == 1)):
+            out.append(call.lineno)
+    return sorted(out)
 
 
 def gate_findings(rows, version_now, passed, not_run=frozenset()) -> list:
@@ -741,7 +766,7 @@ class Strand(unittest.TestCase):
                 for n, text in files.items():
                     with open(os.path.join(d, n), "w", encoding="utf-8") as f:
                         f.write(text)
-                with open(os.devnull, "w") as dn:
+                with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, sorted(files))
 
     def test_G14_6_ci_runs_every_file_on_a_named_image_and_every_python(self):
@@ -921,6 +946,26 @@ class Strand(unittest.TestCase):
                         found.append(f"{n}:{call.lineno}")
         self.assertEqual(found, [])
 
+    def test_G14_12_every_test_call_that_opens_a_file_for_text_names_its_encoding(self):
+        """On Windows a file opened for text with no encoding is read and written in the code page (cp1252 on the
+        hosted runner), so a middle dot written by a test is byte 0xb7, which a reader of UTF-8 cannot read: every
+        open() and os.fdopen() not opened in binary, and every Path's read_text and write_text, names its encoding.
+        os.open is bytes and is not one. The tool's own files are held the same."""
+        found = []
+        for folder in (TESTS, os.path.join(ROOT, "scripts")):
+            for n in sorted(os.listdir(folder)):
+                if n.endswith(".py"):
+                    found += [f"{n}:{line}" for line in text_calls_without_encoding(fread(os.path.join(folder, n)))]
+        self.assertEqual(found, [])
+
+    def test_G14_12_the_check_of_text_calls_tells_each_form(self):
+        said = text_calls_without_encoding(
+            "open(p)\nopen(p, 'w')\nopen(p, mode='a')\nopen(p, m)\nos.fdopen(fd, 'w')\nq.read_text()\nq.write_text(t)\n"
+            "open(p, 'rb')\nopen(p, 'wb')\nopen(p, encoding='utf-8')\nos.open(p, os.O_RDONLY)\n"
+            "os.fdopen(fd, 'w', encoding='utf-8')\nq.read_text('utf-8')\nq.write_text(t, 'utf-8')\n"
+            "d.read_text(root, path)\nq.write_text(t, encoding='utf-8')\n")
+        self.assertEqual(said, [1, 2, 3, 4, 5, 6, 7])
+
     def test_G14_12_on_windows_the_suites_folders_are_outside_the_profile_or_nothing_runs(self):
         import io
         from unittest import mock
@@ -979,7 +1024,7 @@ class Strand(unittest.TestCase):
             self.assertTrue(w.check(["--version"], sp.CompletedProcess([], 0, "windstorm-machine-dashboard 0.0.0\n", ""),
                                     home))  # a home with something made is a fault for --version too
         if os.name != "nt":  # off Windows it checks nothing and says so
-            with open(os.devnull, "w") as dn:
+            with open(os.devnull, "w", encoding="utf-8") as dn:
                 old, sys.stdout = sys.stdout, dn
                 try:
                     self.assertEqual(w.main(), 2)
@@ -1006,7 +1051,7 @@ class Strand(unittest.TestCase):
             with tempfile.TemporaryDirectory() as d:
                 with open(os.path.join(d, "test_reach.py"), "w", encoding="utf-8") as f:
                     f.write(head + body + tail)
-                with open(os.devnull, "w") as dn:
+                with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, body)
 
     def test_G14_3_every_program_the_tool_starts_is_on_a_guard_list(self):

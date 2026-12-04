@@ -31,7 +31,8 @@ class Helpers(unittest.TestCase):
         self.log = os.path.join(self.bin, "calls.log")
         for name in PINNED:
             p = os.path.join(self.bin, name)
-            with open(p, "w") as f:  # each stand-in logs its arguments, and whether anything came on its input
+            # each stand-in logs its arguments, and whether anything came on its input
+            with open(p, "w", encoding="utf-8") as f:
                 f.write(f'#!/bin/sh\nif read -r x; then in=data; else in=closed; fi\n'
                         f'echo "{name} $# $* stdin:$in" >> "{self.log}"\n')
             os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
@@ -39,7 +40,7 @@ class Helpers(unittest.TestCase):
     def calls(self):
         if not os.path.exists(self.log):
             return []
-        with open(self.log) as f:
+        with open(self.log, encoding="utf-8") as f:
             return f.read().splitlines()
 
     def test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one(self):

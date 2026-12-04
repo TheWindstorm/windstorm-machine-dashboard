@@ -33,11 +33,11 @@ class Collector(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def snap(self):
-        with open(os.path.join(self.folder, "snapshot.json")) as f:
+        with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             return json.load(f)
 
     @marks.not_on_windows_yet("D76",
@@ -101,12 +101,12 @@ class Collector(unittest.TestCase):
             self.assertFalse(os.path.exists(os.path.join(self.folder, "snapshot.json")))
         finally:
             os.close(fd)
-        with open(lock, "w") as f:
+        with open(lock, "w", encoding="utf-8") as f:
             f.write("424242")  # a run that ended before it finished left its number
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
-        with open(os.path.join(self.folder, "collector.log")) as f:
+        with open(os.path.join(self.folder, "collector.log"), encoding="utf-8") as f:
             self.assertIn("process 424242) ended before it finished", f.read())
-        with open(lock) as f:
+        with open(lock, encoding="utf-8") as f:
             self.assertEqual(f.read(), "")  # a run that finished leaves the lock file empty
 
     @marks.not_on_windows_yet("D76",
@@ -114,7 +114,7 @@ class Collector(unittest.TestCase):
                               'holds it')
     def test_G2_8_the_state_folder_is_700_and_its_files_600(self):
         os.makedirs(self.folder)
-        with open(os.path.join(self.folder, "collector.lock"), "w") as f:
+        with open(os.path.join(self.folder, "collector.lock"), "w", encoding="utf-8") as f:
             f.write("424242")  # so this run writes a log line too
         d.collect(self.root, self.folder, path="", now=T0)
         self.assertEqual(sorted(os.listdir(self.folder)),
@@ -133,12 +133,12 @@ class Fences(unittest.TestCase):
         self.root = tempfile.mkdtemp()
         self.folder = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(os.path.join(self.root, "proc"))
-        with open(os.path.join(self.root, "proc/uptime"), "w") as f:
+        with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("5.0 1.0\n")
 
     def outside(self, text):
         p = os.path.join(tempfile.mkdtemp(), "elsewhere.txt")
-        with open(p, "w") as f:
+        with open(p, "w", encoding="utf-8") as f:
             f.write(text)
         return p
 
@@ -169,7 +169,7 @@ class Fences(unittest.TestCase):
         self.assertEqual((word, word.why), ("refused", "FileExistsError"))
         word = d.collect(self.root, os.path.join(spot, "state"), now=T0, path="")  # a parent that is a file
         self.assertEqual((word, word.why), ("refused", "NotADirectoryError"))
-        with open(spot) as f:
+        with open(spot, encoding="utf-8") as f:
             self.assertEqual(f.read(), "a file where the folder should be")
         if os.getuid() != 0:  # root makes folders where a 500 parent refuses others
             parent = tempfile.mkdtemp()
@@ -222,13 +222,13 @@ class Fences(unittest.TestCase):
     def test_G10_15_busy_names_the_locks_holder_with_three_answers(self):
         os.makedirs(self.folder)
         lock = os.path.join(self.folder, "collector.lock")
-        with open(lock, "w") as f:
+        with open(lock, "w", encoding="utf-8") as f:
             f.write("4242")
         fd = os.open(lock, os.O_RDWR)
         fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)  # another run holds the lock
         try:
             os.makedirs(os.path.join(self.root, "proc/4242"))
-            with open(os.path.join(self.root, "proc/4242/comm"), "w") as f:
+            with open(os.path.join(self.root, "proc/4242/comm"), "w", encoding="utf-8") as f:
                 f.write("python3\n")
             word = d.collect(self.root, self.folder, now=T0, path="")
             self.assertEqual((word, word.why), ("busy", "held by process 4242 (python3)"))
@@ -237,23 +237,23 @@ class Fences(unittest.TestCase):
             self.assertIn("next: ask again in a minute; if the same process still holds it then, that run is stuck; "
                           "whether to end it is the person's own decision, never an agent's (it may be the page's own "
                           "program, or a run they started by hand); this tool ends nothing", said)
-            with open(lock, "w") as f:
+            with open(lock, "w", encoding="utf-8") as f:
                 f.write("")
             word = d.collect(self.root, self.folder, now=T0, path="")
             self.assertEqual(word.why, "held, with no holder named")
-            with open(lock, "w") as f:
+            with open(lock, "w", encoding="utf-8") as f:
                 f.write("777")  # a number with no process of it
             self.assertEqual(d.collect(self.root, self.folder, now=T0, path="").why, "held, with no holder named")
             import shutil
             shutil.rmtree(os.path.join(self.root, "proc"))  # a machine with no /proc at all (a Mac): not "no holder"
-            with open(lock, "w") as f:
+            with open(lock, "w", encoding="utf-8") as f:
                 f.write("4242")
             self.assertEqual(d.collect(self.root, self.folder, now=T0, path="").why,
                              "held; its holder could not be read")
             real = d._lock_holder_name
             d._lock_holder_name = lambda root, pid: (_ for _ in ()).throw(OSError("unreadable"))
             try:
-                with open(lock, "w") as f:
+                with open(lock, "w", encoding="utf-8") as f:
                     f.write("4242")
                 self.assertEqual(d.collect(self.root, self.folder, now=T0, path="").why,
                                  "held; its holder could not be read")
@@ -272,16 +272,16 @@ class Fences(unittest.TestCase):
         target = self.outside("keep these bytes")
         os.symlink(target, os.path.join(self.folder, "collector.lock"))
         self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "unlocked")
-        with open(target) as f:
+        with open(target, encoding="utf-8") as f:
             self.assertEqual(f.read(), "keep these bytes")
         os.remove(os.path.join(self.folder, "collector.lock"))
-        with open(os.path.join(self.folder, "collector.lock"), "w") as f:
+        with open(os.path.join(self.folder, "collector.lock"), "w", encoding="utf-8") as f:
             f.write("424242")  # so the run writes a log line
         target2 = self.outside("and these")
         os.remove(os.path.join(self.folder, "collector.log")) if os.path.exists(os.path.join(self.folder, "collector.log")) else None
         os.symlink(target2, os.path.join(self.folder, "collector.log"))
         self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "written")
-        with open(target2) as f:
+        with open(target2, encoding="utf-8") as f:
             self.assertEqual(f.read(), "and these")
 
     @unittest.skipIf(fcntl is None, "no fcntl on this system: the tool runs on Linux and macOS only")
@@ -299,7 +299,7 @@ class Fences(unittest.TestCase):
             self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "busy")
             d.fcntl = raising(errno.ENOLCK)  # a file system with no locks: never "busy" for ever
             self.assertEqual(d.collect(self.root, self.folder, now=T0, path=""), "unlocked")
-            with open(os.path.join(self.folder, "collector.log")) as f:
+            with open(os.path.join(self.folder, "collector.log"), encoding="utf-8") as f:
                 self.assertIn("the lock could not be taken (OSError)", f.read())
             self.assertFalse(os.path.exists(os.path.join(self.folder, "snapshot.json")))
         finally:
@@ -333,7 +333,7 @@ class Fences(unittest.TestCase):
             finally:
                 setattr(d, name, real)
             for n in os.listdir(folder):
-                with open(os.path.join(folder, n)) as f:
+                with open(os.path.join(folder, n), encoding="utf-8") as f:
                     self.assertNotIn("PLANTED-PATH-MARK", f.read(), name)
         real = d.read_load
         try:
@@ -341,12 +341,12 @@ class Fences(unittest.TestCase):
             d.collect(self.root, self.folder, now=T0, path="")
         finally:
             d.read_load = real
-        with open(os.path.join(self.folder, "snapshot.json")) as f:
+        with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             rows = json.load(f)["panels"]["machine"]
         self.assertEqual((rows["load"]["answer"], rows["load"]["why"]), (d.UNREADABLE, "the read failed (ZeroDivisionError)"))
         self.assertEqual(rows["uptime"]["value"], 5.0)
         os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
-        with open(os.path.join(self.root, "proc/diskstats"), "w") as f:
+        with open(os.path.join(self.root, "proc/diskstats"), "w", encoding="utf-8") as f:
             f.write("   8 0 sda 1 0 x 0 1 0 8 0 0 0 0\n")  # a field the reader converts is not a number
         self.assertEqual(d.disk_counters(self.root).value, {})
 class TwoVersions(unittest.TestCase):
@@ -409,7 +409,7 @@ class TwoVersions(unittest.TestCase):
                  ("an older one", {"version": "0.0.1", "at": T0 - 10}),
                  ("the same version", {"version": "0.1.0", "at": T0 - 10})]
         for name, head in cases:
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 json.dump(dict({"tool": d.NAME, "format": 99}, **head), f)
             self.assertEqual(self.as_version("0.1.0", T0), "written", name)
 
@@ -422,7 +422,7 @@ class TwoVersions(unittest.TestCase):
         real = d.fcntl.flock
 
         def flock(fd, op):  # a newer run finished between this run's first check and its lock
-            with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(newer, f)
             return real(fd, op)
         d.fcntl.flock = flock
@@ -464,10 +464,10 @@ class TwoVersions(unittest.TestCase):
         self.assertEqual(code, d.NEWER_EXIT)
         self.assertTrue(any("Machine" in ln for ln in lines), lines)  # drawn as it is
         self.assertTrue(lines[-1].startswith("2. If a restart changes nothing"), lines)  # and the exit's why, last
-        with open(os.path.join(self.folder, "snapshot.json")) as f:
+        with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             snap = json.load(f)
         snap["format"] = 99
-        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+        with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
             json.dump(snap, f)
         code, lines = d.show(self.root, self.folder, size="compact", width=100, now=T0 + 10, path="")
         self.assertEqual(code, d.NEWER_EXIT)
@@ -500,7 +500,7 @@ class TwoVersions(unittest.TestCase):
         os.makedirs(self.folder, mode=0o700)
         for name, head in (("none", {}), ("a word", {"version": "x"}), ("a number", {"version": 1}),
                            ("past the bound", {"version": "9" * 5000})):
-            with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+            with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(dict({"tool": d.NAME, "format": d.FORMAT, "at": T0 - 1}, **head), f)
             self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written", name)
             self.assertEqual(self.snap()["version"], d.VERSION, name)
@@ -514,7 +514,7 @@ class TwoVersions(unittest.TestCase):
         self.assertIsNone(d.version_key("1." * 16 + "1"))  # 33
         self.assertIsNone(d.version_key("9" * 5000))  # past Python's own digit limit: no error, no version
         os.makedirs(self.folder, mode=0o700)
-        with open(os.path.join(self.folder, "snapshot.json"), "w") as f:
+        with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
             json.dump({"tool": d.NAME, "format": 2, "version": "9" * 5000, "at": T0 - 1}, f)
         self.assertIsNone(d.newer_at_work(d.read_json(os.path.join(self.folder, "snapshot.json")), T0))
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
@@ -526,7 +526,7 @@ class TwoVersions(unittest.TestCase):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
         self.assertEqual(self.snap()["version"], d.VERSION)
         self.assertIsNotNone(d.version_key(d.VERSION))
-        with open(os.path.join(self.folder, "views.json")) as f:
+        with open(os.path.join(self.folder, "views.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["version"], d.VERSION)  # the head an older mod reads, whatever the format
 
 
@@ -635,7 +635,7 @@ class IfMade(unittest.TestCase):
     def test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused(self):
         parent = os.path.dirname(self.folder)
         os.makedirs(parent, exist_ok=True)
-        with open(self.folder, "w") as f:  # a regular file in the folder's place
+        with open(self.folder, "w", encoding="utf-8") as f:  # a regular file in the folder's place
             f.write("x")
         w = d.collect(self.root, self.folder, path="", now=T0, if_made=True)
         self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
@@ -668,7 +668,7 @@ class IfMade(unittest.TestCase):
         def swapped(*a, **k):  # the folder replaced by a file while this run reads
             out = real(*a, **k)
             shutil.rmtree(self.folder)
-            with open(self.folder, "w") as f:
+            with open(self.folder, "w", encoding="utf-8") as f:
                 f.write("x")
             return out
         d.collect_machine = swapped
@@ -734,7 +734,7 @@ class Cost(unittest.TestCase):
             self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 10 * k, force=force), word)
             cpu = time.process_time() - t
             self.assertLess(cpu, 1.0, f"run {k + 1}: {cpu:.3f} s of CPU")
-        with open(os.path.join(self.folder, "snapshot.json")) as f:
+        with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             procs = json.load(f)["panels"]["burning"]["processes"]
         self.assertEqual(procs["answer"], d.VALUE)  # the planted machine was read whole, not skipped
 

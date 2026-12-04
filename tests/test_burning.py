@@ -42,7 +42,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def proc(self, pid, comm, uid, state="S", ppid=50, tty=0, utime=0, stime=0, age=1000.0, rss_pages=256,
@@ -153,13 +153,13 @@ class Collector(Planted):
         state = tempfile.mkdtemp()
         self.proc(os.getpid(), "python3", ME)  # a pid number only: the planted root is what is read
         self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path=""), "written")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             burning = json.load(f)["panels"]["burning"]
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python3")
-        with open(os.path.join(state, "counters.json")) as f:
+        with open(os.path.join(state, "counters.json"), encoding="utf-8") as f:
             self.assertEqual(len(json.load(f)["procs"]), 1)
         self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True), "written")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["burning"]["processes"]["value"]["mine"][0]["cpu_now"], 0.0)
 
 

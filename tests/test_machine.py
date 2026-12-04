@@ -26,7 +26,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def folder(self, path):

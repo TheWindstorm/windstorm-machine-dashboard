@@ -56,16 +56,16 @@ class Jobs(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
         return full
 
     def crontab(self, body):
         """A crontab of the test's own, in the test's own folder: it logs each call and answers as told."""
-        with open(os.path.join(self.bin, "tab.txt"), "w") as f:
+        with open(os.path.join(self.bin, "tab.txt"), "w", encoding="utf-8") as f:
             f.write(MY_TAB)
         p = os.path.join(self.bin, "crontab")
-        with open(p, "w") as f:
+        with open(p, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "$*" >> "{self.calls}"\n{body}\n')
         os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
 
@@ -110,7 +110,7 @@ class Jobs(unittest.TestCase):
             ("daily", "logrotate"), ("weekly", "fstrim")])
         self.assertEqual((v["others"], v["lines_not_read"]), (2, 2))  # another account's jobs: a count only
         self.assertEqual(a.why, "")
-        with open(os.path.join(self.state, "jobs.json")) as f:
+        with open(os.path.join(self.state, "jobs.json"), encoding="utf-8") as f:
             kept = f.read()
         for text in (json.dumps(a.as_dict()), kept):
             self.assertNotIn(MARK, text)
@@ -122,11 +122,11 @@ class Jobs(unittest.TestCase):
         self.put("/proc/uptime", "50.0 1.0\n")
         folder = os.path.join(self.state, "s")
         self.assertEqual(d.collect(self.root, folder, now=T0, path=self.bin), "written")
-        with open(os.path.join(folder, "snapshot.json")) as f:
+        with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             jobs = json.load(f)["panels"]["burning"]["jobs"]
         self.assertEqual((jobs["answer"], len(jobs["value"]["mine"]), jobs["at"]), (d.VALUE, 8, T0))
         for n in os.listdir(folder):
-            with open(os.path.join(folder, n)) as f:
+            with open(os.path.join(folder, n), encoding="utf-8") as f:
                 self.assertNotIn(MARK, f.read(), n)
 
     def test_G5_2_a_program_is_named_past_tests_wrappers_and_assignments(self):
@@ -163,13 +163,13 @@ class Jobs(unittest.TestCase):
             a = d.read_jobs(self.root, ME, self.state, t, path=self.bin)
             self.assertEqual(a.value["crontab_at"], T0, t)
             self.assertEqual(len([r for r in a.value["mine"] if r["from"] == "your crontab"]), 3, t)
-        with open(self.calls) as f:
+        with open(self.calls, encoding="utf-8") as f:
             self.assertEqual(f.read().split("\n"), ["-l", ""])  # one listing in the hour, with the fixed argument only
         snap = {"format": d.FORMAT, "at": T0 + 3599, "panels": {"burning": {"jobs": a.as_dict()}}}
         self.assertIn("your crontab read 59m 59s ago", "\n".join(d.draw(snap, "compact", 200, now=T0 + 3599)))
         b = d.read_jobs(self.root, ME, self.state, T0 + 3600, path=self.bin)
         self.assertEqual(b.value["crontab_at"], T0 + 3600)
-        with open(self.calls) as f:
+        with open(self.calls, encoding="utf-8") as f:
             self.assertEqual(f.read().split("\n"), ["-l", "-l", ""])
 
     def test_G5_2_a_crontab_that_fails_is_said_by_its_kind_only(self):
@@ -183,7 +183,7 @@ class Jobs(unittest.TestCase):
 
     def test_G5_2_a_timer_link_is_never_followed_to_the_machine(self):
         outside = os.path.join(tempfile.mkdtemp(), "real.timer")
-        with open(outside, "w") as f:
+        with open(outside, "w", encoding="utf-8") as f:
             f.write(f"[Timer]\nOnCalendar={MARK}\n")
         wants = os.path.join(self.root, "etc/systemd/system/timers.target.wants")
         os.makedirs(wants)
@@ -215,9 +215,9 @@ class NeverReadWhereNotRead(unittest.TestCase):
                 html = f.read()
             folder = tempfile.mkdtemp()
             script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
-            with open(script, "w") as f:
+            with open(script, "w", encoding="utf-8") as f:
                 f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 json.dump(d.served_snapshot(snap), f)
             r = subprocess.run(["node", self.HARNESS, script, json.dumps(["ok"]), path], capture_output=True,
                                text=True, encoding="utf-8",
@@ -258,7 +258,7 @@ class NeverReadWhereNotRead(unittest.TestCase):
                                 self.assertIn("of yours", jobs)
                                 self.assertIn("your crontab could not be read", jobs)  # beside the count, never apart
                 if body:
-                    with open(self.calls) as f:
+                    with open(self.calls, encoding="utf-8") as f:
                         self.assertEqual(f.read().split("\n"), ["-l", ""], name)  # asked once in the hour (D39)
 
     def test_G5_11_a_system_file_and_lines_that_could_not_be_read_are_said(self):

@@ -119,7 +119,7 @@ BIN = os.path.join(_TMP, "bin")
 LOG = os.path.join(_TMP, "reached.log")
 os.makedirs(BIN)
 for _name in FORBIDDEN:
-    with open(os.path.join(BIN, _name), "w") as _f:
+    with open(os.path.join(BIN, _name), "w", encoding="utf-8") as _f:
         _f.write("#!/bin/sh\n"
                  f"printf '%s: ran %s %s (a child)\\n' \"${{DASHBOARD_GUARD_TEST:-outside a test}}\" \"{_name}\" \"$*\""
                  f" >> '{LOG}'\n"
@@ -141,7 +141,7 @@ for _k, _sub in (("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share
     os.environ[_k] = os.path.join(HOME, _sub)
     os.makedirs(os.environ[_k])
 os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(HOME, ".gitconfig")
-open(os.environ["GIT_CONFIG_GLOBAL"], "w").close()
+open(os.environ["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8").close()
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 for _k in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_CONFIG_DIR", "XDG_RUNTIME_DIR",
            "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE"):
@@ -316,7 +316,7 @@ def expect():
 def seen() -> list:
     """Everything counted so far: this process's hook, then the stand-ins' lines from every child."""
     try:
-        with open(LOG) as f:
+        with open(LOG, encoding="utf-8") as f:
             children = f.read().splitlines()
     except FileNotFoundError:
         children = []

@@ -43,14 +43,14 @@ class Planted(unittest.TestCase):
         self.state = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(self.state, mode=0o700)
         os.makedirs(os.path.join(self.root, "etc"))
-        with open(os.path.join(self.root, "etc/passwd"), "w") as f:
+        with open(os.path.join(self.root, "etc/passwd"), "w", encoding="utf-8") as f:
             f.write(f"me:x:{ME}:{ME}::{HOME}:/bin/bash\n")
 
     def transcript(self, project, sid, records, append=False, raw_tail=""):
         folder = os.path.join(self.root, HOME.lstrip("/"), ".claude", "projects", project)
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, f"{sid}.jsonl")
-        with open(path, "a" if append else "w") as f:
+        with open(path, "a" if append else "w", encoding="utf-8") as f:
             for r in records:
                 f.write(json.dumps(r) + "\n")
             f.write(raw_tail)
@@ -68,7 +68,7 @@ class Usage(Planted):
         names = [os.path.join(w, n) for w, _, ns in os.walk(self.state) for n in ns]
         self.assertGreaterEqual(len(names), 3)  # the answer, the index, one folder's reply ids
         for n in names:
-            with open(n) as f:
+            with open(n, encoding="utf-8") as f:
                 self.assertNotIn(MARK, f.read(), n)
         self.assertNotIn(MARK, json.dumps(a.as_dict()))
 
@@ -92,7 +92,7 @@ class Usage(Planted):
         v = self.read().value
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 1)
-        with open(path, "a") as f:  # the line is finished, and one more is added
+        with open(path, "a", encoding="utf-8") as f:  # the line is finished, and one more is added
             f.write(json.dumps(assistant(T0 + 1, out=10))[len('{"type": "assistant", "timest'):] + "\n")
             f.write(json.dumps(assistant(T0 + 2, out=100)) + "\n")
         v = self.read(now=T0 + 120).value
@@ -169,7 +169,7 @@ class Usage(Planted):
     def test_G7_4_the_transcripts_are_looked_at_most_every_30_seconds(self):
         path = self.transcript("-p", "sid-1", [assistant(T0, out=1)])
         self.read(now=T0 + 60)
-        with open(path, "a") as f:
+        with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(assistant(T0 + 61, out=10)) + "\n")
         del OPENED[:]
         WATCH[0] = True
@@ -189,7 +189,7 @@ class Usage(Planted):
         v = self.read().value
         self.assertEqual(sorted(v["days"]), [time.strftime("%Y-%m-%d", time.localtime(T0 - k * 86400)) for k in (20, 0)])
         self.assertEqual(v["first_at"], T0 - 40 * 86400)
-        with open(os.path.join(self.state, d.USAGE_INDEX)) as f:
+        with open(os.path.join(self.state, d.USAGE_INDEX), encoding="utf-8") as f:
             kept = json.load(f)["files"]["-p/sid-1.jsonl"]["days"]
         self.assertEqual(len(kept), 3)
 
@@ -298,7 +298,8 @@ class Usage(Planted):
         v = self.read(now=T0 + 600).value
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
         self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], len(parsed)), (5, 0))
-        with open(os.path.join(self.state, d.USAGE_INDEX)) as f:  # the new number is kept, so the next look is quiet
+        # the new number is kept, so the next look is quiet
+        with open(os.path.join(self.state, d.USAGE_INDEX), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["files"]["-p/sid-1.jsonl"]["ino"], os.stat(p).st_ino)
 
     def test_G7_4_a_look_ended_at_any_write_loses_no_reply(self):
@@ -451,7 +452,7 @@ class Usage(Planted):
 
     def test_G7_4_an_index_that_does_not_parse_counts_everything_again(self):
         def damage(path):
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 f.write("{not json")
         self.assertEqual(self._index_lost_then_bounded(damage), 240)
 
@@ -462,7 +463,7 @@ class Usage(Planted):
         (own,) = os.listdir(ids)
         self.assertRegex(own, r"^[0-9a-f]{16}$")
         foreign = os.path.join(ids, "notes.txt")
-        with open(foreign, "w") as f:
+        with open(foreign, "w", encoding="utf-8") as f:
             f.write("not the tool's")
         os.remove(os.path.join(self.state, d.USAGE_INDEX))
         self.read(now=T0 + 600)
@@ -470,7 +471,7 @@ class Usage(Planted):
         # a usage-ids that is a link is never walked: what it points at stays whole
         elsewhere = tempfile.mkdtemp()
         kept = os.path.join(elsewhere, "0123456789abcdef")
-        with open(kept, "w") as f:
+        with open(kept, "w", encoding="utf-8") as f:
             f.write("keep")
         os.remove(foreign)
         for n in os.listdir(ids):
@@ -540,7 +541,7 @@ class Usage(Planted):
         self.transcript("-p", "sid-1", [assistant(T0)])
         for name in (".credentials.json", "settings.json"):
             p = os.path.join(self.root, HOME.lstrip("/"), ".claude", name)
-            with open(p, "w") as f:
+            with open(p, "w", encoding="utf-8") as f:
                 f.write(MARK)
             os.chmod(p, 0)  # opened, it would raise
         del OPENED[:]
@@ -677,7 +678,7 @@ class Account(Planted):
     def account(self, doc, raw=None):
         path = os.path.join(self.root, HOME.lstrip("/"), ".claude.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(raw if raw is not None else json.dumps(doc))
         return path
 
@@ -699,17 +700,18 @@ class Account(Planted):
         self.assertNotIn(MARK, json.dumps(a.as_dict()))
         for w, _, ns in os.walk(self.state):
             for n in ns:
-                with open(os.path.join(w, n)) as f:
+                with open(os.path.join(w, n), encoding="utf-8") as f:
                     self.assertNotIn(MARK, f.read(), n)
         # the whole collector: the snapshot carries the two and nothing else of the file
         os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
-        with open(os.path.join(self.root, "proc/uptime"), "w") as f:
+        with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("5.0 1.0\n")
-        with open(os.path.join(self.root, "etc/passwd"), "a") as f:  # collect() reads as the running account
+        # collect() reads as the running account
+        with open(os.path.join(self.root, "etc/passwd"), "a", encoding="utf-8") as f:
             f.write(f"me2:x:{os.getuid()}:{os.getuid()}::{HOME}:/bin/bash\n")
         folder = os.path.join(tempfile.mkdtemp(), "state")
         self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written")
-        with open(os.path.join(folder, "snapshot.json")) as f:
+        with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             raw = f.read()
         self.assertNotIn(MARK, raw)
         self.assertEqual(json.loads(raw)["panels"]["fuel"]["account"]["value"]["plan"]["value"], "Max")

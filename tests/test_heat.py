@@ -23,7 +23,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text, mode=None):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
         if mode is not None:
             os.chmod(full, mode)
@@ -87,7 +87,7 @@ class Drives(Planted):
         os.chmod(os.path.join(self.root, "sys/class/hwmon/hwmon1/temp1_input"), 0o644)
         c = d.read_drive_temperatures(self.root, self.state, T0 + 120)
         self.assertEqual((c.value[0]["c"], c.at), (99.0, T0 + 120))
-        with open(os.path.join(self.state, "drive-temperatures.json")) as f:
+        with open(os.path.join(self.state, "drive-temperatures.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["at"], T0 + 120)
         self.assertEqual(d.read_drive_temperatures(self.root, self.state, T0 - 10).at, T0 - 10)  # clock set back
 
@@ -142,7 +142,7 @@ class Throttling(Planted):
         self.chip(0, "coretemp", {"temp1_input": "40000"})
         self.put("/proc/uptime", "1.0 1.0\n")
         d.collect(self.root, self.state, path="", now=T0)
-        with open(os.path.join(self.state, "snapshot.json")) as f:
+        with open(os.path.join(self.state, "snapshot.json"), encoding="utf-8") as f:
             heat = json.load(f)["panels"]["heat"]
         self.assertEqual(sorted(heat), ["drives", "fans", "temperatures", "throttling", "zones"])
         self.assertEqual(heat["temperatures"]["value"][0]["c"], 40.0)

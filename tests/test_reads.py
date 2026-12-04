@@ -68,7 +68,7 @@ class Reads(unittest.TestCase):
         import stat as st
         b = tempfile.mkdtemp()
         p = os.path.join(b, "nvidia-smi")
-        with open(p, "w") as f:
+        with open(p, "w", encoding="utf-8") as f:
             f.write('#!/bin/sh\necho "LC_ALL=$LC_ALL LANGUAGE=${LANGUAGE-unset} HOME_SET=${HOME:+yes} ARGS=$*"\n')
         os.chmod(p, os.stat(p).st_mode | st.S_IXUSR)
         os.environ["LANGUAGE"] = "fr"
@@ -95,12 +95,12 @@ class Snapshot(unittest.TestCase):
                 d.write_whole(path, '{"n": 2}')
         finally:
             os.replace = real_replace
-        with open(path) as f:
+        with open(path, encoding="utf-8") as f:
             self.assertEqual(f.read(), '{"n": 1}')
         self.assertEqual(sorted(os.listdir(folder)), ["snapshot.json"])  # the cut write cleaned its own file
         # litter a killed run would leave, and a person's file that only looks alike
         for name in (".snapshot.json.4242.tmp", ".snapshot.json.mine.tmp", "notes.tmp"):
-            open(os.path.join(folder, name), "w").close()
+            open(os.path.join(folder, name), "w", encoding="utf-8").close()
         self.assertEqual(d.clear_litter(path), 1)
         self.assertEqual(sorted(os.listdir(folder)), [".snapshot.json.mine.tmp", "notes.tmp", "snapshot.json"])
 

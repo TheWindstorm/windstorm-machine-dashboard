@@ -29,11 +29,11 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def load(self, name):
-        with open(os.path.join(self.folder, name)) as f:
+        with open(os.path.join(self.folder, name), encoding="utf-8") as f:
             return json.load(f)
 
 
@@ -81,12 +81,12 @@ class Held(Planted):
                            (T0 + 8, ["up 1m", "CPU 9%", "agents 4", "hottest 71 C warm", "top node 4%"]),  # an item
                            (T0 + 9, ["up 1m", "CPU could not be read", "agents 4", "hottest 71 C warm", "top node 4%"])):
             self.assertEqual(d.settle_line(folder, items, now), items, items)
-        with open(os.path.join(folder, "band.json")) as f:
+        with open(os.path.join(folder, "band.json"), encoding="utf-8") as f:
             self.assertEqual(sorted(json.load(f)), ["items", "made_at", "shape"])
 
     def test_G10_14_a_kept_band_that_does_not_read_is_made_anew(self):
         os.makedirs(self.folder, mode=0o700)
-        with open(os.path.join(self.folder, "band.json"), "w") as f:
+        with open(os.path.join(self.folder, "band.json"), "w", encoding="utf-8") as f:
             f.write("{not json")
         self.assertEqual(d.settle_line(self.folder, ["up 1m"], T0), ["up 1m"])
         self.assertEqual(d.settle_line(self.folder, ["up 2m"], T0 - 100), ["up 2m"])  # a clock moved back: made anew
@@ -137,7 +137,7 @@ class Starts(Planted):
     def test_G10_15_a_good_run_clears_the_mark_of_failed_starts(self):
         os.makedirs(self.folder, mode=0o700)
         mark = os.path.join(self.folder, "starts.json")
-        with open(mark, "w") as f:
+        with open(mark, "w", encoding="utf-8") as f:
             json.dump({"failed": 3, "next_at": T0 + 300}, f)
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, force=True), "written")
         self.assertFalse(os.path.exists(mark))

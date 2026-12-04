@@ -45,23 +45,23 @@ class Gpus(unittest.TestCase):
     def stand_in(self, body):
         """An nvidia-smi of the test's own, in the test's own folder: it logs its arguments and answers as told."""
         for name, text in (("query.txt", QUERY), ("limits.txt", LIMITS)):
-            with open(os.path.join(self.bin, name), "w") as f:
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8") as f:
                 f.write(text)
         p = os.path.join(self.bin, "nvidia-smi")
-        with open(p, "w") as f:
+        with open(p, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "$1" >> "{self.calls}"\n{body}\n')
         os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
 
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def ncalls(self, first):
         if not os.path.exists(self.calls):
             return 0
-        with open(self.calls) as f:
+        with open(self.calls, encoding="utf-8") as f:
             return sum(1 for line in f if line.strip() == first)
 
     @marks.not_on_windows_yet("D75",
@@ -143,9 +143,9 @@ class Gpus(unittest.TestCase):
                 html = f.read()
             folder = tempfile.mkdtemp()
             script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
-            with open(script, "w") as f:
+            with open(script, "w", encoding="utf-8") as f:
                 f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 json.dump(d.served_snapshot(snap), f)
             r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
                                capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)

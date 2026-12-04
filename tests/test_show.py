@@ -120,11 +120,11 @@ class Show(unittest.TestCase):
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
             self.assertEqual((code, lines), (1, ["no snapshot yet (the collector said: busy)"]))
             os.makedirs(folder, exist_ok=True)
-            with open(os.path.join(folder, "snapshot.json"), "w") as f:
+            with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(dict(planted(), format=99), f)
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
             self.assertEqual((code, lines), (1, [f"the snapshot is in format 99; this tool reads format {d.FORMAT}"]))
-            with open(os.path.join(folder, "snapshot.json"), "w") as f:
+            with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(planted(), f)
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0 + 1, size="line", width=80)
             self.assertEqual((code, len(lines)), (0, 1))
@@ -137,7 +137,7 @@ class Show(unittest.TestCase):
     def test_G8_1_show_runs_the_collector_on_the_root_it_is_handed(self):
         root = tempfile.mkdtemp()
         os.makedirs(os.path.join(root, "proc"))
-        with open(os.path.join(root, "proc/uptime"), "w") as f:
+        with open(os.path.join(root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("7200.0 1.0\n")
         code, lines = d.show(root, os.path.join(tempfile.mkdtemp(), "state"), now=T0, path="")
         self.assertEqual(code, 0)
@@ -363,9 +363,9 @@ def page_texts(snap):
         html = f.read()
     folder = tempfile.mkdtemp()
     script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
-    with open(script, "w") as f:
+    with open(script, "w", encoding="utf-8") as f:
         f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(d.served_snapshot(snap), f)
     r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
                        capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
