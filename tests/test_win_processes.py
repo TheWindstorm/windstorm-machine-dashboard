@@ -83,6 +83,11 @@ class World(Machine):
     def task_definitions(self):
         return []
 
+    def profile(self):
+        if self.__dict__.get("home") is None:
+            raise FileNotFoundError("no profile folder was planted")
+        return self.__dict__["home"]
+
     def account(self, pid):
         got = self.accounts.get(pid, ProcessLookupError(pid))
         if isinstance(got, BaseException):
@@ -172,7 +177,9 @@ class Collect(unittest.TestCase):
     def test_G15_1_collect_runs_whole_on_windows_and_the_reads_not_built_yet_say_so(self):
         def no_uid():
             raise AttributeError("module 'os' has no attribute 'getuid'")  # as on Windows (seen on a laptop)
-        with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", World()), \
+        world = World()
+        world.__dict__["home"] = self.top  # the profile folder: no Claude Code file in it
+        with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", world), \
                 mock.patch.object(d, "_msvcrt", lambda: Msvcrt()), mock.patch("os.getuid", no_uid, create=True), \
                 mock.patch.dict(os.environ, {"LOCALAPPDATA": self.local}):
             word = d.collect(root=self.top, folder=self.folder, now=T0, path="")
@@ -184,10 +191,13 @@ class Collect(unittest.TestCase):
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python.exe")
         self.assertEqual(burning["listening"]["answer"], d.VALUE)  # read on Windows since slice two's listening
         self.assertEqual(burning["jobs"]["answer"], d.VALUE)  # and the scheduled tasks since slice two's jobs
-        for row in (snap["panels"]["agents"]["claude_code"],
-                    snap["panels"]["fuel"]["claude_code"], snap["panels"]["fuel"]["account"]):
+        for row in (snap["panels"]["fuel"]["claude_code"], snap["panels"]["fuel"]["account"]):
+            # read on Windows since slice two's usage and account: the planted profile holds no Claude Code file
             self.assertEqual(row["answer"], d.NOT_PRESENT, row)
-            self.assertIn("not read on Windows by this build yet", row["why"])
+            self.assertNotIn("not read on Windows by this build yet", row["why"])
+        row = snap["panels"]["agents"]["claude_code"]
+        self.assertEqual(row["answer"], d.NOT_PRESENT, row)
+        self.assertIn("not read on Windows by this build yet", row["why"])
         for k in ("temperatures", "drives", "zones", "fans"):  # no Linux read of heat runs on Windows
             row = snap["panels"]["heat"][k]
             self.assertEqual(row["answer"], d.NOT_PRESENT, k)

@@ -1727,6 +1727,16 @@ def _passwd_entry(root, uid):
     return None, None
 
 
+def _home(root, uid, state=None):
+    """(the person's home, why not): on Windows Windows' own answer (win_home: the token's profile folder, held to be
+    the person's own, never USERPROFILE); elsewhere the account database's, by the user number."""
+    if IS_WINDOWS:
+        a = win_home(state)
+        return (a.value, "") if a.kind == VALUE else (None, a.why)
+    _, home = _passwd_entry(root, uid)
+    return (home, "") if home else (None, "the person's home could not be found")
+
+
 def _unit_file(root, dirs, name):
     """A unit's text found by its name in the unit folders under root (a link's target is never followed: it names
     a path on the real machine). A template instance falls back to its template."""
@@ -2589,6 +2599,23 @@ class _Win:
         finally:
             self.k32.LocalFree(sd)
 
+    def profile(self):
+        """This token's profile folder: Windows' own answer (GetUserProfileDirectoryW on this process's own token)."""
+        c, w = self.c, self.w
+        ue = c.WinDLL("userenv", use_last_error=True)
+        ue.GetUserProfileDirectoryW.argtypes = [w.HANDLE, w.LPWSTR, c.POINTER(w.DWORD)]
+        ue.GetUserProfileDirectoryW.restype = w.BOOL
+        h = self._open_token(self.k32.GetCurrentProcess())
+        try:
+            size = w.DWORD(0)
+            ue.GetUserProfileDirectoryW(h, None, c.byref(size))  # asks the length the folder's name needs
+            buf = c.create_unicode_buffer(max(size.value, 1))
+            if not ue.GetUserProfileDirectoryW(h, buf, c.byref(size)):
+                raise self._error()
+            return buf.value
+        finally:
+            self.k32.CloseHandle(h)
+
     def process(self, pid):
         """(the account SID, the image path) of a process; ProcessLookupError where there is none of that number,
         PermissionError where this account may not look."""
@@ -2938,6 +2965,31 @@ def _mine(path):
     user, new_owner = _win().token()
     sid = _win().owner(path)
     return sid == user or (sid == new_owner == ADMINISTRATORS)
+
+
+def win_home(folder=None):
+    """G15.1 (slice two): the person's home on Windows, for the reads of Claude Code's own files: Windows' own answer,
+    the profile folder of this process's own token, never an environment variable, which anyone may set; held to be
+    the person's own as the state folder is (G15.2). Three answers: the person's own (the folder); not theirs, or
+    could not be read (said, and nothing in it read). A USERPROFILE naming another folder is said in the tool's log,
+    without either path, and never followed (the maintainer's ruling of 2026-12-04)."""
+    try:
+        home = _win().profile()
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"this account's profile folder could not be found ({type(e).__name__})")
+    try:
+        own = _mine(home)
+    except OSError as e:
+        return Answer(UNREADABLE, why="this account's profile folder was found, but whose it is could not be read "
+                                      f"({type(e).__name__}); nothing in it was read")
+    if not own:
+        return Answer(UNREADABLE, why="the profile folder Windows names is not this account's own; nothing in it "
+                                      "was read")
+    told = os.environ.get("USERPROFILE")
+    if told and folder and os.path.normcase(os.path.normpath(told)) != os.path.normcase(os.path.normpath(home)):
+        log(folder, "USERPROFILE names another folder than Windows' own profile of this account; Windows' own is "
+                    "the one read")
+    return Answer(VALUE, home)
 
 
 def _why_not_mine(path):
@@ -3418,8 +3470,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             keep["procs"] = procs_ticks
         if IS_WINDOWS:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
             listening, jobs = fenced(win_listening), fenced(win_jobs, folder, now)
-            agents, usage, account = (Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for what in (
-                "Claude Code sessions", "Claude Code's usage figures", "the account's figures"))
+            agents = Answer(NOT_PRESENT, why=f"Claude Code sessions are {WIN_NOT_YET}")
+            usage = fenced(read_usage, root, None, folder, now, [])  # the home is Windows' own answer (win_home)
+            account = fenced(read_account, root, None, folder, now)
         else:
             if mac:  # G5.9, G5.10
                 listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
@@ -3999,9 +4052,9 @@ def read_account(root, uid, state, now):
     """G7.1: from Claude Code's own account file (~/.claude.json) the plan's name and the first-start time only. The
     file is read again only when its size or time changed, and at most every ACCOUNT_EVERY_S; between, the last
     answer stands, from a small file that holds the two and nothing else."""
-    _, home = _passwd_entry(root, uid)
+    home, why = _home(root, uid, state)
     if not home:
-        return Answer(UNREADABLE, why="the person's home could not be found")
+        return Answer(UNREADABLE, why=why)
     rel = os.path.join(home, ".claude.json")
     try:
         st = os.stat(os.path.join(root, rel.lstrip("/")))
@@ -4051,9 +4104,9 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     file under its name, is read again from its start with the rest of its folder, the folder's old numbers taken out. Per transcript the index keeps how
     far it was read, its numbers per local day and model, its last session record; per project folder, the hashes
     of the reply ids counted there (a reply written as several lines, or in two files of one folder, counts once)."""
-    name, home = _passwd_entry(root, uid)
+    home, why = _home(root, uid, state)
     if not home:
-        return Answer(UNREADABLE, why="the person's home could not be found")
+        return Answer(UNREADABLE, why=why)
     projects = os.path.join(root, home.lstrip("/"), ".claude", "projects")
     if not os.path.isdir(projects):
         return Answer(NOT_PRESENT, why="no Claude Code transcripts here")

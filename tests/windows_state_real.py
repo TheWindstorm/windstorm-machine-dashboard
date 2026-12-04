@@ -398,7 +398,15 @@ def running_checks(base):
         print(f"jobs: yours {[(j['schedule'], j['program'] or j.get('why')) for j in v['mine'][:5]]}; the system's "
               f"{len(v['system'])}, the first {[j['program'] or j.get('why') for j in v['system'][:3]]}; "
               f"{v['others']} of other accounts; {v['tasks_unread']} whose account could not be read")
-    folder =os.path.join(base, f"windstorm-machine-dashboard-collect-{os.getpid()}")
+    home = d.win_home()
+    if home.kind != d.VALUE:
+        faults.append(f"the home could not be read: {home.why}")
+        print(f"home: {home.kind}: {home.why}")
+    else:  # no path printed: whether Windows' answer is this account's own, and whether USERPROFILE names the same
+        told = os.environ.get("USERPROFILE") or ""
+        print(f"home: Windows' profile folder of this token, this account's own; USERPROFILE names the same: "
+              f"{os.path.normcase(os.path.normpath(told)) == os.path.normcase(os.path.normpath(home.value))}")
+    folder = os.path.join(base, f"windstorm-machine-dashboard-collect-{os.getpid()}")
     try:
         word = d.collect(folder=folder, path="")
         print(f"collect: {d.collect_said(word, folder)}")
@@ -410,7 +418,8 @@ def running_checks(base):
             b = snap["panels"]["burning"]
             print("the snapshot: " + "; ".join(f"{k} {r['answer']}" for k, r in (
                 ("processes", b["processes"]), ("listening", b["listening"]), ("jobs", b["jobs"]),
-                ("agents", snap["panels"]["agents"]["claude_code"]))))
+                ("agents", snap["panels"]["agents"]["claude_code"]), ("usage", snap["panels"]["fuel"]["claude_code"]),
+                ("account", snap["panels"]["fuel"]["account"]))))
             if b["processes"]["answer"] != d.VALUE:
                 faults.append(f"the snapshot's processes row: {b['processes']['answer']}")
     finally:
