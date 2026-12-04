@@ -402,6 +402,15 @@ def running_checks(base):
     if home.kind != d.VALUE:
         faults.append(f"the home could not be read: {home.why}")
         print(f"home: {home.kind}: {home.why}")
+        try:  # whose the profile folder is, by a well-known name only: never another account's SID
+            user, made_as = d._win().token()
+            sid = d._win().owner(d._win().profile())
+            names = {user: "this account", "S-1-5-18": "SYSTEM", "S-1-5-32-544": "the administrators",
+                     "S-1-5-80-956008885-3418522649-1831038044-1853292631-2271478464": "TrustedInstaller"}
+            print(f"home: the profile folder's owner: {names.get(sid, 'another account')}; this run gives what it "
+                  f"makes to {names.get(made_as, 'another account')}")
+        except OSError as e:
+            print(f"home: the profile folder's owner could not be read ({type(e).__name__})")
     else:  # no path printed: whether Windows' answer is this account's own, and whether USERPROFILE names the same
         told = os.environ.get("USERPROFILE") or ""
         print(f"home: Windows' profile folder of this token, this account's own; USERPROFILE names the same: "

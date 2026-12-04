@@ -1728,9 +1728,11 @@ def _passwd_entry(root, uid):
 
 
 def _home(root, uid, state=None):
-    """(the person's home, why not): on Windows Windows' own answer (win_home: the token's profile folder, held to be
-    the person's own, never USERPROFILE); elsewhere the account database's, by the user number."""
-    if IS_WINDOWS:
+    """(the person's home, why not): on Windows, where no account has a user number (uid None, as collect asks there),
+    Windows' own answer (win_home: the token's profile folder, held to be the person's own, never USERPROFILE);
+    with a user number, the account database's under the root, as on Linux (a test's planted machine, on any
+    system)."""
+    if IS_WINDOWS and uid is None:
         a = win_home(state)
         return (a.value, "") if a.kind == VALUE else (None, a.why)
     _, home = _passwd_entry(root, uid)
