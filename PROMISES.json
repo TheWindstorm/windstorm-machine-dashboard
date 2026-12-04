@@ -1158,13 +1158,13 @@
         "test_G10_17_the_skills_mac_line_starts_no_program",
         "test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3"
       ],
-      "proven": "",
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), Claude Code 2.1.336 from its maker's installer, never signed in, at bc8c889, the release head then, 2026-12-04: a missing folder, a closed folder, a link that leads nowhere and a relative entry on the PATH passed over; Apple's python3 started where the tools read said they are there (this Mac had both Xcode and the command line tools; Apple's python3 ran Xcode's 3.9.6); Homebrew's python3 started by its full path where it came first; with no python3 on the PATH nothing started and the band drew the waiting-for-Python words with their question; the skill's Mac line said ok under bash and under zsh. The same was seen at 973edd1 (log sha256 03e4a69458b73240). The tools-not-there answer was seen only on GitHub's hosted macOS images on 2026-11-29 (steered: the tools moved aside). The sitting's log: sha256 b64233029a7cbd2c.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the Mac proving sitting: every answer of the engine's file calls the fence relies on, seen on a Mac (the types' claim until then), and the band's held words drawn there"
+      "proof_owed": ""
     },
     {
       "id": "D58",
@@ -1608,13 +1608,13 @@
         "test_G10_17_the_skills_mac_line_starts_no_program",
         "test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3"
       ],
-      "proven": "",
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), Claude Code 2.1.336 from its maker's installer, never signed in, at bc8c889, the release head then, 2026-12-04: the sitting's own read of the three places found the command line tools' python3 there, the link file absent and Xcode's own python3 there; Apple's python3 was started and ran Xcode's 3.9.6, and the skill's Mac line said ok under bash and under zsh. With the command line tools there too, the start does not show which place said yes; a Mac with Xcode alone was not seen. The sitting's log: sha256 b64233029a7cbd2c.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the Mac proving sitting at the release head on a Mac with both Xcode and the command line tools: Apple's python3 started and the Xcode read seen as there; a Mac with Xcode alone is not seen"
+      "proof_owed": ""
     }
   ],
   "declined": []
