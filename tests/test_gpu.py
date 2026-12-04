@@ -1,4 +1,5 @@
 """G3.9: GPUs, from nvidia-smi (a stand-in of the test's own, never this machine's) and from the kernel's files."""
+import json
 import os
 import sys
 import tempfile
@@ -81,6 +82,19 @@ class Gpus(unittest.TestCase):
         self.assertEqual(d.gpu_band(dict(g0, tlimit_c=-5.0)), ("critical", "its own"))
         self.assertEqual(d.gpu_band(dict(g1, temp_c=90.0)), ("hot", "its own"))
         self.assertEqual(d.gpu_band({"temp_c": 90.0}), (None, None))  # no limit named: no band of ours on a GPU
+
+    def test_G3_9_an_answer_whose_lines_end_crlf_is_read_as_the_same_answer(self):
+        """Windows' nvidia-smi.exe may end its lines with CR LF: the same answer with those ends reads the same, both
+        the query and the limits, never a value with a CR in it or a value lost."""
+        self.stand_in(self.answers())
+        plain = d.read_gpus(self.root, tempfile.mkdtemp(), T0, path=self.bin)
+        for name, text in (("query.txt", QUERY), ("limits.txt", LIMITS)):
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8", newline="") as f:
+                f.write(text.replace("\n", "\r\n"))
+        crlf = d.read_gpus(self.root, tempfile.mkdtemp(), T0, path=self.bin)
+        self.assertEqual(plain.kind, d.VALUE)
+        self.assertEqual(dict(crlf.as_dict(), at=None), dict(plain.as_dict(), at=None))  # the time of each read aside
+        self.assertNotIn("\\r", json.dumps(crlf.as_dict()))
 
     def test_G3_9_the_limits_are_asked_at_most_hourly(self):
         self.stand_in(self.answers())
