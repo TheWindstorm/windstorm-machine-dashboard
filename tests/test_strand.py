@@ -25,6 +25,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402  G14.3: first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN = os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md")
@@ -895,6 +896,31 @@ class Strand(unittest.TestCase):
         self.assertEqual(mark_findings(rows, version_in(ROOT)[0], marks, all_test_names(), ran_here(), os.name == "nt"),
                          [])
 
+    def test_G14_12_every_file_that_wrote_a_finish_line_has_its_tests_not_run_here_listed_green_or_not(self):
+        """A reader adds the counts: a test not run here is listed with its reason for every file that wrote its
+        finish line, a file that is not green included. Written into a cp1252 stream, as on Windows."""
+        import io
+        import run_all
+        head = "import sys, unittest\nsys.path.insert(0, %r)\nimport finish\n\nclass T(unittest.TestCase):\n" % TESTS
+        tail = "\nif __name__ == '__main__':\n    finish.main()\n"
+        files = {"test_f.py": head + ("    @unittest.skip('planted, not run here')\n"
+                                      "    def test_s(self):\n        pass\n\n"
+                                      "    def test_red(self):\n        self.fail('planted')\n" + tail),
+                 "test_g.py": head + ("    @unittest.skip('planted too')\n    def test_t(self):\n        pass\n\n"
+                                      "    def test_ok(self):\n        pass\n" + tail)}
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in files.items():
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            raw = io.BytesIO()
+            out = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")
+            self.assertEqual(run_all.run_all(d, out=out), 1)
+            out.flush()
+            said = raw.getvalue().decode("cp1252")
+        self.assertIn("not run here: test_f.py: test_s: planted, not run here", said)
+        self.assertIn("not run here: test_g.py: test_t: planted too", said)
+        self.assertIn("NOT GREEN: test_f.py: exit 1; ran 2, failures 1", said)
+
     def test_G14_12_a_whole_file_mark_acts_only_on_windows_and_is_never_green_there(self):
         """Off Windows the marked file runs as before, every test; on Windows (its name told so) it runs none, says
         why with its count, ends 0, and run_all lists it as not run here, never green."""
@@ -911,7 +937,12 @@ class Strand(unittest.TestCase):
                 f.write(text)
             said = io.StringIO()
             self.assertEqual(run_all.run_all(d, out=said), 0)
-            self.assertIn("--- test_w.py: finished, 2 ran", said.getvalue())
+            if os.name != "nt":
+                self.assertIn("--- test_w.py: finished, 2 ran", said.getvalue())
+            else:  # on Windows itself the mark acts in this run too: its words, never green
+                self.assertIn("not run here: test_w.py, 2 tests: not on Windows yet (D75, due 0.2.0): reads /proc",
+                              said.getvalue())
+                self.assertNotIn("--- test_w.py: finished", said.getvalue())
             fin = os.path.join(d, "fin.json")
             run = subprocess.run([sys.executable, "-I", "-c", "import os, runpy, sys; os.name = 'nt'; "
                                   "sys.argv = [sys.argv[1]]; runpy.run_path(sys.argv[0], run_name='__main__')", path],
@@ -1031,6 +1062,8 @@ class Strand(unittest.TestCase):
                 finally:
                     sys.stdout = old
 
+    @marks.not_on_windows_yet("D76", "the planted reaches are this machine's Unix ones (pwd, /proc, /sys); the "
+                                     "guard's own Windows reaches come with the state folder's row")
     def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
         """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or opens the
         machine's own tables (/proc, /sys), fails its run; the same file without that line is green."""

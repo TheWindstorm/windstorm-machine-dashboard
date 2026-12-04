@@ -90,7 +90,8 @@ class Collector(unittest.TestCase):
         # a snapshot from the future (a clock set back) is not fresh
         self.assertEqual(d.collect(self.root, self.folder, path="", interval=5, now=T0 - 60), "written")
 
-    @unittest.skipIf(fcntl is None, "no fcntl on this system: the tool runs on Linux and macOS only")
+    @marks.not_on_windows_yet("D76", "the collector's lock is taken with fcntl, which Windows' Python does not have; "
+                                     "on Windows the lock comes with the state folder's own row")
     def test_G2_4_one_collector_at_a_time(self):
         os.makedirs(self.folder)
         lock = os.path.join(self.folder, "collector.lock")
@@ -218,7 +219,8 @@ class Fences(unittest.TestCase):
         self.assertEqual(main.count("print("), 1)
         self.assertIn("print(collect_said(word, state_folder()))", main)
 
-    @unittest.skipIf(fcntl is None, "no fcntl on this system")
+    @marks.not_on_windows_yet("D76", "the collector's lock is taken with fcntl, which Windows' Python does not have; "
+                                     "on Windows the lock comes with the state folder's own row")
     def test_G10_15_busy_names_the_locks_holder_with_three_answers(self):
         os.makedirs(self.folder)
         lock = os.path.join(self.folder, "collector.lock")
@@ -284,7 +286,8 @@ class Fences(unittest.TestCase):
         with open(target2, encoding="utf-8") as f:
             self.assertEqual(f.read(), "and these")
 
-    @unittest.skipIf(fcntl is None, "no fcntl on this system: the tool runs on Linux and macOS only")
+    @marks.not_on_windows_yet("D76", "the collector's lock is taken with fcntl, which Windows' Python does not have; "
+                                     "on Windows the lock comes with the state folder's own row")
     def test_G2_11_only_another_run_is_busy_and_any_other_lock_error_is_said(self):
         import errno
         import types

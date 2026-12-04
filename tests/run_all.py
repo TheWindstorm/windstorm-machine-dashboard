@@ -61,12 +61,14 @@ def run_all(tests_dir=HERE, out=sys.stdout):
                 continue
             if said is None:
                 bad.append(f"{n}: exit {r.returncode} and no finish line: the run ended before its last test")
-            elif r.returncode != 0 or not said.get("ok"):
-                bad.append(f"{n}: exit {r.returncode}; ran {said.get('ran')}, failures {said.get('failures')}, "
-                           f"errors {said.get('errors')}")
             else:
-                print(f"--- {n}: finished, {said['ran']} ran, {said['skipped']} skipped", file=out)
+                # G14.12: a reader adds the counts, so a file's tests not run here are listed, green or not
                 skips += [(n, why) for why in said.get("not_run_here") or []]
+                if r.returncode != 0 or not said.get("ok"):
+                    bad.append(f"{n}: exit {r.returncode}; ran {said.get('ran')}, failures {said.get('failures')}, "
+                               f"errors {said.get('errors')}")
+                else:
+                    print(f"--- {n}: finished, {said['ran']} ran, {said['skipped']} skipped", file=out)
     for n, why in skips:
         print(shown(f"not run here: {n}: {why}", out), file=out)
     for n, count, why in whole:
