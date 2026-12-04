@@ -1104,7 +1104,8 @@ class Strand(unittest.TestCase):
         machine's own tables fails its run; the same file without that line is green. The tables: /proc and /sys on
         Unix; on Windows a library that reads the machine, a function of kernel32 or advapi32 that is not the tool's
         own token, owner and folder work, and the registry. A library is refused at its load, so that one is caught
-        on every system: any but kernel32 and advapi32 by their bare names, by any name, by a path or by no name."""
+        on every system: any but kernel32 and advapi32 by their bare names, by any name or by a path; off Windows by
+        no name too (Windows' Python takes no such load)."""
         import run_all
         head = ("import os, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport ctypes\n"
                 "import finish\n\nclass T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
@@ -1118,16 +1119,20 @@ class Strand(unittest.TestCase):
                   (tried("os.listdir(machine_guard.REAL_HOME)"), 1),
                   (tried("ctypes.CDLL('iphlpapi')"), 1),  # refused at its load, before the system is asked
                   (tried("ctypes.CDLL('user32')"), 1),  # a library on no list: any load but the allowed two is a reach
-                  (tried("ctypes.CDLL(os.path.join(os.sep, 'elsewhere', 'kernel32.dll'))"), 1),  # a path, any name
-                  (tried("ctypes.CDLL(None)"), 1)]  # no name at all: this process's own symbols, a reach too
+                  (tried("ctypes.CDLL(os.path.join(os.sep, 'elsewhere', 'kernel32.dll'))"), 1)]  # a path, any name
         if os.name == "nt":
             bodies += [(tried("subprocess.run(['schtasks.exe', '/query'], capture_output=True)"), 1),
                        (tried("ctypes.WinDLL('kernel32').OpenProcess"), 1),
                        (tried("ctypes.WinDLL('advapi32').GetNamedSecurityInfoW"), 0),  # the folder's owner: own work
-                       (tried("import winreg; winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE')"), 1)]
+                       (tried("import winreg; winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE')"), 1),
+                       # a load by no name: on GitHub's Windows runner none was counted, as Windows' ctypes takes
+                       # a name alone and refuses None before it loads anything; nothing is there to catch
+                       ("        self.assertRaises(TypeError, ctypes.CDLL, None)", 0)]
         else:
-            # the machine's own tables: the hook refuses the open before it happens, so nothing real is read
-            bodies += [(tried("open('/proc/net/tcp').close()"), 1),
+            # no name at all: this process's own symbols, a reach too; and the machine's own tables: the hook
+            # refuses the open before it happens, so nothing real is read
+            bodies += [(tried("ctypes.CDLL(None)"), 1),
+                       (tried("open('/proc/net/tcp').close()"), 1),
                        ("        open('/proc/self/status').close()", 0)]  # the interpreter's own entries stay allowed
         for body, want in bodies:
             with tempfile.TemporaryDirectory() as d:
