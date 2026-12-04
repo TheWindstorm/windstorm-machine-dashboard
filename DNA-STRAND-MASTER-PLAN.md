@@ -438,6 +438,23 @@ test runs the tool in a temporary home of its own; CI on GitHub's standard runne
 
 ---
 
+
+### G15 Windows (0.2.0)
+
+The version that reads Windows (the maintainer's ruling of 2026-12-03). Until it is built, a test that cannot run on
+Windows yet names one of these rows in its mark, and the gate holds the mark to that row.
+
+| Codon | Claim | Test |
+|---|---|---|
+| G15.1 | On native Windows every panel is read from Windows' own sources by ctypes (kernel32, iphlpapi, pdh), a program started only where no API answers (schtasks, nvidia-smi) and no more often than on Linux; a part not there says so in its own words; a value not read says so, never zero; other accounts' processes by program name only (the maintainer's ruling of 2026-12-03). | none yet |
+| G15.2 | The state folder under %LOCALAPPDATA%; whose it is read by the account that holds the folder, in three answers; one collector at a time without fcntl. | none yet |
+| G15.3 | stdout and stderr reconfigured to UTF-8 (errors replace) as main's first act on Windows; a Windows CI test reads the raw bytes of a non-ASCII line through a pipe, a character outside cp1252 included, its child started with -X utf8=0. | none yet |
+| G15.4 | No signal set or sent on a path that runs on Windows; the Windows job holds a test that nothing sends a console event. | none yet |
+| G15.5 | The mod finds a real python.exe on the PATH by one start with -I -c pass, passing over the Store's stand-in and keeping a Store-installed Python; with none, the band waits for Python and names its question. | none yet |
+| G15.6 | Commands for Windows name python (or py -3), one to a line, no && or ||, no VAR=value prefix, and say what to do when only the Store's stand-in answers; a test reads every such command. | none yet |
+| G15.7 | The rows below the prompt on Windows, seen in Windows Terminal first. | none yet |
+| G15.8 | The README feature by feature for native Windows, and WSL as Linux. | none yet |
+
 ## Part 6. Repository layout
 
 ```
@@ -472,7 +489,8 @@ docs/CONTRACTS.md             what each platform was seen to answer
 
 - **M1 (0.1.0, first milestone):** G1, G2, G3, G4, G5 and G8 on Linux; the page (G9); seen on a stock Ubuntu guest.
 - **M2 (0.1.0):** G6 and G7 for Claude Code; G10; a Mac under a clean test account; the cold starts.
-- **0.2.0:** panel 6, Health. After that: more harness readers, Needs you, the person's own panels.
+- **0.2.0:** reading Windows: every panel on native Windows, or its own words for a part not there (G15, rows D75
+  to D82). After that: panel 6, Health, more harness readers, Needs you, the person's own panels.
 
 ## Part 9. How we know it works
 
