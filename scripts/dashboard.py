@@ -4030,6 +4030,11 @@ def _num(v, digits=0):
     return _fixed(v, digits) if isinstance(v, (int, float)) else "?"
 
 
+def counted(n, one, many=None):
+    """G8.9: a count with its noun's number: "1 process", "2 processes"."""
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
 def _row(panel, name):
     r = panel.get(name)
     return r if isinstance(r, dict) and r.get("answer") in (VALUE, NOT_PRESENT, UNREADABLE) else None
@@ -4234,7 +4239,7 @@ def _heat(h, dr, size):
     fans = _row(h, "fans")
     if fans and fans["answer"] == VALUE and fans["value"]:
         spin = [f for f in fans["value"] if f.get("rpm")]
-        tail.append(f"{len(spin)} of {len(fans['value'])} fans turning")
+        tail.append(f"{len(spin)} of {counted(len(fans['value']), 'fan')} turning")
     if full:
         dr.each("Heat", items)
         if fans and fans["answer"] == VALUE:
@@ -4261,14 +4266,14 @@ def _burning(b, dr, size, now):
     if procs and procs["answer"] == VALUE:
         v = procs["value"]
         oth = v.get("others") or {}
-        items = [f"{v.get('total')} processes"]
+        items = [counted(v.get('total'), "process", "processes")]
         if v.get("zombies"):
             items.append(f"{v['zombies']} defunct")
         if oth.get("accounts"):
-            items.append(f"{sum(oth.get('by_program', {}).values()) - (oth.get('unread') or 0)} processes of "
-                         f"{oth['accounts']} other accounts")
+            items.append(f"{counted(sum(oth.get('by_program', {}).values()) - (oth.get('unread') or 0), 'process', 'processes')}"
+                         f" of {counted(oth['accounts'], 'other account')}")
         if oth.get("unread"):  # G15.1: the third answer, never folded into another account's
-            items.append(f"{oth['unread']} processes whose account could not be read")
+            items.append(f"{counted(oth['unread'], 'process', 'processes')} whose account could not be read")
         dr.add("Burning", items)
         groups = v.get("mine", [])
         for g in groups if full else groups[:5]:
@@ -4281,7 +4286,7 @@ def _burning(b, dr, size, now):
                 facts.append(f"{g['left_by_starter']} left running by what started them")
             dr.add("", facts)
         if not full and len(groups) > 5:
-            dr.add("", [f"+{len(groups) - 5 + v.get('mine_more', 0)} more programs of yours on the page"])
+            dr.add("", [f"+{counted(len(groups) - 5 + v.get('mine_more', 0), 'more program')} of yours on the page"])
     elif procs and procs["answer"] == UNREADABLE:
         dr.add("Burning", [_said(procs, full, "processes")])
     lis = _row(b, "listening")
@@ -4379,7 +4384,7 @@ def _agents(a, dr, size, now):
             facts.append(clean(sn["folder"]))
         dr.add("", facts)
     if not full and len(sessions) > 5:
-        dr.add("", [f"+{len(sessions) - 5} more sessions on the page"])
+        dr.add("", [f"+{counted(len(sessions) - 5, 'more session')} on the page"])
     if full:
         for dn in v.get("down", []):
             dr.add("", [f"down: {clean(dn.get('name') or 'no name')}", clean(dn.get("folder") or "")])
@@ -4478,9 +4483,9 @@ def _fuel(panels, dr, size, now):
     if v.get("behind_bytes"):
         dr.add("", [f"reading earlier transcripts: {human_bytes(v['behind_bytes'])} to go"])
     if v.get("sessions_more"):
-        dr.add("", [f"+{v['sessions_more']} more sessions in the transcripts not shown"])
+        dr.add("", [f"+{counted(v['sessions_more'], 'more session')} in the transcripts not shown"])
     if v.get("not_read_lines"):
-        dr.add("", [f"{v['not_read_lines']} lines not read"])
+        dr.add("", [f"{counted(v['not_read_lines'], 'line')} not read"])
     dr.add("", [FUEL_SAID])
     dr.add("", [QUOTA_SAID])
 

@@ -1656,6 +1656,26 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D87",
+      "seen": "2026-12-04 (a MISS, read when Windows' processes were drawn): the band said \"1 processes\" and \"of 1 other accounts\", and the page \"of 1 other accounts\"; the same words are in 0.1.0.",
+      "promise": "A count on the band and the page is drawn with its noun's number: \"1 process\", \"2 processes\"; \"1 other account\", \"2 other accounts\"; \"1 more program\", \"1 more session\", \"1 line not read\", \"1 of 1 fan turning\".",
+      "codon": "G8.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G8_9_the_band_says_one_process_and_two_processes_and_one_other_account",
+        "test_G8_9_fans_turning_take_the_number_of_the_fans_counted",
+        "test_G8_9_no_drawn_count_stands_before_a_noun_that_cannot_agree_with_it",
+        "test_G8_9_counted_gives_one_and_many"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.2.0 (not yet released)
+
+- **A count agrees with its number.** The band and the page said "1 processes" and "of 1 other accounts"; a count
+  now takes its noun's number: "1 process", "1 other account", "1 more program", "1 of 1 fan turning". The same
+  words were in 0.1.0.
+
 ## 0.1.0 (not yet tagged)
 
 - **The first release.** A band above the prompt and a pane in Claude Code, a page in a browser tab on this

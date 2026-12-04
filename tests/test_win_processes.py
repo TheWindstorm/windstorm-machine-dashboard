@@ -146,7 +146,7 @@ class Burning(unittest.TestCase):
         snap = {"tool": d.NAME, "format": d.FORMAT, "at": T0, "panels": {"burning": {"processes": a.as_dict()}}}
         for size in ("compact", "full"):
             drawn = "\n".join(d.draw(snap, size, 200, now=T0))
-            self.assertIn("1 processes whose account could not be read", drawn, size)
+            self.assertIn("1 process whose account could not be read", drawn, size)
             self.assertIn("2 processes of 2 other accounts", drawn, size)  # the two read; the unread said apart
         page = open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
                     encoding="utf-8").read()

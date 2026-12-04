@@ -116,7 +116,7 @@ function heat(h, sec) {
 function burning(b, sec, at) {
   answer(b, "processes", "Processes", v => { const o = v.others || {};
     row(sec, "Processes", `${v.total} running` + (v.zombies ? ` · ${v.zombies} defunct` : ""),
-      [o.accounts ? `${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0) - (o.unread || 0)} of ${o.accounts} other accounts` : "",
+      [o.accounts ? `${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0) - (o.unread || 0)} of ${o.accounts} other account${o.accounts === 1 ? "" : "s"}` : "",
        o.unread ? `${o.unread} whose account could not be read` : ""].filter(x => x).join(" · "));
     const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["oldest", 1]])
       hr.append($("th", n ? "n" : "", h)); t.append(hr);

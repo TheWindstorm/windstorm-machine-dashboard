@@ -334,6 +334,7 @@ panel list of 2026-11-28 is the base for panels 1 to 5 (the maintainer's reading
 | G8.6 | A name from the machine (a program, a mount, a sensor, a model) is drawn with its control characters taken out, so a planted name cannot move the cursor, clear the screen or set the terminal's title. | `test_G8_6_a_planted_escape_in_a_name_is_never_drawn` |
 | G8.7 | Facts, never verdicts (INV6, INV12): a heat band says whose bands it is, ours or the part's own; the drawing holds no verdict word. | `test_G8_7_facts_not_verdicts` |
 | G8.8 | A rate left out (a link or a drive new since the last reading, or whose counters went backwards: seen on a fresh desktop while its links were set up, and in the first reading after it restarted) is drawn as its name alone, with no figures, in the band, the pane, the terminal view and the page; the drawing never fails on it. | `test_G8_8_a_rate_left_out_is_drawn_as_its_name_alone_and_never_fails_the_drawing` |
+| G8.9 | A count is drawn with its noun's number on the band and the page: "1 process", "2 processes"; "1 other account", "2 other accounts"; never a number set before a plural it does not agree with (the maintainer's ruling of 2026-12-04). | `test_G8_9_the_band_says_one_process_and_two_processes_and_one_other_account`, `test_G8_9_fans_turning_take_the_number_of_the_fans_counted`, `test_G8_9_no_drawn_count_stands_before_a_noun_that_cannot_agree_with_it`, `test_G8_9_counted_gives_one_and_many` |
 
 ### G9 The page
 
