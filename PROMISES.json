@@ -1654,13 +1654,13 @@
         "test_G13_5_with_its_stream_closed_before_the_run_no_file_of_the_run_takes_the_streams_place",
         "test_G13_5_a_child_started_by_the_closed_before_road_finds_no_stream_there"
       ],
-      "proven": "",
+      "proven": "Seen on a booked stock Ubuntu 24.04.5 guest (Python 3.12.3), not a person's machine, at aaf501a, 2026-12-05: show --line and page through the command into a reader that had stopped (| head -c 0) and with the output closed before the run (>&-, >&- 2>&-), each exit 0 with nothing on stderr, the page stopped with page.json's key cleared and no page process left; on GitHub's hosted windows-2025 runner, run 47569180576, job 145827810076, its ten tests passed by name with the probe that the child started with no stdout handle.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the commands show --line and page, each run as a person runs it into a reader that has stopped, and with its output closed before the run (`>&-`, and `>&- 2>&-`), on a booked guest: each ends with its own code, nothing on stderr, and the page stopped with its key cleared"
+      "proof_owed": ""
     }
   ],
   "declined": []
