@@ -466,6 +466,15 @@ def not_run_here() -> set:
     return set(read_marks()[0]) if os.name == "nt" else set()
 
 
+def gate_rows_said(found) -> str:
+    """The gate's findings in one line the run's log carries whole: every row named, sorted by its number, and any
+    finding that names no row after them (a diff of the findings is cut after the first)."""
+    rows = {x.split(":")[0] for x in found if re.match(r"D[0-9]+:", x)}
+    other = [x for x in found if not re.match(r"D[0-9]+:", x)]
+    said = "the gate's rows: " + (", ".join(sorted(rows, key=lambda r: int(r[1:]))) or "none")
+    return said + ("; and: " + "; ".join(other) if other else "")
+
+
 class Promises(unittest.TestCase):
     """A lesson is a gate, not a note."""
 
@@ -552,10 +561,18 @@ class Promises(unittest.TestCase):
 
     def test_PROMISES_the_gate_passes_this_version(self):
         ver, problems = version_in(ROOT)
-        self.assertEqual(problems or gate_findings(self.rows, ver, self.tests, not_run=not_run_here()), [])
+        found = problems or gate_findings(self.rows, ver, self.tests, not_run=not_run_here())
+        self.assertEqual(found, [], gate_rows_said(found))  # the log names every row, whatever the diff shows
         for r in self.rows:
             for t in tests_of(r) or []:
                 self.assertIn(f"`{t}`", self.plan, f"{r['id']}: its test {t} is not named in the plan")
+
+    def test_PROMISES_a_failing_gate_names_every_row_in_its_own_words(self):
+        """The run's own log names every row the gate holds, not only the first one a diff shows before it is cut:
+        sorted by number, with any finding that names no row said whole after them."""
+        found = ["D51: a", "D9: b", "D193: c", "D19: d", "D19: e", "the version could not be read"]
+        self.assertEqual(gate_rows_said(found), "the gate's rows: D9, D19, D51, D193; and: the version could not be read")
+        self.assertEqual(gate_rows_said([]), "the gate's rows: none")
 
     def test_PROMISES_a_date_moves_only_with_a_reason_and_a_persons_row_only_by_their_word(self):
         for r in self.rows:
