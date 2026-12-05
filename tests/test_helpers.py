@@ -69,17 +69,21 @@ class Helpers(unittest.TestCase):
 
     def test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed(self):
         seen = []
-        real = d.subprocess.run
+        real, real_popen = d.subprocess.run, d.subprocess.Popen
 
         def run(argv, **kw):
             seen.append((tuple(argv[1:]), kw.get("stdin")))
             return real(argv, **kw)
+
+        def popen(argv, **kw):  # on Windows a helper is started by Popen, to be held by a job (row D88)
+            seen.append((tuple(argv[1:]), kw.get("stdin")))
+            return real_popen(argv, **kw)
         try:
-            d.subprocess.run = run
+            d.subprocess.run, d.subprocess.Popen = run, popen
             d.read_jobs(tempfile.mkdtemp(), 4242, path=self.bin)  # a planted user number: crontab is asked as on Linux
             d.read_gpus(tempfile.mkdtemp(), tempfile.mkdtemp(), 1_800_000_000.0, path=self.bin)
         finally:
-            d.subprocess.run = real
+            d.subprocess.run, d.subprocess.Popen = real, real_popen
         asked = {a for a, _ in seen}
         self.assertIn(("-l",), asked)
         self.assertLessEqual(asked, PINNED["crontab"] | PINNED["nvidia-smi"])
