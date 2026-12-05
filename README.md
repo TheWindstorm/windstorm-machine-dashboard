@@ -88,7 +88,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
   the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
   pane says the same line. Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
-  Reading Windows comes in v0.2.0. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
+  Reading Windows comes in v0.2.0; drive temperatures are not read on Windows in v0.2.0, and the Heat panel says so in
+  its own words, never a zero. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
   2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran `collect`, `show` and `page`, and
   each made the state folder under the person's home and then stopped with Python's own error words (os has no
   getuid); with the code of this version (its last line then still said "a later version"), every command but

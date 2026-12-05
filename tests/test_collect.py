@@ -168,9 +168,27 @@ class Fences(unittest.TestCase):
         finally:
             d._mine = real
 
-    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by; its "
-                     "Windows twin, a refusal by an access entry, is owed by D86",
-                     "a refusal planted by a mode")
+    def test_G2_10_a_state_folder_an_access_entry_refuses_to_make_is_refused_with_its_class(self):
+        """G2.10 on every system: making the state folder raises PermissionError (EACCES, "Access is denied"), as
+        Windows answers a parent whose access entry refuses a new folder. The error is INJECTED: this proves the
+        refusal and its class, not that a real access rule on Windows reaches this call (owed before 0.2.0)."""
+        import errno
+        parent = tempfile.mkdtemp()
+        folder = os.path.join(parent, "state")
+        real = os.makedirs
+        target = os.path.normcase(os.path.abspath(folder))
+
+        def denied(path, *a, **k):  # the access entry: no new folder in this parent
+            if os.path.normcase(os.path.abspath(os.fsdecode(path))) == target:
+                raise PermissionError(errno.EACCES, "Access is denied", os.fsdecode(path))
+            return real(path, *a, **k)
+        with unittest.mock.patch("os.makedirs", denied):
+            word = d.collect(self.root, folder, now=T0, path="", **PLANTED)
+        self.assertEqual((word, word.why, os.listdir(parent)), ("refused", "PermissionError", []))
+
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode",
+                     windows_twin="test_G2_10_a_state_folder_an_access_entry_refuses_to_make_is_refused_with_its_class")
     def test_G2_10_a_state_folder_that_cannot_be_made_is_refused_with_its_class(self):
         spot = self.outside("a file where the folder should be")
         word = d.collect(self.root, spot, now=T0, path="")
@@ -578,7 +596,8 @@ class IfMade(unittest.TestCase):
 
     @marks.unix_only("seen on GitHub's Windows runner (Server 2025): removing the state folder while a run holds "
                      "its lock open is refused (WinError 32), so the folder cannot be taken away midway there",
-                     "a folder taken away under a running collector")
+                     "a folder taken away under a running collector",
+                     windows_twin="test_G13_2_a_folder_that_reads_as_gone_midway_ends_on_off_and_nothing_makes_it")
     def test_G13_2_a_folder_taken_away_midway_ends_on_off_and_nothing_makes_it_again(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         real = d.collect_machine
@@ -640,7 +659,8 @@ class IfMade(unittest.TestCase):
 
     @marks.unix_only("seen on GitHub's Windows runner (Server 2025): removing the state folder while a run holds "
                      "its lock open is refused (WinError 32), so the folder cannot be taken away midway there",
-                     "a folder taken away under a running collector")
+                     "a folder taken away under a running collector",
+                     windows_twin="test_G13_2_midway_a_name_that_reads_as_a_file_is_refused_not_off")
     def test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         real = d.collect_machine
@@ -655,6 +675,69 @@ class IfMade(unittest.TestCase):
         self.addCleanup(setattr, d, "collect_machine", real)
         w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED)
         self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
+
+    def _midway(self, lstat_answer, write_error):
+        """From the end of the machine's read on, the state folder's own name reads as lstat_answer (an error to raise,
+        or a stat result) and every whole write raises write_error: the world of a folder taken away or replaced
+        under a running collector, made by INJECTION (Windows refuses the real removal while a run holds the lock)."""
+        import errno
+        real_read, real_lstat, real_write = d.collect_machine, os.lstat, d.write_whole
+        on = []
+        folder = os.path.normcase(os.path.abspath(self.folder))
+
+        def read(*a, **k):
+            out = real_read(*a, **k)
+            self.at_gone = self.files()  # the folder as it stood when it went: no later write may change it
+            on.append(True)
+            return out
+
+        def lstat(path, *a, **k):
+            if on and os.path.normcase(os.path.abspath(os.fsdecode(path))) == folder:
+                if isinstance(lstat_answer, BaseException):
+                    raise lstat_answer
+                return lstat_answer
+            return real_lstat(path, *a, **k)
+
+        def write(path, *a, **k):
+            if on:
+                raise write_error(errno.ENOENT if write_error is FileNotFoundError else errno.ENOTDIR, "injected", path)
+            return real_write(path, *a, **k)
+        patches = [unittest.mock.patch.object(d, "collect_machine", read), unittest.mock.patch("os.lstat", lstat),
+                   unittest.mock.patch.object(d, "write_whole", write)]
+        for p in patches:
+            p.start()
+            self.addCleanup(p.stop)
+
+    def files(self):
+        out = {}
+        for n in sorted(os.listdir(self.folder)):
+            with open(os.path.join(self.folder, n), "rb") as f:
+                out[n] = f.read()
+        return out
+
+    def test_G13_2_a_folder_that_reads_as_gone_midway_ends_on_off_and_nothing_makes_it(self):
+        """D55 on every system: after the machine's read the folder's name reads as gone (FileNotFoundError) and its
+        writes fail so. The world is INJECTED, as Windows refuses a real removal while a run holds the lock: this
+        proves the run's answer, not what a real removal on Windows does (that sighting is owed before 0.2.0)."""
+        import errno
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
+        above = self.above()
+        self._midway(FileNotFoundError(errno.ENOENT, "injected", self.folder), FileNotFoundError)
+        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED)
+        self.assertEqual(w, "off")
+        self.assertEqual(self.above(), above)  # nothing made beside it
+        self.assertEqual(self.files(), self.at_gone)  # no write after the folder went: nothing made it again
+
+    def test_G13_2_midway_a_name_that_reads_as_a_file_is_refused_not_off(self):
+        """D55 on every system: after the machine's read the folder's name reads as a regular file and its writes
+        fail with NotADirectoryError. The world is INJECTED, as Windows refuses a real swap while a run holds the
+        lock: this proves the run's answer, not what a real swap on Windows does (that sighting is owed before 0.2.0)."""
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
+        a_file = os.stat_result((stat.S_IFREG | 0o600, 0, 0, 1, 0, 0, 1, 0, 0, 0))
+        self._midway(a_file, NotADirectoryError)
+        w = d.collect(self.root, self.folder, path="", now=T0 + 10, if_made=True, **PLANTED)
+        self.assertEqual((w, w.why), ("refused", "NotADirectoryError"))
+        self.assertEqual(self.files(), self.at_gone)  # no write after the name became a file
 
     @marks.not_on_windows_yet("D75",
                               'on Windows every command stops at its first act (exit 8) until the version that reads '

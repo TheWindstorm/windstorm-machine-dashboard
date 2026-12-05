@@ -25,9 +25,9 @@ class Reads(unittest.TestCase):
             f.write(data)
         os.chmod(full, mode)
 
-    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by; its "
-                     "Windows twin, a refusal by an access entry, is owed by D86",
-                     "a refusal planted by a mode")
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode",
+                     windows_twin="test_G1_1_a_read_an_access_entry_refuses_is_could_not_be_read")
     def test_G1_1_every_read_has_three_answers(self):
         self.put("/proc/uptime", b"12.5 40.0\n")
         self.put("/proc/refused", b"x", mode=0o000)
@@ -40,6 +40,28 @@ class Reads(unittest.TestCase):
             self.assertEqual(d.read_text(self.root, "/proc/refused").kind, d.UNREADABLE)
         with self.assertRaises(ValueError):
             d.Answer("none")
+
+    def test_G1_1_a_read_an_access_entry_refuses_is_could_not_be_read(self):
+        """INV8's refusal on every system: the open of one planted file raises PermissionError (EACCES, "Access is
+        denied"), as Windows answers a read an access entry refuses. The error is INJECTED: this proves the three
+        answers, not that a real access rule on Windows reaches this open (that sighting is owed before 0.2.0)."""
+        import builtins
+        import errno
+        from unittest import mock
+        self.put("/proc/uptime", b"12.5 40.0\n")
+        self.put("/proc/refused", b"12.5 40.0\n")
+        refused = os.path.normcase(os.path.join(self.root, "proc", "refused"))
+        real_open = builtins.open
+
+        def denied(file, *a, **k):  # the access entry: a deny of read on this one file
+            if isinstance(file, (str, bytes, os.PathLike)) and os.path.normcase(os.fsdecode(file)) == refused:
+                raise PermissionError(errno.EACCES, "Access is denied", os.fsdecode(file))
+            return real_open(file, *a, **k)
+        with mock.patch("builtins.open", denied):
+            a = d.read_text(self.root, "/proc/refused")
+            b = d.read_text(self.root, "/proc/uptime")
+        self.assertEqual((a.kind, a.value, a.why), (d.UNREADABLE, None, "/proc/refused: permission refused"))
+        self.assertEqual((b.kind, b.value), (d.VALUE, "12.5 40.0\n"))  # the deny is on one file only
 
     def test_G1_2_missing_is_not_unreadable(self):
         self.put("/proc/empty", b"")

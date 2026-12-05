@@ -156,7 +156,8 @@
         "test_G1_1_every_read_has_three_answers",
         "test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out",
         "test_G3_4_busy_needs_two_readings_and_never_shows_a_made_up_zero",
-        "test_G4_1_a_sensor_that_refuses_is_could_not_be_read_never_zero"
+        "test_G4_1_a_sensor_that_refuses_is_could_not_be_read_never_zero",
+        "test_G1_1_a_read_an_access_entry_refuses_is_could_not_be_read"
       ],
       "proven": "",
       "issue": null,
@@ -182,7 +183,7 @@
     {
       "id": "D10",
       "seen": "A status line on a busy desktop read an NVMe drive's temperature on every redraw; the readers piled up waiting on the drive and the machine's load climbed far past its core count (another program of ours, 2026-11-19).",
-      "promise": "A read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes, and every view shows the saved value with its age.",
+      "promise": "On Linux and on a Mac, a read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes, and every view shows the saved value with its age.",
       "codon": "G4.4",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -603,7 +604,9 @@
       "ship_in": "0.1.0",
       "test": [
         "test_G2_10_a_state_folder_that_is_not_the_persons_is_refused_and_nothing_is_written",
-        "test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed"
+        "test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed",
+        "test_G2_10_a_state_folder_that_cannot_be_made_is_refused_with_its_class",
+        "test_G2_10_a_state_folder_an_access_entry_refuses_to_make_is_refused_with_its_class"
       ],
       "proven": "",
       "issue": null,
@@ -1032,7 +1035,8 @@
         "test_G9_8_a_page_never_renews_or_clears_a_page_json_of_another_start",
         "test_G9_8_renew_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free",
         "test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing",
-        "test_G9_8_every_form_of_page_json_through_renew_and_stop"
+        "test_G9_8_every_form_of_page_json_through_renew_and_stop",
+        "test_G9_8_a_page_json_an_access_entry_refuses_is_not_free_and_nothing_is_written"
       ],
       "proven": "",
       "issue": null,
@@ -1098,7 +1102,9 @@
         "test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused",
         "test_G13_2_a_parent_that_cannot_be_searched_is_refused_never_off",
         "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off",
-        "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder"
+        "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder",
+        "test_G13_2_a_folder_that_reads_as_gone_midway_ends_on_off_and_nothing_makes_it",
+        "test_G13_2_midway_a_name_that_reads_as_a_file_is_refused_not_off"
       ],
       "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: a session open across the tool's own uninstall (the skill's own line); its band row went, with no blank row and no engine line; the state folder was there at 0 of 30 reads over 300 s, and at 0 of 12 over 120 s after a /clear.",
       "issue": null,
