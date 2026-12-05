@@ -1703,7 +1703,7 @@
         "test_G3_9_the_tools_own_end_ends_the_helpers_tree_on_windows",
         "test_G3_9_a_child_the_helper_leaves_running_is_ended_when_the_hold_is_let_go_on_windows"
       ],
-      "proven": "",
+      "proven": "Seen on a GitHub windows-2025 runner, not a person's machine, at 375db10, 2026-12-05, by run 47552386616, job 145774794123 (by the maintainer's word of 2026-12-05): each of the two windows_only tests of this row ran by itself, by its node id, in a process of its own, and PASSED; the row's other four tests passed in the whole suite on the same runner. The sighting on a stock Windows, owed before 0.2.0's tag, still stands.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
