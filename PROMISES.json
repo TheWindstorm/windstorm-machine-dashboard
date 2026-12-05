@@ -1801,6 +1801,29 @@
       "filed": "",
       "proof_due": "0.1.0",
       "proof_owed": ""
+    },
+    {
+      "id": "D94",
+      "seen": "2026-12-05 (a FALSE, read while answering why CPU busy said it could not be read): on a first run, a second run under 3 s after the first, a run whose kept readings were too old, and a run after a restart (counters that went back), CPU busy answered \"could not be read\" in the snapshot and in every size, though every file answered; the drive rates, the network rates (a Mac's too) and throttling took the same answer and were not drawn at all. \"Could not be read\" is a read that failed (G1.1); one reading is not a failure, the next read has the value. Seen again the same day, in the Windows collector of the branch for 0.2.0: it held its own copy of the rule for two readings under 3 s apart, and CPU busy there said \"could not be read\" (\"a rate needs 3 s\"); the same FALSE, cured the same way, with a test of its own that was red with only that cure taken out.",
+      "promise": "What needs two readings (CPU busy, the drive and network rates, throttling) and has one so far answers \"at the next read\", in the snapshot, in the line, the compact and the full size and on the page, with its reason, never a zero and never \"could not be read\"; for any decision the tool makes it counts as not known, so nothing is shown, cleared or acted on as if a value were there; a read of the counters that failed still says \"could not be read\" with its reason.",
+      "codon": "G3.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_4_a_first_reading_is_at_the_next_read_in_the_snapshot_and_in_every_size",
+        "test_G3_4_the_macs_network_rates_take_the_same_answer",
+        "test_G1_1_a_read_of_the_counters_that_failed_still_could_not_be_read_with_its_why",
+        "test_G1_1_at_the_next_read_counts_as_not_known_and_nothing_is_shown_as_if_a_value_were_there",
+        "test_G3_4_on_windows_busy_is_at_the_next_read_until_it_has_two_readings_far_enough_apart"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read; and on Windows (0.2.0): the Windows job of GitHub's hosted runner reads this row's five tests ok by name, none skipped"
     }
   ],
   "declined": []

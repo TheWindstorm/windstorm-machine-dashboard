@@ -132,6 +132,27 @@ class Rows(unittest.TestCase):
             busy = d.cpu_busy(c, d.win_cpu_counters())
         self.assertEqual(busy.value["cores"], [33.3, 18.2, 66.7, 0.0])
 
+    def test_G3_4_on_windows_busy_is_at_the_next_read_until_it_has_two_readings_far_enough_apart(self):
+        """Row D94 on Windows: the collector's busy row is at the next read on a first run, two readings under 3 s
+        apart, or kept readings too old; never could not be read, never a zero. Two readings 4 s apart give the value.
+        The rates and throttling are not read on Windows by this build: not present, as before."""
+        later = Machine(core_times=[(1600, 2000, 400), (1800, 2000, 200), (1000, 2000, 1000), (2000, 2000, 0)])
+
+        def run(machine, saved, now):
+            with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", machine):
+                return d.collect_win_machine("/", saved, now)
+        rows, keep, _ = run(Machine(), None, T0)
+        self.assertEqual((rows["cpu_busy"].kind, rows["cpu_busy"].why, rows["cpu_busy"].value),
+                         (d.NEXT_READ, "one reading so far, the next read has it", None))
+        close, kept, _ = run(later, keep, T0 + 1)
+        self.assertEqual((close["cpu_busy"].kind, close["cpu_busy"].why),
+                         (d.NEXT_READ, "the two readings are 1.0 s apart, the next read has it"))
+        self.assertIs(kept, keep)  # too close: the older readings stay for the next run
+        self.assertEqual(run(later, keep, T0 + 4)[0]["cpu_busy"].kind, d.VALUE)
+        self.assertEqual(run(later, keep, T0 + d.MAX_WINDOW + 10)[0]["cpu_busy"].kind, d.NEXT_READ)
+        for k in ("disk_rates", "net_rates", "throttling"):
+            self.assertEqual(rows[k].kind, d.NOT_PRESENT, k)
+
     def test_G15_1_fixed_drives_are_measured_a_network_drive_is_listed_never_measured(self):
         fs = self.rows(Machine())["filesystems"]
         self.assertEqual(fs.kind, d.VALUE)

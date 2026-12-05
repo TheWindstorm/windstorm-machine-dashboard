@@ -128,12 +128,12 @@ class Throttling(Planted):
             self.put(f"/sys/devices/system/cpu/cpu{cpu}/thermal_throttle/package_throttle_count", f"{pkg}\n")
         first = d.throttle_counters(self.root)
         self.assertEqual(first.value, {"all": (5, 2)})
-        self.assertEqual(d.throttling(None, first).kind, d.UNREADABLE)
+        self.assertEqual(d.throttling(None, first).kind, d.NEXT_READ)
         self.assertEqual(d.throttling(first, first).value, {"core_events": 0, "package_events": 0, "throttled": False})
         self.put("/sys/devices/system/cpu/cpu1/thermal_throttle/core_throttle_count", "9\n")
         self.assertEqual(d.throttling(first, d.throttle_counters(self.root)).value,
                          {"core_events": 7, "package_events": 0, "throttled": True})
-        self.assertEqual(d.throttling(d.throttle_counters(self.root), first).kind, d.UNREADABLE)
+        self.assertEqual(d.throttling(d.throttle_counters(self.root), first).kind, d.NEXT_READ)  # counts went back
         vm = tempfile.mkdtemp()
         os.makedirs(os.path.join(vm, "sys/devices/system/cpu/cpu0"))
         self.assertEqual(d.throttle_counters(vm).kind, d.NOT_PRESENT)

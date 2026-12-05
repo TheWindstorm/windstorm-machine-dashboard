@@ -131,11 +131,11 @@ class Rates(unittest.TestCase):
         before = d.Answer(d.VALUE, {"eth0": (0, 0)})
         now = d.Answer(d.VALUE, {"eth0": (3000, 300)})
         everything = lambda name: True  # noqa: E731
-        for seconds, kind in ((None, d.UNREADABLE), (0, d.UNREADABLE), (2.9, d.UNREADABLE), (3, d.VALUE)):
+        for seconds, kind in ((None, d.NEXT_READ), (0, d.NEXT_READ), (2.9, d.NEXT_READ), (3, d.VALUE)):
             self.assertEqual(d._rates(before, now, seconds, everything).kind, kind, seconds)
         self.assertEqual(d._rates(before, now, 3, everything).value, {"eth0": [1000, 100]})
         one = d._rates(None, now, 3, everything)
-        self.assertEqual((one.kind, one.value), (d.UNREADABLE, None))  # never a number, never zero
+        self.assertEqual((one.kind, one.value), (d.NEXT_READ, None))  # never a number, never zero
         self.assertIn("one reading", one.why)
 
 
