@@ -378,14 +378,15 @@ def gate_findings(rows, version_now, passed, not_run=frozenset()) -> list:
     return out
 
 
-MARKS = ("not_on_windows_yet", "unix_only")
+MARKS = ("not_on_windows_yet", "unix_only", "windows_only")
 WINDOWS_DUE = "0.2.0"
 
 
 def _mark_of(call, where) -> tuple:
     """One mark's call read from the text: its kind and arguments, or a problem when an argument is not plain text."""
     name = _call_name(call)
-    params = ("row", "reason") if name == "not_on_windows_yet" else ("reason", "subject", "windows_twin")
+    params = {"not_on_windows_yet": ("row", "reason"), "unix_only": ("reason", "subject", "windows_twin"),
+              "windows_only": ("reason", "subject", "unix_twin")}[name]
     got = dict(zip(params, call.args))
     got.update({k.arg: k.value for k in call.keywords})
     if set(got) - set(params) or not all(isinstance(x, ast.Constant) for x in got.values()):
@@ -396,7 +397,9 @@ def _mark_of(call, where) -> tuple:
             return None, f"{where}: not_on_windows_yet names a row and a reason"
         return {"kind": "yet", "row": val["row"], "reason": val["reason"]}, ""
     if not (val.get("reason") and val.get("subject")):
-        return None, f"{where}: unix_only names a reason and a subject"
+        return None, f"{where}: {name} names a reason and a subject"
+    if name == "windows_only":
+        return {"kind": "win", "subject": val["subject"], "twin": val.get("unix_twin"), "reason": val["reason"]}, ""
     return {"kind": "unix", "subject": val["subject"], "twin": val.get("windows_twin"), "reason": val["reason"]}, ""
 
 
@@ -413,6 +416,9 @@ def read_marks(tests_dir: str = TESTS) -> tuple:
                 inner = st.value.args[0] if st.value.args else None
                 if not (isinstance(inner, ast.Call) and _call_name(inner) in MARKS):
                     problems.append(f"{name}: whole_file takes one mark")
+                    continue
+                if _call_name(inner) == "windows_only":
+                    problems.append(f"{name}: whole_file takes a mark that keeps a test from Windows")
                     continue
                 whole, p = _mark_of(inner, name)
                 problems += [p] if p else []
@@ -444,6 +450,12 @@ def mark_findings(rows, version_now, marks, test_names, passed, on_windows) -> l
     out, by_id = [], {r["id"]: r for r in rows}
     windows = {t: r["id"] for r in rows if re.search(r"\bWindows\b", r.get("promise", "")) for t in (tests_of(r) or [])}
     for t, m in sorted(marks.items()):
+        if m["kind"] == "win":  # Windows' own subject: it may prove a Windows row; it counts only by its pass there
+            if m.get("twin") and m["twin"] not in test_names:
+                out.append(f"{t}: its Unix twin {m['twin']} is not a test")
+            elif m.get("twin") and not on_windows and m["twin"] not in passed:
+                out.append(f"{t}: its Unix twin {m['twin']} did not pass here")
+            continue
         if t in windows:
             out.append(f"{t} proves {windows[t]}, a Windows row: no mark" + (" (its whole file is marked)" if m.get("whole") else ""))
             continue
@@ -468,9 +480,15 @@ def mark_findings(rows, version_now, marks, test_names, passed, on_windows) -> l
     return out
 
 
+def not_run_of(marks, on_windows) -> set:
+    """The tests the marks keep from running on this system: on Windows the two marks that keep a test from Windows;
+    elsewhere windows_only (the maintainer's ruling of 2026-12-05). Not run here, never a pass, never proven."""
+    return {t for t, m in marks.items() if (m["kind"] == "win") != bool(on_windows)}
+
+
 def not_run_here() -> set:
-    """On Windows, the tests a mark keeps from running (held by mark_findings); elsewhere none."""
-    return set(read_marks()[0]) if os.name == "nt" else set()
+    """The tests a mark keeps from running here (held by mark_findings)."""
+    return not_run_of(read_marks()[0], os.name == "nt")
 
 
 class Promises(unittest.TestCase):
@@ -911,6 +929,98 @@ class Strand(unittest.TestCase):
         self.assertEqual(gate_findings(rows, v("0.1.0"), set()), ["X1: its test test_a was not collected or did not pass"])
         self.assertEqual(gate_findings(rows, v("0.1.0"), set(), not_run={"test_a"}), [])
         self.assertFalse(is_proven(rows[0]))
+
+    def test_G14_12_a_windows_only_test_is_not_run_here_elsewhere_and_counts_on_windows_only_by_its_pass(self):
+        """The maintainer's ruling of 2026-12-05 (a): a windows_only test counts toward a row or a codon only by its
+        own pass on Windows; skipped anywhere else, it is not run here, never a pass and never proven."""
+        win = {"test_w": {"kind": "win", "subject": "a job object", "twin": None, "reason": "r", "file": "test_x.py",
+                          "whole": False}}
+        unix = {"test_u": {"kind": "unix", "subject": "/proc", "twin": None, "reason": "r", "file": "test_x.py",
+                           "whole": False}}
+        both = dict(win, **unix)
+        self.assertEqual(not_run_of(both, on_windows=False), {"test_w"})
+        self.assertEqual(not_run_of(both, on_windows=True), {"test_u"})
+        rows = [{"id": "X1", "seen": "s", "promise": "On Windows a tree is held.", "codon": "G3.9",
+                 "owner": "maintainer", "first_ship_in": "0.2.0", "ship_in": "0.2.0", "test": ["test_a", "test_w"],
+                 "proven": "", "filed": ""}]
+        self.assertEqual(gate_findings(rows, v("0.2.0"), {"test_a"}, not_run=not_run_of(win, False)), [])
+        self.assertEqual(gate_findings(rows, v("0.2.0"), {"test_a"}, not_run=not_run_of(win, True)),
+                         ["X1: its test test_w was not collected or did not pass"])
+        self.assertEqual(gate_findings(rows, v("0.2.0"), {"test_a", "test_w"}, not_run=not_run_of(win, True)), [])
+        self.assertFalse(is_proven(rows[0]))
+
+    def test_G14_12_a_windows_only_mark_may_stand_on_a_windows_rows_test_and_its_unix_twin_is_a_test(self):
+        rows, names = self._mark_rows(), {"test_a", "test_win", "test_built", "test_twin"}
+        win = lambda twin: {"test_win": {"kind": "win", "subject": "a job object", "twin": twin, "reason": "r",
+                                         "file": "test_x.py", "whole": False}}
+        self.assertEqual(mark_findings(rows, v("0.2.0"), win(None), names, set(), False), [])
+        self.assertEqual(mark_findings(rows, v("0.2.0"), win("test_twin"), names, set(), True), [])  # on Windows
+        self.assertIn("its Unix twin test_nope is not a test",
+                      mark_findings(rows, v("0.2.0"), win("test_nope"), names, set(), False)[0])
+        self.assertIn("its Unix twin test_twin did not pass here",
+                      mark_findings(rows, v("0.2.0"), win("test_twin"), names, set(), False)[0])
+        self.assertEqual(mark_findings(rows, v("0.2.0"), win("test_twin"), names, {"test_twin"}, False), [])
+        with tempfile.TemporaryDirectory() as d:  # a whole file is never windows_only: whole_file acts on Windows
+            with open(os.path.join(d, "test_x.py"), "w", encoding="utf-8") as f:
+                f.write("import marks\nmarks.whole_file(marks.windows_only('r', 'a job object'))\n")
+            self.assertEqual(read_marks(d)[1], ["test_x.py: whole_file takes a mark that keeps a test from Windows"])
+
+    def test_G14_1_the_six_ways_are_refused_for_a_windows_only_test_too(self):
+        """The family's six ways (and the honest one) planted with a windows_only mark: on Windows, and elsewhere, each
+        is refused by a gate: the plan check (named, not passed, not marked), the twice check or the skip check."""
+        probe = (
+            "import unittest\nimport marks\n\n"
+            "class T(unittest.TestCase):\n"
+            "    @marks.windows_only('the reason', 'a job object')\n"
+            "    def test_wprobe_honest(self):\n"
+            "        pass\n\n"
+            "    def helper(self):\n"
+            "        return\n\n"
+            "        @marks.windows_only('r', 's')\n"
+            "        def test_wprobe_after_a_return(self):\n"
+            "            pass\n\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def xtest_wprobe_renamed(self):\n"
+            "        pass\n\n"
+            "    if False:\n"
+            "        @marks.windows_only('r', 's')\n"
+            "        def test_wprobe_under_if_false(self):\n"
+            "            pass\n\n"
+            "    @unittest.skip('a planted skip')\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def test_wprobe_skipped(self):\n"
+            "        pass\n\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def test_wprobe_shadowed(self):\n"
+            "        self.fail('the real body')\n\n"
+            "    def test_wprobe_shadowed(self):\n"
+            "        pass\n\n"
+            "_OLD = \'\'\'\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def test_wprobe_in_a_string(self):\n"
+            "        pass\n"
+            "\'\'\'\n")
+        six = ["test_wprobe_after_a_return", "test_wprobe_renamed", "test_wprobe_under_if_false",
+               "test_wprobe_skipped", "test_wprobe_shadowed", "test_wprobe_in_a_string"]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "test_wprobe.py")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(probe)
+            before = len(NOT_RUN_HERE)
+            ran = tests_that_ran(d)
+            del NOT_RUN_HERE[before:]
+            found, problems = read_marks(d)
+            twice, disguised = defined_twice(path), [x.split(":")[0] for x in disguised_skips(path)]
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(found), ["test_wprobe_honest", "test_wprobe_shadowed", "test_wprobe_skipped"])
+        self.assertEqual(ran, {"test_wprobe_honest", "test_wprobe_shadowed"} if os.name == "nt" else {"test_wprobe_shadowed"})
+        for on_windows in (False, True):
+            plan = (set(six) | {"test_wprobe_honest"}) - ran - not_run_of(found, on_windows)
+            refused = {t: [g for g, hit in (("the plan check", t in plan), ("the twice check", t in twice),
+                                             ("the skip check", t in disguised)) if hit] for t in six}
+            self.assertEqual([t for t, by in refused.items() if not by], [], (on_windows, refused))
+            honest_counted = "test_wprobe_honest" not in plan
+            self.assertEqual(honest_counted, (not on_windows) or "test_wprobe_honest" in ran, on_windows)
 
     def test_G14_12_a_link_this_account_may_not_make_is_not_run_here_in_words_never_a_pass(self):
         """A standard Windows account without Developer Mode is refused a link (WinError 1314, the privilege not

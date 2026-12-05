@@ -2,6 +2,7 @@
 import json
 import os
 import sys
+import subprocess
 import tempfile
 import time
 import unittest
@@ -235,7 +236,8 @@ class Layer:
 class HeldTree(unittest.TestCase):
     """D88: on Windows the helper's started tree is held by a job: ended at the limit, closed after the answer, and
     a hold that cannot be taken is said in the log and never stops the read. The road is held on every system by a
-    stand-in for the layer; the real job is held on Windows by the time-limit test above."""
+    stand-in for the layer; the real job is held on Windows by the time-limit test above and the test of the
+    tool's own end below."""
 
     def setUp(self):
         self.bin, self.state = tempfile.mkdtemp(), tempfile.mkdtemp()
@@ -276,6 +278,43 @@ class HeldTree(unittest.TestCase):
         said = self.logged()
         self.assertIn("nvidia-smi: its started tree could not be held (PermissionError, Windows error 5)", said)  # errno 13 makes a PermissionError, as WinError(5) does
         self.assertIn("a child it starts is not ended at the time limit", said)
+
+    @marks.windows_only("a tool that is ended ends the tree its helper started: the job is Windows' own",
+                        "a job object, kill on close")
+    def test_G3_9_the_tools_own_end_ends_the_helpers_tree_on_windows(self):
+        """A tool that ends mid-wait (here: a Python that runs helper() and is ended) ends the tree it started: the
+        launcher's child stops beating within a second (KILL_ON_JOB_CLOSE)."""
+        beat = os.path.join(self.bin, "beat.txt")
+        standin.program(self.bin, "nvidia-smi", f"n = 0\nwhile n < 600:\n    with open({beat!r}, 'w') as f:\n"
+                        "        f.write(str(n))\n    n += 1\n    time.sleep(0.1)", self.calls)
+        tool = os.path.join(self.bin, "tool.py")
+        with open(tool, "w", encoding="utf-8") as f:
+            f.write(f"import sys\nsys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r})\n"
+                    "import machine_guard\n"
+                    f"sys.path.insert(0, {os.path.dirname(os.path.abspath(d.__file__))!r})\n"
+                    "import dashboard as d\n"
+                    f"d.helper('nvidia-smi', d.NVIDIA_LIMITS_ASK, path={self.bin!r}, timeout=60)\n")
+
+        def beats():
+            try:
+                with open(beat, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return None
+        p = subprocess.Popen([sys.executable, "-I", tool], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=subprocess.DEVNULL)
+        try:
+            t = time.monotonic()
+            while beats() in (None, "", "0", "1") and time.monotonic() - t < 20:
+                time.sleep(0.1)
+            self.assertNotIn(beats(), (None, ""), "the launcher's child never beat")
+        finally:
+            p.kill()
+            p.wait(10)
+        time.sleep(1.0)
+        after_end = beats()
+        time.sleep(1.0)
+        self.assertEqual(beats(), after_end, "the launcher's child still beats after the tool's end")
 
 
 def tearDownModule():
