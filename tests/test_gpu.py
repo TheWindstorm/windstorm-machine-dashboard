@@ -332,16 +332,37 @@ class HeldTree(unittest.TestCase):
                     return f.read()
             except OSError:
                 return None
+        said = os.path.join(self.bin, "tool-stderr.txt")
+        err = open(said, "wb")  # closed in the cleanup below, after the tool has ended
         p = subprocess.Popen([sys.executable, "-I", tool], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
-                             stderr=subprocess.DEVNULL)
-        try:
-            t = time.monotonic()
-            while beats() in (None, "", "0", "1") and time.monotonic() - t < 20:
-                time.sleep(0.1)
-            self.assertNotIn(beats(), (None, ""), "the launcher's child never beat")
-        finally:
-            p.kill()
-            p.wait(10)
+                             stderr=err)
+
+        def end_tool():  # the test ends the tool it started, by its own handle, whatever happened
+            if p.poll() is None:
+                p.kill()
+            try:
+                p.wait(10)
+            finally:
+                err.close()
+        self.addCleanup(end_tool)
+
+        def why():
+            """What the failure carries: the tool's state and exit code, its stderr's last lines, the stand-in's log."""
+            code = p.poll()
+            err.flush()
+            with open(said, encoding="utf-8", errors="backslashreplace") as f:
+                tail = f.read().splitlines()[-15:]
+            started = "\n".join(json.dumps(c) for c in standin.calls(self.calls)) or "(no start)"
+            return (f"\nthe tool: {'still running' if code is None else f'ended, exit {code}'}"
+                    "\nits stderr, last lines:\n" + ("\n".join(tail) or "(nothing)") +
+                    "\nthe stand-in's calls.log:\n" + started)
+        t = time.monotonic()
+        while beats() in (None, "", "0", "1") and time.monotonic() - t < 20:
+            time.sleep(0.1)
+        if beats() in (None, ""):
+            self.fail("the launcher's child never beat" + why())
+        p.kill()
+        p.wait(10)
         time.sleep(1.0)
         after_end = beats()
         time.sleep(1.0)
