@@ -277,8 +277,23 @@ def _library(name):
     return name[:-4] if name.endswith(".dll") else name
 
 
-def _child(exe, argv, env):
-    """What is wrong with starting this child, or None."""
+def _own_root(windows, base):
+    """G14.3: the folder a program of the suite's own may be found under. On Windows it is the suite's own root (base:
+    DASHBOARD_TEST_ROOT or RUNNER_TEMP), which every guard in a tree of processes shares, as each makes its own temp
+    folder under it: a child's guard lets through a stand-in its parent made. Elsewhere it is the temporary folder,
+    which holds every guard's folders."""
+    return os.path.realpath(base) if windows else os.path.realpath(tempfile.gettempdir())
+
+
+def _in(path, top):
+    p, top = os.path.normcase(path), os.path.normcase(top)
+    return p.startswith(top + os.sep)
+
+
+def _child(exe, argv, env, own=None):
+    """What is wrong with starting this child, or None. own: the suite's own root (_own_root), by default this
+    process's."""
+    own = _own_root(os.name == "nt", globals().get("_BASE", "")) if own is None else own
     name = _name(exe) or _name(argv if isinstance(argv, (list, tuple)) else str(argv or ""))
     env = os.environ if env is None else env
     def get(k):
@@ -290,8 +305,7 @@ def _child(exe, argv, env):
         first = os.fsdecode(first) if isinstance(first, bytes) else str(first)
         found = first if os.sep in first else shutil.which(first, path=p if p is not None else os.defpath)
         found = os.path.realpath(found) if found else None
-        tmp = os.path.realpath(tempfile.gettempdir())
-        if not found or not found.startswith(tmp + os.sep) or found.startswith(os.path.realpath(BIN) + os.sep):
+        if not found or not _in(found, own) or _in(found, os.path.realpath(BIN)):
             return f"ran {name}"
     home = get("HOME")
     if not home:
@@ -301,9 +315,8 @@ def _child(exe, argv, env):
     if p is not None and BIN not in p.split(os.pathsep):
         return f"started {name or 'a child'} with a PATH that leaves out the stand-ins ({p})"
     if p is not None:  # G14.3, a child's own path is watched too: nothing of this machine's own before the stand-ins
-        tmp = os.path.realpath(tempfile.gettempdir())
         ahead = [x for x in p.split(os.pathsep)[:p.split(os.pathsep).index(BIN)]
-                 if not (x and os.path.realpath(x).startswith(tmp + os.sep))]
+                 if not (x and _in(os.path.realpath(x), own))]
         if ahead:
             return (f"started {name or 'a child'} with a PATH that puts {', '.join(x or '(the current folder)' for x in ahead)} "
                     "before the stand-ins, so a child of it finds this machine's own programs first")

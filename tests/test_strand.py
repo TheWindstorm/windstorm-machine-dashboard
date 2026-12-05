@@ -1360,6 +1360,33 @@ class Strand(unittest.TestCase):
                      and getattr(n.value.func, "id", "") == "_win"}
             self.assertEqual(asked - {"token", "owner"}, set(), name)
 
+    def test_G14_3_a_childs_guard_lets_through_a_stand_in_its_parent_made_under_the_suites_root(self):
+        """On Windows every guard in a tree of processes makes its own temp folder under the suite's one root, so a
+        process a test starts (a child that imports the guard) looks for the parent's stand-ins under that root, not
+        under its own temp folder (seen on GitHub's Windows runner: a child's guard read the parent's stand-in as this
+        machine's nvidia-smi). Planted on Windows rules on every system: a stand-in the parent made is let through;
+        a program outside the root, or in the guard's own BIN, is still refused, and so is a folder outside the root
+        put before the stand-ins on PATH."""
+        g = machine_guard
+        root = os.path.join(os.path.abspath(os.sep), "planted-suite-root")  # a path only: nothing is made there
+        parent = os.path.join(root, "dashboard-guard-parent", "temp", "tmp1")
+        child = os.path.join(root, "dashboard-guard-child", "temp")
+        own = g._own_root(True, root)
+        env = {"HOME": os.path.join(child, "home"), "PATH": g.BIN}
+        standin = os.path.join(parent, "nvidia-smi")
+        self.assertIsNone(g._child(standin, [standin, "-q"], env, own=own))  # the parent's stand-in, under the root
+        outside = os.path.join(os.path.abspath(os.sep), "elsewhere", "nvidia-smi")
+        self.assertEqual(g._child(outside, [outside], env, own=own), "ran nvidia-smi")  # outside the root
+        in_bin = os.path.join(g.BIN, "nvidia-smi")
+        self.assertEqual(g._child(in_bin, [in_bin], env, own=g._own_root(True, os.path.dirname(g._TMP))),
+                         "ran nvidia-smi")  # the guard's own BIN, under its root: still refused
+        old = os.path.join(child, "tmp")  # the child's own temp folder: the rule before, which refused the stand-in
+        self.assertEqual(g._child(standin, [standin], env, own=old), "ran nvidia-smi")
+        ahead = dict(env, PATH=os.pathsep.join([parent, g.BIN]))
+        self.assertIsNone(g._child(standin, [standin], ahead, own=own))  # a folder of the suite's before the stand-ins
+        far = dict(env, PATH=os.pathsep.join([os.path.dirname(outside), g.BIN]))
+        self.assertIn("before the stand-ins", g._child(standin, [standin], far, own=own))
+
     def test_G14_3_every_program_the_tool_starts_is_on_a_guard_list(self):
         """Every program the tool can start is named in the source, and the guard holds each one to FORBIDDEN (a
         loud stand-in in tests) or LEFT_OFF (with a reason). A process started from anywhere but helper() with an
