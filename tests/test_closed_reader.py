@@ -48,27 +48,6 @@ def closed_run(args, home, old=False):
     return p.returncode, p.stderr.decode("utf-8", "backslashreplace")
 
 
-def gone_before(fds):
-    """A stand-in, on Windows only, for a child started with a standard handle already closed: the child closes
-    each of fds as its first act and leaves its stream None, the state Python's own start leaves when it finds one
-    closed (`cmd >&-`). It is not the world a person makes, and no Windows proof of row D93 is claimed by it (the
-    maintainer's ruling of 2026-12-05). On Linux and a Mac the descriptors are closed before Python starts
-    (before_run)."""
-    return "".join("os.close(%d)\nsys.%s = None\n" % (fd, {1: "stdout", 2: "stderr"}[fd]) for fd in fds) if WINDOWS else ""
-
-
-def before_run(fds):
-    """On Linux and a Mac: the child's descriptors fds closed between fork and exec, as the shell's `>&-` does,
-    so Python itself starts with them closed."""
-    if WINDOWS:
-        return None
-
-    def close():
-        for fd in fds:
-            os.close(fd)
-    return close
-
-
 def held_by_the_guard(fds):
     """On Linux and a Mac, the guard's own imports (tempfile seeds random, which keeps /dev/urandom open) would take
     the lowest free descriptor, fd 1, before the tool starts; a run as a person starts it has no guard. So the closed
@@ -80,15 +59,49 @@ def held_by_the_guard(fds):
             "for _h in _held:\n    os.close(_h)\n")
 
 
+def no_stream_run(argv, home, fds):
+    """argv started with its standard streams fds (1, or 1 and 2) closed before it starts, as `cmd >&-` and
+    `cmd >&- 2>&-` leave them, so Python finds no stream there and sys.stdout (and sys.stderr) is None: (exit code,
+    stderr), stderr None where it was closed too. On Linux and a Mac the descriptors are closed between fork and
+    exec; on Windows the child is started with no handle at all in their place (STARTUPINFO with
+    STARTF_USESTDHANDLES, the closed stream's handle 0, the others inheritable, close_fds False). The road is the
+    sister skill Windstorm Pit Board's (its tests/test_g6_3_p206_closed_reader.py, Apache-2.0), taken on the
+    maintainer's word of 2026-12-05; the probe test holds that its child really starts with no stream there."""
+    tmp = tempfile.mkdtemp()
+    inp, err = os.path.join(tmp, "in"), os.path.join(tmp, "err")
+    open(inp, "wb").close()
+    with open(inp, "rb") as i, open(err, "wb") as e:
+        if WINDOWS:
+            import msvcrt
+            hin, herr = msvcrt.get_osfhandle(i.fileno()), msvcrt.get_osfhandle(e.fileno())
+            os.set_handle_inheritable(hin, True)
+            os.set_handle_inheritable(herr, True)
+            si = subprocess.STARTUPINFO()
+            si.dwFlags |= subprocess.STARTF_USESTDHANDLES
+            si.hStdInput, si.hStdOutput, si.hStdError = hin, 0, (0 if 2 in fds else herr)
+            p = subprocess.run(argv, env=env_of(home), startupinfo=si, close_fds=False, timeout=60)
+        else:
+            def shut():
+                for fd in fds:
+                    os.close(fd)
+            p = subprocess.run(argv, stdin=i, stderr=e, env=env_of(home), preexec_fn=shut, timeout=60)
+    if 2 in fds:
+        return p.returncode, None
+    with open(err, encoding="utf-8", errors="backslashreplace") as f:
+        return p.returncode, f.read()
+
+
 def closed_before_run(code, args, home, fds, extra=(), first=""):
-    """The command with its standard streams fds (1, or 1 and 2) closed before the run: (exit code, stderr), stderr
-    None where it was closed too. first: the child's own act before the tool's (a file it opens, on Unix)."""
+    """The command with its standard streams fds closed before the run (no_stream_run), under the floor tests' guard:
+    (exit code, stderr). first: the child's own act before the tool's (a file it opens, on Unix)."""
     hold, let_go = held_by_the_guard(fds)
-    p = subprocess.run([sys.executable, "-I", "-c", hold + code[0] + let_go + gone_before(fds) + first + code[1], TOOL]
-                       + list(extra) + args,
-                       stdin=subprocess.DEVNULL, stderr=None if 2 in fds else subprocess.PIPE,
-                       preexec_fn=before_run(fds), env=env_of(home), timeout=60)
-    return p.returncode, (None if 2 in fds else p.stderr.decode("utf-8", "backslashreplace"))
+    return no_stream_run([sys.executable, "-I", "-c", hold + code[0] + let_go + first + code[1], TOOL] + list(extra)
+                         + args, home, fds)
+
+
+# the probe: the child says, by its code, whether its streams were None at its start (1: stdout had one; 2: stderr)
+PROBE = ("import sys; out, err = sys.stdout is None, sys.stderr is None; "
+         "err or sys.stderr.write('stdout None at its start: %s\\n' % out); sys.exit((not out) + 2 * (not err))")
 
 
 def folder_of(home):
@@ -186,9 +199,18 @@ class ClosedReader(unittest.TestCase):
                 self.assertTrue(out.gone, (act, gone))
         self.assertFalse(d.reader_gone(OSError(errno.ENOSPC, "full")))
 
+    def test_G13_5_a_child_started_by_the_closed_before_road_finds_no_stream_there(self):
+        """The probe under the tests of a stream closed before the run: a Python child started by their own road
+        (no_stream_run; on Windows STARTUPINFO with no handle in its place) finds sys.stdout None at its start, and
+        with both closed sys.stderr None too, so those tests read a stream closed before the run and never a stream
+        the system gave anyway (the maintainer's word of 2026-12-05)."""
+        for fds in ((1,), (1, 2)):
+            code, err = no_stream_run([sys.executable, "-I", "-c", PROBE], tempfile.mkdtemp(), fds)
+            self.assertEqual((code, err if err is None else err.strip()),
+                             (0, None) if 2 in fds else (2, "stdout None at its start: True"), fds)
+
     def test_G13_5_every_kind_of_line_with_its_stream_closed_before_the_run_ends_with_its_code(self):
-        """Real on Linux and a Mac; on Windows a stand-in (the child closes its own fd and sets the stream None).
-        A stream closed before the run (`cmd >&-`, `cmd >&- 2>&-`; Python then starts with sys.stdout, and
+        """A stream closed before the run (`cmd >&-`, `cmd >&- 2>&-`; Python then starts with sys.stdout, and
         sys.stderr, None) is a reader already gone: the words are dropped and each kind of line ends with its own
         code; with stdout alone closed, stderr stays empty (no traceback); nothing is half-made (the maintainer's
         word of 2026-12-05). A stop, a line that needs the person, a success, the floor, the terminal panel line and
@@ -224,8 +246,7 @@ class ClosedReader(unittest.TestCase):
                         self.assertNotIn("key", json.loads(f.read()), fds)
 
     def test_G13_5_with_its_stream_closed_before_the_run_no_file_of_the_run_takes_the_streams_place(self):
-        """Real on Linux and a Mac; on Windows a stand-in (the child closes its own fd and sets the stream None).
-        With fd 1 closed before the run, the next file a run opens would take fd 1, and every word printed would
+        """With fd 1 closed before the run, the next file a run opens would take fd 1, and every word printed would
         go into it. The tool's first act gives fd 1 (and fd 2) a writer on os.devnull, before any other open: the
         page, which writes page.json in the run, ends with fd 1 still the null device and page.json not fd 1, its
         words only JSON (the maintainer's word of 2026-12-05). The child reads fd 1 after the run and ends 97 if it
