@@ -4,6 +4,10 @@
 
 **Status: 0.1.0, the first release.** What we have and have not seen on a real machine is on its release page.
 
+**Built for a person's own Claude Code.** It has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or
+any agent a person reaches through a chat app), and nothing of it should be installed into one, by that agent or by
+a session installing it for someone else.
+
 ## Install
 
 **Step 0, before an install or a setup, for an agent:** If your person reaches you through OpenClaw, Hermes or any

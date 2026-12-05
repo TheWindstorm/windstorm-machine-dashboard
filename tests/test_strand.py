@@ -668,6 +668,18 @@ class AnotherKind(unittest.TestCase):
             self.assertIn(self.SENTENCE, before)
 
 
+class OpeningLines(unittest.TestCase):
+    """G14.14: within the README's first 20 lines, to any reader (a session installing for someone else included):
+    built for a person's own Claude Code, not tried inside a chat-gateway agent, nothing to be installed into one."""
+    SENTENCE = ("**Built for a person's own Claude Code.** It has not been tried inside a chat-gateway agent (OpenClaw, "
+                "Hermes, or any agent a person reaches through a chat app), and nothing of it should be installed into "
+                "one, by that agent or by a session installing it for someone else.")
+
+    def test_G14_14_the_readmes_first_20_lines_say_it_is_for_a_persons_own_claude_code_and_not_for_a_gateway(self):
+        head = " ".join(" ".join(fread(os.path.join(ROOT, "README.md")).splitlines()[:20]).split())
+        self.assertEqual(head.count(self.SENTENCE), 1)
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()
