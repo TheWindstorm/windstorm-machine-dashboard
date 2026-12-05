@@ -1411,7 +1411,7 @@
     {
       "id": "D71",
       "seen": "2026-12-03: on a fresh Ubuntu 26.04 desktop where the only status line was another plugin's segment, with no command of the person's behind it, the person whose machine it is asked to see everything the machine measures below the prompt, as on their other machines; the dashboard showed only its one-line band above the prompt, and its full view waited behind a command nobody had typed.",
-      "promise": "Rows below the prompt: the mod draws the pane's rows at Claude Code's own StatusLine site, under whatever line already stands there, which is kept as the engine draws it, in the rows the engine leaves (five at most). No setting is read or written for it: nothing is offered, backed up or put back, and taking the plugin off takes the rows with it. No row there says nothing: the name row stands only where it carries the age words, the limits row only where the engine gave a window. The rows read the last snapshot only.",
+      "promise": "Rows below the prompt: the mod draws the pane's rows at Claude Code's own StatusLine site, under whatever line already stands there, which is kept as the engine draws it, in the rows the engine leaves (five at most). No setting is read or written for it: nothing is offered, backed up or put back, and taking the plugin off takes the rows with it. No row there says nothing. The rows at that site are the panels' own short lines (D90), five at most: the name and the age words fold into the Machine line, and the limits, where the engine gave a window, are the Fuel and money line, so no sixth row stands there. The rows read the last snapshot only.",
       "codon": "G10.18",
       "owner": "maintainer",
       "first_ship_in": "0.1.1",
@@ -1723,7 +1723,7 @@
     {
       "id": "D90",
       "seen": "2026-12-05: the owner's word 2026-12-05 on the terminal view: one short line per panel. In 0.1.0 the rows under the prompt are the compact size's, panel by panel, and a short pane ends before Agents and Fuel and money, which stand only on the page.",
-      "promise": "Under the prompt, each panel the snapshot holds gets one short line of its own (Machine, Heat, Burning now, Agents, Fuel and money; a later panel its own line when it comes), so a short pane shows every panel and no panel is cut away by the rows the screen leaves. Every row of a panel stays in the pane's longer sizes, on the page and in the terminal command's full size.",
+      "promise": "Under the prompt, each panel the snapshot holds gets one short line of its own (Machine, Heat, Burning now, Agents, Fuel and money; a later panel its own line when it comes), so a short pane shows every panel and no panel is cut away by the rows the screen leaves. Every row of a panel stays in the pane's longer sizes, on the page and in the terminal command's full size. The rows at Claude Code's StatusLine site (D71) are these lines, five at most: the name and the age words fold into the Machine line, and the limits, where the engine gave a window, are the Fuel and money line, so no sixth row stands there.",
       "codon": "G10.19",
       "owner": "maintainer",
       "first_ship_in": "0.1.1",
