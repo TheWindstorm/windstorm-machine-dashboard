@@ -1771,7 +1771,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-05: filed, its ship_in kept at 0.1.1; the README's opening lines tell a reader not to install the dashboard into a chat-gateway agent (D91), so no version waits on it. Before it is built, the types of the oldest Claude Code version are read: where isInteractive is absent there, no surface alone decides, and the test covers both shapes."
     }
   ],
   "declined": []
