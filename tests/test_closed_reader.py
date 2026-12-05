@@ -49,9 +49,11 @@ def closed_run(args, home, old=False):
 
 
 def gone_before(fds):
-    """The child's first act on Windows, where a child cannot be started here with a standard handle already
-    closed: it closes each of fds and leaves its stream None, the state Python's own start leaves when it finds
-    one closed (`cmd >&-`). On Linux and a Mac the descriptors are closed before Python starts (before_run)."""
+    """A stand-in, on Windows only, for a child started with a standard handle already closed: the child closes
+    each of fds as its first act and leaves its stream None, the state Python's own start leaves when it finds one
+    closed (`cmd >&-`). It is not the world a person makes, and no Windows proof of row D93 is claimed by it (the
+    maintainer's ruling of 2026-12-05). On Linux and a Mac the descriptors are closed before Python starts
+    (before_run)."""
     return "".join("os.close(%d)\nsys.%s = None\n" % (fd, {1: "stdout", 2: "stderr"}[fd]) for fd in fds) if WINDOWS else ""
 
 
@@ -185,7 +187,8 @@ class ClosedReader(unittest.TestCase):
         self.assertFalse(d.reader_gone(OSError(errno.ENOSPC, "full")))
 
     def test_G13_5_every_kind_of_line_with_its_stream_closed_before_the_run_ends_with_its_code(self):
-        """A stream closed before the run (`cmd >&-`, `cmd >&- 2>&-`; Python then starts with sys.stdout, and
+        """Real on Linux and a Mac; on Windows a stand-in (the child closes its own fd and sets the stream None).
+        A stream closed before the run (`cmd >&-`, `cmd >&- 2>&-`; Python then starts with sys.stdout, and
         sys.stderr, None) is a reader already gone: the words are dropped and each kind of line ends with its own
         code; with stdout alone closed, stderr stays empty (no traceback); nothing is half-made (the maintainer's
         word of 2026-12-05). A stop, a line that needs the person, a success, the floor, the terminal panel line and
@@ -221,7 +224,8 @@ class ClosedReader(unittest.TestCase):
                         self.assertNotIn("key", json.loads(f.read()), fds)
 
     def test_G13_5_with_its_stream_closed_before_the_run_no_file_of_the_run_takes_the_streams_place(self):
-        """With fd 1 closed before the run, the next file a run opens would take fd 1, and every word printed would
+        """Real on Linux and a Mac; on Windows a stand-in (the child closes its own fd and sets the stream None).
+        With fd 1 closed before the run, the next file a run opens would take fd 1, and every word printed would
         go into it. The tool's first act gives fd 1 (and fd 2) a writer on os.devnull, before any other open: the
         page, which writes page.json in the run, ends with fd 1 still the null device and page.json not fd 1, its
         words only JSON (the maintainer's word of 2026-12-05). The child reads fd 1 after the run and ends 97 if it
