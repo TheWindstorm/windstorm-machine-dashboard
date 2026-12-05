@@ -62,8 +62,7 @@ def alone(tests_dir=HERE, out=sys.stdout):
                                                     limit, env=dict(os.environ, DASHBOARD_FINISH=finish),
                                                     cwd=tests_dir, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                                                     text=True, encoding="utf-8", errors="backslashreplace")
-            # a run that ends early may leave its last line open: closed here, so every line of ours starts a line
-            out.write(run_all.shown(printed if printed.endswith("\n") or not printed else printed + "\n", out))
+            out.write(run_all.shown(run_all.closed(printed), out))  # a run that ends early may leave it open
             why = why_not(code, None if ended else run_all.finish_of(finish), ended, limit)
             bad += why is not None
             lines.append(f"alone: {name} {node}: " + ("PASSED" if why is None else f"NOT PASSED ({why})"))

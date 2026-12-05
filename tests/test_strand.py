@@ -743,6 +743,28 @@ class Strand(unittest.TestCase):
                 with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, sorted(files))
 
+    def test_G14_4_a_file_that_ends_with_its_last_line_open_leaves_every_line_after_it_whole(self):
+        """A file whose run ends mid-line (its last line printed with no newline, then os._exit(0)) leaves that line
+        open: run_all closes it, so the next file's "=== " line, and the NOT GREEN line, each start a line of their
+        own, and a log read by name never runs two lines together."""
+        import io
+        import run_all
+        clean = ("import sys, unittest\nsys.path.insert(0, %r)\nimport finish\n\n"
+                 "class T(unittest.TestCase):\n    def test_fine(self):\n        self.assertTrue(True)\n\n"
+                 "if __name__ == '__main__':\n    finish.main()\n") % TESTS
+        open_end = clean.replace("self.assertTrue(True)", "sys.stdout.write('left open'); sys.stdout.flush()\n"
+                                 "        import os; os._exit(0)")
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in (("test_a.py", open_end), ("test_b.py", clean)):
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            said = io.StringIO()
+            self.assertEqual(run_all.run_all(d, out=said), 1)
+        lines = said.getvalue().splitlines()
+        self.assertIn("=== test_b.py", lines)
+        self.assertIn("NOT GREEN: test_a.py: exit 0 and no finish line: the run ended before its last test", lines)
+        self.assertTrue(any(x.endswith("left open") for x in lines), lines)
+
     def test_G14_4_a_test_file_that_does_not_finish_in_its_time_is_ended_with_its_tree_and_the_run_goes_on(self):
         """A test file that hangs, with a child of its own beating into a file, is stopped at the file's time limit:
         run_all ends its whole tree (a process group on Unix, a job on Windows), says so, is not green, and runs the

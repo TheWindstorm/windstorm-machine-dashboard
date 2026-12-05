@@ -150,7 +150,7 @@ def run_all(tests_dir=HERE, out=sys.stdout):
                                             cwd=tests_dir, stdout=subprocess.PIPE,
                                             stderr=subprocess.STDOUT, text=True, encoding="utf-8",
                                             errors="backslashreplace")
-            out.write(shown(printed, out))
+            out.write(shown(closed(printed), out))
             if ended:
                 bad.append(f"{n}: did not finish in {limit} s; {ended}")
                 continue
@@ -179,6 +179,13 @@ def run_all(tests_dir=HERE, out=sys.stdout):
         return 1
     print(last_line(len(files) - len(whole), len(skips), whole), file=out)
     return 0
+
+
+def closed(text):
+    """A file's output with its last line closed: a run that ends early may leave it open, and the next line of ours
+    (the next file's "=== ", a NOT GREEN line) must start a line of its own, so a log read by name never runs two
+    lines together."""
+    return text + "\n" if text and not text.endswith("\n") else text
 
 
 def shown(text, out):
