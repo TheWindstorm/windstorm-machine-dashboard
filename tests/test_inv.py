@@ -102,12 +102,13 @@ class Invariants(unittest.TestCase):
         writers = {fn for fn, c in calls(self.py)
                    if (c in WRITES and c != "os.open") or (c == "os.open" and fn != "read_text")}
         # every one of these writes only under the skill's own state folder; a new writer is read before it joins.
-        # G13.5 (the maintainer's word of 2026-12-05): two open os.devnull and nothing else, so a run whose reader has
-        # stopped sends what is left nowhere: to_nowhere, and the floor's check at the file's top (no function: None)
+        # G13.5 (the maintainer's words of 2026-12-05): two open os.devnull and nothing else, so a run whose reader has
+        # stopped sends what is left nowhere: to_nowhere, and the file's top (no function: None), where the first act
+        # gives a stream closed before the run a writer on os.devnull and the floor's check sends its words nowhere
         self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall",
                                    "to_nowhere", None})
-        for fn in ("to_nowhere", None):  # each writes one thing: os.devnull, opened, and nothing else
-            self.assertEqual(writes_in(self.py, fn), ["os.open(os.devnull, os.O_WRONLY)"], fn)
+        self.assertEqual(writes_in(self.py, "to_nowhere"), ["os.open(os.devnull, os.O_WRONLY)"])
+        self.assertEqual(writes_in(self.py, None), ["os.open(os.devnull, os.O_WRONLY)"] * 2)  # each: os.devnull only
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
         for bad in (r"\bkill\b", r"\bsignal\s*\(", r"\brenice\b", r"\$\.process\.(?!run\b)\w+"):
             self.assertIsNone(re.search(bad, code, re.I), bad)
@@ -115,10 +116,11 @@ class Invariants(unittest.TestCase):
             self.assertNotIn(bad, self.page.lower(), bad)  # no line or button of the page acts on the machine
 
     def test_INV1_a_write_at_the_files_top_level_beside_the_floors_is_seen(self):
-        """None in INV1's writers stands for the file's top level, where the floor's check opens os.devnull: any other
-        write there (here a planted os.remove) is seen by the same check and refused, never let through by None."""
+        """None in INV1's writers stands for the file's top level, where the first act and the floor's check each open
+        os.devnull: any other write there (here a planted os.remove) is seen by the same check and refused, never let
+        through by None."""
         planted = self.py + "\nos.remove('planted')\n"
-        self.assertEqual(writes_in(planted, None), ["os.open(os.devnull, os.O_WRONLY)", "os.remove('planted')"])
+        self.assertEqual(writes_in(planted, None), ["os.open(os.devnull, os.O_WRONLY)"] * 2 + ["os.remove('planted')"])
 
     def test_INV4_no_read_names_a_browsers_profile(self):
         for bad in ("mozilla", "firefox", "google-chrome", "chromium", "places.sqlite", "cookies", "local state",

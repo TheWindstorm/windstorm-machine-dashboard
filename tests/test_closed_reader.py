@@ -48,6 +48,47 @@ def closed_run(args, home, old=False):
     return p.returncode, p.stderr.decode("utf-8", "backslashreplace")
 
 
+def gone_before(fds):
+    """The child's first act on Windows, where a child cannot be started here with a standard handle already
+    closed: it closes each of fds and leaves its stream None, the state Python's own start leaves when it finds
+    one closed (`cmd >&-`). On Linux and a Mac the descriptors are closed before Python starts (before_run)."""
+    return "".join("os.close(%d)\nsys.%s = None\n" % (fd, {1: "stdout", 2: "stderr"}[fd]) for fd in fds) if WINDOWS else ""
+
+
+def before_run(fds):
+    """On Linux and a Mac: the child's descriptors fds closed between fork and exec, as the shell's `>&-` does,
+    so Python itself starts with them closed."""
+    if WINDOWS:
+        return None
+
+    def close():
+        for fd in fds:
+            os.close(fd)
+    return close
+
+
+def held_by_the_guard(fds):
+    """On Linux and a Mac, the guard's own imports (tempfile seeds random, which keeps /dev/urandom open) would take
+    the lowest free descriptor, fd 1, before the tool starts; a run as a person starts it has no guard. So the closed
+    descriptors are held while the guard is set up and let go before the tool runs: the tool finds them free, as
+    Python's own start leaves them."""
+    if WINDOWS:
+        return "", ""
+    return ("import os\n_held = [os.open(os.devnull, os.O_RDONLY) for _ in range(%d)]\n" % len(fds),
+            "for _h in _held:\n    os.close(_h)\n")
+
+
+def closed_before_run(code, args, home, fds, extra=(), first=""):
+    """The command with its standard streams fds (1, or 1 and 2) closed before the run: (exit code, stderr), stderr
+    None where it was closed too. first: the child's own act before the tool's (a file it opens, on Unix)."""
+    hold, let_go = held_by_the_guard(fds)
+    p = subprocess.run([sys.executable, "-I", "-c", hold + code[0] + let_go + gone_before(fds) + first + code[1], TOOL]
+                       + list(extra) + args,
+                       stdin=subprocess.DEVNULL, stderr=None if 2 in fds else subprocess.PIPE,
+                       preexec_fn=before_run(fds), env=env_of(home), timeout=60)
+    return p.returncode, (None if 2 in fds else p.stderr.decode("utf-8", "backslashreplace"))
+
+
 def folder_of(home):
     """The state folder the command uses under this home (Linux's place; the suite's Mac runs are mac_real.py)."""
     return os.path.join(home, "data", d.NAME)
@@ -142,6 +183,72 @@ class ClosedReader(unittest.TestCase):
                                  len("words\n") if act == "write" else None)
                 self.assertTrue(out.gone, (act, gone))
         self.assertFalse(d.reader_gone(OSError(errno.ENOSPC, "full")))
+
+    def test_G13_5_every_kind_of_line_with_its_stream_closed_before_the_run_ends_with_its_code(self):
+        """A stream closed before the run (`cmd >&-`, `cmd >&- 2>&-`; Python then starts with sys.stdout, and
+        sys.stderr, None) is a reader already gone: the words are dropped and each kind of line ends with its own
+        code; with stdout alone closed, stderr stays empty (no traceback); nothing is half-made (the maintainer's
+        word of 2026-12-05). A stop, a line that needs the person, a success, the floor, the terminal panel line and
+        the page's link, each with fd 1 closed and with fd 1 and 2 closed."""
+        main = (GUARD, RUN)
+        page = (GUARD, "sys.path.insert(0, os.path.dirname(sys.argv[1]))\nimport dashboard as d\n"
+                       "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN)\n"
+                       "sys.exit(d.main(['dashboard.py', 'page']))\n")
+        win = d.WINDOWS_EXIT if WINDOWS else None
+        cases = (("stop", main, ["no-such-command"], None, win or 2),
+                 ("stop, a wrong width", main, ["show", "--width", "x"], None, win or 2),
+                 ("needs the person", main, ["collect"], {"version": "9.9.9"}, win or d.NEWER_EXIT),
+                 ("success", main, ["--version"], None, 0),
+                 ("floor", (GUARD, OLD + RUN), ["collect"], None, 7),
+                 ("terminal panel line", main, ["show", "--line"], {}, win or 0),
+                 ("page's link", page, [], None, win or 0))
+        for name, code, args, planted, want in cases:
+            for fds in ((1,), (1, 2)):
+                home = tempfile.mkdtemp()
+                before = None
+                if planted is not None:
+                    with open(os.path.join(plant(home, **planted), "snapshot.json"), encoding="utf-8") as f:
+                        before = f.read()
+                got = closed_before_run(code, args, home, fds)
+                self.assertEqual(got, (want, None if 2 in fds else ""), (name, fds))
+                if name == "floor":
+                    self.assertEqual(os.listdir(home), [], (name, fds))
+                if before is not None:
+                    with open(os.path.join(folder_of(home), "snapshot.json"), encoding="utf-8") as f:
+                        self.assertEqual(f.read(), before, (name, fds))
+                if name == "page's link" and not WINDOWS:
+                    with open(os.path.join(folder_of(home), "page.json"), encoding="utf-8") as f:
+                        self.assertNotIn("key", json.loads(f.read()), fds)
+
+    def test_G13_5_with_its_stream_closed_before_the_run_no_file_of_the_run_takes_the_streams_place(self):
+        """With fd 1 closed before the run, the next file a run opens would take fd 1, and every word printed would
+        go into it. The tool's first act gives fd 1 (and fd 2) a writer on os.devnull, before any other open: the
+        page, which writes page.json in the run, ends with fd 1 still the null device and page.json not fd 1, its
+        words only JSON (the maintainer's word of 2026-12-05). The child reads fd 1 after the run and ends 97 if it
+        is page.json, 98 if it is not the null device, 99 if it is closed. On Linux and a Mac a third run: a file the
+        child itself opened before the tool's first act already holds fd 1; it is left in its place, never written
+        over and never written to (96 if fd 1 is not that file after the run, or the file is not empty)."""
+        check = (GUARD, "sys.path.insert(0, os.path.dirname(sys.argv[1]))\nimport dashboard as d\n"
+                        "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN)\n"
+                        "code = d.main(['dashboard.py', 'page'])\n"
+                        "try:\n    st = os.fstat(1)\nexcept OSError:\n    sys.exit(99)\n"
+                        "pj = os.path.join(sys.argv[2], 'page.json')\n"
+                        "if os.path.exists(pj) and os.path.samestat(st, os.stat(pj)):\n    sys.exit(97)\n"
+                        "if len(sys.argv) > 3:\n"
+                        "    if not os.path.samestat(st, os.stat(sys.argv[3])) or os.path.getsize(sys.argv[3]):\n"
+                        "        sys.exit(96)\n"
+                        "elif os.name != 'nt' and not os.path.samestat(st, os.stat(os.devnull)):\n    sys.exit(98)\n"
+                        "sys.exit(code)\n")
+        runs = [(fds, False) for fds in ((1,), (1, 2))] + ([] if WINDOWS else [((1,), True)])
+        for fds, held_before in runs:
+            home = tempfile.mkdtemp()
+            extra = [folder_of(home)] + ([os.path.join(home, "held-before")] if held_before else [])
+            first = "_mine = os.open(sys.argv[3], os.O_WRONLY | os.O_CREAT, 0o600)\n" if held_before else ""
+            got = closed_before_run(check, [], home, fds, extra=extra, first=first)
+            self.assertEqual(got, (d.WINDOWS_EXIT if WINDOWS else 0, None if 2 in fds else ""), (fds, held_before))
+            if not WINDOWS:
+                with open(os.path.join(folder_of(home), "page.json"), encoding="utf-8") as f:
+                    self.assertNotIn("key", json.loads(f.read()), (fds, held_before))
 
     @marks.unix_only("a full disk is planted by /dev/full, which only Unix has",
                      "a full disk planted by /dev/full",

@@ -16,6 +16,22 @@ import time
 # G13.1: the floor is Python's, and its check is every command's first act. Below it the tool says the version found
 # and what it runs on, makes nothing and ends. The whole file is kept readable by Python 3.6's grammar, so an older
 # Python reaches these words and not a SyntaxError (tests/test_floor.py).
+# G13.5, before it and before any other open: a standard stream closed before the run (`>&-`; Python then starts with
+# it None) is a reader already gone. Its descriptor gets a writer on os.devnull, so no file the run opens later (the
+# lock, the snapshot, the log) can take its place, and its words are dropped while the line keeps its code.
+if None in (sys.stdout, sys.stderr) or (__name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9)):
+    for _fd, _name in ((1, "stdout"), (2, "stderr")):
+        if getattr(sys, _name) is None:
+            _nul = os.open(os.devnull, os.O_WRONLY)
+            if _nul != _fd:
+                try:  # a descriptor some earlier open already holds there is left as it is, never written over
+                    os.fstat(_fd)
+                except OSError:
+                    os.dup2(_nul, _fd)
+                    os.close(_nul)
+                    _nul = _fd
+            setattr(sys, _name, os.fdopen(_nul, "w", encoding="utf-8"))
+            getattr(sys, _name).closed_before_the_run = True
 if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
     try:
         sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
@@ -4694,10 +4710,11 @@ def to_nowhere(stream):
 class Out:
     """G13.5: the person's output, for a reader that may stop reading. A write that fails because the reader has
     stopped (reader_gone) is let go, and every write after it too: the run goes on and ends with its own code. Any
-    other failure of a write is raised as before."""
+    other failure of a write is raised as before. A stream closed before the run (the file's first act gave it a
+    writer on os.devnull) is a reader already gone from the start."""
 
     def __init__(self, stream):
-        self.stream, self.gone = stream, False
+        self.stream, self.gone = stream, bool(getattr(stream, "closed_before_the_run", False))
 
     def write(self, text):
         if not self.gone:

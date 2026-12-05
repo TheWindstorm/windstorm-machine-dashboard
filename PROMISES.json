@@ -1636,8 +1636,8 @@
     },
     {
       "id": "D93",
-      "seen": "2026-12-05 (a FALSE, read by the family's rule on a reader that has stopped, after a sister skill saw it): every line of the tool printed into a reader that had already stopped (`| head -c 0`) ended with exit 120, where the line promises 0, 2, 6 or 7, with \"Exception ignored ... BrokenPipeError\" on stderr; the page's link raised a traceback from inside its serving block (the page stopped and its key was cleared, so nothing was left half-made). Nothing caught a failed write. Its tests: show --line ran through the command from a stand-in (a planted fresh snapshot, so the collector read nothing), and the page through main() in a process of its own with its table of connections stood in; the command itself, on a booked guest, is owed before 0.1.0's tag.",
-      "promise": "Every command's exit is the one its words promise also when whatever reads its output has stopped reading: the words go nowhere, nothing is printed in their place but one line on stderr at most, and no traceback; on Windows too, where the write fails with another error.",
+      "seen": "2026-12-05 (a FALSE, read by the family's rule on a reader that has stopped, after a sister skill saw it): every line of the tool printed into a reader that had already stopped (`| head -c 0`) ended with exit 120, where the line promises 0, 2, 6 or 7, with \"Exception ignored ... BrokenPipeError\" on stderr; the page's link raised a traceback from inside its serving block (the page stopped and its key was cleared, so nothing was left half-made). Nothing caught a failed write. Its tests: show --line ran through the command from a stand-in (a planted fresh snapshot, so the collector read nothing), and the page through main() in a process of its own with its table of connections stood in; the command itself, on a booked guest, is owed before 0.1.0's tag. Seen again the same day (the family's rule on a stream closed before the run): with stdout closed before the run (`>&-`, so Python starts with sys.stdout None) every kind of line, the page's link included, ended with exit 1 and an AttributeError traceback on stderr, and with stdout and stderr closed with exit 1; the floor made nothing and page.json carried no key. Its tests close the descriptors before Python starts on Linux and a Mac; on Windows, where a child cannot be started here with a handle closed, the child closes them as its first act and leaves the streams None, the state Python's own start leaves.",
+      "promise": "Every command's exit is the one its words promise also when whatever reads its output has stopped reading, or was closed before the run: the words go nowhere, nothing is printed in their place but one line on stderr at most, and no traceback; no file the run opens takes a closed stream's place; on Windows too, where the write fails with another error.",
       "codon": "G13.5",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1649,7 +1649,9 @@
         "test_G13_5_a_line_that_needs_the_person_into_a_closed_reader_ends_with_its_code",
         "test_G13_5_the_floor_line_into_a_closed_reader_ends_7_and_makes_nothing",
         "test_G13_5_the_pages_link_into_a_closed_reader_stops_the_page_and_clears_its_key",
-        "test_G13_5_a_write_that_fails_for_another_cause_is_raised_never_swallowed"
+        "test_G13_5_a_write_that_fails_for_another_cause_is_raised_never_swallowed",
+        "test_G13_5_every_kind_of_line_with_its_stream_closed_before_the_run_ends_with_its_code",
+        "test_G13_5_with_its_stream_closed_before_the_run_no_file_of_the_run_takes_the_streams_place"
       ],
       "proven": "",
       "issue": null,
@@ -1657,7 +1659,7 @@
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the commands show --line and page, each run as a person runs it into a reader that has stopped, on a booked guest: each ends with its own code, nothing on stderr, and the page stopped with its key cleared"
+      "proof_owed": "the commands show --line and page, each run as a person runs it into a reader that has stopped, and with its output closed before the run (`>&-`, and `>&- 2>&-`), on a booked guest: each ends with its own code, nothing on stderr, and the page stopped with its key cleared"
     }
   ],
   "declined": []

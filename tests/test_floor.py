@@ -114,7 +114,8 @@ class Floor(unittest.TestCase):
                 for dec in n.decorator_list:
                     self.assertIsInstance(dec, (ast.Name, ast.Attribute, ast.Call), ast.dump(dec)[:80])
         self.assertIsNone(re.search(r"^\s*with \(\s*$", src, re.M))
-        # the check is the file's first act: the first statement after the imports of sys
+        # the check is the file's first act: the first statement after the imports (its block opens with G13.5's
+        # writer for a stream closed before the run, which the floor's own words need too)
         body = [n for n in tree.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
         first_if = next(i for i, n in enumerate(body) if isinstance(n, ast.If))
         self.assertTrue(all(isinstance(n, (ast.Import, ast.ImportFrom)) for n in body[:first_if]), "only imports before it")
