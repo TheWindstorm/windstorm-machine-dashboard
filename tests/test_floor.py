@@ -19,7 +19,8 @@ TOOL = os.path.join(ROOT, "scripts", "dashboard.py")
 # The child's own guard, first: the machine guard's hook is in this process only, so a child that got past the check
 # (a red run, before the check was built) would read this machine. Here any open or listing of the machine's own
 # folders, and any program start, ends the child at once with REACHED and the path. The tool's own tree and the run's
-# own temp folder are not the machine's, even where they sit under /var (a release run's temp folder is under /var/tmp).
+# own temp folder are not the machine's, even where they sit under /var (a release run's temp folder is under /var/tmp);
+# nor is os.devnull, where a run whose reader has stopped sends what is left (G13.5).
 GUARD = ("import os, runpy, sys, tempfile\n"
          "_own = tuple(p + os.sep for p in (os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[1]))),\n"
          "                                  os.path.abspath(tempfile.gettempdir())))\n"
@@ -27,7 +28,7 @@ GUARD = ("import os, runpy, sys, tempfile\n"
          "    if ev in ('subprocess.Popen', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.system') or (\n"
          "            ev in ('open', 'os.listdir', 'os.scandir') and a and isinstance(a[0], str)\n"
          "            and a[0].startswith(('/proc', '/sys', '/dev', '/run', '/etc', '/var'))\n"
-         "            and not a[0].startswith(_own)):\n"
+         "            and not a[0].startswith(_own) and a[0] != os.devnull):\n"
          "        raise SystemExit('REACHED ' + ev + ' ' + str(a[0] if a else ''))\n"
          "sys.addaudithook(_h)\n")
 # the tool run as __main__ by a Python that says it is 3.8.10: the check reads sys.version_info, so this stands for one
@@ -113,7 +114,8 @@ class Floor(unittest.TestCase):
                 for dec in n.decorator_list:
                     self.assertIsInstance(dec, (ast.Name, ast.Attribute, ast.Call), ast.dump(dec)[:80])
         self.assertIsNone(re.search(r"^\s*with \(\s*$", src, re.M))
-        # the check is the file's first act: the first statement after the imports of sys
+        # the check is the file's first act: the first statement after the imports (its block opens with G13.5's
+        # writer for a stream closed before the run, which the floor's own words need too)
         body = [n for n in tree.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
         first_if = next(i for i, n in enumerate(body) if isinstance(n, ast.If))
         self.assertTrue(all(isinstance(n, (ast.Import, ast.ImportFrom)) for n in body[:first_if]), "only imports before it")
