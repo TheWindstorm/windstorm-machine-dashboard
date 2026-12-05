@@ -50,7 +50,7 @@ class Collector(unittest.TestCase):
         rows = s["panels"]["machine"]
         self.assertIn("uptime", rows)
         for name, row in rows.items():
-            self.assertIn(row["answer"], (d.VALUE, d.NOT_PRESENT, d.UNREADABLE), name)
+            self.assertIn(row["answer"], d.KINDS, name)
             self.assertIsInstance(row["at"], (int, float), name)
         self.assertEqual(rows["uptime"]["value"], 50.0)
         self.assertEqual(rows["power"]["answer"], d.NOT_PRESENT)  # a planted root with nothing: not drawn, not empty
@@ -60,11 +60,11 @@ class Collector(unittest.TestCase):
                               "Windows' Python does not have")
     def test_G2_3_the_collector_keeps_counters_across_runs_for_a_window_of_three_seconds(self):
         d.collect(self.root, self.folder, path="", now=T0)
-        self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.UNREADABLE)
+        self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.NEXT_READ)  # D94: one reading
         self.put("/proc/stat", "cpu  150 0 150 750 100 0 0 0\ncpu0 150 0 150 750 100 0 0 0\n")
         d.collect(self.root, self.folder, path="", now=T0 + 1, force=True)  # too close: no rate, and the first readings stay
         busy = self.snap()["panels"]["machine"]["cpu_busy"]
-        self.assertEqual(busy["answer"], d.UNREADABLE)
+        self.assertEqual(busy["answer"], d.NEXT_READ)
         self.assertIn("1.0 s apart", busy["why"])
         self.put("/proc/stat", "cpu  200 0 200 800 100 0 0 0\ncpu0 200 0 200 800 100 0 0 0\n")
         d.collect(self.root, self.folder, path="", now=T0 + 4, force=True)
@@ -72,7 +72,7 @@ class Collector(unittest.TestCase):
         self.assertEqual((busy["answer"], busy["value"]["total"], busy["window_s"]), (d.VALUE, 66.7, 4.0))
         self.put("/proc/stat", "cpu  300 0 300 900 100 0 0 0\ncpu0 300 0 300 900 100 0 0 0\n")
         d.collect(self.root, self.folder, path="", now=T0 + 4 + d.MAX_WINDOW + 1, force=True)  # the kept readings are too old
-        self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.UNREADABLE)
+        self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.NEXT_READ)
         self.put("/proc/stat", "cpu  400 0 400 1000 100 0 0 0\ncpu0 400 0 400 1000 100 0 0 0\n")
         d.collect(self.root, self.folder, path="", now=T0 + 4 + d.MAX_WINDOW + 5, force=True)  # a new window from that run
         self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.VALUE)
