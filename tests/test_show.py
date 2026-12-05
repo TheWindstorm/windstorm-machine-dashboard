@@ -8,6 +8,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -119,21 +120,24 @@ class Show(unittest.TestCase):
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
             self.assertEqual((code, lines), (1, ["no snapshot yet (the collector said: busy)"]))
             os.makedirs(folder, exist_ok=True)
-            with open(os.path.join(folder, "snapshot.json"), "w") as f:
+            with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(dict(planted(), format=99), f)
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
             self.assertEqual((code, lines), (1, [f"the snapshot is in format 99; this tool reads format {d.FORMAT}"]))
-            with open(os.path.join(folder, "snapshot.json"), "w") as f:
+            with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(planted(), f)
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0 + 1, size="line", width=80)
             self.assertEqual((code, len(lines)), (0, 1))
         finally:
             d.collect = real
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G8_1_show_runs_the_collector_on_the_root_it_is_handed(self):
         root = tempfile.mkdtemp()
         os.makedirs(os.path.join(root, "proc"))
-        with open(os.path.join(root, "proc/uptime"), "w") as f:
+        with open(os.path.join(root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("7200.0 1.0\n")
         code, lines = d.show(root, os.path.join(tempfile.mkdtemp(), "state"), now=T0, path="")
         self.assertEqual(code, 0)
@@ -176,8 +180,7 @@ class Show(unittest.TestCase):
 
     def test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out(self):
         snap = planted(machine__memory=row(None, "could not be read", "/proc/meminfo: permission refused"),
-                       machine__cpu_busy=dict(row(None, "could not be read",
-                                                  "CPU busy needs two readings at least 3 s apart"), window_s=None))
+                       machine__cpu_busy=dict(row(None, "could not be read", "/proc/stat: no cpu line"), window_s=None))
         compact, full = "\n".join(draw(snap, width=200)), "\n".join(draw(snap, "full", 160))
         self.assertRegex(compact, r"Memory +could not be read")
         self.assertIn("CPU busy could not be read", compact)
@@ -241,7 +244,8 @@ class Show(unittest.TestCase):
         with open(planted_snap, "w", encoding="utf-8") as f:
             json.dump(snap, f)
         out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
-                              planted_snap], capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                              planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
+                              stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)
         texts = json.loads(out.stdout)["texts"]
         for word in ("sdb", "usb0", "eth1", "up · 2500 Mb/s", "read 1.0 KiB/s · write 2.0 KiB/s",
@@ -358,12 +362,12 @@ def page_texts(snap):
         html = f.read()
     folder = tempfile.mkdtemp()
     script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
-    with open(script, "w") as f:
+    with open(script, "w", encoding="utf-8") as f:
         f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
-    with open(path, "w") as f:
+    with open(path, "w", encoding="utf-8") as f:
         json.dump(d.served_snapshot(snap), f)
     r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
-                       capture_output=True, text=True, timeout=30, stdin=subprocess.DEVNULL)
+                       capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)["texts"]
 

@@ -35,7 +35,10 @@ honoured: it is taken out of the environment and fails the run with a line that 
 import atexit
 import contextlib
 import os
-import pwd
+try:
+    import pwd
+except ImportError:  # Windows: no account table; the person's home is their profile folder (the maintainer's ruling of 2026-12-03)
+    pwd = None
 import shutil
 import site
 import sys
@@ -71,7 +74,8 @@ LEFT_OFF = {
     **{n: _ON_PURPOSE for n in ("bash", "env", "python3", "git", "node")},
 }
 ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir)
+REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir if pwd is not None
+                             else os.environ.get("USERPROFILE") or os.path.expanduser("~"))
 _ASKED_OFF = os.environ.pop("DASHBOARD_GUARD_OFF", None) == "1"
 
 
@@ -90,13 +94,32 @@ class MachineReached(RuntimeError):
     pass
 
 
-_TMP = tempfile.mkdtemp(prefix="dashboard-guard-")
+if os.name == "nt":
+    # Windows keeps TEMP inside the person's profile, so a folder made there sits inside the real home: the suite's own
+    # folder goes under DASHBOARD_TEST_ROOT (a sitting's) or RUNNER_TEMP (a hosted runner's), outside the profile, and
+    # TEMP, TMP and tempfile's own folder point inside it. Without such a folder the guard says so and the file runs
+    # nothing.
+    def _within(p, top):
+        p, top = os.path.normcase(os.path.realpath(p)), os.path.normcase(top)
+        return p == top or p.startswith(top + os.sep)
+    _BASE = os.environ.get("DASHBOARD_TEST_ROOT") or os.environ.get("RUNNER_TEMP") or ""  # as tests/run_all.py
+    if not _BASE or _within(_BASE, REAL_HOME):
+        sys.exit("machine_guard: on Windows the suite's own folder must be outside the real home, and TEMP is inside it "
+                 "here; set DASHBOARD_TEST_ROOT to a folder outside the profile")
+    _TMP = tempfile.mkdtemp(prefix="dashboard-guard-", dir=_BASE)
+    _TEMP = os.path.join(_TMP, "temp")
+    os.makedirs(_TEMP)
+    for _k in ("TEMP", "TMP", "TMPDIR"):
+        os.environ[_k] = _TEMP
+    tempfile.tempdir = _TEMP
+else:
+    _TMP = tempfile.mkdtemp(prefix="dashboard-guard-")
 atexit.register(shutil.rmtree, _TMP, True)
 BIN = os.path.join(_TMP, "bin")
 LOG = os.path.join(_TMP, "reached.log")
 os.makedirs(BIN)
 for _name in FORBIDDEN:
-    with open(os.path.join(BIN, _name), "w") as _f:
+    with open(os.path.join(BIN, _name), "w", encoding="utf-8") as _f:
         _f.write("#!/bin/sh\n"
                  f"printf '%s: ran %s %s (a child)\\n' \"${{DASHBOARD_GUARD_TEST:-outside a test}}\" \"{_name}\" \"$*\""
                  f" >> '{LOG}'\n"
@@ -108,12 +131,17 @@ os.environ["PATH"] = BIN + os.pathsep + os.environ.get("PATH", os.defpath)
 HOME = os.path.join(_TMP, "home")
 os.makedirs(HOME)
 os.environ["HOME"] = HOME
+if os.name == "nt":  # Windows finds the home and the program-data folders by these names, not by HOME (the maintainer's ruling of 2026-12-03)
+    os.environ["USERPROFILE"] = HOME
+    for _k, _sub in (("APPDATA", os.path.join("AppData", "Roaming")), ("LOCALAPPDATA", os.path.join("AppData", "Local"))):
+        os.environ[_k] = os.path.join(HOME, _sub)
+        os.makedirs(os.environ[_k])
 for _k, _sub in (("XDG_CONFIG_HOME", ".config"), ("XDG_DATA_HOME", ".local/share"),
                  ("XDG_CACHE_HOME", ".cache"), ("XDG_STATE_HOME", ".local/state")):
     os.environ[_k] = os.path.join(HOME, _sub)
     os.makedirs(os.environ[_k])
 os.environ["GIT_CONFIG_GLOBAL"] = os.path.join(HOME, ".gitconfig")
-open(os.environ["GIT_CONFIG_GLOBAL"], "w").close()
+open(os.environ["GIT_CONFIG_GLOBAL"], "w", encoding="utf-8").close()
 os.environ["GIT_CONFIG_NOSYSTEM"] = "1"
 for _k in ("GH_TOKEN", "GITHUB_TOKEN", "GH_ENTERPRISE_TOKEN", "GH_CONFIG_DIR", "XDG_RUNTIME_DIR",
            "DBUS_SESSION_BUS_ADDRESS", "TMUX", "TMUX_PANE"):
@@ -288,7 +316,7 @@ def expect():
 def seen() -> list:
     """Everything counted so far: this process's hook, then the stand-ins' lines from every child."""
     try:
-        with open(LOG) as f:
+        with open(LOG, encoding="utf-8") as f:
             children = f.read().splitlines()
     except FileNotFoundError:
         children = []

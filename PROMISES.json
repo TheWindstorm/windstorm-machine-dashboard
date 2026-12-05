@@ -24,7 +24,8 @@
         "test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line",
         "test_G10_5_every_write_of_the_mod_is_under_the_state_folder",
         "test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing",
-        "test_INV1_no_code_ends_signals_or_renices_a_process_and_every_write_is_in_the_state_folders_writers"
+        "test_INV1_no_code_ends_signals_or_renices_a_process_and_every_write_is_in_the_state_folders_writers",
+        "test_INV1_a_write_at_the_files_top_level_beside_the_floors_is_seen"
       ],
       "proven": "",
       "issue": null,
@@ -759,7 +760,7 @@
     {
       "id": "D43",
       "seen": "2026-11-28: a second account that had come by the page's key was answered, seen once on a stock Linux machine with a stand-in for the browser. 2026-11-28: the start's check took the first connection in the new listener's queue, whatever it was, as its own, so a connection ahead of it could stop the start or pass it (the maintainer's read of fea1556); a table passes the 1 MiB read cap at about 7,000 connections (the maintainer's count, about 150 bytes a row).",
-      "promise": "On Linux, the page answers only a connection whose other end belongs to the person's own account, read from the system's table of connections; another account's connection gets nothing, with the key or without it. On a Mac that other people also log in to, the page is not promised to be for the person only; the page's program and the README say so, and the terminal view shows the same.",
+      "promise": "On Linux, the page answers only a connection whose other end belongs to the person's own account, read from the system's table of connections; another account's connection gets nothing, with the key or without it; this computer's administrators can still act as the person and see it. On a Mac that other people also log in to, the page is not promised to be for the person only; the page's program and the README say so, and the terminal view shows the same.",
       "codon": "G9.5",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1009,12 +1010,12 @@
         "test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them",
         "test_G9_7_the_pages_script_draws_panels_4_and_5_as_text"
       ],
-      "proven": "",
+      "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: the page in a browser (chromium from the guest's own store) beside a full-size show of the same snapshot; 17 items of Agents, Fuel and Cost compared, 16 found whole and 1 with a duration within the snapshot's age plus 5 s, none missing.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock guest in a browser, with the two panels drawn beside a full-size show of the same snapshot",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -1096,12 +1097,12 @@
         "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off",
         "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder"
       ],
-      "proven": "",
+      "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: a session open across the tool's own uninstall (the skill's own line); its band row went, with no blank row and no engine line; the state folder was there at 0 of 30 reads over 300 s, and at 0 of 12 over 120 s after a /clear.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "on the release walk at the release head (0.1.0's tag waits for it): a session open across the tool's own uninstall; the folder stays gone for several minutes and through a /clear; that session's row goes, with no blank row and no engine line. An earlier sitting is an early look, never this proof.",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -1132,12 +1133,12 @@
         "test_G13_3_beside_a_newer_versions_files_with_nothing_fresh_it_names_that_version",
         "test_G13_3_every_stop_ends_on_its_one_next_step_its_command_last_on_the_line"
       ],
-      "proven": "",
+      "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: the tool's uninstall took its 12 files and its state folder (exit 0); the plugin's own line took the plugin off; the uninstall once more said nothing of the dashboard is here and took nothing (exit 0); the folder gone and a neighbour folder's sum unchanged.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "seen on a stock guest: the tool's uninstall, then the plugin's line, then the uninstall once more saying nothing of the dashboard is here; the folder gone and its neighbours untouched",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -1158,13 +1159,13 @@
         "test_G10_17_the_skills_mac_line_starts_no_program",
         "test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3"
       ],
-      "proven": "",
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), Claude Code 2.1.336 from its maker's installer, never signed in, at bc8c889, the release head then, 2026-12-04: a missing folder, a closed folder, a link that leads nowhere and a relative entry on the PATH passed over; Apple's python3 started where the tools read said they are there (this Mac had both Xcode and the command line tools; Apple's python3 ran Xcode's 3.9.6); Homebrew's python3 started by its full path where it came first; with no python3 on the PATH nothing started and the band drew the waiting-for-Python words with their question; the skill's Mac line said ok under bash and under zsh. The same was seen at 973edd1 (log sha256 03e4a69458b73240). The tools-not-there answer was seen only on GitHub's hosted macOS images on 2026-11-29 (steered: the tools moved aside). The sitting's log: sha256 b64233029a7cbd2c.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the Mac proving sitting: every answer of the engine's file calls the fence relies on, seen on a Mac (the types' claim until then), and the band's held words drawn there"
+      "proof_owed": ""
     },
     {
       "id": "D58",
@@ -1248,13 +1249,13 @@
         "test_G4_8_a_form_macmon_does_not_give_by_its_page_is_could_not_be_read",
         "test_G4_8_an_intel_mac_draws_nothing_of_macmon"
       ],
-      "proven": "",
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), at 973edd1, the release head then, 2026-12-04, macmon v0.12.1 installed for the sitting from its release, its digest checked: one JSON line of 3090 bytes, exit 0, in 1.55 s; the CPU average drawn (62 C); macmon gave no GPU average there (its value null) and the panel said it could not be read. A Mac whose macmon gives both averages has not been seen. The sitting's log: sha256 f0c00c0afd59d586.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the real macmon at v0.12.1 seen on an Apple silicon Mac: its line's shape, its exit and its time, and the two temperatures drawn"
+      "proof_owed": ""
     },
     {
       "id": "D62",
@@ -1433,6 +1434,255 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D73",
+      "seen": "2026-12-03 (read in the code, then run with this machine's Python told it is Windows; not yet run on Windows itself): on Windows outside WSL, collect, show and page each made the state folder under the person's home and then ended in Python's own error words, because they reach a call Windows' Python does not have (the person's user number); nothing said that this version does not read a Windows machine, and the floor's own words named Linux and macOS only. What the band and the pane show on Windows, and what the mod's start of python3 does on a Windows with no Python, were not seen. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code 2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran collect, show and page, and each made the state folder under the person's home and then stopped with Python's own error words (os has no getuid); with this row built, every command but --version printed the four lines and ended with exit 8, nothing made, and the band and the pane showed the not-on-Windows words.",
+      "promise": "On Windows outside WSL, every command's first act after the Python floor says, in the tool's own words, that this version does not read a Windows machine yet, says what does work there and that reading Windows comes in v0.2.0, and ends, making nothing (no folder, no file, no process). --version still answers. Inside Claude Code the band and the pane say the same line and start nothing more. Under WSL the tool is on Linux, and the README says so as its own world. The README says, feature by feature, what works on Windows.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_on_windows_every_command_says_so_in_our_words_and_makes_nothing",
+        "test_G13_4_on_windows_the_version_still_answers",
+        "test_G13_4_the_readme_says_what_works_on_windows_feature_by_feature",
+        "test_G13_4_only_windows_is_windows_wsl_is_linux_and_the_platform_is_read_once",
+        "test_G13_4_on_windows_the_look_reads_writes_and_starts_nothing_and_draws_the_one_line",
+        "test_G13_4_the_question_the_band_names_is_the_one_the_skills_text_answers",
+        "test_G13_4_the_words_are_whole_or_a_shorter_whole_form",
+        "test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words"
+      ],
+      "proven": "Windows 11, a test account on a laptop of ours with a Python we installed (3.14.2), not a stock Windows; commit f3f6f0d, 2026-12-03, Claude Code 2.1.336: every command but --version printed the four lines and ended with exit 8, nothing made, --version answered, and the band and the pane showed the not-on-Windows words (the words then named a later version; this head names v0.2.0). Beside it, GitHub's stock windows-2025 runner, run 47231281120 at commit d1441f2: every command held the words, exit 8, nothing made, and --version answered.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D74",
+      "seen": "2026-12-03 (read in the repository, not seen misread): the repository had no .gitattributes, so Git for Windows' default checkout, and GitHub's Windows runners, may write every text file with CRLF line ends; then the skill's text and the tool's files a person runs on Windows are not the bytes that were tested. No session was seen misreading such a file.",
+      "promise": "Every text file of the skill keeps LF line ends in every checkout, Windows' included; only files Windows' own shell must read with CRLF (.cmd, .bat) are named as exceptions, and binary kinds are named as binary.",
+      "codon": "G14.13",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_13_every_text_file_keeps_lf_line_ends_by_the_repositorys_own_attributes"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D75",
+      "seen": "2026-12-03 (read in the code, and each source asked once on a Windows 11 laptop's test account without admin, counts only): every source a panel needs answered (CPU, memory, drives, uptime, battery, processes and their times, listening sockets, the per-core, heat, GPU, drive and network counters, the scheduled tasks); one process of 242 could not be timed. The tool reads none of them yet: on Windows every command stops at its first act.",
+      "promise": "On native Windows the dashboard reads every panel it reads on Linux, from Windows' own sources, by the standard library alone: the terminal view, the band and pane, and the page. A part a machine does not have says so in its own words; a value that could not be read says so, never zero. Other accounts' processes are counted by their program's name only, never with their command lines or paths.",
+      "codon": "G15.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D76",
+      "seen": "2026-12-03 (read in the code, and in a hosted Windows test run): the state folder's place, its owner check by the person's user number and its lock are POSIX calls Windows' Python does not have.",
+      "promise": "On Windows the state folder is under the person's local application data; whose it is reads as theirs, not theirs, or could not be read, by the account that holds the folder; one collector at a time holds it without a POSIX lock.",
+      "codon": "G15.2",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D77",
+      "seen": "2026-12-03 (read in the code, and in a hosted Windows run whose Python wrote a pipe in the code page): the tool prints a middle dot and a times sign and sets no encoding for what it prints, so on Windows a program reading its output gets other bytes, and a name outside the code page ends the print.",
+      "promise": "On Windows the tool writes what it prints as UTF-8, whatever the code page, and a name outside the code page comes through whole.",
+      "codon": "G15.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D78",
+      "seen": "2026-12-03 (read in the code): the page sets a handler for the end signal, a call that has no place on a path that runs on Windows.",
+      "promise": "On Windows no part of the dashboard sets or sends a signal, and nothing it does sends a console event.",
+      "codon": "G15.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D79",
+      "seen": "2026-12-03 (on a Windows 11 laptop's test account): the first python3 and python.exe in the Store's alias folder are the Store's stand-in, which says Python was not found and ends with exit 9009; a real Python came first on the PATH as python. The mod would start python3 by name.",
+      "promise": "On Windows the mod starts a real Python found on the PATH, telling the Store's stand-in from a Python installed from the Store without opening the Store; with no usable Python the band says it is waiting for Python and names its question.",
+      "codon": "G15.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D80",
+      "seen": "2026-12-03 (read in the skill's text and on a Windows 11 laptop): python3 there is the Store's stand-in, and the shell a stock Windows opens refuses && and ||.",
+      "promise": "Every command the README, the skill's text or the tool hands a person on Windows names python (or py -3 where the launcher is), one command to a line with no && or || and no VAR=value prefix, and says what to do when only the Store's stand-in answers.",
+      "codon": "G15.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D81",
+      "seen": "2026-12-03 (read): the rows below the prompt were seen on Linux and macOS desktops only.",
+      "promise": "On Windows the rows below the prompt are drawn as on Linux, seen in Windows Terminal before this version says so.",
+      "codon": "G15.7",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D82",
+      "seen": "2026-12-03 (read): the README says Windows is not read yet, feature by feature.",
+      "promise": "The README says, feature by feature, what works on native Windows and how it was seen, and says WSL is Linux.",
+      "codon": "G15.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D84",
+      "seen": "2026-12-04, on a test account on a Mac of ours (Apple silicon M4, macOS 27) with both Xcode and the command line tools: the link file /var/db/xcode_select_link absent, xcode-select -p naming Xcode's folder, DEVELOPER_DIR unset, and Apple's python3 ran Xcode's 3.9.6 (the reads' log: sha256 f2bf665161cfeae3; the proving sitting's log: sha256 03e4a69458b73240). Apple's own pages say xcode-select sets the system default and DEVELOPER_DIR overrides it, and name a default search with no order. So on a Mac with Xcode alone the two reads of the fence before this row would both say no, and the band would wait for Python where python3 works: a FALSE by reading, not seen (the maintainer's ruling of 2026-12-04). Limits, not seen: an Xcode whose first-launch step or licence is not done may make python3 answer with words, and the skill's text then has the agent stop and give the person those words.",
+      "promise": "On a Mac where Xcode is the selected developer folder, with no link file and no command line tools, the dashboard starts Apple's own python3 and the skill's Mac line says ok: Xcode's own python3 is the third place of the tools read, beside the link file and the command line tools' python3, read as a file and starting nothing. Not read: a folder named by DEVELOPER_DIR, and an Xcode under another name or place.",
+      "codon": "G10.17",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_17_xcodes_own_python3_is_a_third_tools_read",
+        "test_G10_17_the_skills_mac_line_starts_no_program",
+        "test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3"
+      ],
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), Claude Code 2.1.336 from its maker's installer, never signed in, at bc8c889, the release head then, 2026-12-04: the sitting's own read of the three places found the command line tools' python3 there, the link file absent and Xcode's own python3 there; Apple's python3 was started and ran Xcode's 3.9.6, and the skill's Mac line said ok under bash and under zsh. With the command line tools there too, the start does not show which place said yes; a Mac with Xcode alone was not seen. The sitting's log: sha256 b64233029a7cbd2c.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": ""
+    },
+    {
+      "id": "D91",
+      "seen": "2026-12-05 (the family's rule on gateways, part (f)): a Claude Code session installing for someone else put released plugins of the family into a chat-gateway agent's account, after reading each README's first 60 lines, and met no word for that case; the README's step for an agent speaks only to the agent inside a gateway.",
+      "promise": "Within the README's first 20 lines, to any reader, a session installing for someone else included: the dashboard is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or any agent a person reaches through a chat app), and nothing of it should be installed into one. Once what it does there has been seen, the sentence says what was seen instead.",
+      "codon": "G14.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_14_the_readmes_first_20_lines_say_it_is_for_a_persons_own_claude_code_and_not_for_a_gateway"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D93",
+      "seen": "2026-12-05 (a FALSE, read by the family's rule on a reader that has stopped, after a sister skill saw it): every line of the tool printed into a reader that had already stopped (`| head -c 0`) ended with exit 120, where the line promises 0, 2, 6 or 7, with \"Exception ignored ... BrokenPipeError\" on stderr; the page's link raised a traceback from inside its serving block (the page stopped and its key was cleared, so nothing was left half-made). Nothing caught a failed write. Its tests: show --line ran through the command from a stand-in (a planted fresh snapshot, so the collector read nothing), and the page through main() in a process of its own with its table of connections stood in; the command itself, on a booked guest, is owed before 0.1.0's tag. Seen again the same day (the family's rule on a stream closed before the run): with stdout closed before the run (`>&-`, so Python starts with sys.stdout None) every kind of line, the page's link included, ended with exit 1 and an AttributeError traceback on stderr, and with stdout and stderr closed with exit 1; the floor made nothing and page.json carried no key. Its tests close the descriptors before Python starts on Linux and a Mac, and on Windows start the child with no handle in their place (STARTUPINFO, the sister skill Windstorm Pit Board's road); a probe holds that the child really finds sys.stdout None there (the maintainer's word of 2026-12-05).",
+      "promise": "Every command's exit is the one its words promise also when whatever reads its output has stopped reading, or was closed before the run: the words go nowhere, nothing is printed in their place but one line on stderr at most, and no traceback; no file the run opens takes a closed stream's place; on Windows too, where the write fails with another error.",
+      "codon": "G13.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_5_a_success_line_into_a_closed_reader_ends_0",
+        "test_G13_5_the_terminal_panel_line_into_a_closed_reader_ends_0",
+        "test_G13_5_a_stop_line_into_a_closed_reader_ends_with_its_code",
+        "test_G13_5_a_line_that_needs_the_person_into_a_closed_reader_ends_with_its_code",
+        "test_G13_5_the_floor_line_into_a_closed_reader_ends_7_and_makes_nothing",
+        "test_G13_5_the_pages_link_into_a_closed_reader_stops_the_page_and_clears_its_key",
+        "test_G13_5_a_write_that_fails_for_another_cause_is_raised_never_swallowed",
+        "test_G13_5_every_kind_of_line_with_its_stream_closed_before_the_run_ends_with_its_code",
+        "test_G13_5_with_its_stream_closed_before_the_run_no_file_of_the_run_takes_the_streams_place",
+        "test_G13_5_a_child_started_by_the_closed_before_road_finds_no_stream_there"
+      ],
+      "proven": "Seen on a booked stock Ubuntu 24.04.5 guest (Python 3.12.3), not a person's machine, at aaf501a, 2026-12-05: show --line and page through the command into a reader that had stopped (| head -c 0) and with the output closed before the run (>&-, >&- 2>&-), each exit 0 with nothing on stderr, the page stopped with page.json's key cleared and no page process left; on GitHub's hosted windows-2025 runner, run 47569180576, job 145827810076, its ten tests passed by name with the probe that the child started with no stdout handle.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": ""
+    },
+    {
+      "id": "D94",
+      "seen": "2026-12-05 (a FALSE, read while answering why CPU busy said it could not be read): on a first run, a second run under 3 s after the first, a run whose kept readings were too old, and a run after a restart (counters that went back), CPU busy answered \"could not be read\" in the snapshot and in every size, though every file answered; the drive rates, the network rates (a Mac's too) and throttling took the same answer and were not drawn at all. \"Could not be read\" is a read that failed (G1.1); one reading is not a failure, the next read has the value.",
+      "promise": "What needs two readings (CPU busy, the drive and network rates, throttling) and has one so far answers \"at the next read\", in the snapshot, in the line, the compact and the full size and on the page, with its reason, never a zero and never \"could not be read\"; for any decision the tool makes it counts as not known, so nothing is shown, cleared or acted on as if a value were there; a read of the counters that failed still says \"could not be read\" with its reason.",
+      "codon": "G3.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_4_a_first_reading_is_at_the_next_read_in_the_snapshot_and_in_every_size",
+        "test_G3_4_the_macs_network_rates_take_the_same_answer",
+        "test_G1_1_a_read_of_the_counters_that_failed_still_could_not_be_read_with_its_why",
+        "test_G1_1_at_the_next_read_counts_as_not_known_and_nothing_is_shown_as_if_a_value_were_there"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read"
     }
   ],
   "declined": []

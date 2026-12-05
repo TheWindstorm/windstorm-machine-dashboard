@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -67,7 +68,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text, mode=None):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
         if mode is not None:
             os.chmod(full, mode)
@@ -81,7 +82,7 @@ class Planted(unittest.TestCase):
 
     def asked(self, folder):
         try:
-            with open(os.path.join(folder, "asked.log")) as f:
+            with open(os.path.join(folder, "asked.log"), encoding="utf-8") as f:
                 return [json.loads(x) for x in f.read().splitlines()]
         except OSError:
             return []
@@ -107,6 +108,9 @@ class Planted(unittest.TestCase):
 
 
 class Census(Planted):
+    @marks.not_on_windows_yet("D75",
+                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
+                              "own way")
     def test_G6_1_the_census_is_called_one_way_with_a_time_limit(self):
         folder = self.copy()
         a = self.read()
@@ -126,14 +130,14 @@ class Census(Planted):
         folder = self.copy()
         good = self.read()
         self.assertEqual(good.value["census_at"], T0)
-        open(os.path.join(folder, "fail"), "w").close()
+        open(os.path.join(folder, "fail"), "w", encoding="utf-8").close()
         a = self.read(now=T0 + 120)
         self.assertEqual(a.value["answered_by"], "Windstorm Tardigrade 0.1.10.3")
         self.assertEqual(a.value["census_at"], T0)  # the last good answer, with its time
         self.assertIn("exit 3", a.value["census_why"])
         self.assertEqual([s["name"] for s in a.value["sessions"]], ["alpha", "beta"])
         os.remove(os.path.join(folder, "fail"))
-        open(os.path.join(folder, "slow"), "w").close()
+        open(os.path.join(folder, "slow"), "w", encoding="utf-8").close()
         d.CENSUS_TIMEOUT_S, kept = 1.0, d.CENSUS_TIMEOUT_S
         self.addCleanup(setattr, d, "CENSUS_TIMEOUT_S", kept)
         a = self.read(now=T0 + 240)
@@ -162,7 +166,7 @@ class Census(Planted):
         self.assertEqual(a.value["down"], [{"name": "gamma", "folder": "/home/me/work/gamma"}])
         self.assertEqual(a.value["counts"], {"running": 2, "with_window": 1, "hidden": 1, "down": 1, "waiting": 1,
                                              "other_accounts": 3})
-        with open(os.path.join(self.state, "agents.json")) as f:
+        with open(os.path.join(self.state, "agents.json"), encoding="utf-8") as f:
             self.assertNotIn(MARK, f.read())  # nor in what is kept between runs
 
     def test_G6_3_an_unknown_census_shape_falls_to_the_own_read_and_says_so(self):
@@ -232,6 +236,9 @@ class OwnRead(Planted):
         self.assertFalse([p for p in OPENED if p.endswith(("/cmdline", "/environ"))], OPENED)
         self.assertFalse([p for p in OPENED if ".credentials" in p], OPENED)
 
+    @marks.not_on_windows_yet("D75",
+                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
+                              "own way")
     def test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened(self):
         self.proc(20, "claude", ME)
         self.session_file(20)

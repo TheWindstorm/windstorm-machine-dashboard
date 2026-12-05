@@ -12,13 +12,15 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TOOL = os.path.join(ROOT, "scripts", "dashboard.py")
 # The child's own guard, first: the machine guard's hook is in this process only, so a child that got past the check
 # (a red run, before the check was built) would read this machine. Here any open or listing of the machine's own
 # folders, and any program start, ends the child at once with REACHED and the path. The tool's own tree and the run's
-# own temp folder are not the machine's, even where they sit under /var (a release run's temp folder is under /var/tmp).
+# own temp folder are not the machine's, even where they sit under /var (a release run's temp folder is under /var/tmp);
+# nor is os.devnull, where a run whose reader has stopped sends what is left (G13.5).
 GUARD = ("import os, runpy, sys, tempfile\n"
          "_own = tuple(p + os.sep for p in (os.path.dirname(os.path.dirname(os.path.abspath(sys.argv[1]))),\n"
          "                                  os.path.abspath(tempfile.gettempdir())))\n"
@@ -26,7 +28,7 @@ GUARD = ("import os, runpy, sys, tempfile\n"
          "    if ev in ('subprocess.Popen', 'os.exec', 'os.posix_spawn', 'os.spawn', 'os.system') or (\n"
          "            ev in ('open', 'os.listdir', 'os.scandir') and a and isinstance(a[0], str)\n"
          "            and a[0].startswith(('/proc', '/sys', '/dev', '/run', '/etc', '/var'))\n"
-         "            and not a[0].startswith(_own)):\n"
+         "            and not a[0].startswith(_own) and a[0] != os.devnull):\n"
          "        raise SystemExit('REACHED ' + ev + ' ' + str(a[0] if a else ''))\n"
          "sys.addaudithook(_h)\n")
 # the tool run as __main__ by a Python that says it is 3.8.10: the check reads sys.version_info, so this stands for one
@@ -38,7 +40,8 @@ def run(args, home, python=sys.executable, old=True, tool=TOOL):
     env = dict(os.environ, HOME=home, XDG_STATE_HOME=os.path.join(home, "state"), XDG_DATA_HOME=os.path.join(home, "data"),
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
     line = [python, "-I", "-c", GUARD + (OLD if old else "") + RUN, tool] + args
-    return subprocess.run(line, capture_output=True, text=True, env=env, timeout=60, stdin=subprocess.DEVNULL)
+    return subprocess.run(line, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
+                          stdin=subprocess.DEVNULL)
 
 
 def made(home):
@@ -53,7 +56,7 @@ class Floor(unittest.TestCase):
             out = run(args, home)
             self.assertEqual(out.returncode, 7, (args, out.stdout, out.stderr))
             said = out.stdout
-            self.assertIn("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.", said, args)
+            self.assertIn("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).", said, args)
             self.assertIn("The Python running it is 3.8.10 (" + sys.executable + ").", said, args)
             self.assertIn("Nothing was made or changed.", said, args)
             self.assertEqual(said.strip().splitlines()[-1], "Next: nothing to do now; the dashboard stays off here until "
@@ -68,6 +71,7 @@ class Floor(unittest.TestCase):
         self.assertEqual((out.returncode, out.stdout.split()[0]), (0, "windstorm-machine-dashboard"))
         self.assertNotIn("Python 3.9 or newer", out.stdout)
 
+    @marks.unix_only("this test makes its copy under /var/tmp, a Unix place", "/var")
     def test_G13_1_the_floor_words_hold_for_a_copy_whose_folder_is_under_var(self):
         # A release run keeps its temp folder under /var/tmp: the child's guard stops the machine's own folders, never
         # the tool's own tree or the run's own temp folder, wherever they are.
@@ -110,7 +114,8 @@ class Floor(unittest.TestCase):
                 for dec in n.decorator_list:
                     self.assertIsInstance(dec, (ast.Name, ast.Attribute, ast.Call), ast.dump(dec)[:80])
         self.assertIsNone(re.search(r"^\s*with \(\s*$", src, re.M))
-        # the check is the file's first act: the first statement after the imports of sys
+        # the check is the file's first act: the first statement after the imports (its block opens with G13.5's
+        # writer for a stream closed before the run, which the floor's own words need too)
         body = [n for n in tree.body if not (isinstance(n, ast.Expr) and isinstance(n.value, ast.Constant))]
         first_if = next(i for i, n in enumerate(body) if isinstance(n, ast.If))
         self.assertTrue(all(isinstance(n, (ast.Import, ast.ImportFrom)) for n in body[:first_if]), "only imports before it")

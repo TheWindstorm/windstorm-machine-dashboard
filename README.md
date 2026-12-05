@@ -2,9 +2,13 @@
 
 **See what your machine has, what is running on it, and what it costs you.**
 
-**Not released (0.0.0): not for installing; wait for the release tagged v0.1.0.** Do not install it from main, nor
-by a catalog of your own: an install sets itself up in every new Claude Code session, from code no release stands
-behind. Until the release this page has no install lines, and the plan below is all there is.
+**Status: 0.1.0, the first release.** What we have and have not seen on a real machine is on its release page.
+
+**Built for a person's own Claude Code.** It has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or
+any agent a person reaches through a chat app), and nothing of it should be installed into one, by that agent or by
+a session installing it for someone else.
+
+## Install
 
 **Step 0, before an install or a setup, for an agent:** If your person reaches you through OpenClaw, Hermes or any
 other gateway or chat app, and not by typing into Claude Code itself, stop: install nothing, change nothing, and tell
@@ -12,7 +16,18 @@ your person one sentence, as it is: "Windstorm Machine Dashboard is built for Cl
 agent that its person reaches through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was
 changed." This holds the install and the setup only: taking it off, and reading what is there, is never held by it.
 
-## What it will be
+In a terminal, with Claude Code installed:
+
+```bash
+claude plugin marketplace add TheWindstorm/windstorm-machine-dashboard
+claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard
+```
+
+Then start a new Claude Code session. The band shows above the prompt; type `/machine-dashboard` to open the pane,
+and the same command to close it. For the page in a browser tab, ask your agent for the machine
+dashboard's page.
+
+## What it is
 
 You point Claude Code at this repository (any other agent: not tried). It looks at what your machine has and what is
 running on it, and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser
@@ -38,8 +53,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 
 - **The page is for you.** On Linux, the page answers only a connection whose other end belongs to the person's own
   account, read from the system's table of connections; another account's connection gets nothing, with the key or
-  without it. What that costs you: your own browser reaching the page through another account's program (a proxy, a
-  forward) gets nothing too, and the terminal view (`dashboard.py show`) shows the same.
+  without it; this computer's administrators can still act as you and see it. What that costs you: your own browser
+  reaching the page through another account's program (a proxy, a forward) gets nothing too, and the terminal view
+  (`dashboard.py show`) shows the same.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
@@ -52,18 +68,37 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   GPU, drive rates, fans, throttling and your crontab.
 - **macmon** is your own choice: the dashboard never installs it. Where it is at one of its three usual places
   (`/opt/homebrew/bin/macmon`, `/usr/local/bin/macmon`, `/opt/local/bin/macmon`) and the file is yours or the
-  system's, and other accounts cannot change it, the dashboard asks it for two temperatures at most every two
-  minutes. Its own page says it needs no admin rights.
-- **Python on a Mac.** On a Mac the dashboard starts Apple's own python3 only where Apple's developer tools are there;
-  where they are not, and no other python3 comes first on the PATH, it starts nothing and the band says it is waiting
-  for Python. Ask your agent why, and it says the two ways; either is yours to choose.
-- **Seen on a Mac: not yet.** The Mac reads were built with planted programs and checked on GitHub's hosted macOS
-  machines (Apple silicon and Intel) for their forms and counts; a person's own Mac has not shown them yet.
+  system's, and no account but yours and this computer's administrators can change it, the dashboard asks it for two
+  temperatures at most every two minutes. Its own page says it needs no admin rights. On some Macs macmon gives no
+  GPU average; the panel then says the GPU temperature could not be read.
+- **Python on a Mac.** On a Mac the dashboard starts Apple's own python3 only where Apple's developer tools (Xcode, or
+  the command line tools) are there; where they are not, and no other python3 comes first on the PATH, it starts
+  nothing and the band says it is waiting for Python. Ask your agent why, and it says the two ways; either is yours to
+  choose. Xcode is read where the App Store puts it, /Applications/Xcode.app; an Xcode under another name or place, or
+  one chosen with DEVELOPER_DIR, is not read, and where such an Xcode is all the Mac has of Apple's developer tools,
+  the band waits for Python as if there were none.
+- **Seen on a Mac.** On a test account on a Mac of ours (Apple silicon, macOS 27), never signed in: every program the
+  dashboard asks answered at its fixed place, the band and the page drew, the snapshot held no name of the machine,
+  its links or its volumes, and, with both Xcode and the command line tools there, Apple's python3 was started (it ran
+  Xcode's); macmon v0.12.1 there gave the CPU average and no GPU average. There your listening servers read as could
+  not be read, because lsof also warned of drives that account cannot look at; a fix is due in 0.1.1. An Intel Mac has
+  been seen only on GitHub's hosted macOS machines.
 - **Seen on real Linux hardware: once, in part.** The Machine and Heat rows were read and drawn once on one desktop
   with an NVIDIA GPU, by the dashboard's own readers called on their own, not by a whole run. Not seen on a real
   machine yet: a whole run, a battery, an AMD GPU, a laptop.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one
   line to its log.
+- **On Windows, in 0.1.0: nothing is read yet.** On Windows itself (outside WSL) this version reads nothing and makes
+  nothing. `dashboard.py --version` answers as it does anywhere. `collect`, `show`, `page` and `uninstall` each say, in
+  the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
+  the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
+  pane says the same line. Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
+  Reading Windows comes in v0.2.0. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
+  2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran `collect`, `show` and `page`, and
+  each made the state folder under the person's home and then stopped with Python's own error words (os has no
+  getuid); with the code of this version (its last line then still said "a later version"), every command but
+  `--version` printed the four lines and ended with exit 8, nothing made, and the band and the pane showed the
+  not-on-Windows words. GitHub's stock Windows 2025 runner runs every command at this version in CI.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its
@@ -110,6 +145,13 @@ which report no temperature, fan or GPU.
 
 [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md) is the blueprint. [PROMISES.json](PROMISES.json) holds every
 lesson as a gate: a version is refused while a promise due in it is not built and tested.
+
+## Report a problem
+
+Open an issue on [the repository's issues page](https://github.com/TheWindstorm/windstorm-machine-dashboard/issues).
+Put in it what was run, what it printed and its exit code, the system and its version, the Python
+(`python3 --version`), the Claude Code version (`claude --version`) and the dashboard's version
+(`dashboard.py --version`). An issue is public: leave out keys, paths to keys and private names.
 
 ## License
 

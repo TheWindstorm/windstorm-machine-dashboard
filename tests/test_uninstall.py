@@ -12,6 +12,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+marks.whole_file(marks.not_on_windows_yet("D76",
+                                          "the uninstall holds the state folder's lock with fcntl, which Windows' "
+                                          "Python does not have"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -41,13 +45,13 @@ class Uninstall(unittest.TestCase):
         os.mkdir(self.folder, 0o700)
         self.beside = os.path.join(self.parent, "another-programs-folder")  # a neighbour in the folder above
         os.mkdir(self.beside)
-        with open(os.path.join(self.beside, "keep.txt"), "w") as f:
+        with open(os.path.join(self.beside, "keep.txt"), "w", encoding="utf-8") as f:
             f.write("not ours")
 
     def put(self, name, text="{}"):
         path = os.path.join(self.folder, name)
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(text)
         return path
 
@@ -90,7 +94,7 @@ class Uninstall(unittest.TestCase):
         self.assertEqual(code, 0, lines)
         self.assertEqual(sorted(listing(self.folder)), ["my-notes.txt", "snapshot.json.d", "usage-ids-2",
                                                         "usage-ids-2/not-a-hex-name", "views.json"])
-        with open(target) as f:
+        with open(target, encoding="utf-8") as f:
             self.assertEqual(f.read(), "not ours")
         self.assertIn("Kept, as not the dashboard's own: my-notes.txt, snapshot.json.d, usage-ids-2/not-a-hex-name, "
                       "views.json; the folder stays for them.", lines)
@@ -153,14 +157,14 @@ class Uninstall(unittest.TestCase):
             p = os.path.join(self.folder, n)
             (os.unlink if os.path.isfile(p) else __import__("shutil").rmtree)(p)
         os.rmdir(self.folder)
-        with open(self.folder, "w") as f:
+        with open(self.folder, "w", encoding="utf-8") as f:
             f.write("the person's")
         code, lines = self.run_it()
         self.assertEqual(code, d.REFUSED_EXIT, lines)
         self.assertEqual(lines, [f"refused: the state folder {self.folder}, or a folder above it, is there and is no folder "
                                  "(NotADirectoryError); nothing was taken away, and what is at that place is left as it "
                                  "is.", self.no_folder_next()])
-        with open(self.folder) as f:
+        with open(self.folder, encoding="utf-8") as f:
             self.assertEqual(f.read(), "the person's")
 
     def test_G13_3_every_stop_ends_on_its_one_next_step_its_command_last_on_the_line(self):
@@ -184,7 +188,7 @@ class Uninstall(unittest.TestCase):
             worlds["could not be read"] = self.run_it()
         os.chmod(self.parent, 0o700)
         fresh(); __import__("shutil").rmtree(self.folder)
-        with open(self.folder, "w") as f:
+        with open(self.folder, "w", encoding="utf-8") as f:
             f.write("x")
         worlds["no folder"] = self.run_it()
         os.unlink(self.folder)

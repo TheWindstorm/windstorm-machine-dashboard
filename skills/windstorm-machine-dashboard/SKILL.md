@@ -1,16 +1,23 @@
 ---
 name: windstorm-machine-dashboard
-description: 'Not released (0.0.0): not for installing; wait for the release tagged v0.1.0. Help for the Windstorm Machine Dashboard''s band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", or when the person asks to take the machine dashboard off.'
+description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", when the band says "not on Windows yet", or when the person asks to take the machine dashboard off.
 ---
 
 # Windstorm Machine Dashboard
+
+## On Windows, first
+
+On Windows itself (not WSL), run no python3 line of this text, and never hand on the Store's words:
+answer as under "What does the machine dashboard do on Windows?" below. On Windows the first python3 is often the
+Microsoft Store's own stand-in, whose words send a person to the Store for Python; this version does not read Windows,
+so nothing there is to be started or added for it.
 
 ## On a Mac, before any python3 line here
 
 On a Mac, before the first `python3` line of this text in a session, run this one line, as it is. It is made of the
 shell's own `case`, `command -v` and file tests, so it starts no program, and it prints `ok` on a system that is not a
 Mac:
-`case "${OSTYPE:-darwin}" in darwin*) p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ]; then echo no-tools; else echo ok; fi;; *) echo ok;; esac`
+`case "${OSTYPE:-darwin}" in darwin*) p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ] && [ ! -e /Applications/Xcode.app/Contents/Developer/usr/bin/python3 ]; then echo no-tools; else echo ok; fi;; *) echo ok;; esac`
 If it says `ok`, go on. If it says `none` or `no-tools`, run no `python3` line: answer as under "Why is the machine
 dashboard waiting for Python?" below. Wherever python3 itself answers with words about a licence or an install,
 stop, give the person those words, and run nothing for it.
@@ -69,6 +76,18 @@ python3 on the PATH at all. The dashboard then starts nothing. When the person a
    own read did not; then the one next step is a new Claude Code session started from a shell where this line says
    `ok`, and if the band says it there too, it is a fault of the dashboard to report, with the word the line printed.
    Run nothing for it.
+
+## What does the machine dashboard do on Windows?
+
+On Windows itself (not WSL), the band above the prompt says
+`not on Windows yet: ask here "what does the machine dashboard do on Windows?"`, and the pane says the same. This
+version reads nothing on Windows, makes nothing and starts nothing there. When the person asks that, tell them, and
+run nothing:
+
+1. This version of the dashboard does not read a Windows machine yet: the band and the pane say so, and nothing was
+   read, made or changed.
+2. Under WSL the dashboard is on Linux: a Claude Code session started inside WSL shows it as on Linux.
+3. Reading Windows comes in v0.2.0 of the dashboard.
 
 ## Taking the machine dashboard off
 

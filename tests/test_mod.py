@@ -30,7 +30,7 @@ ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
     "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on a Mac, PATH: which python3 the start names (G10.17)",
     "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
-    "session.info": "the platform: the state folder's place on a Mac, and whether the Mac's fence applies (G10.17)",
+    "session.info": "the platform: the state folder's place on a Mac, whether the Mac's fence applies (G10.17), and whether this is Windows (G13.4)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
     "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
@@ -92,7 +92,8 @@ class Mod(unittest.TestCase):
             self.assertNotIn(bad, self.code, bad)
         self.assertEqual(sorted(set(re.findall(r"\$\.fs\.([a-zA-Z]+)", self.code))), ["exists", "read", "stat", "write"])
         self.assertEqual(self.code.count("$.fs.stat("), 1)  # inside look() alone: a read, never a write (G10.17)
-        self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON"])
+        self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON",
+                                                                                         "XCODE_PYTHON"])  # D84
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
         self.assertEqual(self.code.count("$.fs.exists("), 1)
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
@@ -328,7 +329,8 @@ class Whole(unittest.TestCase):
         arg = os.path.join(os.path.dirname(js), "cases.json")
         with open(arg, "w", encoding="utf-8") as f:
             json.dump({"cases": cases, "forms": forms}, f)
-        run = subprocess.run(["node", js, arg], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         for (h, its, w), line in zip(cases, json.loads(run.stdout)):
             self.assertLessEqual(len(line), w, (w, line))
@@ -505,12 +507,19 @@ out.words = [lookWord(L("file", "/a"), "file"), lookWord(ENOENT, "file"), lookWo
 out.homebrew = macStart(firstPython(["/opt/homebrew/bin", "/usr/bin"], [L("file", "/opt/homebrew/Cellar/python@3.15/bin/python3.15")]), null)
 const apple = firstPython(["/usr/local/sbin", "/usr/bin"], [ENOENT, L("file", "/usr/bin/python3")])
 out.apple = apple
-out.appleLinkYes = macStart(apple, toolsWord(L("dir", "/Applications/Xcode.app/Contents/Developer"), ENOENT))
-out.appleCltYes = macStart(apple, toolsWord(ENOENT, L("file", "/Library/Developer/CommandLineTools/usr/bin/python3")))
-out.appleNo = macStart(apple, toolsWord(ENOENT, ENOENT))
-out.appleUnread = macStart(apple, toolsWord(EACCES, ENOENT))
-out.appleUnknown = macStart(apple, toolsWord(L("other", null), ENOENT))
-out.wrapperLandsOnApple = macStart(firstPython(["/h/bin"], [L("file", "/usr/bin/python3")]), toolsWord(ENOENT, ENOENT))
+const XCODE = "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"
+out.appleLinkYes = macStart(apple, toolsWord(L("dir", "/Applications/Xcode.app/Contents/Developer"), ENOENT, ENOENT))
+out.appleCltYes = macStart(apple, toolsWord(ENOENT, L("file", "/Library/Developer/CommandLineTools/usr/bin/python3"), ENOENT))
+out.appleNo = macStart(apple, toolsWord(ENOENT, ENOENT, ENOENT))
+out.appleUnread = macStart(apple, toolsWord(EACCES, ENOENT, ENOENT))
+out.appleUnknown = macStart(apple, toolsWord(L("other", null), ENOENT, ENOENT))
+out.wrapperLandsOnApple = macStart(firstPython(["/h/bin"], [L("file", "/usr/bin/python3")]), toolsWord(ENOENT, ENOENT, ENOENT))
+// D84: Xcode's own python3, the third tools read: yes, no and could not be read, each with the other two absent
+out.xcodeWords = [toolsWord(ENOENT, ENOENT, L("file", XCODE)), toolsWord(ENOENT, ENOENT, ENOENT),
+                  toolsWord(ENOENT, ENOENT, EACCES), toolsWord(ENOENT, ENOENT, L("other", null)),
+                  toolsWord(ENOENT, ENOENT, L("dir", XCODE))]
+out.xcodeOnly = macStart(apple, toolsWord(ENOENT, ENOENT, L("file", XCODE)))
+out.xcodeUnreadCltYes = macStart(apple, toolsWord(ENOENT, L("file", "/Library/Developer/CommandLineTools/usr/bin/python3"), EACCES))
 out.unreadPassedOver = firstPython(["/a", "/b"], [EACCES, L("file", "/b/python3")])
 out.none = [macStart(firstPython(["/a"], [ENOENT]), null), macStart(firstPython([], []), null)]
 out.again = [readAgain(0, 299), readAgain(0, 300), readAgain(100, 50)]
@@ -534,8 +543,15 @@ files[CLT] = { kind: "file", realPath: CLT }
   files[CLT] = { kind: "file", realPath: CLT }
   await at(200)        // put back, still inside the 5 minutes: held, no read
   await at(320)        // read again: the walk and the tools read
-  await at(330)        // the next start of Apple's: the tools read again (2), the walk kept
+  await at(330)        // the next start of Apple's: the tools read again (3), the walk kept
   out.sequence = seq
+  // D84: a Mac with Xcode alone (no link, no command line tools): Apple's python3 is started, read by the module itself
+  delete files[CLT]
+  files[XCODE] = { kind: "file", realPath: "/Applications/Xcode.app/Contents/Developer/Library/Frameworks/Python3.framework/Versions/3.9/bin/python3" }
+  const before = stats
+  out.xcodeOnlyModule = [await pythonHere(planted, 700), stats - before]
+  delete files[XCODE]
+  out.noneOfThreeModule = [await pythonHere(planted, 720), stats - before]
   console.log(JSON.stringify(out))
 })()
 """
@@ -571,7 +587,8 @@ class Limits(unittest.TestCase):
         }
         with open(arg, "w", encoding="utf-8") as f:
             json.dump(list(cls.cases.values()), f)
-        run = subprocess.run(["node", js, arg], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         got, cls.none = json.loads(run.stdout)
         cls.out = dict(zip(cls.cases, got))
@@ -619,7 +636,8 @@ const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw 
   process.stdout.write(JSON.stringify([out, USAGE_EVERY_S]))
 })()
 """)
-        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         out, every = json.loads(run.stdout)
         self.assertEqual(every, 60)
@@ -649,7 +667,8 @@ class MacFence(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "fence.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + MACFENCE_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
 
@@ -675,9 +694,18 @@ class MacFence(unittest.TestCase):
         self.assertEqual(self.out["again"], [False, True, True])
 
     def test_G10_17_the_tools_read_comes_before_every_start_of_apples_python3(self):
-        self.assertEqual(self.out["sequence"], [[0, "/usr/bin/python3", 3], [20, None, 2], [60, None, 0],
-                                                [200, None, 0], [320, "/usr/bin/python3", 3],
-                                                [330, "/usr/bin/python3", 2]])
+        self.assertEqual(self.out["sequence"], [[0, "/usr/bin/python3", 4], [20, None, 3], [60, None, 0],
+                                                [200, None, 0], [320, "/usr/bin/python3", 4],
+                                                [330, "/usr/bin/python3", 3]])
+
+    def test_G10_17_xcodes_own_python3_is_a_third_tools_read(self):
+        # D84: Xcode's own python3 read as the third tools place (a Mac where Xcode is the selected developer folder
+        # and no link file is there, seen 2026-12-04); each answer in turn, the other two absent
+        self.assertEqual(self.out["xcodeWords"], ["yes", "no", "unread", "unread", "no"])
+        self.assertEqual(self.out["xcodeOnly"], "/usr/bin/python3")  # Xcode alone: Apple's python3 is started
+        self.assertEqual(self.out["xcodeUnreadCltYes"], "/usr/bin/python3")  # one place there is enough
+        self.assertEqual(self.out["xcodeOnlyModule"], ["/usr/bin/python3", 3])  # the module's own reads: three
+        self.assertEqual(self.out["noneOfThreeModule"], [None, 6])  # none of the three: held, nothing started
 
     def test_G10_17_held_is_no_failure_and_the_band_names_the_question(self):
         code = source()
@@ -714,7 +742,8 @@ class MacFence(unittest.TestCase):
         self.assertEqual(sorted(set(words)), ["[", "command", "echo"], line)
         self.assertIn("p=$(command -v python3)", line)  # the shell's own lookup, as a session's PATH finds python3
         self.assertIn('[ "$p" -ef /usr/bin/python3 ]', line)  # where it lands decides, as in the mod
-        for place in ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools/usr/bin/python3"):
+        for place in ("/var/db/xcode_select_link", "/Library/Developer/CommandLineTools/usr/bin/python3",
+                      "/Applications/Xcode.app/Contents/Developer/usr/bin/python3"):  # D84: the third place
             self.assertIn(f"[ ! -e {place} ]", line)
         self.assertEqual(re.findall(r"echo (\S+?);?(?= |$)", line), ["none", "no-tools", "ok"])
         s = skill[skill.index("## Why is the machine dashboard waiting for Python?"):skill.index("## Taking")]
@@ -752,7 +781,8 @@ class Decide(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\nconst PAIRS = " + json.dumps(VERSION_PAIRS) + ";\n" + block + DECIDE_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
 
@@ -858,7 +888,7 @@ class NewerLine(unittest.TestCase):
         start = text.index("function newerForms(")
         block = text[start:text.index("\nfunction lines(", start)]
         block = re.sub(r":\s*(string\[\]\s*\|\s*null|string\[\]|string)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", text, re.M))
+        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS|WINDOWS_SAID|WINDOWS_FORMS) = .*$", text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "newer.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\n" + block + """
@@ -868,7 +898,8 @@ newerNow = out.good; out.picked = forms(out.good[0]); out.other = forms('no snap
 newerNow = null; out.after = forms(out.good[0]);
 process.stdout.write(JSON.stringify(out));
 """)
-        run = subprocess.run(["node", js], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL)
+        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         o = json.loads(run.stdout)
         self.assertEqual(o["good"], [f"this session's dashboard is version {d.VERSION}; version 0.1.0.1 is in use on this "
@@ -944,6 +975,100 @@ class SkillText(unittest.TestCase):
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
+
+WINDOWS_RUN = """
+const out = {}
+async function main() {
+  for (const platform of ['windows', 'wsl', 'linux', 'macos', 'unknown', undefined]) {
+    winKept = undefined
+    let asked = 0
+    const $ = { session: { info: async () => { asked += 1; return platform === undefined ? {} : { platform } } } }
+    const first = await onWindows($)
+    const again = await onWindows($)
+    out[String(platform)] = [first, again, asked]
+  }
+  out.shown = WINDOWS_SHOWN
+  process.stdout.write(JSON.stringify(out))
+}
+main()
+"""
+
+
+class WindowsMod(unittest.TestCase):
+    """G13.4: on Windows outside WSL the mod reads nothing, writes nothing and starts nothing; the band and the pane
+    draw the one line, and the skill's text answers its question. The engine's answers are planted."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = source()
+        block = text[text.index("// windows:start"):text.index("// windows:end")]
+        block = block.replace("let winKept: boolean | undefined", "let winKept")
+        block = block.replace("($: EngineInterface): Promise<boolean>", "($)")
+        block = block.replace("const WINDOWS_SHOWN: Shown =", "const WINDOWS_SHOWN =")
+        said = re.search(r"^const WINDOWS_SAID = .*$", text, re.M).group(0)
+        js = os.path.join(tempfile.mkdtemp(), "windows.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(said + "\n" + block + WINDOWS_RUN)
+        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        cls.out = json.loads(run.stdout)
+        cls.code = code_of(text)
+
+    def test_G13_4_only_windows_is_windows_wsl_is_linux_and_the_platform_is_read_once(self):
+        self.assertEqual(self.out["windows"], [True, True, 1])
+        for other in ("wsl", "linux", "macos", "unknown", "undefined"):
+            self.assertEqual(self.out[other], [False, False, 1], other)
+
+    def test_G13_4_on_windows_the_look_reads_writes_and_starts_nothing_and_draws_the_one_line(self):
+        tick = self.code[self.code.index("async function tick("):]
+        tick = tick[:tick.index("\n}\n")]
+        guard = tick[:tick.index("\n  }\n") + 4]
+        self.assertTrue(guard.split("{", 1)[1].lstrip().startswith("if (await onWindows($)) {"))  # the look's first act
+        self.assertIn("return draw($, WINDOWS_SHOWN,", guard)
+        for call in ("$.fs.", "$.process.", "$.env.", "stateFolder(", "readJson(", "start(", "pythonHere(", "usage("):
+            self.assertNotIn(call, guard, call)
+        self.assertEqual(self.out["shown"], {"rows": None, "said": re.search(r"const WINDOWS_SAID = '([^']+)'",
+                                                                               self.code).group(1), "old": "", "link": ""})
+
+    def test_G13_4_the_question_the_band_names_is_the_one_the_skills_text_answers(self):
+        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
+        question = re.search(r'"([^"]+)"', said).group(1)
+        with open(SKILL, encoding="utf-8") as f:
+            skill = f.read()
+        self.assertIn(f"## {question[0].upper()}{question[1:]}", skill)
+        self.assertIn('when the band says "not on Windows yet"', skill.split("---")[1])
+        self.assertIn(said, skill)  # the band's words, quoted
+        part = skill[skill.index(f"## {question[0].upper()}{question[1:]}"):]
+        part = part[:part.index("\n## ", 1)]
+        self.assertIn("run nothing", part)
+        self.assertNotRegex(part, r"(?m)^\s*(python3|pip|winget|choco|curl)\b")  # no command to run
+
+    def test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words(self):
+        """On Windows the first python3 is the Store's alias: its words send a person to the Store. So the skill's
+        text fences Windows off before its first python3 line, names the Windows answer, and says never to hand those
+        words on (the maintainer's ruling of 2026-12-03)."""
+        with open(SKILL, encoding="utf-8") as f:
+            body = f.read().split("---", 2)[2]
+        fence = "On Windows itself (not WSL), run no python3 line of this text"
+        self.assertIn(fence, body)
+        at = body.index(fence)
+        self.assertNotIn("python3", body[:at])  # before the first python3 line, the Mac's own included
+        para = body[at:body.index("\n\n", at)]
+        self.assertIn("answer as under \"What does the machine dashboard do on Windows?\"", para)
+        self.assertIn("never hand on the Store's words", para)
+        self.assertIn("## What does the machine dashboard do on Windows?", body)
+
+    def test_G13_4_the_words_are_whole_or_a_shorter_whole_form(self):
+        forms = re.search(r"const WINDOWS_FORMS = \[WINDOWS_SAID, (.*)\]$", self.code, re.M).group(1)
+        rest = re.findall(r"'([^']+)'", forms)
+        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
+        self.assertEqual(rest, ['not on Windows yet: ask "what does the machine dashboard do on Windows?"',
+                                "not on Windows yet"])
+        self.assertTrue(len(said) > len(rest[0]) > len(rest[1]))
+        self.assertIn("if (said === WINDOWS_SAID) return WINDOWS_FORMS", self.code)
 
 
 if __name__ == "__main__":

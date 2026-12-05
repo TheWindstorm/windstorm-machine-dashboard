@@ -16,12 +16,37 @@ import time
 # G13.1: the floor is Python's, and its check is every command's first act. Below it the tool says the version found
 # and what it runs on, makes nothing and ends. The whole file is kept readable by Python 3.6's grammar, so an older
 # Python reaches these words and not a SyntaxError (tests/test_floor.py).
+# G13.5, before it and before any other open: a standard stream closed before the run (`>&-`; Python then starts with
+# it None) is a reader already gone. Its descriptor gets a writer on os.devnull, so no file the run opens later (the
+# lock, the snapshot, the log) can take its place, and its words are dropped while the line keeps its code.
+if None in (sys.stdout, sys.stderr) or (__name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9)):
+    for _fd, _name in ((1, "stdout"), (2, "stderr")):
+        if getattr(sys, _name) is None:
+            _nul = os.open(os.devnull, os.O_WRONLY)
+            if _nul != _fd:
+                try:  # a descriptor some earlier open already holds there is left as it is, never written over
+                    os.fstat(_fd)
+                except OSError:
+                    os.dup2(_nul, _fd)
+                    os.close(_nul)
+                    _nul = _fd
+            setattr(sys, _name, os.fdopen(_nul, "w", encoding="utf-8"))
+            getattr(sys, _name).closed_before_the_run = True
 if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
-    sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.\n"
-                     "The Python running it is %s (%s).\nNothing was made or changed.\n"
-                     "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
-                     "newer. The system's own python3 is never to be replaced for it.\n"
-                     % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
+    try:
+        sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
+                         "The Python running it is %s (%s).\nNothing was made or changed.\n"
+                         "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
+                         "newer. The system's own python3 is never to be replaced for it.\n"
+                         % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
+        sys.stdout.flush()
+    except OSError as e:  # G13.5: a reader that has stopped (reader_gone, below): the floor's code still ends the run
+        if not (isinstance(e, BrokenPipeError) or getattr(e, "errno", None) in (errno.EPIPE, errno.EINVAL)):
+            raise
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (OSError, ValueError):
+            pass
     sys.exit(7)
 
 try:
@@ -31,20 +56,25 @@ except ImportError:  # pragma: no cover
 
 sys.dont_write_bytecode = True
 
-VERSION = "0.0.0"
+VERSION = "0.1.0"
 
 VALUE, NOT_PRESENT, UNREADABLE = "value", "not present", "could not be read"
+NEXT_READ = "at the next read"  # G1.1: what needs two readings and has one so far; never a value, never a fault
+KINDS = (VALUE, NOT_PRESENT, UNREADABLE, NEXT_READ)
+NEXT_WHY = "the next read has it"  # the end of every NEXT_READ why
 READ_CAP = 1 << 20  # bytes: a longer file is could not be read, never parsed as if the first part were all of it
 
 
 class Answer:
-    """One read's answer: exactly one of three (G1.1). `why` holds only the tool's own words (INV8)."""
+    """One read's answer: exactly one of four (G1.1). `why` holds only the tool's own words (INV8). For any decision
+    the tool makes, NEXT_READ counts as not known, the same as UNREADABLE: nothing is shown, cleared or acted on as if a
+    value were there."""
 
     __slots__ = ("kind", "value", "why", "at")
 
     def __init__(self, kind, value=None, why="", at=None):
-        if kind not in (VALUE, NOT_PRESENT, UNREADABLE):
-            raise ValueError("an answer is a value, not present, or could not be read")
+        if kind not in KINDS:
+            raise ValueError("an answer is a value, not present, could not be read, or at the next read")
         self.kind, self.value, self.why = kind, value, why
         self.at = time.time() if at is None else at
 
@@ -234,11 +264,11 @@ def cpu_counters(root):
 
 def cpu_busy(before, now):
     """G3.4: percent busy, total and per core, from two readings of cpu_counters. With one reading only, or counters
-    that went backwards (a restart between them), it could not be read: never a zero."""
+    that went backwards (a restart between them), it is at the next read: never a zero, never could not be read."""
     if now.kind != VALUE:
         return now
     if before is None or before.kind != VALUE:
-        return Answer(UNREADABLE, why="one reading so far: busy needs two, the next run has it")
+        return Answer(NEXT_READ, why=FIRST_WHY)
 
     def pct(k):
         if k not in before.value:
@@ -250,7 +280,7 @@ def cpu_busy(before, now):
         return round(100.0 * (dt - di) / dt, 1)
     total = pct("cpu")
     if total is None:
-        return Answer(UNREADABLE, why="/proc/stat: the counters did not move forward between the two readings")
+        return Answer(NEXT_READ, why=BACK_WHY)
     cores = sorted((k for k in now.value if k != "cpu"), key=lambda k: int(k[3:]))
     return Answer(VALUE, {"total": total, "cores": [pct(k) for k in cores]})
 
@@ -398,6 +428,13 @@ def disk_counters(root):
 
 
 MIN_WINDOW = 3.0  # seconds between the two readings of a rate (G2.3)
+FIRST_WHY = f"one reading so far, {NEXT_WHY}"
+BACK_WHY = f"the counters went back (a restart between the readings), {NEXT_WHY}"
+
+
+def close_why(seconds):
+    """G3.4: the why of two readings under MIN_WINDOW apart."""
+    return f"the two readings are {seconds:.1f} s apart, {NEXT_WHY}"
 
 
 def _rates(before, now, seconds, keep):
@@ -406,9 +443,9 @@ def _rates(before, now, seconds, keep):
     if now.kind != VALUE:
         return now
     if before is None or before.kind != VALUE or seconds is None:
-        return Answer(UNREADABLE, why="one reading so far: a rate needs two, the next run has it")
+        return Answer(NEXT_READ, why=FIRST_WHY)
     if seconds < MIN_WINDOW:
-        return Answer(UNREADABLE, why=f"the two readings are {seconds:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
+        return Answer(NEXT_READ, why=close_why(seconds))
     out = {}
     for name in now.value:
         if not keep(name):
@@ -1328,10 +1365,10 @@ def throttling(before, now_counts):
     if now_counts.kind != VALUE:
         return now_counts
     if before is None or before.kind != VALUE or "all" not in before.value:
-        return Answer(UNREADABLE, why="one reading so far: the next run says whether it throttled since")
+        return Answer(NEXT_READ, why=FIRST_WHY)
     d = [n - b for n, b in zip(now_counts.value["all"], before.value["all"])]
     if min(d) < 0:
-        return Answer(UNREADABLE, why="the throttling counts went back (a restart between the readings)")
+        return Answer(NEXT_READ, why=BACK_WHY)
     return Answer(VALUE, {"core_events": d[0], "package_events": d[1], "throttled": sum(d) > 0})
 
 
@@ -2206,11 +2243,16 @@ def collect_machine(root, saved, now, state=None, path=None, platform=None):
     old = window is not None and window > MAX_WINDOW
     before = {k: (None if old else fenced(_kept, saved, k)) for k in counters}
     win = None if old else window
-    rows["cpu_busy"] = fenced(cpu_busy, before["cpu"], counters["cpu"]) if win is None or win >= MIN_WINDOW else \
-        Answer(UNREADABLE, why=f"the two readings are {win:.1f} s apart: a rate needs {MIN_WINDOW:.0f} s")
-    rows["disk_rates"] = fenced(disk_rates, before["disk"], counters["disk"], win, rows["drives"])
-    rows["net_rates"] = fenced(net_rates, before["net"], counters["net"], win, rows["links"])
-    rows["throttling"] = fenced(throttling, before["throttle"], counters["throttle"])
+    close = win is not None and win < MIN_WINDOW  # G3.4: every row of two readings waits for the same window
+
+    def held(fn, k, *more):
+        if close and counters[k].kind == VALUE and before[k] is not None and before[k].kind == VALUE:
+            return Answer(NEXT_READ, why=close_why(win))
+        return fenced(fn, before[k], counters[k], *more)
+    rows["cpu_busy"] = held(cpu_busy, "cpu")
+    rows["disk_rates"] = held(disk_rates, "disk", win, rows["drives"])
+    rows["net_rates"] = held(net_rates, "net", win, rows["links"])
+    rows["throttling"] = held(throttling, "throttle")
     if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
         keep = saved  # too close: keep the older readings, so the next run has a window of at least MIN_WINDOW
     else:
@@ -2225,6 +2267,17 @@ REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the m
 OFF_EXIT = 5                 # G13.2: collect --if-made found no state folder: taken off here; nothing made
 NEWER_EXIT = 6               # G2.12: a newer version of this tool is at work in the folder; this run wrote nothing
 FLOOR_EXIT = 7               # G13.1: the Python running the tool is below its floor (said at the file's top)
+WINDOWS_EXIT = 8             # G13.4: Windows outside WSL: this version reads nothing there and makes nothing
+# G13.4: the tool's own words on Windows outside WSL, said by every command but --version before anything is read or made
+WINDOWS_SAID = ("Windstorm Machine Dashboard {v} does not read a Windows machine yet.\n"
+                "On Windows only --version answers; under WSL the dashboard runs as on Linux.\n"
+                "Nothing was read, made or changed.\n"
+                "Next: nothing to do now; reading Windows comes in v0.2.0.")
+
+
+def on_windows():
+    """G13.4: Windows' own Python (outside WSL, where Python is Linux's)."""
+    return os.name == "nt"
 STALE_S = 120.0              # G2.12: a newer version's snapshot younger than this keeps the folder; older is taken over
 
 
@@ -3387,12 +3440,18 @@ def _num(v, digits=0):
 
 def _row(panel, name):
     r = panel.get(name)
-    return r if isinstance(r, dict) and r.get("answer") in (VALUE, NOT_PRESENT, UNREADABLE) else None
+    return r if isinstance(r, dict) and r.get("answer") in KINDS else None
 
 
 def _said(r, full, label):
     """G8.4: a row that could not be read, in words, with its reason in the full size."""
     return f"{label} could not be read" + (f" ({clean(r.get('why') or 'no reason given')})" if full and r.get("why") else "")
+
+
+def _next(r, full, label):
+    """G3.4: a row at the next read, in words only, never its value field: its why in the full size."""
+    why = clean(r.get("why") or "")
+    return f"{label}: " + (why if full and why.endswith(NEXT_WHY) else NEXT_READ)
 
 
 class _Drawing:
@@ -3452,6 +3511,8 @@ def _machine(m, dr, size):
         items.insert(0, f"{_num(busy['value']['total'])}% busy")
     elif busy and busy["answer"] == UNREADABLE:
         items.insert(0, _said(busy, full, "CPU busy"))
+    elif busy and busy["answer"] == NEXT_READ:
+        items.insert(0, _next(busy, full, "CPU busy"))
     if load and load["answer"] == VALUE:
         items.append("load " + " ".join(_num(x, 2) for x in load["value"]))
     if pres and pres["answer"] == VALUE and pres["value"].get("cpu") is not None:
@@ -3500,6 +3561,8 @@ def _machine(m, dr, size):
         items = [f"{clean(n)} read {human_bytes(rw[0])}/s write {human_bytes(rw[1])}/s" if rw else clean(n)
                  for n, rw in rates["value"].items()]
         (dr.each if full else dr.add)("Drives", items)
+    elif rates and rates["answer"] == NEXT_READ:
+        dr.add("Drives", [_next(rates, full, "drive rates")])
     links, net = _row(m, "links"), _row(m, "net_rates")
     if links and links["answer"] == VALUE and links["value"]:
         nr = net["value"] if net and net["answer"] == VALUE else {}
@@ -3515,6 +3578,8 @@ def _machine(m, dr, size):
                 rx, tx = nr[ln["name"]]
                 t += f" in {human_bytes(rx)}/s out {human_bytes(tx)}/s"
             items.append(t)
+        if net and net["answer"] == NEXT_READ:
+            items.append(_next(net, full, "network rates"))
         if items:
             (dr.each if full else dr.add)("Network", items)
     power = _row(m, "power")
@@ -3586,6 +3651,8 @@ def _heat(h, dr, size):
         tail.append(_said(th, full, "thermal state"))
     if thr and thr["answer"] == VALUE:
         tail.append("throttled since the last run" if thr["value"].get("throttled") else "not throttled since the last run")
+    elif thr and thr["answer"] == NEXT_READ:
+        tail.append(_next(thr, full, "throttling"))
     fans = _row(h, "fans")
     if fans and fans["answer"] == VALUE and fans["value"]:
         spin = [f for f in fans["value"] if f.get("rpm")]
@@ -3925,6 +3992,8 @@ def _one_line(snap, width, now, interval):
         items.append(f"CPU {_num(busy['value']['total'])}%")
     elif busy and busy["answer"] == UNREADABLE:
         items.append("CPU busy could not be read")
+    elif busy and busy["answer"] == NEXT_READ:
+        items.append("CPU busy at the next read")
     if load and load["answer"] == VALUE:
         items.append(f"load {_num(load['value'][0], 2)}")
     if mem and mem["answer"] == VALUE and mem["value"].get("total"):
@@ -4653,10 +4722,78 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             f"away: {again}"]
     return (1 if unread else 0), out
 
+def reader_gone(e):
+    """G13.5: a write failed because whatever reads the output has stopped reading: BrokenPipeError (errno EPIPE) on
+    Linux and a Mac, OSError [Errno 22] (EINVAL) on Windows. Any other failure of a write is not this one: a full
+    disk (ENOSPC) is raised as before, never swallowed into a silent exit 0."""
+    return isinstance(e, BrokenPipeError) or getattr(e, "errno", None) in (errno.EPIPE, errno.EINVAL)
+
+
+def to_nowhere(stream):
+    """G13.5: the output's descriptor now writes nowhere, so Python's own flush at exit finds a place for what is
+    left and the run ends with its own code, with nothing on stderr."""
+    try:
+        fd = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(fd, stream.fileno())
+        os.close(fd)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+class Out:
+    """G13.5: the person's output, for a reader that may stop reading. A write that fails because the reader has
+    stopped (reader_gone) is let go, and every write after it too: the run goes on and ends with its own code. Any
+    other failure of a write is raised as before. A stream closed before the run (the file's first act gave it a
+    writer on os.devnull) is a reader already gone from the start."""
+
+    def __init__(self, stream):
+        self.stream, self.gone = stream, bool(getattr(stream, "closed_before_the_run", False))
+
+    def write(self, text):
+        if not self.gone:
+            try:
+                return self.stream.write(text)
+            except OSError as e:
+                self.went(e)
+        return len(text)
+
+    def flush(self):
+        if not self.gone:
+            try:
+                self.stream.flush()
+            except OSError as e:
+                self.went(e)
+
+    def went(self, e):
+        if not reader_gone(e):
+            raise e
+        self.gone = True
+        to_nowhere(self.stream)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
 def main(argv):
+    """Every command, its output held by Out (G13.5): its last words are flushed here, so a reader that has stopped
+    is met inside the run and never by Python's own flush at exit."""
+    before = sys.stdout
+    sys.stdout = Out(before)
+    try:
+        code = run_command(argv)
+        sys.stdout.flush()
+        return code
+    finally:
+        sys.stdout = before
+
+
+def run_command(argv):
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
         return 0
+    if on_windows():  # G13.4: before anything is read or made; --version alone answers above
+        print(WINDOWS_SAID.format(v=VERSION))
+        return WINDOWS_EXIT
     if argv[1:2] == ["collect"]:
         word = collect(force="--now" in argv[2:], if_made="--if-made" in argv[2:])
         print(collect_said(word, state_folder()))
@@ -4678,6 +4815,8 @@ def main(argv):
         try:  # the start and the link inside: a signal at any moment after the key is made still ends in finally
             server.start()
             print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)
+            if getattr(sys.stdout, "gone", False):  # G13.5: nobody can read the link, so nobody can open the page
+                return 0  # it stops at once, as a page ended by a signal does; finally clears the key
             server.thread.join()
         except KeyboardInterrupt:
             pass

@@ -70,7 +70,7 @@ class Table(unittest.TestCase):
                      json.dumps({"format": 1, "read_on": "2026-11-29", "source": "x", "models": [
                          {"name": "A", "ids": ["claude-a"], "input": 1, "write_5m": 1, "write_1h": 1, "read": 1, "output": 1},
                          {"name": "B", "ids": ["claude-a"], "input": 1, "write_5m": 1, "write_1h": 1, "read": 1, "output": 1}]})):
-            with open(bad, "w") as f:
+            with open(bad, "w", encoding="utf-8") as f:
                 f.write(text)
             a = d.read_prices(bad)
             self.assertEqual(a.kind, d.UNREADABLE, text)
@@ -152,7 +152,7 @@ class Cost(Planted):
     def test_G7_6_a_table_that_does_not_read_leaves_the_tokens_and_says_the_cost_could_not_be_read(self):
         self.put([reply(T0, "a", inp=M)])
         bad = os.path.join(tempfile.mkdtemp(), "prices.json")
-        with open(bad, "w") as f:
+        with open(bad, "w", encoding="utf-8") as f:
             f.write("{not json")
         v = self.cost(prices=bad)
         self.assertEqual(v["cost"]["answer"], d.UNREADABLE)
@@ -165,7 +165,7 @@ class Cost(Planted):
         d.USAGE_BYTES_PER_RUN, kept = 4000, d.USAGE_BYTES_PER_RUN
         self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", kept)
         bad = os.path.join(tempfile.mkdtemp(), "prices.json")
-        with open(bad, "w") as f:
+        with open(bad, "w", encoding="utf-8") as f:
             f.write("{not json")
         # prompts over Haiku 5.5's threshold: under no thresholds they would be priced at the lower rates
         for i in range(12):
@@ -209,12 +209,12 @@ class Cost(Planted):
                                "days": {day(T0): {"claude-opus-5-5": {"input": 7, "output": 0, "cache_write": 0,
                                                                      "cache_read": 0}}}}},
                "not_read_lines": 0}  # the index before G7.6: no format, no write kinds
-        with open(index, "w") as f:
+        with open(index, "w", encoding="utf-8") as f:
             json.dump(old, f)
         v = self.cost()
         self.assertEqual(v["days"][day(T0)]["claude-opus-5-5"]["input"], M)
         self.assertAlmostEqual(v["cost"]["value"]["all"]["usd"], 4 + 5, places=6)
-        with open(index) as f:
+        with open(index, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["format"], d.USAGE_INDEX_FORMAT)
 
 
@@ -366,7 +366,7 @@ class Words(Planted):
 
     def test_G7_6_a_cost_that_could_not_be_read_is_said_and_the_tokens_stay(self):
         bad = os.path.join(tempfile.mkdtemp(), "prices.json")
-        with open(bad, "w") as f:
+        with open(bad, "w", encoding="utf-8") as f:
             f.write("{not json")
         self.transcript("-home-me-work", "sid-1", [reply(T0 + 86400, "a", inp=M)])
         fuel = d.read_usage(self.root, ME, self.state, T0 + 86400 + 60, prices=bad).as_dict()

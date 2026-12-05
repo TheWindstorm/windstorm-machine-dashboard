@@ -8,7 +8,7 @@ import sys
 import tempfile
 
 TOOL = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "dashboard.py")
-WORDS = ("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS.",
+WORDS = ("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).",
          "The Python running it is %s (%s)." % (".".join(str(x) for x in sys.version_info[:3]), sys.executable),
          "Nothing was made or changed.",
          "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or newer. "
@@ -25,7 +25,7 @@ def main():
         home = tempfile.mkdtemp()
         out = subprocess.run([sys.executable, "-I", TOOL] + args, env={"HOME": home, "PATH": "/usr/bin:/bin"},
                              stdout=subprocess.PIPE, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
-                             universal_newlines=True, timeout=60)
+                             universal_newlines=True, encoding="utf-8", timeout=60)
         made = [os.path.join(w, n) for w, ds, fs in os.walk(home) for n in ds + fs]
         missing = [w for w in WORDS if w not in out.stdout]
         if out.returncode != 7 or missing or out.stderr or made:

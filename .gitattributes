@@ -1,0 +1,12 @@
+# Every text file keeps LF line ends in every checkout, Windows' included, so the bytes a person runs are the bytes
+# that were tested. The only exceptions: what Windows' own shell must read with CRLF, and files that are not text.
+* text=auto eol=lf
+*.cmd text eol=crlf
+*.bat text eol=crlf
+*.png binary
+*.jpg binary
+*.ico binary
+*.gif binary
+*.pdf binary
+*.zip binary
+*.gz binary

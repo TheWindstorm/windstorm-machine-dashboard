@@ -25,7 +25,7 @@ const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, s
 const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
 const NEWER_EXIT = 6 // as the collector's own: a newer version of the tool is at work in the folder (G2.12)
 const OFF_EXIT = 5 // as the collector's own: collect --if-made found no state folder, so it was taken off (G13.2)
-const VERSION = '0.0.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
+const VERSION = '0.1.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
@@ -33,6 +33,10 @@ const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboar
 // G10.17: on a Mac whose first python3 cannot be started here, the band names a question the skill's text answers
 const MAC_HELD_SAID = 'waiting for Python: ask here "why is the machine dashboard waiting for Python?"'
 const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python']
+// G13.4: on Windows outside WSL this version reads nothing and starts nothing: the band and the pane say so, and the
+// skill's text answers the question
+const WINDOWS_SAID = 'not on Windows yet: ask here "what does the machine dashboard do on Windows?"'
+const WINDOWS_FORMS = [WINDOWS_SAID, 'not on Windows yet: ask "what does the machine dashboard do on Windows?"', 'not on Windows yet']
 const FIT_MARGIN = 1 // cells kept free inside what the engine gives: its marks are the engine's and may change
 const COMMAND = 'machine-dashboard' // D: the one command the mod registers: it opens and closes the pane
 // the command's own answer where its handler fails: one fixed line, display only, in the handler's own kind
@@ -184,6 +188,7 @@ let newerNow: string[] | null = null // the forms of the newer line while it is 
 function forms(said: string): string[] {
   if (said === STUCK_SAID) return STUCK_FORMS
   if (said === MAC_HELD_SAID) return MAC_HELD_FORMS
+  if (said === WINDOWS_SAID) return WINDOWS_FORMS
   return newerNow !== null && said === newerNow[0] ? newerNow : [said]
 }
 
@@ -314,9 +319,12 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 // entry that is not absolute, or whose python3 cannot be read, is passed over. One that lands on Apple's own
 // /usr/bin/python3 is started only where the tools read says yes; no python3, or Apple's without the tools (no, or
 // could not be read), starts nothing, with no mark and no count, and the read comes again at most every 5 minutes.
+// The tools read is three places, any one there is yes (D84): the selected-folder link, the command line tools'
+// python3, and Xcode's own python3 (a Mac where Xcode is the selected folder needs no link file, seen 2026-12-04).
 const APPLE_PYTHON = '/usr/bin/python3'
 const TOOLS_LINK = '/var/db/xcode_select_link'
 const TOOLS_PYTHON = '/Library/Developer/CommandLineTools/usr/bin/python3'
+const XCODE_PYTHON = '/Applications/Xcode.app/Contents/Developer/usr/bin/python3'
 const MAC_READ_AGAIN_S = 300
 type Look = { kind: string | null; realPath: string | null; error: string | null }
 type Found = { file: string; lands: string }
@@ -343,10 +351,9 @@ function firstPython(entries: string[], looks: Look[]): Found | null {
   return null
 }
 
-function toolsWord(link: Look, clt: Look): string {
-  const a = lookWord(link, 'dir')
-  const b = lookWord(clt, 'file')
-  return a === 'there' || b === 'there' ? 'yes' : a === 'unread' || b === 'unread' ? 'unread' : 'no'
+function toolsWord(link: Look, clt: Look, xcode: Look): string {
+  const w = [lookWord(link, 'dir'), lookWord(clt, 'file'), lookWord(xcode, 'file')]
+  return w.includes('there') ? 'yes' : w.includes('unread') ? 'unread' : 'no'
 }
 
 function macStart(found: Found | null, tools: string | null): string | null {
@@ -385,7 +392,7 @@ async function pythonHere($: EngineInterface, now: number): Promise<string | nul
   }
   // the tools read comes before EVERY start of Apple's python3: it is never kept from an earlier start
   const tools = pyFound !== null && pyFound.lands === APPLE_PYTHON
-    ? toolsWord(await look($, TOOLS_LINK), await look($, TOOLS_PYTHON)) : null
+    ? toolsWord(await look($, TOOLS_LINK), await look($, TOOLS_PYTHON), await look($, XCODE_PYTHON)) : null
   pyKept = macStart(pyFound, tools)
   if (pyKept === null) pyReadAt = now
   return pyKept
@@ -418,8 +425,21 @@ function start($: EngineInterface, folder: string, rowsAt: number, beside: boole
     .finally(() => { started = false })
 }
 
+// windows:start  G13.4: Windows outside WSL ('wsl' is Linux to the tool): no file is read or written and nothing is
+// started; the band, and the pane where it is placed, draw the one line. Read once a session.
+let winKept: boolean | undefined
+async function onWindows($: EngineInterface): Promise<boolean> {
+  if (winKept === undefined) winKept = (await $.session.info()).platform === 'windows'
+  return winKept
+}
+const WINDOWS_SHOWN: Shown = { rows: null, said: WINDOWS_SAID, old: '', link: '' }
+// windows:end
+
 let folderKept: string | null = null // the state folder, worked out once a session: three engine calls fewer a tick
 async function tick($: EngineInterface): Promise<void> {
+  if (await onWindows($)) { // G13.4: before the state folder is worked out or anything is read
+    return draw($, WINDOWS_SHOWN, (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced), () => WINDOWS_SHOWN)
+  }
   const folder = folderKept ?? (folderKept = await stateFolder($))
   const rows = await readJson($, `${folder}/views.json`)
   const now = Date.now() / 1000
@@ -451,13 +471,18 @@ async function tick($: EngineInterface): Promise<void> {
   }
   const windows = limitItems(await sessionWindows($, now), now)
   const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.line as Row[], windows, false) : null, ...common }
+  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.compact as Row[], windows, true) : null, ...common }))
+}
+
+// the one place the band and the pane are written: the pane's rows are made only while it is placed (G10.14)
+async function draw($: EngineInterface, nextBand: Shown | null, placed: boolean, paneOf: () => Shown): Promise<void> {
   const textBand = JSON.stringify(nextBand)
   if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
     heldBand = textBand
     await update($, band, () => nextBand)
   }
   if (placed) {
-    const nextPane: Shown = { rows: views ? withLimits(views.compact as Row[], windows, true) : null, ...common }
+    const nextPane = paneOf()
     const textPane = JSON.stringify(nextPane)
     if (textPane !== heldPane) {
       heldPane = textPane

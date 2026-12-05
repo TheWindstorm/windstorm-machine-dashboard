@@ -12,6 +12,10 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+marks.whole_file(marks.not_on_windows_yet("D75",
+                                          "the Mac's readers ask sysctl and Apple's own programs; Windows gets "
+                                          "readers of its own"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -96,9 +100,9 @@ class PlantedMac(unittest.TestCase):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
         text = os.path.join(self.root, "out-" + path.strip("/").replace("/", "_") + str(len(os.listdir(self.root))))
-        with open(text, "w") as f:
+        with open(text, "w", encoding="utf-8") as f:
             f.write(out)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "{path} $*" >> "{self.calls}"\n'
                     + (f"sleep {wait}\n" if wait else "")
                     + (f'echo "{err}" >&2\n' if err else "")
@@ -110,9 +114,9 @@ class PlantedMac(unittest.TestCase):
         full = os.path.join(self.root, "usr/sbin/sysctl")
         os.makedirs(os.path.dirname(full), exist_ok=True)
         for name, text in (("main.txt", main), ("perf.txt", perf)):
-            with open(os.path.join(self.root, name), "w") as f:
+            with open(os.path.join(self.root, name), "w", encoding="utf-8") as f:
                 f.write(text)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "/usr/sbin/sysctl $*" >> "{self.calls}"\n'
                     f'if [ "$1" = hw.nperflevels ]; then cat "{self.root}/perf.txt"; exit {perf_code}; fi\n'
                     f'cat "{self.root}/main.txt"\n')
@@ -130,7 +134,7 @@ class PlantedMac(unittest.TestCase):
     def asked(self):
         if not os.path.exists(self.calls):
             return []
-        with open(self.calls) as f:
+        with open(self.calls, encoding="utf-8") as f:
             return [x.rstrip() for x in f.read().splitlines()]
 
     def collect(self):
@@ -156,7 +160,7 @@ class Asks(PlantedMac):
         self.assertEqual(len(self.asked()), len(want))
         # never looked for on the PATH: with the fixed path gone, a stand-in first on the PATH is not started
         b = tempfile.mkdtemp()
-        with open(os.path.join(b, "vm_stat"), "w") as f:
+        with open(os.path.join(b, "vm_stat"), "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "PATH vm_stat" >> "{self.calls}"\n')
         os.chmod(os.path.join(b, "vm_stat"), 0o755)
         os.remove(os.path.join(self.root, "usr/bin/vm_stat"))
@@ -361,9 +365,9 @@ class Heat(PlantedMac):
         self.laptop()
         self.program("/usr/bin/pmset", PMSET_LAPTOP)
         therm = os.path.join(self.root, "therm.txt")
-        with open(therm, "w") as f:
+        with open(therm, "w", encoding="utf-8") as f:
             f.write(THERM_SET)
-        with open(os.path.join(self.root, "usr/bin/pmset"), "w") as f:
+        with open(os.path.join(self.root, "usr/bin/pmset"), "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "/usr/bin/pmset $*" >> "{self.calls}"\n'
                     f'if [ "$2" = therm ]; then cat "{therm}"; else printf "%s" "{PMSET_DESKTOP}"; fi\n')
         h = self.heat(path=tempfile.mkdtemp())
@@ -387,7 +391,7 @@ class Heat(PlantedMac):
         self.assertNotIn("macmon", compact)
         self.assertEqual(d.MACMON_PLACES, PINNED_MACMON_PLACES)
         b = tempfile.mkdtemp()  # macmon first on the PATH only: never looked for there
-        with open(os.path.join(b, "macmon"), "w") as f:
+        with open(os.path.join(b, "macmon"), "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "macmon $*" >> "{self.calls}"\n')
         os.chmod(os.path.join(b, "macmon"), 0o755)
         self.assertEqual(self.heat(path=b)["macmon"].value, {"here": False})
@@ -422,7 +426,7 @@ class Heat(PlantedMac):
             {"chip": "macmon", "label": "GPU average", "answer": d.VALUE, "c": 41.0}])
         self.assertEqual([c for c in self.asked() if "macmon" in c], ["/opt/local/bin/macmon pipe -s 1 -i 1000"])
         self.assertNotIn(SECRET, repr({k: v.as_dict() for k, v in h.items()}))
-        with open(os.path.join(state, "macmon.json")) as f:
+        with open(os.path.join(state, "macmon.json"), encoding="utf-8") as f:
             self.assertNotIn(SECRET, f.read())
         h = self.heat(state=state, now=T0 + 119)  # inside two minutes: the saved read, with its own time
         self.assertEqual((h["temperatures"].value[0]["c"], h["temperatures"].at), (47.3, T0))
@@ -532,7 +536,7 @@ class Burning(PlantedMac):
     def put(self, path, text, mode="w"):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, mode) as f:
+        with open(full, mode, encoding="utf-8") as f:
             f.write(text)
 
     def test_G5_8_mac_processes_grouped_from_ps_by_the_systems_short_name(self):
@@ -568,7 +572,7 @@ class Burning(PlantedMac):
         self.program("/usr/bin/crontab", "no crontab for planted\n", code=1)  # there, and never started (G5.10)
         state = os.path.join(self.root, "state")
         self.assertEqual(d.collect(self.root, state, path="", now=T0, platform="darwin"), "written")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             b = json.load(f)["panels"]["burning"]
         self.assertEqual((b["processes"]["answer"], b["processes"]["value"]["total"]), (d.VALUE, 7))
         self.assertEqual([x["port"] for x in b["listening"]["value"]["mine"]], [3000, 5432, 7000, 8080])
@@ -696,7 +700,7 @@ class Agents(PlantedMac):
         self.program("/bin/ps", PS_AGENTS)
         state = os.path.join(self.root, "state")
         d.collect(self.root, state, path="", now=T0, platform="darwin")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             panels = json.load(f)["panels"]
         self.assertEqual(panels["agents"]["claude_code"]["value"]["counts"]["running"], 2)
         self.assertEqual(panels["burning"]["processes"]["value"]["total"], 5)
@@ -715,7 +719,7 @@ class Agents(PlantedMac):
         Burning.put(self, "/Users/you/.claude/projects/-Users-you-w701/s-701.jsonl", json.dumps(rec) + "\n")
         state = os.path.join(self.root, "state")
         d.collect(self.root, state, path="", now=T0, platform="darwin")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             raw = f.read()
         fuel = json.loads(raw)["panels"]["fuel"]["claude_code"]
         self.assertEqual(fuel["answer"], d.VALUE, fuel["why"])
@@ -749,7 +753,7 @@ class View(PlantedMac):
         Burning.put(self, "/Library/LaunchDaemons/com.planted.backup.plist", PLIST_SCHEDULED)
         state = os.path.join(self.root, "state")
         d.collect(self.root, state, path="", now=T0, platform="darwin")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             snap = json.load(f)
         full = "\n".join(d.draw(snap, size="full", width=110, now=T0 + 2))
         for words in ("7 processes", "1 defunct", "8080 loopback program names are not read on a Mac",
@@ -772,7 +776,7 @@ class View(PlantedMac):
         Burning.put(self, "/Library/LaunchDaemons/com.planted.backup.plist", PLIST_SCHEDULED)
         state = os.path.join(self.root, "state")
         self.assertEqual(d.collect(self.root, state, path="", now=T0, platform="darwin"), "written")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             snap = json.load(f)
         drawn = []
         for size in ("line", "compact", "full"):
@@ -801,12 +805,12 @@ class Leg(PlantedMac):
         self.laptop()
         self.sysctl(main=SYSCTL.replace("Apple M1 Pro", model))
         therm = os.path.join(self.root, "therm.txt")
-        with open(therm, "w") as f:
+        with open(therm, "w", encoding="utf-8") as f:
             f.write(THERM_NONE)
         batt = os.path.join(self.root, "batt.txt")
-        with open(batt, "w") as f:
+        with open(batt, "w", encoding="utf-8") as f:
             f.write(PMSET_LAPTOP)
-        with open(os.path.join(self.root, "usr/bin/pmset"), "w") as f:
+        with open(os.path.join(self.root, "usr/bin/pmset"), "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\nif [ "$2" = therm ]; then cat "{therm}"; else cat "{batt}"; fi\n')
         plant_agents(self)
         self.program("/bin/ps", PS + PS_AGENTS)
