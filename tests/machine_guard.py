@@ -81,7 +81,11 @@ WINDOWS_TABLES = frozenset({"userenv", "ntdll", "iphlpapi", "ole32", "oleaut32",
                             "wtsapi32", "netapi32", "taskschd", "setupapi", "wbemuuid", "secur32"})
 WINDOWS_OWN_LIBRARIES = frozenset({"kernel32", "advapi32"})
 WINDOWS_OWN_WORK = frozenset({"GetCurrentProcess", "CloseHandle", "LocalFree", "OpenProcessToken",
-                              "GetTokenInformation", "ConvertSidToStringSidW", "GetNamedSecurityInfoW"})
+                              "GetTokenInformation", "ConvertSidToStringSidW", "GetNamedSecurityInfoW",
+                              # D88: the job that holds a started helper's tree, ends it at the limit and at the
+                              # tool's own end; it reads nothing of the machine
+                              "CreateJobObjectW", "SetInformationJobObject", "AssignProcessToJobObject",
+                              "TerminateJobObject"})
 _FILES = "a file tool: acts only on the path a test hands it, and the default home is the temporary one"
 _READS = "reads only"
 _ON_PURPOSE = "the tests run it on purpose, inside the temporary home"

@@ -1690,7 +1690,10 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": [
-        "test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit"
+        "test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit",
+        "test_G3_9_at_the_limit_the_held_tree_is_ended_and_the_hold_let_go",
+        "test_G3_9_after_an_answer_the_hold_is_let_go_and_nothing_is_ended",
+        "test_G3_9_a_hold_that_cannot_be_taken_is_said_in_the_log_and_the_read_goes_on"
       ],
       "proven": "",
       "issue": null,

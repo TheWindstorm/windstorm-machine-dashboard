@@ -518,6 +518,7 @@ def read_power(root):
 # ---------------------------------------------------------------- Helpers the person already has (INV11)
 
 HELPER_TIMEOUT_S = 3.0
+HELPER_GIVE_UP_S = 1.0  # D88: past the limit, how long an ended helper's output is waited for before it is given up
 
 
 CRONTAB_ASK = ("-l",)  # the listing of the person's own table, and nothing else
@@ -529,7 +530,7 @@ HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_L
                 "tardigrade": (CENSUS_ASK,)}
 
 
-def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
+def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None, log_to=None):
     """Run an optional helper by its own name on the PATH, with fixed arguments and a time limit: an Answer whose
     value is its standard output. Not on the PATH: not present. A refusal or no answer in time: could not be read,
     with the helper's own first line. G1.7: a helper is started only with one of the argument lists written above
@@ -548,8 +549,12 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
     env = dict(os.environ, LC_ALL="C.UTF-8")
     env.pop("LANGUAGE", None)
     try:
-        r = subprocess.run(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, timeout=timeout)
+        if IS_WINDOWS:  # D88: a launcher's tree is held, ended at the limit and at the tool's own end
+            r = _held(subprocess.Popen(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE), name, timeout, log_to)
+        else:
+            r = subprocess.run(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=timeout)
     except subprocess.TimeoutExpired:
         return Answer(UNREADABLE, why=f"{name} did not answer in {timeout:g} s")
     except OSError as e:
@@ -560,6 +565,37 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
         return Answer(UNREADABLE, why=f"{name} exit {r.returncode}: {said}" if said else f"{name} exit {r.returncode}")
     return Answer(VALUE, out)
 
+
+
+def _held(p, name, timeout, log_to):
+    """D88: on Windows a helper may be a launcher (a .cmd) that starts a child. Right after the start the layer's
+    job takes hold of the tree, so at the limit the whole tree it holds is ended and its output closes, and the
+    tool's own end ends it too. A child the launcher starts before that hold is not ended with the tree: its output
+    is given up after HELPER_GIVE_UP_S, so the tool still stops waiting and says the same words. Where the hold
+    cannot be taken, the start goes on as before, and the log says why."""
+    job = None
+    try:
+        job = _win().job(p)
+    except (OSError, AttributeError) as e:
+        if log_to:
+            log(log_to, f"{name}: its started tree could not be held ({type(e).__name__}, Windows error "
+                        f"{getattr(e, 'winerror', None)}), so a child it starts is not ended at the time limit")
+    try:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if job is not None:
+                _win().end_job(job)
+            p.kill()
+            try:
+                p.communicate(timeout=HELPER_GIVE_UP_S)
+            except subprocess.TimeoutExpired:
+                pass  # a child outside the hold still holds the output: given up (its readers are daemon threads)
+            raise subprocess.TimeoutExpired(p.args, timeout) from None
+    finally:
+        if job is not None:
+            _win().close(job)
+    return subprocess.CompletedProcess(p.args, p.returncode, out, err)
 
 # ---------------------------------------------------------------- G3.11 to G3.17 The Machine panel on a Mac
 
@@ -1197,7 +1233,7 @@ def read_gpus(root, state=None, now=None, path=None):
     nvidia-smi, the driver's own tool, when it is on the PATH; AMD's and Intel's from the kernel's own files. The
     row names the source that answered. The limits do not change while the machine runs: asked at most hourly."""
     gpus, why, kinds = [], [], []  # kinds: the same, with the tool's own words cut off (G5.11)
-    smi = helper("nvidia-smi", NVIDIA_QUERY, path)
+    smi = helper("nvidia-smi", NVIDIA_QUERY, path, log_to=state)
     if smi.kind == UNREADABLE:
         why.append(smi.why)
         kinds.append(smi.why.split(": ", 1)[0] if smi.why.startswith("nvidia-smi exit ") else smi.why)
@@ -1209,7 +1245,7 @@ def read_gpus(root, state=None, now=None, path=None):
                 and 0 <= now - saved["at"] < 3600 and isinstance(saved.get("gpus"), list):
             limits = saved["gpus"]
         else:
-            q = helper("nvidia-smi", NVIDIA_LIMITS_ASK, path)
+            q = helper("nvidia-smi", NVIDIA_LIMITS_ASK, path, log_to=state)
             limits = nvidia_limits(q.value) if q.kind == VALUE else []
             if cache and q.kind == VALUE and now is not None:
                 write_whole(cache, json.dumps({"at": now, "gpus": limits}))
@@ -2615,6 +2651,51 @@ class _Win:
         finally:
             self.k32.CloseHandle(h)
 
+    def job(self, process):
+        """D88: a job object that holds a started helper's tree (process: its Popen) from now on, ended whole when its last handle closes
+        (KILL_ON_JOB_CLOSE), so the tool's own end ends that tree too; the handle is never inherited. The calls are
+        declared here, at their first use. A failure is an OSError of Windows' own error; the job is then closed."""
+        c, k, w = self.c, self.k32, self.w
+        if not self.__dict__.get("_job_declared"):
+            k.CreateJobObjectW.argtypes = [c.c_void_p, w.LPCWSTR]
+            k.CreateJobObjectW.restype = w.HANDLE
+            k.SetInformationJobObject.argtypes = [w.HANDLE, c.c_int, c.c_void_p, w.DWORD]
+            k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+            k.TerminateJobObject.argtypes = [w.HANDLE, w.UINT]
+            self._job_declared = True
+
+        class Basic(c.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", c.c_int64), ("PerJobUserTimeLimit", c.c_int64),
+                        ("LimitFlags", w.DWORD), ("MinimumWorkingSetSize", c.c_size_t),
+                        ("MaximumWorkingSetSize", c.c_size_t), ("ActiveProcessLimit", w.DWORD),
+                        ("Affinity", c.c_size_t), ("PriorityClass", w.DWORD), ("SchedulingClass", w.DWORD)]
+
+        class Extended(c.Structure):
+            _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", c.c_uint64 * 6),
+                        ("ProcessMemoryLimit", c.c_size_t), ("JobMemoryLimit", c.c_size_t),
+                        ("PeakProcessMemoryUsed", c.c_size_t), ("PeakJobMemoryUsed", c.c_size_t)]
+        h = k.CreateJobObjectW(None, None)  # no security attributes: the handle is not inherited
+        if not h:
+            raise self._error()
+        try:
+            info = Extended()
+            info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if not k.SetInformationJobObject(h, 9, c.byref(info), c.sizeof(info)):  # JobObjectExtendedLimitInformation
+                raise self._error()
+            if not k.AssignProcessToJobObject(h, int(process._handle)):
+                raise self._error()
+        except BaseException:
+            k.CloseHandle(h)
+            raise
+        return h
+
+    def end_job(self, h):
+        """Ends every process the job holds; True where Windows says it did."""
+        return bool(self.k32.TerminateJobObject(h, 1))
+
+    def close(self, h):
+        self.k32.CloseHandle(h)
+
     def _open_process(self, pid):
         """A process opened for limited query alone. Its calls are declared here, at their first use, never with the
         layer: the tool's own folder work (its token, a folder's owner) looks up nothing that reads the machine."""
@@ -3795,7 +3876,7 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
         why = saved.get("why", "")
     else:
         fresh = True
-        a = helper("tardigrade", CENSUS_ASK, timeout=CENSUS_TIMEOUT_S, copy=copy)
+        a = helper("tardigrade", CENSUS_ASK, timeout=CENSUS_TIMEOUT_S, copy=copy, log_to=state)
         if a.kind == VALUE:
             try:
                 good = dict(census_fields(json.loads(a.value)), at=now, version=version)

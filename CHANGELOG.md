@@ -2,6 +2,12 @@
 
 ## 0.2.0 (not yet released)
 
+- **On Windows a helper that starts a child is held to its time limit.** A helper program found on the PATH may be a
+  launcher (a `.cmd`) that starts a child of its own. On Windows the dashboard now holds the tree it started: at the
+  time limit it ends that tree and says the helper did not answer, and when the dashboard itself ends, the tree ends
+  with it. A child the launcher starts in the moment before the hold is taken is not ended with the tree; the
+  dashboard still stops waiting at the limit. Where the hold cannot be taken, the read goes on as before and the log
+  says why. Windows support is not yet released.
 - **A count agrees with its number.** The band and the page said "1 processes" and "of 1 other accounts"; a count
   now takes its noun's number: "1 process", "1 other account", "1 more program", "1 of 1 fan turning". The same
   words were in 0.1.0.

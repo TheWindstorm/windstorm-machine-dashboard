@@ -5,6 +5,7 @@ import sys
 import tempfile
 import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -208,6 +209,73 @@ class Gpus(unittest.TestCase):
         self.assertIn("part could not be read (card1 gpu_busy_percent could not be read)", v["full"])
         for name, text in v.items():
             self.assertNotIn("no figure from the kernel", text, name)
+
+
+
+class Layer:
+    """The Windows layer's job, as a stand-in: what the tool asked of it, and a hold that may be refused."""
+
+    def __init__(self, refuse=None):
+        self.refuse, self.asked = refuse, []
+
+    def job(self, process):
+        self.asked.append("job")
+        if self.refuse:
+            raise self.refuse
+        return "the-job"
+
+    def end_job(self, h):
+        self.asked.append(("end_job", h))
+        return True
+
+    def close(self, h):
+        self.asked.append(("close", h))
+
+
+class HeldTree(unittest.TestCase):
+    """D88: on Windows the helper's started tree is held by a job: ended at the limit, closed after the answer, and
+    a hold that cannot be taken is said in the log and never stops the read. The road is held on every system by a
+    stand-in for the layer; the real job is held on Windows by the time-limit test above."""
+
+    def setUp(self):
+        self.bin, self.state = tempfile.mkdtemp(), tempfile.mkdtemp()
+        self.calls = os.path.join(self.bin, "calls.log")
+
+    def ask(self, layer, body, timeout=3.0):
+        standin.program(self.bin, "nvidia-smi", body, self.calls)
+        with unittest.mock.patch.object(d, "IS_WINDOWS", True), unittest.mock.patch.object(d, "WIN", layer):
+            return d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=timeout, log_to=self.state)
+
+    def logged(self):
+        path = os.path.join(self.state, "collector.log")
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_G3_9_at_the_limit_the_held_tree_is_ended_and_the_hold_let_go(self):
+        layer = Layer()
+        a = self.ask(layer, "time.sleep(5)", timeout=0.5)
+        self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
+        self.assertEqual(layer.asked, ["job", ("end_job", "the-job"), ("close", "the-job")])
+
+    def test_G3_9_after_an_answer_the_hold_is_let_go_and_nothing_is_ended(self):
+        layer = Layer()
+        a = self.ask(layer, 'say("GPU 0 answered\\n")')
+        self.assertEqual((a.kind, a.value), (d.VALUE, "GPU 0 answered\n"))
+        self.assertEqual(layer.asked, ["job", ("close", "the-job")])
+        self.assertEqual(self.logged(), "")
+
+    def test_G3_9_a_hold_that_cannot_be_taken_is_said_in_the_log_and_the_read_goes_on(self):
+        refused = OSError(13, "Access is denied")
+        refused.winerror = 5
+        layer = Layer(refuse=refused)
+        a = self.ask(layer, 'say("GPU 0 answered\\n")')
+        self.assertEqual((a.kind, a.value), (d.VALUE, "GPU 0 answered\n"))
+        self.assertEqual(layer.asked, ["job"])  # nothing to end or let go
+        said = self.logged()
+        self.assertIn("nvidia-smi: its started tree could not be held (PermissionError, Windows error 5)", said)  # errno 13 makes a PermissionError, as WinError(5) does
+        self.assertIn("a child it starts is not ended at the time limit", said)
 
 
 def tearDownModule():
