@@ -1804,7 +1804,7 @@
     },
     {
       "id": "D94",
-      "seen": "2026-12-05 (a FALSE, read while answering why CPU busy said it could not be read): on a first run, a second run under 3 s after the first, a run whose kept readings were too old, and a run after a restart (counters that went back), CPU busy answered \"could not be read\" in the snapshot and in every size, though every file answered; the drive rates, the network rates (a Mac's too) and throttling took the same answer and were not drawn at all. \"Could not be read\" is a read that failed (G1.1); one reading is not a failure, the next read has the value. Seen again the same day, in the Windows collector of the branch for 0.2.0: it held its own copy of the rule for two readings under 3 s apart, and CPU busy there said \"could not be read\" (\"a rate needs 3 s\"); the same FALSE, cured the same way, with a test of its own that was red with only that cure taken out.",
+      "seen": "2026-12-05 (a FALSE, read while answering why CPU busy said it could not be read): on a first run, a second run under 3 s after the first, a run whose kept readings were too old, and a run after a restart (counters that went back), CPU busy answered \"could not be read\" in the snapshot and in every size, though every file answered; the drive rates, the network rates (a Mac's too) and throttling took the same answer and were not drawn at all. \"Could not be read\" is a read that failed (G1.1); one reading is not a failure, the next read has the value. Seen again the same day, in the Windows collector of the branch for 0.2.0: it held its own copy of the rule for two readings under 3 s apart, and CPU busy there said \"could not be read\" (\"a rate needs 3 s\"); the same FALSE, cured the same way, with a test of its own that was red with only that cure taken out. On GitHub's hosted Windows runner (windows job 145851586859, run 47576714599): the five tests ok by name, none skipped. A dress run of the release walk on a stock Ubuntu 24.04 guest (no proof): the band's first row, at about 2 s, said \"Machine Dashboard · no snapshot yet\", before the first snapshot was written; at 40 s it had values; \"could not be read\" stood on no kept screen, and the line at the next read on none either: the walker shot the first row only.",
       "promise": "What needs two readings (CPU busy, the drive and network rates, throttling) and has one so far answers \"at the next read\", in the snapshot, in the line, the compact and the full size and on the page, with its reason, never a zero and never \"could not be read\"; for any decision the tool makes it counts as not known, so nothing is shown, cleared or acted on as if a value were there; a read of the counters that failed still says \"could not be read\" with its reason.",
       "codon": "G3.4",
       "owner": "maintainer",
@@ -1823,7 +1823,7 @@
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read; and on Windows (0.2.0): the Windows job of GitHub's hosted runner reads this row's five tests ok by name, none skipped"
+      "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read; and on Windows (0.2.0): the same on a stock Windows virtual machine"
     }
   ],
   "declined": []
