@@ -183,7 +183,7 @@
     {
       "id": "D10",
       "seen": "A status line on a busy desktop read an NVMe drive's temperature on every redraw; the readers piled up waiting on the drive and the machine's load climbed far past its core count (another program of ours, 2026-11-19).",
-      "promise": "On Linux and on a Mac, a read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes, and every view shows the saved value with its age.",
+      "promise": "On Linux, a read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes, and every view shows the saved value with its age (a Mac makes no such read in 0.1.0; it says not read).",
       "codon": "G4.4",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
