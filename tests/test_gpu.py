@@ -261,7 +261,7 @@ class HeldTree(unittest.TestCase):
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
         self.assertEqual(layer.asked, ["job", ("end_job", "the-job"), ("close", "the-job")])
 
-    def test_G3_9_after_an_answer_the_hold_is_let_go_and_nothing_is_ended(self):
+    def test_G3_9_after_an_answer_the_helpers_own_process_is_not_ended_and_the_hold_is_let_go(self):
         layer = Layer()
         a = self.ask(layer, 'say("GPU 0 answered\\n")')
         self.assertEqual((a.kind, a.value), (d.VALUE, "GPU 0 answered\n"))
@@ -278,6 +278,37 @@ class HeldTree(unittest.TestCase):
         said = self.logged()
         self.assertIn("nvidia-smi: its started tree could not be held (PermissionError, Windows error 5)", said)  # errno 13 makes a PermissionError, as WinError(5) does
         self.assertIn("a child it starts is not ended at the time limit", said)
+
+    @marks.windows_only("a child a helper leaves running is ended when the tool lets go of the job: the job is "
+                        "Windows' own", "a job object, kill on close")
+    def test_G3_9_a_child_the_helper_leaves_running_is_ended_when_the_hold_is_let_go_on_windows(self):
+        """The helper answers and ends, leaving a child of its own that beats into a file, its output not held by the
+        tool. helper() answers at once, and when it lets go of the job the child is ended with it (the maintainer's
+        ruling of 2026-12-05: the tool leaves nothing of its own running)."""
+        beat = os.path.join(self.bin, "left.txt")
+        child = (f"import time\nn = 0\nwhile n < 600:\n    open({beat!r}, 'w', encoding='utf-8').write(str(n))\n"
+                 "    n += 1\n    time.sleep(0.1)\n")
+        standin.program(self.bin, "nvidia-smi",
+                        "import subprocess\n"
+                        f"subprocess.Popen([sys.executable, '-I', '-c', {child!r}], stdin=subprocess.DEVNULL, "
+                        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                        f"while not __import__('os').path.exists({beat!r}):\n    time.sleep(0.05)\n"
+                        "say('GPU 0 answered\\n')", self.calls)
+
+        def beats():
+            try:
+                with open(beat, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return None
+        t = time.monotonic()
+        a = d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=20)
+        self.assertEqual((a.kind, a.value), (d.VALUE, "GPU 0 answered\n"))
+        self.assertLess(time.monotonic() - t, 10.0, "helper() waited on the child it left")
+        time.sleep(1.0)
+        after = beats()
+        time.sleep(1.0)
+        self.assertEqual(beats(), after, "the child the helper left still beats after helper() returned")
 
     @marks.windows_only("a tool that is ended ends the tree its helper started: the job is Windows' own",
                         "a job object, kill on close")

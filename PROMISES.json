@@ -1684,7 +1684,7 @@
     {
       "id": "D88",
       "seen": "2026-12-04 (a MISS, read in the standard library's code when the helpers' stand-in became a .cmd on Windows; the windows leg of this row's first push shows it): on Windows which() takes a .cmd by PATHEXT, and an ordinary PATH holds many (npm's shims among them). At its limit subprocess.run ends cmd.exe and then waits on the output the launcher's child still holds, so the band or the page waits as long as that child lives, past the limit the tool promises.",
-      "promise": "On Windows a helper's time limit holds also when the helper is a launcher that starts a child: at the limit the tool stops waiting, ends the tree it took hold of, and says the same words; the tool's own end ends that tree too. A child the launcher starts in the moment before the tool takes hold of it is not ended with the tree; the tool still stops waiting at the limit and says the same words. Where the tool cannot take hold of the tree, it reads as before and says why in its log. A launcher's own reading of & ^ | % cannot be steered by anything a person types: the tool hands it only lists written in the tool.",
+      "promise": "On Windows a helper's time limit holds also when the helper is a launcher that starts a child: at the limit the tool stops waiting, ends the tree it took hold of, and says the same words; the tool's own end ends that tree too. After an answer the tool lets go of the tree, and a child the helper left running is ended with it: the tool leaves nothing of its own running; the helper's own process, which has answered and ended, is not ended by it. A child the launcher starts in the moment before the tool takes hold of it is not ended with the tree; the tool still stops waiting at the limit and says the same words. Where the tool cannot take hold of the tree, it reads as before and says why in its log. A launcher's own reading of & ^ | % cannot be steered by anything a person types: the tool hands it only lists written in the tool.",
       "codon": "G3.9",
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
@@ -1692,9 +1692,10 @@
       "test": [
         "test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit",
         "test_G3_9_at_the_limit_the_held_tree_is_ended_and_the_hold_let_go",
-        "test_G3_9_after_an_answer_the_hold_is_let_go_and_nothing_is_ended",
+        "test_G3_9_after_an_answer_the_helpers_own_process_is_not_ended_and_the_hold_is_let_go",
         "test_G3_9_a_hold_that_cannot_be_taken_is_said_in_the_log_and_the_read_goes_on",
-        "test_G3_9_the_tools_own_end_ends_the_helpers_tree_on_windows"
+        "test_G3_9_the_tools_own_end_ends_the_helpers_tree_on_windows",
+        "test_G3_9_a_child_the_helper_leaves_running_is_ended_when_the_hold_is_let_go_on_windows"
       ],
       "proven": "",
       "issue": null,
