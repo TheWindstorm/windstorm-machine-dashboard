@@ -66,3 +66,6 @@ jobs:
       - name: Every test file in a process of its own, on Windows' own Python (G14.12)
         if: ${{ always() }}
         run: python -I tests/run_all.py
+      - name: Each windows_only test by itself, by its node id, one line each with its outcome (G14.12)
+        if: ${{ always() }}
+        run: python -I tests/windows_alone.py

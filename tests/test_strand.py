@@ -28,6 +28,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402  G14.3: first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+from marks import MARKS, _call_name, read_marks  # noqa: E402  one reader of the marks, shared with windows_alone.py
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN = os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md")
@@ -218,11 +219,6 @@ def _names_nothing(node) -> bool:
     return not any(isinstance(n, (ast.Name, ast.Attribute, ast.Call)) for n in ast.walk(node))
 
 
-def _call_name(node) -> str:
-    f = node.func if isinstance(node, ast.Call) else node
-    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
-
-
 def _skips(stmts) -> bool:
     for st in stmts:
         if isinstance(st, ast.Return):
@@ -380,69 +376,7 @@ def gate_findings(rows, version_now, passed, not_run=frozenset()) -> list:
     return out
 
 
-MARKS = ("not_on_windows_yet", "unix_only", "windows_only")
 WINDOWS_DUE = "0.2.0"
-
-
-def _mark_of(call, where) -> tuple:
-    """One mark's call read from the text: its kind and arguments, or a problem when an argument is not plain text."""
-    name = _call_name(call)
-    params = {"not_on_windows_yet": ("row", "reason"), "unix_only": ("reason", "subject", "windows_twin"),
-              "windows_only": ("reason", "subject", "unix_twin")}[name]
-    got = dict(zip(params, call.args))
-    got.update({k.arg: k.value for k in call.keywords})
-    if set(got) - set(params) or not all(isinstance(x, ast.Constant) for x in got.values()):
-        return None, f"{where}: its {name} mark is not plain text in the order {params}"
-    val = {k: x.value for k, x in got.items()}
-    if name == "not_on_windows_yet":
-        if not (isinstance(val.get("row"), str) and val.get("reason")):
-            return None, f"{where}: not_on_windows_yet names a row and a reason"
-        return {"kind": "yet", "row": val["row"], "reason": val["reason"]}, ""
-    if not (val.get("reason") and val.get("subject")):
-        return None, f"{where}: {name} names a reason and a subject"
-    if name == "windows_only":
-        return {"kind": "win", "subject": val["subject"], "twin": val.get("unix_twin"), "reason": val["reason"]}, ""
-    return {"kind": "unix", "subject": val["subject"], "twin": val.get("windows_twin"), "reason": val["reason"]}, ""
-
-
-def read_marks(tests_dir: str = TESTS) -> tuple:
-    """G14.12: every mark in the test files, read from their text: {test name: mark}, and the problems found."""
-    marks, problems = {}, []
-    for name in sorted(os.listdir(tests_dir)):
-        if not (name.startswith("test_") and name.endswith(".py")):
-            continue
-        tree = ast.parse(fread(os.path.join(tests_dir, name)))
-        whole = None
-        for st in tree.body:
-            if (isinstance(st, ast.Expr) and isinstance(st.value, ast.Call) and _call_name(st.value) == "whole_file"):
-                inner = st.value.args[0] if st.value.args else None
-                if not (isinstance(inner, ast.Call) and _call_name(inner) in MARKS):
-                    problems.append(f"{name}: whole_file takes one mark")
-                    continue
-                if _call_name(inner) == "windows_only":
-                    problems.append(f"{name}: whole_file takes a mark that keeps a test from Windows")
-                    continue
-                whole, p = _mark_of(inner, name)
-                problems += [p] if p else []
-        for c in tree.body:
-            if not isinstance(c, ast.ClassDef):
-                continue
-            for fn in c.body:
-                if not (isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name.startswith("test")):
-                    continue
-                own = [d for d in fn.decorator_list if isinstance(d, ast.Call) and _call_name(d) in MARKS]
-                if len(own) + bool(whole) > 1:
-                    problems.append(f"{name}: {fn.name} carries more than one mark")
-                    continue
-                if whole:
-                    marks[fn.name] = dict(whole, file=name, whole=True)
-                elif own:
-                    m, p = _mark_of(own[0], f"{name}: {fn.name}")
-                    if p:
-                        problems.append(p)
-                    else:
-                        marks[fn.name] = dict(m, file=name, whole=False)
-    return marks, problems
 
 
 def mark_findings(rows, version_now, marks, test_names, passed, on_windows) -> list:
@@ -891,8 +825,9 @@ class Strand(unittest.TestCase):
         self.assertIn("actions/setup-python", job.group(1))
         runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
         self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/windows_state_real.py",
-                                "python -I tests/run_all.py"])  # D76: the state folder's owner, seen before coded
-        self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
+                                "python -I tests/run_all.py", "python -I tests/windows_alone.py"])  # D76: the owner seen first
+        # the suite is read either way, and each windows_only test is run by itself either way (the maintainer's word of 2026-12-05)
+        self.assertEqual(len(re.findall(r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$", job.group(1))), 3)
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 
     def test_G14_12_every_script_a_step_runs_starts_its_main_last(self):
@@ -1023,6 +958,90 @@ class Strand(unittest.TestCase):
             with open(os.path.join(d, "test_x.py"), "w", encoding="utf-8") as f:
                 f.write("import marks\nmarks.whole_file(marks.windows_only('r', 'a job object'))\n")
             self.assertEqual(read_marks(d)[1], ["test_x.py: whole_file takes a mark that keeps a test from Windows"])
+
+    def test_G14_12_windows_alone_runs_each_windows_only_test_by_itself_and_passes_only_its_own_pass(self):
+        """The maintainer's word of 2026-12-05: a windows_only test's pass counts only from
+        a run where it ran by itself, by its node id. windows_alone.py runs every test the marks hold as Windows' own,
+        each in a process of its own (-v, its node id), and names each with its outcome, one line each: PASSED only
+        from a finish line that says one test ran, none skipped, the run succeeded. A failure, a skip, and a run that
+        ends early are each NOT PASSED; a test with no mark is not run; any not PASSED, or none found, ends 1. Written
+        into a cp1252 stream, as on Windows."""
+        import io
+        import windows_alone
+        with tempfile.TemporaryDirectory() as d:
+            seen = os.path.join(d, "seen.txt")
+            with open(os.path.join(d, "marks.py"), "w", encoding="utf-8") as f:  # the mark, acting on every system
+                f.write("def windows_only(reason, subject, unix_twin=None):\n    return lambda fn: fn\n")
+            head = ("import os, sys, unittest\nsys.path.insert(0, %r)\nimport finish\nsys.path.insert(0, %r)\n"
+                    "import marks\n\n\ndef saw(name):\n    with open(%r, 'a', encoding='utf-8') as f:\n"
+                    "        f.write('%%s %%s\\n' %% (os.getpid(), name))\n\n\n" % (TESTS, d, seen))
+            tail = "\n\nif __name__ == '__main__':\n    finish.main()\n"
+            a = head + ("class A(unittest.TestCase):\n"
+                        "    @marks.windows_only('r', 's')\n    def test_pass(self):\n        saw('test_pass')\n\n"
+                        "    @marks.windows_only('r', 's')\n    def test_red(self):\n        saw('test_red')\n"
+                        "        self.fail('planted')\n\n"
+                        "    @marks.windows_only('r', 's')\n    def test_skipped(self):\n        saw('test_skipped')\n"
+                        "        self.skipTest('planted, not run here')\n\n"
+                        "    def test_unmarked(self):\n        saw('test_unmarked')\n" + tail)
+            b = head + ("class B(unittest.TestCase):\n"
+                        "    @marks.windows_only('r', 's')\n    def test_early(self):\n        saw('test_early')\n"
+                        "        os._exit(0)\n" + tail)
+            for n, text in (("test_a.py", a), ("test_b.py", b)):
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            raw = io.BytesIO()
+            out = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")
+            self.assertEqual(windows_alone.alone(d, out=out), 1)
+            out.flush()
+            said = raw.getvalue().decode("cp1252").splitlines()
+            with open(seen, encoding="utf-8") as f:
+                ran = [line.split() for line in f.read().splitlines()]
+            lines = [x for x in said if x.startswith("alone: ")]
+            self.assertEqual(lines, [
+                "alone: test_a.py A.test_pass: PASSED",
+                "alone: test_a.py A.test_red: NOT PASSED (exit 1; failures 1, errors 0)",
+                "alone: test_a.py A.test_skipped: NOT PASSED (not run here: test_skipped: planted, not run here)",
+                "alone: test_b.py B.test_early: NOT PASSED (exit 0 and no finish line: the run ended before its last "
+                "test)"])
+            self.assertEqual(said[-1], "NOT GREEN: 3 of 4 windows_only tests not PASSED")
+            self.assertEqual(sorted(n for _, n in ran), ["test_early", "test_pass", "test_red", "test_skipped"])
+            self.assertEqual(len({p for p, _ in ran}), 4, "a test ran beside another in one process")
+            for n in ("test_a.py", "test_b.py"):
+                os.remove(os.path.join(d, n))
+            with open(os.path.join(d, "test_a.py"), "w", encoding="utf-8") as f:
+                f.write(head + "class A(unittest.TestCase):\n    @marks.windows_only('r', 's')\n"
+                        "    def test_pass(self):\n        pass\n" + tail)
+            out = io.StringIO()
+            self.assertEqual(windows_alone.alone(d, out=out), 0)
+            self.assertEqual(out.getvalue().splitlines()[-2:], ["alone: test_a.py A.test_pass: PASSED",
+                                                                "all 1 windows_only tests PASSED, each run by itself"])
+            os.remove(os.path.join(d, "test_a.py"))
+            out = io.StringIO()
+            self.assertEqual(windows_alone.alone(d, out=out), 1)
+            self.assertEqual(out.getvalue().splitlines()[-1],
+                             "no windows_only test found: nothing ran, so this is not green")
+
+    def test_G14_12_windows_alone_names_every_windows_only_test_of_the_suite_and_passes_none_off_windows(self):
+        """The suite's own windows_only tests, read by the gate's reader, each named by windows_alone.py with its
+        outcome; off Windows the mark keeps each from running, so each is NOT PASSED in its mark's words, never a
+        pass, and the run ends 1. On Windows each must pass by itself."""
+        import io
+        import windows_alone
+        found, problems = read_marks(TESTS)
+        self.assertEqual(problems, [])
+        own = sorted((m["file"], m["cls"], t) for t, m in found.items() if m["kind"] == "win")
+        self.assertTrue(own, "no windows_only test in the suite")
+        out = io.StringIO()
+        code = windows_alone.alone(TESTS, out=out)
+        lines = [x for x in out.getvalue().splitlines() if x.startswith("alone: ")]
+        self.assertEqual([x.split(": ")[1] for x in lines], [f"{f} {c}.{t}" for f, c, t in own])
+        if os.name == "nt":
+            self.assertEqual((code, [x.split(": ", 2)[2] for x in lines]), (0, ["PASSED"] * len(own)))
+        else:
+            self.assertEqual(code, 1)
+            for (f, c, t), line in zip(own, lines):
+                self.assertEqual(line, f"alone: {f} {c}.{t}: NOT PASSED (not run here: {t}: "
+                                       f"{marks.windows_only(found[t]['reason'], found[t]['subject'], found[t]['twin']).words()})")
 
     def test_G14_1_the_six_ways_are_refused_for_a_windows_only_test_too(self):
         """The family's six ways (and the honest one) planted with a windows_only mark: on Windows, and elsewhere, each
