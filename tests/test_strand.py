@@ -17,9 +17,11 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -794,6 +796,51 @@ class Strand(unittest.TestCase):
                         f.write(text)
                 with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, sorted(files))
+
+    def test_G14_4_a_test_file_that_does_not_finish_in_its_time_is_ended_with_its_tree_and_the_run_goes_on(self):
+        """A test file that hangs, with a child of its own beating into a file, is stopped at the file's time limit:
+        run_all ends its whole tree (a process group on Unix, a job on Windows), says so, is not green, and runs the
+        files after it. Run here in a process of its own with a limit of 2 s, itself held to 40 s."""
+        beat_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, beat_dir, True)
+        beat = os.path.join(beat_dir, "beat.txt")
+        child = ("import time\nn = 0\nwhile n < 600:\n"
+                 f"    open({beat!r}, 'w', encoding='utf-8').write(str(n))\n    n += 1\n    time.sleep(0.1)\n")
+        head = "import subprocess, sys, time, unittest\nsys.path.insert(0, %r)\nimport finish\n\n" % TESTS
+        hangs = head + ("class T(unittest.TestCase):\n    def test_hangs(self):\n"
+                        f"        subprocess.Popen([sys.executable, '-I', '-c', {child!r}], stdin=subprocess.DEVNULL, "
+                        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                        "        time.sleep(60)\n\n"
+                        "if __name__ == '__main__':\n    finish.main()\n")
+        after = head + ("class T(unittest.TestCase):\n    def test_fine(self):\n        self.assertTrue(True)\n\n"
+                        "if __name__ == '__main__':\n    finish.main()\n")
+
+        def beats():
+            try:
+                with open(beat, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return None
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in (("test_a.py", hangs), ("test_b.py", after)):
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            go = ("import sys\nsys.path.insert(0, %r)\nimport run_all\nsys.exit(run_all.run_all(%r))\n" % (TESTS, d))
+            t = time.monotonic()
+            r = subprocess.run([sys.executable, "-I", "-c", go], capture_output=True, text=True, encoding="utf-8",
+                               errors="backslashreplace", timeout=40, stdin=subprocess.DEVNULL,
+                               env=dict(os.environ, DASHBOARD_FILE_LIMIT_S="2"))
+            took = time.monotonic() - t
+        self.assertEqual(r.returncode, 1, r.stdout[-600:])
+        self.assertIn("NOT GREEN: test_a.py: did not finish in 2 s; its process and every process it started were "
+                      "ended", r.stdout)
+        self.assertIn("--- test_b.py: finished, 1 ran", r.stdout)
+        self.assertLess(took, 30.0)
+        self.assertIsNotNone(beats(), "the hanging file's child never beat")
+        time.sleep(1.0)
+        after_end = beats()
+        time.sleep(1.0)
+        self.assertEqual(beats(), after_end, "the hanging file's child still beats after the run ended")
 
     def test_G14_6_ci_runs_every_file_on_a_named_image_and_every_python(self):
         wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))

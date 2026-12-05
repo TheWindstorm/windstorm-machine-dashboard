@@ -1702,6 +1702,23 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D89",
+      "seen": "2026-12-05 (a MISS, read in the runner's own code by the family's rule on gates): tests/run_all.py ran each test file with no time limit, and the workflow sets none, so one test file that hangs holds its CI leg until the hosted runner's own job limit of six hours; on Windows a process the file started could outlive it.",
+      "promise": "Each test file has a time limit. A file that does not finish in it is ended with every process it started (its own process group on Unix, a job of its own on Windows), is said not green with its limit, and the run goes on to the files after it. Where Windows will not let the runner hold the file's tree, the line says so.",
+      "codon": "G14.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.1.1",
+      "test": [
+        "test_G14_4_a_test_file_that_does_not_finish_in_its_time_is_ended_with_its_tree_and_the_run_goes_on"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
