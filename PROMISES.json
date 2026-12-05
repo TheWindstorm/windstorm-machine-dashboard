@@ -1648,7 +1648,8 @@
         "test_G13_5_a_stop_line_into_a_closed_reader_ends_with_its_code",
         "test_G13_5_a_line_that_needs_the_person_into_a_closed_reader_ends_with_its_code",
         "test_G13_5_the_floor_line_into_a_closed_reader_ends_7_and_makes_nothing",
-        "test_G13_5_the_pages_link_into_a_closed_reader_stops_the_page_and_clears_its_key"
+        "test_G13_5_the_pages_link_into_a_closed_reader_stops_the_page_and_clears_its_key",
+        "test_G13_5_a_write_that_fails_for_another_cause_is_raised_never_swallowed"
       ],
       "proven": "",
       "issue": null,

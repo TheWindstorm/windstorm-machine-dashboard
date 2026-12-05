@@ -8,6 +8,7 @@ closed pipe fails with BrokenPipeError; on Windows with OSError [Errno 22]: the 
 word of 2026-12-05). On Windows this version reads nothing (G13.4): there every command but --version ends with the
 Windows words' own code, into a closed reader too.
 """
+import errno
 import json
 import os
 import subprocess
@@ -19,6 +20,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import finish  # noqa: E402
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 from test_floor import GUARD, OLD, RUN, TOOL  # noqa: E402  the guard the floor tests run the tool under
 import test_show  # noqa: E402  its planted snapshot, every panel filled
 
@@ -114,6 +116,50 @@ class ClosedReader(unittest.TestCase):
         if not WINDOWS:
             with open(os.path.join(folder_of(self.home), "page.json"), encoding="utf-8") as f:
                 self.assertNotIn("key", json.loads(f.read()))
+
+    def test_G13_5_a_write_that_fails_for_another_cause_is_raised_never_swallowed(self):
+        """Only a reader that has stopped is let go (BrokenPipeError, errno EPIPE or EINVAL); a write that fails for
+        another cause, here a full disk (ENOSPC), on write or on flush, is raised as before: a command whose output
+        goes to a full disk never ends in silence with its code (the maintainer's word of 2026-12-05)."""
+        class Failing:
+            def __init__(self, err):
+                self.err = err
+
+            def write(self, text):
+                raise OSError(self.err, os.strerror(self.err))
+
+            def flush(self):
+                raise OSError(self.err, os.strerror(self.err))
+
+        for act in ("write", "flush"):
+            out = d.Out(Failing(errno.ENOSPC))
+            with self.assertRaises(OSError) as e:
+                out.write("words\n") if act == "write" else out.flush()
+            self.assertEqual((e.exception.errno, out.gone), (errno.ENOSPC, False), act)
+            for gone in (errno.EPIPE, errno.EINVAL):
+                out = d.Out(Failing(gone))
+                self.assertEqual(out.write("words\n") if act == "write" else out.flush(),
+                                 len("words\n") if act == "write" else None)
+                self.assertTrue(out.gone, (act, gone))
+        self.assertFalse(d.reader_gone(OSError(errno.ENOSPC, "full")))
+
+    @marks.unix_only("a full disk is planted by /dev/full, which only Unix has",
+                     "a full disk planted by /dev/full",
+                     windows_twin="test_G13_5_a_write_that_fails_for_another_cause_is_raised_never_swallowed")
+    def test_G13_5_a_command_whose_output_goes_to_a_full_disk_is_never_said_done(self):
+        """Through the command, its output on /dev/full (every write: ENOSPC): the success line and the floor's
+        words each fail out loud, never with 0 or 7."""
+        for args, old in ((["--version"], False), (["collect"], True)):
+            fd = os.open("/dev/full", os.O_WRONLY)
+            try:
+                p = subprocess.run([sys.executable, "-I", "-c", GUARD + (OLD if old else "") + RUN, TOOL] + args,
+                                   stdout=fd, stderr=subprocess.PIPE, stdin=subprocess.DEVNULL,
+                                   env=env_of(self.home), timeout=60)
+            finally:
+                os.close(fd)
+            err = p.stderr.decode("utf-8", "backslashreplace")
+            self.assertNotIn(p.returncode, (0, 7), (args, err))
+            self.assertIn("No space left on device", err, args)
 
 if __name__ == "__main__":
     finish.main()

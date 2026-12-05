@@ -25,7 +25,7 @@ if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
                          % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
         sys.stdout.flush()
     except OSError as e:  # G13.5: a reader that has stopped (reader_gone, below): the floor's code still ends the run
-        if not (isinstance(e, BrokenPipeError) or getattr(e, "errno", None) == errno.EINVAL):
+        if not (isinstance(e, BrokenPipeError) or getattr(e, "errno", None) in (errno.EPIPE, errno.EINVAL)):
             raise
         try:
             os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
@@ -4674,9 +4674,10 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
     return (1 if unread else 0), out
 
 def reader_gone(e):
-    """G13.5: a write failed because whatever reads the output has stopped reading: BrokenPipeError on Linux and a
-    Mac, OSError [Errno 22] on Windows. Any other failure of a write is not this one."""
-    return isinstance(e, BrokenPipeError) or getattr(e, "errno", None) == errno.EINVAL
+    """G13.5: a write failed because whatever reads the output has stopped reading: BrokenPipeError (errno EPIPE) on
+    Linux and a Mac, OSError [Errno 22] (EINVAL) on Windows. Any other failure of a write is not this one: a full
+    disk (ENOSPC) is raised as before, never swallowed into a silent exit 0."""
+    return isinstance(e, BrokenPipeError) or getattr(e, "errno", None) in (errno.EPIPE, errno.EINVAL)
 
 
 def to_nowhere(stream):
