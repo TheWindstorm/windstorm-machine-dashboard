@@ -11,6 +11,10 @@
 - **A count agrees with its number.** The band and the page said "1 processes" and "of 1 other accounts"; a count
   now takes its noun's number: "1 process", "1 other account", "1 more program", "1 of 1 fan turning". The same
   words were in 0.1.0.
+- **The report line asks Windows for its Python by `py`.** On Windows `python3 --version` can reach the Microsoft
+  Store's stand-in, whose words a person would paste as their Python's version. The README's "Report a problem" now
+  asks Windows by `py --version`, or `python --version` where there is no `py`, and says to paste the Store's words
+  as they are when they come: that is the answer. Linux and macOS keep `python3 --version`.
 - **Tests changed.** Three tests of 0.1.0 each lose their POSIX mode's check to a test of its own that runs on Unix
   only, beside its Windows counterpart: the small file of the band's rows (the 600 mode of `views.json`); an error is
   never an absence (a parent folder that cannot be searched); and the account file is read again only when it changed

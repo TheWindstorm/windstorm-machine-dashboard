@@ -1824,6 +1824,21 @@
       "filed": "",
       "proof_due": "0.1.0",
       "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read; and on Windows (0.2.0): the same on a stock Windows virtual machine"
+    },
+    {
+      "id": "D95",
+      "seen": "2026-12-05 (a MISS, read when the maintainer asked where a bare program name can reach a stand-in on Windows): the README's \"Report a problem\" asks for the Python by `python3 --version`; on Windows that name can reach the Microsoft Store's stand-in, which answers with words about the Store, so a person would paste those words as their Python's version. The same line is in 0.1.0, which stops on Windows.",
+      "promise": "The README's report line asks Linux and a Mac for the Python by `python3 --version`, and Windows by `py --version`, or `python --version` where there is no `py`; if the answer speaks of the Microsoft Store, the person pastes those words as they are, for that is the answer. The dashboard's own --version is never the way to the Python: on Windows it needs a working Python before it can answer.",
+      "codon": "G14.15",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "test_G14_15_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Built and tested; not seen by us on a real machine: no report has yet carried the Store's words as its Python."
     }
   ],
   "declined": []

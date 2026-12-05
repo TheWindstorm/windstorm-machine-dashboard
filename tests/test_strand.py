@@ -631,6 +631,24 @@ class OpeningLines(unittest.TestCase):
         self.assertEqual(head.count(self.SENTENCE), 1)
 
 
+class ReportLine(unittest.TestCase):
+    """G14.15 (row D95, filed): the README's report section asks each system for its Python by a name that is a
+    Python there. On Windows `python3` can reach the Microsoft Store's stand-in, whose words a person would paste as
+    their Python's version: so Windows is asked by `py --version`, or `python --version` where there is no `py`, and
+    the Store's words, when they come, are pasted as the answer. The dashboard's own --version is never the way."""
+
+    def test_G14_15_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer(self):
+        readme = fread(os.path.join(ROOT, "README.md"))
+        self.assertEqual(readme.count("\n## Report a problem\n"), 1)
+        section = readme.split("\n## Report a problem\n", 1)[1].split("\n## ", 1)[0]
+        flat = " ".join(section.split())
+        self.assertIn("(`python3 --version` on Linux and on a Mac; on Windows `py --version`, or `python --version` "
+                      "where there is no `py`, and if the answer speaks of the Microsoft Store, paste those words as "
+                      "they are: that is the answer)", flat)
+        self.assertEqual(flat.count("python3 --version"), 1, "a python3 line without the Windows words beside it")
+        self.assertNotRegex(flat, r"Python[^,;)]*dashboard\.py --version", "the dashboard's own --version is not the way to the Python")
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()

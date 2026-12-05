@@ -151,7 +151,9 @@ lesson as a gate: a version is refused while a promise due in it is not built an
 
 Open an issue on [the repository's issues page](https://github.com/TheWindstorm/windstorm-machine-dashboard/issues).
 Put in it what was run, what it printed and its exit code, the system and its version, the Python
-(`python3 --version`), the Claude Code version (`claude --version`) and the dashboard's version
+(`python3 --version` on Linux and on a Mac; on Windows `py --version`, or `python --version` where there is
+no `py`, and if the answer speaks of the Microsoft Store, paste those words as they are: that is the answer), the
+Claude Code version (`claude --version`) and the dashboard's version
 (`dashboard.py --version`). An issue is public: leave out keys, paths to keys and private names.
 
 ## License
