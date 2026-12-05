@@ -17,11 +17,20 @@ import time
 # and what it runs on, makes nothing and ends. The whole file is kept readable by Python 3.6's grammar, so an older
 # Python reaches these words and not a SyntaxError (tests/test_floor.py).
 if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
-    sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
-                     "The Python running it is %s (%s).\nNothing was made or changed.\n"
-                     "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
-                     "newer. The system's own python3 is never to be replaced for it.\n"
-                     % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
+    try:
+        sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
+                         "The Python running it is %s (%s).\nNothing was made or changed.\n"
+                         "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
+                         "newer. The system's own python3 is never to be replaced for it.\n"
+                         % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
+        sys.stdout.flush()
+    except OSError as e:  # G13.5: a reader that has stopped (reader_gone, below): the floor's code still ends the run
+        if not (isinstance(e, BrokenPipeError) or getattr(e, "errno", None) == errno.EINVAL):
+            raise
+        try:
+            os.dup2(os.open(os.devnull, os.O_WRONLY), sys.stdout.fileno())
+        except (OSError, ValueError):
+            pass
     sys.exit(7)
 
 try:
@@ -4664,7 +4673,70 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             f"away: {again}"]
     return (1 if unread else 0), out
 
+def reader_gone(e):
+    """G13.5: a write failed because whatever reads the output has stopped reading: BrokenPipeError on Linux and a
+    Mac, OSError [Errno 22] on Windows. Any other failure of a write is not this one."""
+    return isinstance(e, BrokenPipeError) or getattr(e, "errno", None) == errno.EINVAL
+
+
+def to_nowhere(stream):
+    """G13.5: the output's descriptor now writes nowhere, so Python's own flush at exit finds a place for what is
+    left and the run ends with its own code, with nothing on stderr."""
+    try:
+        fd = os.open(os.devnull, os.O_WRONLY)
+        os.dup2(fd, stream.fileno())
+        os.close(fd)
+    except (OSError, ValueError, AttributeError):
+        pass
+
+
+class Out:
+    """G13.5: the person's output, for a reader that may stop reading. A write that fails because the reader has
+    stopped (reader_gone) is let go, and every write after it too: the run goes on and ends with its own code. Any
+    other failure of a write is raised as before."""
+
+    def __init__(self, stream):
+        self.stream, self.gone = stream, False
+
+    def write(self, text):
+        if not self.gone:
+            try:
+                return self.stream.write(text)
+            except OSError as e:
+                self.went(e)
+        return len(text)
+
+    def flush(self):
+        if not self.gone:
+            try:
+                self.stream.flush()
+            except OSError as e:
+                self.went(e)
+
+    def went(self, e):
+        if not reader_gone(e):
+            raise e
+        self.gone = True
+        to_nowhere(self.stream)
+
+    def __getattr__(self, name):
+        return getattr(self.stream, name)
+
+
 def main(argv):
+    """Every command, its output held by Out (G13.5): its last words are flushed here, so a reader that has stopped
+    is met inside the run and never by Python's own flush at exit."""
+    before = sys.stdout
+    sys.stdout = Out(before)
+    try:
+        code = run_command(argv)
+        sys.stdout.flush()
+        return code
+    finally:
+        sys.stdout = before
+
+
+def run_command(argv):
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
         return 0
@@ -4692,6 +4764,8 @@ def main(argv):
         try:  # the start and the link inside: a signal at any moment after the key is made still ends in finally
             server.start()
             print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)
+            if getattr(sys.stdout, "gone", False):  # G13.5: nobody can read the link, so nobody can open the page
+                return 0  # it stops at once, as a page ended by a signal does; finally clears the key
             server.thread.join()
         except KeyboardInterrupt:
             pass

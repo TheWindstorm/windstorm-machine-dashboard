@@ -1632,6 +1632,30 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D93",
+      "seen": "2026-12-05 (a FALSE, read by the family's rule on a reader that has stopped, after a sister skill saw it): every line of the tool printed into a reader that had already stopped (`| head -c 0`) ended with exit 120, where the line promises 0, 2, 6 or 7, with \"Exception ignored ... BrokenPipeError\" on stderr; the page's link raised a traceback from inside its serving block (the page stopped and its key was cleared, so nothing was left half-made). Nothing caught a failed write. Its tests: show --line ran through the command from a stand-in (a planted fresh snapshot, so the collector read nothing), and the page through main() in a process of its own with its table of connections stood in; the command itself, on a booked guest, is owed before 0.1.0's tag.",
+      "promise": "Every command's exit is the one its words promise also when whatever reads its output has stopped reading: the words go nowhere, nothing is printed in their place but one line on stderr at most, and no traceback; on Windows too, where the write fails with another error.",
+      "codon": "G13.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_5_a_success_line_into_a_closed_reader_ends_0",
+        "test_G13_5_the_terminal_panel_line_into_a_closed_reader_ends_0",
+        "test_G13_5_a_stop_line_into_a_closed_reader_ends_with_its_code",
+        "test_G13_5_a_line_that_needs_the_person_into_a_closed_reader_ends_with_its_code",
+        "test_G13_5_the_floor_line_into_a_closed_reader_ends_7_and_makes_nothing",
+        "test_G13_5_the_pages_link_into_a_closed_reader_stops_the_page_and_clears_its_key"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": "the commands show --line and page, each run as a person runs it into a reader that has stopped, on a booked guest: each ends with its own code, nothing on stderr, and the page stopped with its key cleared"
     }
   ],
   "declined": []

@@ -82,8 +82,19 @@ class Invariants(unittest.TestCase):
                    if c in ("os.unlink", "os.remove", "os.replace", "os.rename", "os.makedirs", "os.mkdir", "os.chmod",
                             "os.write", "os.ftruncate")
                    or (c == "os.open" and fn != "read_text")}
-        # every one of these writes only under the skill's own state folder; a new writer is read before it joins
-        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall"})
+        # every one of these writes only under the skill's own state folder; a new writer is read before it joins.
+        # G13.5 (the maintainer's word of 2026-12-05): two open os.devnull and nothing else, so a run whose reader has
+        # stopped sends what is left nowhere: to_nowhere, and the floor's check at the file's top (no function: None)
+        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall",
+                                   "to_nowhere", None})
+        nowhere = []
+        for n in ast.walk(ast.parse(self.py)):
+            if isinstance(n, (ast.FunctionDef, ast.Module)) and (isinstance(n, ast.Module) or n.name == "to_nowhere"):
+                body = n.body if isinstance(n, ast.FunctionDef) else [x for x in n.body if not isinstance(
+                    x, (ast.FunctionDef, ast.ClassDef))]
+                nowhere += [ast.unparse(c) for x in body for c in ast.walk(x)
+                            if isinstance(c, ast.Call) and ast.unparse(c.func) == "os.open"]
+        self.assertEqual(nowhere, ["os.open(os.devnull, os.O_WRONLY)"] * 2)
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
         for bad in (r"\bkill\b", r"\bsignal\s*\(", r"\brenice\b", r"\$\.process\.(?!run\b)\w+"):
             self.assertIsNone(re.search(bad, code, re.I), bad)
