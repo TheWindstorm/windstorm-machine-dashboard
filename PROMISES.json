@@ -24,7 +24,8 @@
         "test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line",
         "test_G10_5_every_write_of_the_mod_is_under_the_state_folder",
         "test_G10_16_the_mod_registers_one_command_whose_handler_starts_nothing_and_writes_nothing",
-        "test_INV1_no_code_ends_signals_or_renices_a_process_and_every_write_is_in_the_state_folders_writers"
+        "test_INV1_no_code_ends_signals_or_renices_a_process_and_every_write_is_in_the_state_folders_writers",
+        "test_INV1_a_write_at_the_files_top_level_beside_the_floors_is_seen"
       ],
       "proven": "",
       "issue": null,

@@ -65,6 +65,27 @@ def drawn_strings(src):
             and id(n) not in docs]
 
 
+
+WRITES = ("os.unlink", "os.remove", "os.replace", "os.rename", "os.makedirs", "os.mkdir", "os.chmod", "os.write",
+          "os.ftruncate", "os.open")
+
+
+def writes_in(src, fn):
+    """G13.5: every write call INV1 looks for, as written, of one function (fn), or of the file's top level outside
+    every function and class (fn None), its name read through the file's own import aliases."""
+    tree = ast.parse(src)
+    names = aliases(tree)
+
+    def real(name):
+        head, dot, rest = name.partition(".")
+        return names[head] + dot + rest if head in names else name
+    if fn is None:
+        body = [x for x in tree.body if not isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    else:
+        body = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == fn][0].body
+    return [ast.unparse(c) for x in body for c in ast.walk(x)
+            if isinstance(c, ast.Call) and real(ast.unparse(c.func)) in WRITES]
+
 class Invariants(unittest.TestCase):
     def setUp(self):
         self.py = text("scripts", "dashboard.py")
@@ -79,27 +100,25 @@ class Invariants(unittest.TestCase):
         self.assertEqual([(fn, c) for fn, c in acts if (fn, c) != ("uninstall", "os.rmdir")], [])
         self.assertEqual({c for _, c in calls(self.py) if c.startswith("signal.")}, {"signal.signal"})  # a handler only
         writers = {fn for fn, c in calls(self.py)
-                   if c in ("os.unlink", "os.remove", "os.replace", "os.rename", "os.makedirs", "os.mkdir", "os.chmod",
-                            "os.write", "os.ftruncate")
-                   or (c == "os.open" and fn != "read_text")}
+                   if (c in WRITES and c != "os.open") or (c == "os.open" and fn != "read_text")}
         # every one of these writes only under the skill's own state folder; a new writer is read before it joins.
         # G13.5 (the maintainer's word of 2026-12-05): two open os.devnull and nothing else, so a run whose reader has
         # stopped sends what is left nowhere: to_nowhere, and the floor's check at the file's top (no function: None)
         self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall",
                                    "to_nowhere", None})
-        nowhere = []
-        for n in ast.walk(ast.parse(self.py)):
-            if isinstance(n, (ast.FunctionDef, ast.Module)) and (isinstance(n, ast.Module) or n.name == "to_nowhere"):
-                body = n.body if isinstance(n, ast.FunctionDef) else [x for x in n.body if not isinstance(
-                    x, (ast.FunctionDef, ast.ClassDef))]
-                nowhere += [ast.unparse(c) for x in body for c in ast.walk(x)
-                            if isinstance(c, ast.Call) and ast.unparse(c.func) == "os.open"]
-        self.assertEqual(nowhere, ["os.open(os.devnull, os.O_WRONLY)"] * 2)
+        for fn in ("to_nowhere", None):  # each writes one thing: os.devnull, opened, and nothing else
+            self.assertEqual(writes_in(self.py, fn), ["os.open(os.devnull, os.O_WRONLY)"], fn)
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
         for bad in (r"\bkill\b", r"\bsignal\s*\(", r"\brenice\b", r"\$\.process\.(?!run\b)\w+"):
             self.assertIsNone(re.search(bad, code, re.I), bad)
         for bad in ("method=\"post\"", "<form", "<button"):
             self.assertNotIn(bad, self.page.lower(), bad)  # no line or button of the page acts on the machine
+
+    def test_INV1_a_write_at_the_files_top_level_beside_the_floors_is_seen(self):
+        """None in INV1's writers stands for the file's top level, where the floor's check opens os.devnull: any other
+        write there (here a planted os.remove) is seen by the same check and refused, never let through by None."""
+        planted = self.py + "\nos.remove('planted')\n"
+        self.assertEqual(writes_in(planted, None), ["os.open(os.devnull, os.O_WRONLY)", "os.remove('planted')"])
 
     def test_INV4_no_read_names_a_browsers_profile(self):
         for bad in ("mozilla", "firefox", "google-chrome", "chromium", "places.sqlite", "cookies", "local state",
