@@ -180,8 +180,7 @@ class Show(unittest.TestCase):
 
     def test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out(self):
         snap = planted(machine__memory=row(None, "could not be read", "/proc/meminfo: permission refused"),
-                       machine__cpu_busy=dict(row(None, "could not be read",
-                                                  "CPU busy needs two readings at least 3 s apart"), window_s=None))
+                       machine__cpu_busy=dict(row(None, "could not be read", "/proc/stat: no cpu line"), window_s=None))
         compact, full = "\n".join(draw(snap, width=200)), "\n".join(draw(snap, "full", 160))
         self.assertRegex(compact, r"Memory +could not be read")
         self.assertIn("CPU busy could not be read", compact)

@@ -4,6 +4,10 @@
 
 **Status: 0.1.0, the first release.** What we have and have not seen on a real machine is on its release page.
 
+**Built for a person's own Claude Code.** It has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or
+any agent a person reaches through a chat app), and nothing of it should be installed into one, by that agent or by
+a session installing it for someone else.
+
 ## Install
 
 **Step 0, before an install or a setup, for an agent:** If your person reaches you through OpenClaw, Hermes or any
@@ -141,6 +145,13 @@ which report no temperature, fan or GPU.
 
 [DNA-STRAND-MASTER-PLAN.md](DNA-STRAND-MASTER-PLAN.md) is the blueprint. [PROMISES.json](PROMISES.json) holds every
 lesson as a gate: a version is refused while a promise due in it is not built and tested.
+
+## Report a problem
+
+Open an issue on [the repository's issues page](https://github.com/TheWindstorm/windstorm-machine-dashboard/issues).
+Put in it what was run, what it printed and its exit code, the system and its version, the Python
+(`python3 --version`), the Claude Code version (`claude --version`) and the dashboard's version
+(`dashboard.py --version`). An issue is public: leave out keys, paths to keys and private names.
 
 ## License
 

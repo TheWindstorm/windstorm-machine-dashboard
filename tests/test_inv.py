@@ -65,6 +65,27 @@ def drawn_strings(src):
             and id(n) not in docs]
 
 
+
+WRITES = ("os.unlink", "os.remove", "os.replace", "os.rename", "os.makedirs", "os.mkdir", "os.chmod", "os.write",
+          "os.ftruncate", "os.open")
+
+
+def writes_in(src, fn):
+    """G13.5: every write call INV1 looks for, as written, of one function (fn), or of the file's top level outside
+    every function and class (fn None), its name read through the file's own import aliases."""
+    tree = ast.parse(src)
+    names = aliases(tree)
+
+    def real(name):
+        head, dot, rest = name.partition(".")
+        return names[head] + dot + rest if head in names else name
+    if fn is None:
+        body = [x for x in tree.body if not isinstance(x, (ast.FunctionDef, ast.AsyncFunctionDef, ast.ClassDef))]
+    else:
+        body = [n for n in ast.walk(tree) if isinstance(n, ast.FunctionDef) and n.name == fn][0].body
+    return [ast.unparse(c) for x in body for c in ast.walk(x)
+            if isinstance(c, ast.Call) and real(ast.unparse(c.func)) in WRITES]
+
 class Invariants(unittest.TestCase):
     def setUp(self):
         self.py = text("scripts", "dashboard.py")
@@ -79,16 +100,27 @@ class Invariants(unittest.TestCase):
         self.assertEqual([(fn, c) for fn, c in acts if (fn, c) != ("uninstall", "os.rmdir")], [])
         self.assertEqual({c for _, c in calls(self.py) if c.startswith("signal.")}, {"signal.signal"})  # a handler only
         writers = {fn for fn, c in calls(self.py)
-                   if c in ("os.unlink", "os.remove", "os.replace", "os.rename", "os.makedirs", "os.mkdir", "os.chmod",
-                            "os.write", "os.ftruncate")
-                   or (c == "os.open" and fn != "read_text")}
-        # every one of these writes only under the skill's own state folder; a new writer is read before it joins
-        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall"})
+                   if (c in WRITES and c != "os.open") or (c == "os.open" and fn != "read_text")}
+        # every one of these writes only under the skill's own state folder; a new writer is read before it joins.
+        # G13.5 (the maintainer's words of 2026-12-05): two open os.devnull and nothing else, so a run whose reader has
+        # stopped sends what is left nowhere: to_nowhere, and the file's top (no function: None), where the first act
+        # gives a stream closed before the run a writer on os.devnull and the floor's check sends its words nowhere
+        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall",
+                                   "to_nowhere", None})
+        self.assertEqual(writes_in(self.py, "to_nowhere"), ["os.open(os.devnull, os.O_WRONLY)"])
+        self.assertEqual(writes_in(self.py, None), ["os.open(os.devnull, os.O_WRONLY)"] * 2)  # each: os.devnull only
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
         for bad in (r"\bkill\b", r"\bsignal\s*\(", r"\brenice\b", r"\$\.process\.(?!run\b)\w+"):
             self.assertIsNone(re.search(bad, code, re.I), bad)
         for bad in ("method=\"post\"", "<form", "<button"):
             self.assertNotIn(bad, self.page.lower(), bad)  # no line or button of the page acts on the machine
+
+    def test_INV1_a_write_at_the_files_top_level_beside_the_floors_is_seen(self):
+        """None in INV1's writers stands for the file's top level, where the first act and the floor's check each open
+        os.devnull: any other write there (here a planted os.remove) is seen by the same check and refused, never let
+        through by None."""
+        planted = self.py + "\nos.remove('planted')\n"
+        self.assertEqual(writes_in(planted, None), ["os.open(os.devnull, os.O_WRONLY)"] * 2 + ["os.remove('planted')"])
 
     def test_INV4_no_read_names_a_browsers_profile(self):
         for bad in ("mozilla", "firefox", "google-chrome", "chromium", "places.sqlite", "cookies", "local state",
