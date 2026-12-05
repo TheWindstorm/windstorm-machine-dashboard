@@ -1615,6 +1615,23 @@
       "filed": "",
       "proof_due": "0.1.0",
       "proof_owed": ""
+    },
+    {
+      "id": "D91",
+      "seen": "2026-12-05 (the family's rule on gateways, part (f)): a Claude Code session installing for someone else put released plugins of the family into a chat-gateway agent's account, after reading each README's first 60 lines, and met no word for that case; the README's step for an agent speaks only to the agent inside a gateway.",
+      "promise": "Within the README's first 20 lines, to any reader, a session installing for someone else included: the dashboard is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or any agent a person reaches through a chat app), and nothing of it should be installed into one. Once what it does there has been seen, the sentence says what was seen instead.",
+      "codon": "G14.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_14_the_readmes_first_20_lines_say_it_is_for_a_persons_own_claude_code_and_not_for_a_gateway"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
