@@ -105,8 +105,9 @@ class Invariants(unittest.TestCase):
         # G13.5 (the maintainer's words of 2026-12-05): two open os.devnull and nothing else, so a run whose reader has
         # stopped sends what is left nowhere: to_nowhere, and the file's top (no function: None), where the first act
         # gives a stream closed before the run a writer on os.devnull and the floor's check sends its words nowhere
-        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "log", "collect", "read_usage", "uninstall",
-                                   "to_nowhere", None})
+        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "collect", "read_usage", "uninstall",
+                                   "_open_no_link", "to_nowhere", None})  # G15.2: the lock file and the log, at the paths made in the folder
+        self.assertEqual({fn for fn, c in calls(self.py) if c == "_open_no_link"}, {"_open_lock", "log"})
         self.assertEqual(writes_in(self.py, "to_nowhere"), ["os.open(os.devnull, os.O_WRONLY)"])
         self.assertEqual(writes_in(self.py, None), ["os.open(os.devnull, os.O_WRONLY)"] * 2)  # each: os.devnull only
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out
@@ -171,9 +172,9 @@ class Invariants(unittest.TestCase):
             self.assertIsNone(re.search(r"status_?line", src, re.I), name)
 
     def test_INV11_every_import_is_on_the_written_out_list_of_the_standard_library(self):
-        allowed = {"base64", "calendar", "datetime", "errno", "fcntl", "hashlib", "hmac", "ipaddress", "json", "os", "plistlib",
+        allowed = {"base64", "calendar", "ctypes", "datetime", "errno", "fcntl", "msvcrt", "hashlib", "hmac", "ipaddress", "json", "os", "plistlib",
                    "pwd", "re", "secrets", "shlex", "shutil", "signal", "socket", "socketserver", "stat", "subprocess",
-                   "sys", "threading", "time", "unicodedata"}  # each read in the standard library's own list
+                   "sys", "threading", "time", "unicodedata", "winreg", "xml"}  # each read in the standard library's own list
         imported = {v.split(".")[0] for v in aliases(ast.parse(self.py)).values()}
         self.assertEqual(imported - allowed, set())
         if hasattr(sys, "stdlib_module_names"):  # Python 3.10 and newer: the list is the library's own

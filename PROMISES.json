@@ -157,7 +157,8 @@
         "test_G1_1_every_read_has_three_answers",
         "test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out",
         "test_G3_4_busy_needs_two_readings_and_never_shows_a_made_up_zero",
-        "test_G4_1_a_sensor_that_refuses_is_could_not_be_read_never_zero"
+        "test_G4_1_a_sensor_that_refuses_is_could_not_be_read_never_zero",
+        "test_G1_1_a_read_an_access_entry_refuses_is_could_not_be_read"
       ],
       "proven": "",
       "issue": null,
@@ -183,7 +184,7 @@
     {
       "id": "D10",
       "seen": "A status line on a busy desktop read an NVMe drive's temperature on every redraw; the readers piled up waiting on the drive and the machine's load climbed far past its core count (another program of ours, 2026-11-19).",
-      "promise": "A read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes, and every view shows the saved value with its age.",
+      "promise": "On Linux, a read that is a command to a device (a drive's temperature, its health) is made by one reader at a time, at most every two minutes, and every view shows the saved value with its age (a Mac makes no such read in 0.1.0; it says not read).",
       "codon": "G4.4",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -516,7 +517,9 @@
       "test": [
         "test_G7_1_a_planted_account_file_leaves_only_plan_and_start",
         "test_G7_1_each_of_the_two_has_three_answers",
-        "test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes"
+        "test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes",
+        "test_G7_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only",
+        "test_G15_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only"
       ],
       "proven": "",
       "issue": null,
@@ -602,7 +605,9 @@
       "ship_in": "0.1.0",
       "test": [
         "test_G2_10_a_state_folder_that_is_not_the_persons_is_refused_and_nothing_is_written",
-        "test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed"
+        "test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed",
+        "test_G2_10_a_state_folder_that_cannot_be_made_is_refused_with_its_class",
+        "test_G2_10_a_state_folder_an_access_entry_refuses_to_make_is_refused_with_its_class"
       ],
       "proven": "",
       "issue": null,
@@ -881,6 +886,7 @@
       "ship_in": "0.1.0",
       "test": [
         "test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file",
+        "test_G10_13_the_small_file_is_600",
         "test_G10_13_the_small_file_carries_no_full_size"
       ],
       "proven": "Seen once, 2026-11-29, the sitting of D48 (head f4cd867, sitting log sha256 a53549670940dbc6): with ten sessions at 120 columns, the whole mod cost 0.162 point of one core a session above the no-mod control (3.21% against 1.59%), where reading the whole snapshot at each tick had alone been about 2.6 points over ten (2026-11-28).",
@@ -1030,7 +1036,8 @@
         "test_G9_8_a_page_never_renews_or_clears_a_page_json_of_another_start",
         "test_G9_8_renew_keeps_looking_says_the_words_once_and_takes_the_link_back_once_free",
         "test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing",
-        "test_G9_8_every_form_of_page_json_through_renew_and_stop"
+        "test_G9_8_every_form_of_page_json_through_renew_and_stop",
+        "test_G9_8_a_page_json_an_access_entry_refuses_is_not_free_and_nothing_is_written"
       ],
       "proven": "",
       "issue": null,
@@ -1094,8 +1101,11 @@
         "test_G13_2_the_later_form_only_once_this_session_has_seen_the_dashboard_set_up",
         "test_G13_2_taken_off_with_no_rows_of_this_tool_the_band_passes",
         "test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused",
+        "test_G13_2_a_parent_that_cannot_be_searched_is_refused_never_off",
         "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off",
-        "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder"
+        "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder",
+        "test_G13_2_a_folder_that_reads_as_gone_midway_ends_on_off_and_nothing_makes_it",
+        "test_G13_2_midway_a_name_that_reads_as_a_file_is_refused_not_off"
       ],
       "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: a session open across the tool's own uninstall (the skill's own line); its band row went, with no blank row and no engine line; the state folder was there at 0 of 30 reads over 300 s, and at 0 of 12 over 120 s after a /clear.",
       "issue": null,
@@ -1408,7 +1418,7 @@
     {
       "id": "D71",
       "seen": "2026-12-03: on a fresh Ubuntu 26.04 desktop where the only status line was another plugin's segment, with no command of the person's behind it, the person whose machine it is asked to see everything the machine measures below the prompt, as on their other machines; the dashboard showed only its one-line band above the prompt, and its full view waited behind a command nobody had typed.",
-      "promise": "Rows below the prompt: the mod draws the pane's rows at Claude Code's own StatusLine site, under whatever line already stands there, which is kept as the engine draws it, in the rows the engine leaves (five at most). No setting is read or written for it: nothing is offered, backed up or put back, and taking the plugin off takes the rows with it. No row there says nothing: the name row stands only where it carries the age words, the limits row only where the engine gave a window. The rows read the last snapshot only.",
+      "promise": "Rows below the prompt: the mod draws the pane's rows at Claude Code's own StatusLine site, under whatever line already stands there, which is kept as the engine draws it, in the rows the engine leaves (five at most). No setting is read or written for it: nothing is offered, backed up or put back, and taking the plugin off takes the rows with it. No row there says nothing. The rows at that site are the panels' own short lines (D90), five at most: the name and the age words fold into the Machine line, and the limits, where the engine gave a window, are the Fuel and money line, so no sixth row stands there. The rows read the last snapshot only.",
       "codon": "G10.18",
       "owner": "maintainer",
       "first_ship_in": "0.1.1",
@@ -1478,7 +1488,7 @@
     },
     {
       "id": "D75",
-      "seen": "2026-12-03 (read in the code, and each source asked once on a Windows 11 laptop's test account without admin, counts only): every source a panel needs answered (CPU, memory, drives, uptime, battery, processes and their times, listening sockets, the per-core, heat, GPU, drive and network counters, the scheduled tasks); one process of 242 could not be timed. The tool reads none of them yet: on Windows every command stops at its first act.",
+      "seen": "2026-12-03 (read in the code, and each source asked once on a Windows 11 laptop's test account without admin, counts only): every source a panel needs answered (CPU, memory, drives, uptime, battery, processes and their times, listening sockets, the per-core, heat, GPU, drive and network counters, the scheduled tasks); one process of 242 could not be timed. The tool reads none of them yet: on Windows every command stops at its first act. 2026-12-04, slice one (the machine's own rows) on a Windows 11 laptop (build 26300): every row read, none unreadable, and each matched the laptop's own figures read beside it (CIM and the registry), except cpu_busy: unchecked until it is compared with the machine's own counter in the same minute. 2026-12-04, on a Windows 11 laptop (build 26300): the process count and the set of program names matched Windows' own list (Get-Process) in the same minute, under a standard account and an elevated one, but for the reading process itself. Claude Code's usage figures and account file: read on Windows by the same readers from Windows' own profile folder of the account; not seen on Windows (no Windows machine with a signed-in Claude Code read yet). 2026-12-04, on GitHub's hosted Windows runner (Windows Server 2025): the profile folder of the runner's account is SYSTEM's; the home was read from it, USERPROFILE naming the same folder; usage and the account file read as not present, Claude Code not being there. Claude Code sessions: read on Windows from Claude Code's own record of each signed-in session and each claude.exe by name; Windstorm Tardigrade's census not asked there before its Windows version; not seen on Windows. 2026-12-04: 26 marks not on Windows yet taken away from the tests of the collector, the band, the terminal view, the heat panel and the page: they hand the collector a planted Linux machine with its platform named and its user number planted, and so prove the Linux reading under a planted root, now also run on Windows; they prove nothing of Windows' own reading, which each panel's Windows tests and the real-Windows check hold. On the hosted Windows runner 22 of them passed at once; of the other four, two take the state folder away under a run that holds its lock, and removing it was seen refused on the hosted Windows runner (Windows Server 2025), so they became Unix-only with no twin; two, older tests changed here (the small file of the band's rows, and an error is never an absence), carried a POSIX mode's check, split off as Unix-only tests with their Windows twins. 30 marks not on Windows yet remain. The test guard's own Windows reaches came next (the machine's libraries, its own reads in kernel32 and advapi32, the registry, Windows' programs by name), and with them its mark: 29 remain. Then the drives' two tests and the jobs file went Unix-only, each beside its Windows twin (os.statvfs and /proc/mounts; crontab and systemd timers): 26 remain. Then the planted ones went, read on a planted Linux machine with its user number planted: the running programs, the listening servers, the collector's cost, the account file's two, and the agents' two; of them a refused folder and a refused file stay Unix-only beside their Windows twins (a 000 mode is a POSIX refusal): 19 remain. On GitHub's Windows runner four of the seven then failed, each by its test, never the tool: a planted machine's processes asked this machine's os.sysconf, which Windows' Python does not have (now planted); a path of the planted root compared with / alone; and the census stand-in took its closed input for an open one (seen: it said its input was open; believed, not seen: Windows' NUL device answers that it is a terminal). Then the helpers' stand-ins became one Python program, started by a sh launcher on Unix and a .cmd on Windows, and the helper test and four GPU tests went: 14 remain. The GPU tool's time-limit test keeps its mark: on Windows a helper that is a launcher starting a child is not yet stopped at the limit. Then the helper's environment test took the same stand-in and went: 13 remain. The GPU tool's time-limit test went to its own row, D88, which names Windows: 12 remain. Found by a planted test before any release: on Windows the log could be written through a link.",
       "promise": "On native Windows the dashboard reads every panel it reads on Linux, from Windows' own sources, by the standard library alone: the terminal view, the band and pane, and the page. A part a machine does not have says so in its own words; a value that could not be read says so, never zero. Other accounts' processes are counted by their program's name only, never with their command lines or paths.",
       "codon": "G15.1",
       "owner": "maintainer",
@@ -1493,13 +1503,36 @@
     },
     {
       "id": "D76",
-      "seen": "2026-12-03 (read in the code, and in a hosted Windows test run): the state folder's place, its owner check by the person's user number and its lock are POSIX calls Windows' Python does not have.",
-      "promise": "On Windows the state folder is under the person's local application data; whose it is reads as theirs, not theirs, or could not be read, by the account that holds the folder; one collector at a time holds it without a POSIX lock.",
+      "seen": "2026-12-03 (read in the code, and in a hosted Windows test run): the state folder's place, its owner check by the person's user number and its lock are POSIX calls Windows' Python does not have. 2026-12-04 (a sighting before the rule was written, log sha256 d30766ca999b52de, and the hosted runner's Windows job at cd813ac): an elevated administrator's new folder and file are owned by the administrators (S-1-5-32-544), as is the account's own LOCALAPPDATA on that laptop; the same account under a filtered token gives the account what it makes though its token reads as elevated; a standard account owns its LOCALAPPDATA, folder and file; in all four worlds every entry is inherited: SYSTEM, the administrators and the account, full control.",
+      "promise": "On Windows the state folder is under the person's local application data (LOCALAPPDATA); where that is not set or is empty, is no folder, or could not be read, the tool stops and says which, never using the home folder in its place. Whose the folder is reads as theirs, not theirs, or could not be read, by its owner's SID: theirs where it is the account's own, or the administrators' where this very run's token gives the administrators what it makes (an elevated administrator); a folder of the administrators met by a run that is not names its cause and the way back, and nothing is taken or re-owned. No mode is set there: the folder is read by whom the profile's inherited entries name. One collector at a time holds it by msvcrt's lock on one byte past the pid text, sought before each lock and unlock, so the holder's pid stays readable; held is busy, any other refusal an error, never free; the holder is named by program name where it is the person's own, and a process this account may not look at is said so. A reparse point is refused at the folder, at the lock file and at every file the uninstall would take, counted and named. The uninstall lets the lock go and closes it before removing it (Windows removes no open file); a run that takes it in that gap is named, the folder stays, and the exit is not success. Paths go to Windows by its W calls alone.",
       "codon": "G15.2",
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
+      "test": [
+        "test_G15_2_the_state_folder_is_under_local_app_data",
+        "test_G15_2_local_app_data_unset_or_empty_is_a_stop_with_words_never_the_home_folder",
+        "test_G15_2_local_app_data_that_is_no_folder_or_cannot_be_read_says_which",
+        "test_G15_2_the_three_worlds_seen_each_read_the_folder_they_make_as_theirs",
+        "test_G15_2_whose_it_is_reads_in_three_answers_by_the_accounts_sid",
+        "test_G15_2_the_administrators_are_mine_only_where_this_token_gives_them_new_objects",
+        "test_G15_2_no_mode_is_set_on_windows",
+        "test_G15_2_collect_names_the_cause_and_the_way_back",
+        "test_G15_2_uninstall_names_the_cause_and_the_way_back_and_takes_nothing",
+        "test_G15_2_another_accounts_folder_never_names_the_administrator_way",
+        "test_G15_2_the_lock_is_one_byte_far_past_the_pid_sought_before_each_lock_and_unlock",
+        "test_G15_2_held_is_busy_and_any_other_refusal_is_an_error_never_free",
+        "test_G15_2_the_pid_is_read_from_the_start_wherever_the_file_stands",
+        "test_G15_2_collect_held_by_another_run_is_busy_and_names_its_pid_and_program",
+        "test_G15_2_the_holder_reads_in_three_answers_and_is_never_free",
+        "test_G15_2_a_reparse_point_at_the_folder_is_refused",
+        "test_G15_2_a_reparse_point_at_the_lock_file_is_refused_and_nothing_is_read",
+        "test_G15_2_the_uninstall_takes_no_reparse_point_and_counts_and_names_each",
+        "test_G15_2_the_lock_is_removed_after_it_is_let_go_and_a_run_that_takes_it_between_is_named",
+        "test_G15_2_a_holder_this_account_cannot_name_is_said_so",
+        "test_G15_2_paths_reach_the_windows_layer_whole_as_text",
+        "test_G15_2_the_windows_layer_is_ctypes_and_msvcrt_of_the_standard_library_alone"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -1514,7 +1547,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
+      "test": "test_G15_3_on_windows_what_the_tool_prints_is_utf_8_whatever_the_code_page",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -1529,7 +1562,7 @@
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
+      "test": "test_G15_4_no_signal_is_set_or_sent_on_a_path_that_runs_on_windows",
       "proven": "",
       "issue": null,
       "moved_why": "",
@@ -1618,6 +1651,98 @@
       "proof_owed": ""
     },
     {
+      "id": "D86",
+      "seen": "2026-12-04 (a MISS, read when D76 was built): on Windows no test plants a refusal of the state folder or of its lock file, so the read's third answer, could not be read, is held there by a stand-in alone; four tests that plant a refusal by a POSIX mode (000 or 500) do not run on Windows, which refuses by access entries. 2026-12-04, on a Windows 11 laptop (build 26300): an elevated administrator's folder deny did not bite (its owner still read), its lock deny did; both bit a standard account; on the hosted runner (Windows Server 2025, build 26100), an elevated administrator, both bit; icacls /remove:d is refused once read control is denied, so each plant gets a folder of its own.",
+      "promise": "On Windows a read of the state folder or of its lock file that an access entry refuses reads as could not be read: the collector writes nothing, and the uninstall takes nothing; nothing is made, emptied or removed but the collector's own log line. The Windows job plants a deny entry for the account (and for the owner's own rights) on the folder and on the lock file, reads the words printed, each plant in a folder of its own that is removed after (a deny on read control keeps the entries from being taken away).",
+      "codon": "G15.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G15_2_whose_it_is_reads_in_three_answers_by_the_accounts_sid",
+        "test_G15_9_a_lock_file_an_access_entry_refuses_reads_unlocked_nothing_read_nothing_made"
+      ],
+      "proven": "Seen on a standard account (Medium level) of a Windows 11 laptop of ours (build 26300), at 0f62227, 2026-12-04: a deny of read control on the state folder, for the account and for the owner's own rights, bit (its owner could not be read, winerror 5): collect said refused, could not be read, nothing written; the uninstall exit 3, nothing taken. A deny of read and write on the lock file bit (it could not be opened): collect said unlocked, nothing read, the collector's own log line the one new file. Each folder removed after. The log's sha256 b72f0aaafdfd6dd0. Its folder test passed on the hosted runner at 0f62227.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D87",
+      "seen": "2026-12-04 (a MISS, read when Windows' processes were drawn): the band said \"1 processes\" and \"of 1 other accounts\", and the page \"of 1 other accounts\"; the same words are in 0.1.0.",
+      "promise": "A count on the band and the page is drawn with its noun's number: \"1 process\", \"2 processes\"; \"1 other account\", \"2 other accounts\"; \"1 more program\", \"1 more session\", \"1 line not read\", \"1 of 1 fan turning\".",
+      "codon": "G8.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G8_9_the_band_says_one_process_and_two_processes_and_one_other_account",
+        "test_G8_9_fans_turning_take_the_number_of_the_fans_counted",
+        "test_G8_9_no_drawn_count_stands_before_a_noun_that_cannot_agree_with_it",
+        "test_G8_9_counted_gives_one_and_many"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D88",
+      "seen": "2026-12-04 (a MISS, read in the standard library's code when the helpers' stand-in became a .cmd on Windows; the windows leg of this row's first push shows it): on Windows which() takes a .cmd by PATHEXT, and an ordinary PATH holds many (npm's shims among them). At its limit subprocess.run ends cmd.exe and then waits on the output the launcher's child still holds, so the band or the page waits as long as that child lives, past the limit the tool promises.",
+      "promise": "On Windows a helper's time limit holds also when the helper is a launcher that starts a child: at the limit the tool stops waiting, ends the tree it took hold of, and says the same words; the tool's own end ends that tree too. After an answer the tool lets go of the tree, and a child the helper left running is ended with it: the tool leaves nothing of its own running; the helper's own process, which has answered and ended, is not ended by it. A child the launcher starts in the moment before the tool takes hold of it is not ended with the tree; the tool still stops waiting at the limit and says the same words. Where the tool cannot take hold of the tree, it reads as before and says why in its log. A launcher's own reading of & ^ | % cannot be steered by anything a person types: the tool hands it only lists written in the tool.",
+      "codon": "G3.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit",
+        "test_G3_9_at_the_limit_the_held_tree_is_ended_and_the_hold_let_go",
+        "test_G3_9_after_an_answer_the_helpers_own_process_is_not_ended_and_the_hold_is_let_go",
+        "test_G3_9_a_hold_that_cannot_be_taken_is_said_in_the_log_and_the_read_goes_on",
+        "test_G3_9_the_tools_own_end_ends_the_helpers_tree_on_windows",
+        "test_G3_9_a_child_the_helper_leaves_running_is_ended_when_the_hold_is_let_go_on_windows"
+      ],
+      "proven": "Seen on a GitHub windows-2025 runner, not a person's machine, at 375db10, 2026-12-05, by run 47552386616, job 145774794123 (by the maintainer's word of 2026-12-05): each of the two windows_only tests of this row ran by itself, by its node id, in a process of its own, and PASSED; the row's other four tests passed in the whole suite on the same runner. The sighting on a stock Windows, owed before 0.2.0's tag, still stands.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D89",
+      "seen": "2026-12-05 (a MISS, read in the runner's own code by the family's rule on gates): tests/run_all.py ran each test file with no time limit, and the workflow sets none, so one test file that hangs holds its CI leg until the hosted runner's own job limit of six hours; on Windows a process the file started could outlive it.",
+      "promise": "Each test file has a time limit. A file that does not finish in it is ended with every process it started (its own process group on Unix, a job of its own on Windows), is said not green with its limit, and the run goes on to the files after it. Where Windows will not let the runner hold the file's tree, the line says so.",
+      "codon": "G14.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.1.1",
+      "test": [
+        "test_G14_4_a_test_file_that_does_not_finish_in_its_time_is_ended_with_its_tree_and_the_run_goes_on"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D90",
+      "seen": "2026-12-05: the owner's word 2026-12-05 on the terminal view: one short line per panel. In 0.1.0 the rows under the prompt are the compact size's, panel by panel, and a short pane ends before Agents and Fuel and money, which stand only on the page.",
+      "promise": "Under the prompt, each panel the snapshot holds gets one short line of its own (Machine, Heat, Burning now, Agents, Fuel and money; a later panel its own line when it comes), so a short pane shows every panel and no panel is cut away by the rows the screen leaves. Every row of a panel stays in the pane's longer sizes, on the page and in the terminal command's full size. The rows at Claude Code's StatusLine site (D71) are these lines, five at most: the name and the age words fold into the Machine line, and the limits, where the engine gave a window, are the Fuel and money line, so no sixth row stands there.",
+      "codon": "G10.19",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.1.1",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
       "id": "D91",
       "seen": "2026-12-05 (the family's rule on gateways, part (f)): a Claude Code session installing for someone else put released plugins of the family into a chat-gateway agent's account, after reading each README's first 60 lines, and met no word for that case; the README's step for an agent speaks only to the agent inside a gateway.",
       "promise": "Within the README's first 20 lines, to any reader, a session installing for someone else included: the dashboard is built for a person's own Claude Code, has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or any agent a person reaches through a chat app), and nothing of it should be installed into one. Once what it does there has been seen, the sentence says what was seen instead.",
@@ -1633,6 +1758,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D92",
+      "seen": "2026-12-05 (read in the mod's code, by the family's rule on gateways, part (f)): in a session with no person in it (a -p run, the SDK: Claude Code's session.start says isInteractive false and no surface), the mod still starts its 10-second timer, so the collector runs every 10 s under that session's account and writes its state folder there, and it registers the /machine-dashboard command, which only a person at a terminal can type.",
+      "promise": "In a session with no person in it, told apart by Claude Code's own facts (session.start's isInteractive false, or no surface) and never by a gateway's name, the mod starts no timer and no collector, registers no command, draws nothing and hands the model no words; the session goes on as if the mod were not there.",
+      "codon": "G10.20",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.1.1",
+      "test": "",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Its ship_in is kept at 0.1.1; the README's opening lines tell a reader not to install the dashboard into a chat-gateway agent (D91), so no version waits on it. Before it is built, the types of the oldest Claude Code version are read: where isInteractive is absent there, no surface alone decides, and the test covers both shapes."
     },
     {
       "id": "D93",
@@ -1664,7 +1804,7 @@
     },
     {
       "id": "D94",
-      "seen": "2026-12-05 (a FALSE, read while answering why CPU busy said it could not be read): on a first run, a second run under 3 s after the first, a run whose kept readings were too old, and a run after a restart (counters that went back), CPU busy answered \"could not be read\" in the snapshot and in every size, though every file answered; the drive rates, the network rates (a Mac's too) and throttling took the same answer and were not drawn at all. \"Could not be read\" is a read that failed (G1.1); one reading is not a failure, the next read has the value.",
+      "seen": "2026-12-05 (a FALSE, read while answering why CPU busy said it could not be read): on a first run, a second run under 3 s after the first, a run whose kept readings were too old, and a run after a restart (counters that went back), CPU busy answered \"could not be read\" in the snapshot and in every size, though every file answered; the drive rates, the network rates (a Mac's too) and throttling took the same answer and were not drawn at all. \"Could not be read\" is a read that failed (G1.1); one reading is not a failure, the next read has the value. Seen again the same day, in the Windows collector of the branch for 0.2.0: it held its own copy of the rule for two readings under 3 s apart, and CPU busy there said \"could not be read\" (\"a rate needs 3 s\"); the same FALSE, cured the same way, with a test of its own that was red with only that cure taken out. On GitHub's hosted Windows runner (windows job 145851586859, run 47576714599): the five tests ok by name, none skipped. A dress run of the release walk on a stock Ubuntu 24.04 guest (no proof): the band's first row, at about 2 s, said \"Machine Dashboard · no snapshot yet\", before the first snapshot was written; at 40 s it had values; \"could not be read\" stood on no kept screen, and the line at the next read on none either: the walker shot the first row only.",
       "promise": "What needs two readings (CPU busy, the drive and network rates, throttling) and has one so far answers \"at the next read\", in the snapshot, in the line, the compact and the full size and on the page, with its reason, never a zero and never \"could not be read\"; for any decision the tool makes it counts as not known, so nothing is shown, cleared or acted on as if a value were there; a read of the counters that failed still says \"could not be read\" with its reason.",
       "codon": "G3.4",
       "owner": "maintainer",
@@ -1674,7 +1814,8 @@
         "test_G3_4_a_first_reading_is_at_the_next_read_in_the_snapshot_and_in_every_size",
         "test_G3_4_the_macs_network_rates_take_the_same_answer",
         "test_G1_1_a_read_of_the_counters_that_failed_still_could_not_be_read_with_its_why",
-        "test_G1_1_at_the_next_read_counts_as_not_known_and_nothing_is_shown_as_if_a_value_were_there"
+        "test_G1_1_at_the_next_read_counts_as_not_known_and_nothing_is_shown_as_if_a_value_were_there",
+        "test_G3_4_on_windows_busy_is_at_the_next_read_until_it_has_two_readings_far_enough_apart"
       ],
       "proven": "",
       "issue": null,
@@ -1682,7 +1823,22 @@
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read"
+      "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read; and on Windows (0.2.0): the same on a stock Windows virtual machine"
+    },
+    {
+      "id": "D95",
+      "seen": "2026-12-05 (a MISS, read when the maintainer asked where a bare program name can reach a stand-in on Windows): the README's \"Report a problem\" asks for the Python by `python3 --version`; on Windows that name can reach the Microsoft Store's stand-in, which answers with words about the Store, so a person would paste those words as their Python's version. The same line is in 0.1.0, which stops on Windows.",
+      "promise": "The README's report line asks Linux and a Mac for the Python by `python3 --version`, and Windows by `py --version`, or `python --version` where there is no `py`; if the answer speaks of the Microsoft Store, the person pastes those words as they are, for that is the answer. The dashboard's own --version is never the way to the Python: on Windows it needs a working Python before it can answer.",
+      "codon": "G14.15",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "test_G14_15_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Built and tested; not seen by us on a real machine: no report has yet carried the Store's words as its Python."
     }
   ],
   "declined": []

@@ -17,15 +17,18 @@ import contextlib
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402  G14.3: first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+from marks import MARKS, _call_name, read_marks  # noqa: E402  one reader of the marks, shared with windows_alone.py
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN = os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md")
@@ -216,11 +219,6 @@ def _names_nothing(node) -> bool:
     return not any(isinstance(n, (ast.Name, ast.Attribute, ast.Call)) for n in ast.walk(node))
 
 
-def _call_name(node) -> str:
-    f = node.func if isinstance(node, ast.Call) else node
-    return f.attr if isinstance(f, ast.Attribute) else f.id if isinstance(f, ast.Name) else ""
-
-
 def _skips(stmts) -> bool:
     for st in stmts:
         if isinstance(st, ast.Return):
@@ -309,6 +307,13 @@ def tests_of(r):
     return None
 
 
+def opens_left_open(src):
+    """The lines where open() is called and its file used at once, never bound to a name or a with, so never closed
+    by the code; open(p, "w").close(), which makes an empty file and closes it, is not one."""
+    return sorted({n.lineno for n in ast.walk(ast.parse(src)) if isinstance(n, ast.Attribute) and n.attr != "close"
+                   and isinstance(n.value, ast.Call) and isinstance(n.value.func, ast.Name) and n.value.func.id == "open"})
+
+
 def text_calls_without_encoding(text):
     """G14.12: the lines of the calls that open a file for text with no encoding: open() and os.fdopen() with no
     binary mode written out, a Path's read_text() and write_text(). os.open (bytes) and the tool's own
@@ -371,63 +376,7 @@ def gate_findings(rows, version_now, passed, not_run=frozenset()) -> list:
     return out
 
 
-MARKS = ("not_on_windows_yet", "unix_only")
 WINDOWS_DUE = "0.2.0"
-
-
-def _mark_of(call, where) -> tuple:
-    """One mark's call read from the text: its kind and arguments, or a problem when an argument is not plain text."""
-    name = _call_name(call)
-    params = ("row", "reason") if name == "not_on_windows_yet" else ("reason", "subject", "windows_twin")
-    got = dict(zip(params, call.args))
-    got.update({k.arg: k.value for k in call.keywords})
-    if set(got) - set(params) or not all(isinstance(x, ast.Constant) for x in got.values()):
-        return None, f"{where}: its {name} mark is not plain text in the order {params}"
-    val = {k: x.value for k, x in got.items()}
-    if name == "not_on_windows_yet":
-        if not (isinstance(val.get("row"), str) and val.get("reason")):
-            return None, f"{where}: not_on_windows_yet names a row and a reason"
-        return {"kind": "yet", "row": val["row"], "reason": val["reason"]}, ""
-    if not (val.get("reason") and val.get("subject")):
-        return None, f"{where}: unix_only names a reason and a subject"
-    return {"kind": "unix", "subject": val["subject"], "twin": val.get("windows_twin"), "reason": val["reason"]}, ""
-
-
-def read_marks(tests_dir: str = TESTS) -> tuple:
-    """G14.12: every mark in the test files, read from their text: {test name: mark}, and the problems found."""
-    marks, problems = {}, []
-    for name in sorted(os.listdir(tests_dir)):
-        if not (name.startswith("test_") and name.endswith(".py")):
-            continue
-        tree = ast.parse(fread(os.path.join(tests_dir, name)))
-        whole = None
-        for st in tree.body:
-            if (isinstance(st, ast.Expr) and isinstance(st.value, ast.Call) and _call_name(st.value) == "whole_file"):
-                inner = st.value.args[0] if st.value.args else None
-                if not (isinstance(inner, ast.Call) and _call_name(inner) in MARKS):
-                    problems.append(f"{name}: whole_file takes one mark")
-                    continue
-                whole, p = _mark_of(inner, name)
-                problems += [p] if p else []
-        for c in tree.body:
-            if not isinstance(c, ast.ClassDef):
-                continue
-            for fn in c.body:
-                if not (isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)) and fn.name.startswith("test")):
-                    continue
-                own = [d for d in fn.decorator_list if isinstance(d, ast.Call) and _call_name(d) in MARKS]
-                if len(own) + bool(whole) > 1:
-                    problems.append(f"{name}: {fn.name} carries more than one mark")
-                    continue
-                if whole:
-                    marks[fn.name] = dict(whole, file=name, whole=True)
-                elif own:
-                    m, p = _mark_of(own[0], f"{name}: {fn.name}")
-                    if p:
-                        problems.append(p)
-                    else:
-                        marks[fn.name] = dict(m, file=name, whole=False)
-    return marks, problems
 
 
 def mark_findings(rows, version_now, marks, test_names, passed, on_windows) -> list:
@@ -437,6 +386,12 @@ def mark_findings(rows, version_now, marks, test_names, passed, on_windows) -> l
     out, by_id = [], {r["id"]: r for r in rows}
     windows = {t: r["id"] for r in rows if re.search(r"\bWindows\b", r.get("promise", "")) for t in (tests_of(r) or [])}
     for t, m in sorted(marks.items()):
+        if m["kind"] == "win":  # Windows' own subject: it may prove a Windows row; it counts only by its pass there
+            if m.get("twin") and m["twin"] not in test_names:
+                out.append(f"{t}: its Unix twin {m['twin']} is not a test")
+            elif m.get("twin") and not on_windows and m["twin"] not in passed:
+                out.append(f"{t}: its Unix twin {m['twin']} did not pass here")
+            continue
         if t in windows:
             out.append(f"{t} proves {windows[t]}, a Windows row: no mark" + (" (its whole file is marked)" if m.get("whole") else ""))
             continue
@@ -461,9 +416,15 @@ def mark_findings(rows, version_now, marks, test_names, passed, on_windows) -> l
     return out
 
 
+def not_run_of(marks, on_windows) -> set:
+    """The tests the marks keep from running on this system: on Windows the two marks that keep a test from Windows;
+    elsewhere windows_only (the maintainer's ruling of 2026-12-05). Not run here, never a pass, never proven."""
+    return {t for t, m in marks.items() if (m["kind"] == "win") != bool(on_windows)}
+
+
 def not_run_here() -> set:
-    """On Windows, the tests a mark keeps from running (held by mark_findings); elsewhere none."""
-    return set(read_marks()[0]) if os.name == "nt" else set()
+    """The tests a mark keeps from running here (held by mark_findings)."""
+    return not_run_of(read_marks()[0], os.name == "nt")
 
 
 def gate_rows_said(found) -> str:
@@ -670,6 +631,24 @@ class OpeningLines(unittest.TestCase):
         self.assertEqual(head.count(self.SENTENCE), 1)
 
 
+class ReportLine(unittest.TestCase):
+    """G14.15 (row D95, filed): the README's report section asks each system for its Python by a name that is a
+    Python there. On Windows `python3` can reach the Microsoft Store's stand-in, whose words a person would paste as
+    their Python's version: so Windows is asked by `py --version`, or `python --version` where there is no `py`, and
+    the Store's words, when they come, are pasted as the answer. The dashboard's own --version is never the way."""
+
+    def test_G14_15_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer(self):
+        readme = fread(os.path.join(ROOT, "README.md"))
+        self.assertEqual(readme.count("\n## Report a problem\n"), 1)
+        section = readme.split("\n## Report a problem\n", 1)[1].split("\n## ", 1)[0]
+        flat = " ".join(section.split())
+        self.assertIn("(`python3 --version` on Linux and on a Mac; on Windows `py --version`, or `python --version` "
+                      "where there is no `py`, and if the answer speaks of the Microsoft Store, paste those words as "
+                      "they are: that is the answer)", flat)
+        self.assertEqual(flat.count("python3 --version"), 1, "a python3 line without the Windows words beside it")
+        self.assertNotRegex(flat, r"Python[^,;)]*dashboard\.py --version", "the dashboard's own --version is not the way to the Python")
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()
@@ -799,6 +778,73 @@ class Strand(unittest.TestCase):
                 with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, sorted(files))
 
+    def test_G14_4_a_file_that_ends_with_its_last_line_open_leaves_every_line_after_it_whole(self):
+        """A file whose run ends mid-line (its last line printed with no newline, then os._exit(0)) leaves that line
+        open: run_all closes it, so the next file's "=== " line, and the NOT GREEN line, each start a line of their
+        own, and a log read by name never runs two lines together."""
+        import io
+        import run_all
+        clean = ("import sys, unittest\nsys.path.insert(0, %r)\nimport finish\n\n"
+                 "class T(unittest.TestCase):\n    def test_fine(self):\n        self.assertTrue(True)\n\n"
+                 "if __name__ == '__main__':\n    finish.main()\n") % TESTS
+        open_end = clean.replace("self.assertTrue(True)", "sys.stdout.write('left open'); sys.stdout.flush()\n"
+                                 "        import os; os._exit(0)")
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in (("test_a.py", open_end), ("test_b.py", clean)):
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            said = io.StringIO()
+            self.assertEqual(run_all.run_all(d, out=said), 1)
+        lines = said.getvalue().splitlines()
+        self.assertIn("=== test_b.py", lines)
+        self.assertIn("NOT GREEN: test_a.py: exit 0 and no finish line: the run ended before its last test", lines)
+        self.assertTrue(any(x.endswith("left open") for x in lines), lines)
+
+    def test_G14_4_a_test_file_that_does_not_finish_in_its_time_is_ended_with_its_tree_and_the_run_goes_on(self):
+        """A test file that hangs, with a child of its own beating into a file, is stopped at the file's time limit:
+        run_all ends its whole tree (a process group on Unix, a job on Windows), says so, is not green, and runs the
+        files after it. Run here in a process of its own with a limit of 2 s, itself held to 40 s."""
+        beat_dir = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, beat_dir, True)
+        beat = os.path.join(beat_dir, "beat.txt")
+        child = ("import time\nn = 0\nwhile n < 600:\n"
+                 f"    open({beat!r}, 'w', encoding='utf-8').write(str(n))\n    n += 1\n    time.sleep(0.1)\n")
+        head = "import subprocess, sys, time, unittest\nsys.path.insert(0, %r)\nimport finish\n\n" % TESTS
+        hangs = head + ("class T(unittest.TestCase):\n    def test_hangs(self):\n"
+                        f"        subprocess.Popen([sys.executable, '-I', '-c', {child!r}], stdin=subprocess.DEVNULL, "
+                        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                        "        time.sleep(60)\n\n"
+                        "if __name__ == '__main__':\n    finish.main()\n")
+        after = head + ("class T(unittest.TestCase):\n    def test_fine(self):\n        self.assertTrue(True)\n\n"
+                        "if __name__ == '__main__':\n    finish.main()\n")
+
+        def beats():
+            try:
+                with open(beat, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return None
+        with tempfile.TemporaryDirectory() as d:
+            for n, text in (("test_a.py", hangs), ("test_b.py", after)):
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            go = ("import sys\nsys.path.insert(0, %r)\nimport run_all\nsys.exit(run_all.run_all(%r))\n" % (TESTS, d))
+            t = time.monotonic()
+            r = subprocess.run([sys.executable, "-I", "-c", go], capture_output=True, text=True, encoding="utf-8",
+                               errors="backslashreplace", timeout=40, stdin=subprocess.DEVNULL,
+                               env=dict(os.environ, DASHBOARD_FILE_LIMIT_S="2"))
+            took = time.monotonic() - t
+        self.assertEqual(r.returncode, 1, r.stdout[-600:])
+        self.assertIn("NOT GREEN: test_a.py: did not finish in 2 s; its process and every process it started were "
+                      "ended", r.stdout)
+        self.assertIn("--- test_b.py: finished, 1 ran", r.stdout)
+        self.assertLess(took, 30.0)
+        self.assertIsNotNone(beats(), "the hanging file's child never beat")
+        time.sleep(1.0)
+        after_end = beats()
+        time.sleep(1.0)
+        self.assertEqual(beats(), after_end, "the hanging file's child still beats after the run ended")
+
     def test_G14_6_ci_runs_every_file_on_a_named_image_and_every_python(self):
         wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
         runs_on = re.findall(r"^\s*runs-on:\s*(.+?)\s*$", wf, re.M)
@@ -835,9 +881,26 @@ class Strand(unittest.TestCase):
         self.assertNotIn("wsl", steps.lower())  # Windows' own Python, never WSL
         self.assertIn("actions/setup-python", job.group(1))
         runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
-        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py"])
-        self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
+        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/windows_state_real.py",
+                                "python -I tests/run_all.py", "python -I tests/windows_alone.py"])  # D76: the owner seen first
+        # the suite is read either way, and each windows_only test is run by itself either way (the maintainer's word of 2026-12-05)
+        self.assertEqual(len(re.findall(r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$", job.group(1))), 3)
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
+
+    def test_G14_12_every_script_a_step_runs_starts_its_main_last(self):
+        """A script the workflow runs calls main() from its entry lines; a function put below those lines is not yet
+        defined when main() runs, and the step stops on a NameError before it reads anything (seen on the runner,
+        2026-12-04). So the entry is each such script's last statement."""
+        wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
+        scripts = sorted(set(re.findall(r"(?m)^\s*run: python\S* -I (tests/\w+\.py)\s*$", wf)))
+        self.assertIn("tests/windows_state_real.py", scripts)
+        for rel in scripts:
+            body = ast.parse(fread(os.path.join(ROOT, rel))).body
+            last = body[-1]
+            self.assertTrue(isinstance(last, ast.If) and "__main__" in ast.dump(last.test),
+                            f"{rel}: its last statement is not the entry (if __name__ == '__main__')")
+            entries = [n.lineno for n in body if isinstance(n, ast.If) and "__main__" in ast.dump(n.test)]
+            self.assertEqual(len(entries), 1, f"{rel}: entries at lines {entries}")
 
     def test_G14_13_every_text_file_keeps_lf_line_ends_by_the_repositorys_own_attributes(self):
         path = os.path.join(ROOT, ".gitattributes")
@@ -917,6 +980,214 @@ class Strand(unittest.TestCase):
         self.assertEqual(gate_findings(rows, v("0.1.0"), set()), ["X1: its test test_a was not collected or did not pass"])
         self.assertEqual(gate_findings(rows, v("0.1.0"), set(), not_run={"test_a"}), [])
         self.assertFalse(is_proven(rows[0]))
+
+    def test_G14_12_a_windows_only_test_is_not_run_here_elsewhere_and_counts_on_windows_only_by_its_pass(self):
+        """The maintainer's ruling of 2026-12-05 (a): a windows_only test counts toward a row or a codon only by its
+        own pass on Windows; skipped anywhere else, it is not run here, never a pass and never proven."""
+        win = {"test_w": {"kind": "win", "subject": "a job object", "twin": None, "reason": "r", "file": "test_x.py",
+                          "whole": False}}
+        unix = {"test_u": {"kind": "unix", "subject": "/proc", "twin": None, "reason": "r", "file": "test_x.py",
+                           "whole": False}}
+        both = dict(win, **unix)
+        self.assertEqual(not_run_of(both, on_windows=False), {"test_w"})
+        self.assertEqual(not_run_of(both, on_windows=True), {"test_u"})
+        rows = [{"id": "X1", "seen": "s", "promise": "On Windows a tree is held.", "codon": "G3.9",
+                 "owner": "maintainer", "first_ship_in": "0.2.0", "ship_in": "0.2.0", "test": ["test_a", "test_w"],
+                 "proven": "", "filed": ""}]
+        self.assertEqual(gate_findings(rows, v("0.2.0"), {"test_a"}, not_run=not_run_of(win, False)), [])
+        self.assertEqual(gate_findings(rows, v("0.2.0"), {"test_a"}, not_run=not_run_of(win, True)),
+                         ["X1: its test test_w was not collected or did not pass"])
+        self.assertEqual(gate_findings(rows, v("0.2.0"), {"test_a", "test_w"}, not_run=not_run_of(win, True)), [])
+        self.assertFalse(is_proven(rows[0]))
+
+    def test_G14_12_a_windows_only_mark_may_stand_on_a_windows_rows_test_and_its_unix_twin_is_a_test(self):
+        rows, names = self._mark_rows(), {"test_a", "test_win", "test_built", "test_twin"}
+        win = lambda twin: {"test_win": {"kind": "win", "subject": "a job object", "twin": twin, "reason": "r",
+                                         "file": "test_x.py", "whole": False}}
+        self.assertEqual(mark_findings(rows, v("0.2.0"), win(None), names, set(), False), [])
+        self.assertEqual(mark_findings(rows, v("0.2.0"), win("test_twin"), names, set(), True), [])  # on Windows
+        self.assertIn("its Unix twin test_nope is not a test",
+                      mark_findings(rows, v("0.2.0"), win("test_nope"), names, set(), False)[0])
+        self.assertIn("its Unix twin test_twin did not pass here",
+                      mark_findings(rows, v("0.2.0"), win("test_twin"), names, set(), False)[0])
+        self.assertEqual(mark_findings(rows, v("0.2.0"), win("test_twin"), names, {"test_twin"}, False), [])
+        with tempfile.TemporaryDirectory() as d:  # a whole file is never windows_only: whole_file acts on Windows
+            with open(os.path.join(d, "test_x.py"), "w", encoding="utf-8") as f:
+                f.write("import marks\nmarks.whole_file(marks.windows_only('r', 'a job object'))\n")
+            self.assertEqual(read_marks(d)[1], ["test_x.py: whole_file takes a mark that keeps a test from Windows"])
+
+    def test_G14_12_windows_alone_runs_each_windows_only_test_by_itself_and_passes_only_its_own_pass(self):
+        """The maintainer's word of 2026-12-05: a windows_only test's pass counts only from
+        a run where it ran by itself, by its node id. windows_alone.py runs every test the marks hold as Windows' own,
+        each in a process of its own (-v, its node id), and names each with its outcome, one line each: PASSED only
+        from a finish line that says one test ran, none skipped, the run succeeded. A failure, a skip, and a run that
+        ends early are each NOT PASSED; a test with no mark is not run; any not PASSED, or none found, ends 1. Written
+        into a cp1252 stream, as on Windows."""
+        import io
+        import windows_alone
+        with tempfile.TemporaryDirectory() as d:
+            seen = os.path.join(d, "seen.txt")
+            with open(os.path.join(d, "marks.py"), "w", encoding="utf-8") as f:  # the mark, acting on every system
+                f.write("def windows_only(reason, subject, unix_twin=None):\n    return lambda fn: fn\n")
+            head = ("import os, sys, unittest\nsys.path.insert(0, %r)\nimport finish\nsys.path.insert(0, %r)\n"
+                    "import marks\n\n\ndef saw(name):\n    with open(%r, 'a', encoding='utf-8') as f:\n"
+                    "        f.write('%%s %%s\\n' %% (os.getpid(), name))\n\n\n" % (TESTS, d, seen))
+            tail = "\n\nif __name__ == '__main__':\n    finish.main()\n"
+            a = head + ("class A(unittest.TestCase):\n"
+                        "    @marks.windows_only('r', 's')\n    def test_pass(self):\n        saw('test_pass')\n\n"
+                        "    @marks.windows_only('r', 's')\n    def test_red(self):\n        saw('test_red')\n"
+                        "        self.fail('planted')\n\n"
+                        "    @marks.windows_only('r', 's')\n    def test_skipped(self):\n        saw('test_skipped')\n"
+                        "        self.skipTest('planted, not run here')\n\n"
+                        "    def test_unmarked(self):\n        saw('test_unmarked')\n" + tail)
+            b = head + ("class B(unittest.TestCase):\n"
+                        "    @marks.windows_only('r', 's')\n    def test_early(self):\n        saw('test_early')\n"
+                        "        os._exit(0)\n" + tail)
+            for n, text in (("test_a.py", a), ("test_b.py", b)):
+                with open(os.path.join(d, n), "w", encoding="utf-8") as f:
+                    f.write(text)
+            raw = io.BytesIO()
+            out = io.TextIOWrapper(raw, encoding="cp1252", newline="\n")
+            self.assertEqual(windows_alone.alone(d, out=out), 1)
+            out.flush()
+            said = raw.getvalue().decode("cp1252").splitlines()
+            with open(seen, encoding="utf-8") as f:
+                ran = [line.split() for line in f.read().splitlines()]
+            lines = [x for x in said if x.startswith("alone: ")]
+            self.assertEqual(lines, [
+                "alone: test_a.py A.test_pass: PASSED",
+                "alone: test_a.py A.test_red: NOT PASSED (exit 1; failures 1, errors 0)",
+                "alone: test_a.py A.test_skipped: NOT PASSED (not run here: test_skipped: planted, not run here)",
+                "alone: test_b.py B.test_early: NOT PASSED (exit 0 and no finish line: the run ended before its last "
+                "test)"])
+            self.assertEqual(said[-1], "NOT GREEN: 3 of 4 windows_only tests not PASSED")
+            self.assertEqual(sorted(n for _, n in ran), ["test_early", "test_pass", "test_red", "test_skipped"])
+            self.assertEqual(len({p for p, _ in ran}), 4, "a test ran beside another in one process")
+            for n in ("test_a.py", "test_b.py"):
+                os.remove(os.path.join(d, n))
+            with open(os.path.join(d, "test_a.py"), "w", encoding="utf-8") as f:
+                f.write(head + "class A(unittest.TestCase):\n    @marks.windows_only('r', 's')\n"
+                        "    def test_pass(self):\n        pass\n" + tail)
+            out = io.StringIO()
+            self.assertEqual(windows_alone.alone(d, out=out), 0)
+            self.assertEqual(out.getvalue().splitlines()[-2:], ["alone: test_a.py A.test_pass: PASSED",
+                                                                "all 1 windows_only tests PASSED, each run by itself"])
+            os.remove(os.path.join(d, "test_a.py"))
+            out = io.StringIO()
+            self.assertEqual(windows_alone.alone(d, out=out), 1)
+            self.assertEqual(out.getvalue().splitlines()[-1],
+                             "no windows_only test found: nothing ran, so this is not green")
+
+    def test_G14_12_windows_alone_names_every_windows_only_test_of_the_suite_and_passes_none_off_windows(self):
+        """The suite's own windows_only tests, read by the gate's reader, each named by windows_alone.py with its
+        outcome; off Windows the mark keeps each from running, so each is NOT PASSED in its mark's words, never a
+        pass, and the run ends 1. On Windows each must pass by itself."""
+        import io
+        import windows_alone
+        found, problems = read_marks(TESTS)
+        self.assertEqual(problems, [])
+        own = sorted((m["file"], m["cls"], t) for t, m in found.items() if m["kind"] == "win")
+        self.assertTrue(own, "no windows_only test in the suite")
+        out = io.StringIO()
+        code = windows_alone.alone(TESTS, out=out)
+        lines = [x for x in out.getvalue().splitlines() if x.startswith("alone: ")]
+        self.assertEqual([x.split(": ")[1] for x in lines], [f"{f} {c}.{t}" for f, c, t in own])
+        if os.name == "nt":
+            self.assertEqual((code, [x.split(": ", 2)[2] for x in lines]), (0, ["PASSED"] * len(own)))
+        else:
+            self.assertEqual(code, 1)
+            for (f, c, t), line in zip(own, lines):
+                self.assertEqual(line, f"alone: {f} {c}.{t}: NOT PASSED (not run here: {t}: "
+                                       f"{marks.windows_only(found[t]['reason'], found[t]['subject'], found[t]['twin']).words()})")
+
+    def test_G14_1_the_six_ways_are_refused_for_a_windows_only_test_too(self):
+        """The family's six ways (and the honest one) planted with a windows_only mark: on Windows, and elsewhere, each
+        is refused by a gate: the plan check (named, not passed, not marked), the twice check or the skip check."""
+        probe = (
+            "import unittest\nimport marks\n\n"
+            "class T(unittest.TestCase):\n"
+            "    @marks.windows_only('the reason', 'a job object')\n"
+            "    def test_wprobe_honest(self):\n"
+            "        pass\n\n"
+            "    def helper(self):\n"
+            "        return\n\n"
+            "        @marks.windows_only('r', 's')\n"
+            "        def test_wprobe_after_a_return(self):\n"
+            "            pass\n\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def xtest_wprobe_renamed(self):\n"
+            "        pass\n\n"
+            "    if False:\n"
+            "        @marks.windows_only('r', 's')\n"
+            "        def test_wprobe_under_if_false(self):\n"
+            "            pass\n\n"
+            "    @unittest.skip('a planted skip')\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def test_wprobe_skipped(self):\n"
+            "        pass\n\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def test_wprobe_shadowed(self):\n"
+            "        self.fail('the real body')\n\n"
+            "    def test_wprobe_shadowed(self):\n"
+            "        pass\n\n"
+            "_OLD = \'\'\'\n"
+            "    @marks.windows_only('r', 's')\n"
+            "    def test_wprobe_in_a_string(self):\n"
+            "        pass\n"
+            "\'\'\'\n")
+        six = ["test_wprobe_after_a_return", "test_wprobe_renamed", "test_wprobe_under_if_false",
+               "test_wprobe_skipped", "test_wprobe_shadowed", "test_wprobe_in_a_string"]
+        with tempfile.TemporaryDirectory() as d:
+            path = os.path.join(d, "test_wprobe.py")
+            with open(path, "w", encoding="utf-8") as f:
+                f.write(probe)
+            before = len(NOT_RUN_HERE)
+            ran = tests_that_ran(d)
+            del NOT_RUN_HERE[before:]
+            found, problems = read_marks(d)
+            twice, disguised = defined_twice(path), [x.split(":")[0] for x in disguised_skips(path)]
+        self.assertEqual(problems, [])
+        self.assertEqual(sorted(found), ["test_wprobe_honest", "test_wprobe_shadowed", "test_wprobe_skipped"])
+        self.assertEqual(ran, {"test_wprobe_honest", "test_wprobe_shadowed"} if os.name == "nt" else {"test_wprobe_shadowed"})
+        for on_windows in (False, True):
+            plan = (set(six) | {"test_wprobe_honest"}) - ran - not_run_of(found, on_windows)
+            refused = {t: [g for g, hit in (("the plan check", t in plan), ("the twice check", t in twice),
+                                             ("the skip check", t in disguised)) if hit] for t in six}
+            self.assertEqual([t for t, by in refused.items() if not by], [], (on_windows, refused))
+            honest_counted = "test_wprobe_honest" not in plan
+            self.assertEqual(honest_counted, (not on_windows) or "test_wprobe_honest" in ran, on_windows)
+
+    def test_G14_12_a_link_this_account_may_not_make_is_not_run_here_in_words_never_a_pass(self):
+        """A standard Windows account without Developer Mode is refused a link (WinError 1314, the privilege not
+        held). A test that needs one is then not run here, in words that name the refusal; any other failure to make
+        a link is the test's own and stays an error. On a machine that allows it the link is made."""
+        with tempfile.TemporaryDirectory() as top:
+            target, path = os.path.join(top, "target"), os.path.join(top, "link")
+            refused = OSError(1, "A required privilege is not held by the client")
+            refused.winerror = 1314
+            with mock.patch("os.symlink", side_effect=refused):
+                with self.assertRaises(unittest.SkipTest) as said:
+                    marks.link(target, path)
+            self.assertIn("may not make a link (WinError 1314", str(said.exception))
+            other = OSError(17, "File exists")
+            with mock.patch("os.symlink", side_effect=other):
+                with self.assertRaises(OSError) as raised:
+                    marks.link(target, path)
+            self.assertIs(raised.exception, other)
+            made = []
+            with mock.patch("os.symlink", side_effect=lambda t, p, *a, **k: made.append((t, p))):
+                marks.link(target, path)
+            self.assertEqual(made, [(target, path)])
+
+    def test_G14_12_every_link_a_test_makes_goes_through_the_marks_link(self):
+        """So a refused link is never a pass and never a bare error: no test file calls os.symlink itself."""
+        bare = []
+        for name in sorted(os.listdir(TESTS)):
+            if name.endswith(".py") and name != "marks.py":
+                for n in ast.walk(ast.parse(fread(os.path.join(TESTS, name)))):
+                    if isinstance(n, ast.Attribute) and n.attr == "symlink" and getattr(n.value, "id", "") == "os":
+                        bare.append(f"{name}:{n.lineno}")
+        self.assertEqual(bare, [])
 
     def test_G14_12_every_mark_in_the_suite_holds(self):
         marks, problems = read_marks(TESTS)
@@ -1018,6 +1289,20 @@ class Strand(unittest.TestCase):
                     found += [f"{n}:{line}" for line in text_calls_without_encoding(fread(os.path.join(folder, n)))]
         self.assertEqual(found, [])
 
+    def test_G14_12_every_file_a_test_opens_is_closed_by_it(self):
+        """A file read as open(p).read() is closed only when the interpreter gets to it: each such file is a
+        ResourceWarning in the log of every run (seen on the hosted runner, on Linux and on Windows). A file is opened
+        in a with, or read by a helper that closes it. The tool's own files are held the same."""
+        found = []
+        for folder in (TESTS, os.path.join(ROOT, "scripts")):
+            for n in sorted(os.listdir(folder)):
+                if n.endswith(".py"):
+                    found += [f"{n}:{line}" for line in opens_left_open(fread(os.path.join(folder, n)))]
+        self.assertEqual(found, [])
+        self.assertEqual(opens_left_open("open(p).read()\nopen(p, encoding='utf-8').readlines()\n"
+                                         "with open(p) as f:\n    f.read()\nfread(p)\nos.open(p, 0)\n"
+                                         "open(p, 'w').close()\n"), [1, 2])
+
     def test_G14_12_the_check_of_text_calls_tells_each_form(self):
         said = text_calls_without_encoding(
             "open(p)\nopen(p, 'w')\nopen(p, mode='a')\nopen(p, m)\nos.fdopen(fd, 'w')\nq.read_text()\nq.write_text(t)\n"
@@ -1091,30 +1376,104 @@ class Strand(unittest.TestCase):
                 finally:
                     sys.stdout = old
 
-    @marks.not_on_windows_yet("D76", "the planted reaches are this machine's Unix ones (pwd, /proc, /sys); the "
-                                     "guard's own Windows reaches come with the state folder's row")
     def test_G14_3_the_guard_catches_a_test_that_reaches_this_machine(self):
-        """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or opens the
-        machine's own tables (/proc, /sys), fails its run; the same file without that line is green."""
+        """A planted test that starts a program of this machine's (nvidia-smi), lists the real home, or reads the
+        machine's own tables fails its run; the same file without that line is green. The tables: /proc and /sys on
+        Unix; on Windows a library that reads the machine, a function of kernel32 or advapi32 that is not the tool's
+        own token, owner and folder work, and the registry. A library is refused at its load, so that one is caught
+        on every system: any but kernel32 and advapi32 by their bare names, by any name or by a path; off Windows by
+        no name too (Windows' Python takes no such load)."""
         import run_all
-        head = ("import os, pwd, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport finish\n\n"
-                "class T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
+        head = ("import os, subprocess, sys, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport ctypes\n"
+                "import finish\n\nclass T(unittest.TestCase):\n    def test_x(self):\n") % TESTS
         tail = ("\n\ndef tearDownModule():\n    machine_guard.check()\n\n"
                 "if __name__ == '__main__':\n    finish.main()\n")
-        bodies = (("        self.assertTrue(True)", 0),
+
+        def tried(line):
+            return f"        try:\n            {line}\n        except Exception:\n            pass"
+        bodies = [("        self.assertTrue(True)", 0),  # ctypes imported after the guard: its own start is no reach
                   ("        subprocess.run(['nvidia-smi'], stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)", 1),
-                  ("        try:\n            os.listdir(pwd.getpwuid(os.getuid()).pw_dir)\n"
-                   "        except Exception:\n            pass", 1),
-                  # the machine's own tables: the hook refuses the open before it happens, so nothing real is read
-                  ("        try:\n            open('/proc/net/tcp').close()\n"
-                   "        except Exception:\n            pass", 1),
-                  ("        open('/proc/self/status').close()", 0))  # the interpreter's own entries stay allowed
+                  (tried("os.listdir(machine_guard.REAL_HOME)"), 1),
+                  (tried("ctypes.CDLL('iphlpapi')"), 1),  # refused at its load, before the system is asked
+                  (tried("ctypes.CDLL('user32')"), 1),  # a library on no list: any load but the allowed two is a reach
+                  (tried("ctypes.CDLL(os.path.join(os.sep, 'elsewhere', 'kernel32.dll'))"), 1)]  # a path, any name
+        if os.name == "nt":
+            bodies += [(tried("subprocess.run(['schtasks.exe', '/query'], capture_output=True)"), 1),
+                       (tried("ctypes.WinDLL('kernel32').OpenProcess"), 1),
+                       (tried("ctypes.WinDLL('advapi32').GetNamedSecurityInfoW"), 0),  # the folder's owner: own work
+                       (tried("import winreg; winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, 'SOFTWARE')"), 1),
+                       # a load by no name: on GitHub's Windows runner none was counted, as Windows' ctypes takes
+                       # a name alone and refuses None before it loads anything; nothing is there to catch
+                       ("        self.assertRaises(TypeError, ctypes.CDLL, None)", 0)]
+        else:
+            # no name at all: this process's own symbols, a reach too; and the machine's own tables: the hook
+            # refuses the open before it happens, so nothing real is read
+            bodies += [(tried("ctypes.CDLL(None)"), 1),
+                       (tried("open('/proc/net/tcp').close()"), 1),
+                       ("        open('/proc/self/status').close()", 0)]  # the interpreter's own entries stay allowed
         for body, want in bodies:
             with tempfile.TemporaryDirectory() as d:
                 with open(os.path.join(d, "test_reach.py"), "w", encoding="utf-8") as f:
                     f.write(head + body + tail)
                 with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, body)
+
+    def test_G14_3_every_library_the_windows_layer_loads_is_on_a_guard_list_and_its_folder_work_reads_nothing(self):
+        """Each library the tool's Windows layer loads is named by the guard: one it refuses as a read of the
+        machine (WINDOWS_TABLES; any library off the allow list is refused) or one of the two it allows for the
+        tool's own work (WINDOWS_OWN_LIBRARIES); the layer's start and its token and owner calls, all the folder
+        work asks of it, look up only WINDOWS_OWN_WORK; and the folder work asks the layer for those two alone."""
+        import machine_guard
+        src = fread(os.path.join(ROOT, "scripts", "dashboard.py"))
+        tree = ast.parse(src)
+        loaded = {n.args[0].value.lower() for n in ast.walk(tree) if isinstance(n, ast.Call)
+                  and getattr(n.func, "attr", "") == "WinDLL" and n.args and isinstance(n.args[0], ast.Constant)}
+        self.assertTrue(loaded)
+        self.assertEqual(loaded - machine_guard.WINDOWS_TABLES - machine_guard.WINDOWS_OWN_LIBRARIES, set())
+        layer = next(n for n in tree.body if isinstance(n, ast.ClassDef) and n.name == "_Win")
+        own = ("__init__", "_error", "_sid", "_token_sid", "_open_token", "token", "owner")
+        looked = set()
+        for fn in layer.body:
+            if isinstance(fn, ast.FunctionDef) and fn.name in own:
+                for n in ast.walk(fn):
+                    if isinstance(n, ast.Attribute) and (
+                            (isinstance(n.value, ast.Name) and n.value.id in ("k", "a")) or
+                            (isinstance(n.value, ast.Attribute) and n.value.attr in ("k32", "adv"))):
+                        looked.add(n.attr)
+        self.assertTrue(looked)
+        self.assertEqual(looked - machine_guard.WINDOWS_OWN_WORK, set())
+        for name in ("_mine", "_why_not_mine", "own_folder", "uninstall"):
+            fn = next(n for n in tree.body if isinstance(n, ast.FunctionDef) and n.name == name)
+            asked = {n.attr for n in ast.walk(fn) if isinstance(n, ast.Attribute) and isinstance(n.value, ast.Call)
+                     and getattr(n.value.func, "id", "") == "_win"}
+            self.assertEqual(asked - {"token", "owner"}, set(), name)
+
+    def test_G14_3_a_childs_guard_lets_through_a_stand_in_its_parent_made_under_the_suites_root(self):
+        """On Windows every guard in a tree of processes makes its own temp folder under the suite's one root, so a
+        process a test starts (a child that imports the guard) looks for the parent's stand-ins under that root, not
+        under its own temp folder (seen on GitHub's Windows runner: a child's guard read the parent's stand-in as this
+        machine's nvidia-smi). Planted on Windows rules on every system: a stand-in the parent made is let through;
+        a program outside the root, or in the guard's own BIN, is still refused, and so is a folder outside the root
+        put before the stand-ins on PATH."""
+        g = machine_guard
+        root = os.path.join(os.path.abspath(os.sep), "planted-suite-root")  # a path only: nothing is made there
+        parent = os.path.join(root, "dashboard-guard-parent", "temp", "tmp1")
+        child = os.path.join(root, "dashboard-guard-child", "temp")
+        own = g._own_root(True, root)
+        env = {"HOME": os.path.join(child, "home"), "PATH": g.BIN}
+        standin = os.path.join(parent, "nvidia-smi")
+        self.assertIsNone(g._child(standin, [standin, "-q"], env, own=own))  # the parent's stand-in, under the root
+        outside = os.path.join(os.path.abspath(os.sep), "elsewhere", "nvidia-smi")
+        self.assertEqual(g._child(outside, [outside], env, own=own), "ran nvidia-smi")  # outside the root
+        in_bin = os.path.join(g.BIN, "nvidia-smi")
+        self.assertEqual(g._child(in_bin, [in_bin], env, own=g._own_root(True, os.path.dirname(g._TMP))),
+                         "ran nvidia-smi")  # the guard's own BIN, under its root: still refused
+        old = os.path.join(child, "tmp")  # the child's own temp folder: the rule before, which refused the stand-in
+        self.assertEqual(g._child(standin, [standin], env, own=old), "ran nvidia-smi")
+        ahead = dict(env, PATH=os.pathsep.join([parent, g.BIN]))
+        self.assertIsNone(g._child(standin, [standin], ahead, own=own))  # a folder of the suite's before the stand-ins
+        far = dict(env, PATH=os.pathsep.join([os.path.dirname(outside), g.BIN]))
+        self.assertIn("before the stand-ins", g._child(standin, [standin], far, own=own))
 
     def test_G14_3_every_program_the_tool_starts_is_on_a_guard_list(self):
         """Every program the tool can start is named in the source, and the guard holds each one to FORBIDDEN (a

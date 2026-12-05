@@ -24,7 +24,7 @@ FAKE_COPY = r'''
 import json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, "asked.log"), "a") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or not sys.stdin.isatty() and sys.stdin.read() == ""}) + "\n")
+    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or sys.stdin.read() == ""}) + "\n")
 if os.path.exists(os.path.join(here, "slow")):
     time.sleep(30)
 if os.path.exists(os.path.join(here, "fail")):
@@ -108,9 +108,6 @@ class Planted(unittest.TestCase):
 
 
 class Census(Planted):
-    @marks.not_on_windows_yet("D75",
-                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
-                              "own way")
     def test_G6_1_the_census_is_called_one_way_with_a_time_limit(self):
         folder = self.copy()
         a = self.read()
@@ -236,9 +233,6 @@ class OwnRead(Planted):
         self.assertFalse([p for p in OPENED if p.endswith(("/cmdline", "/environ"))], OPENED)
         self.assertFalse([p for p in OPENED if ".credentials" in p], OPENED)
 
-    @marks.not_on_windows_yet("D75",
-                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
-                              "own way")
     def test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -253,7 +247,11 @@ class OwnRead(Planted):
         finally:
             WATCH[0] = False
         self.assertEqual([s["name"] for s in a.value["sessions"]], ["lane 20"])
-        under = [os.path.basename(p) for p in OPENED if "/.claude/sessions/" in p]
+        # the one path shown is the session's folder, as its record writes it: no separator of this system mixed in
+        self.assertEqual(a.value["sessions"][0]["folder"], f"{HOME}/work/p20")
+        self.assertNotIn("\\", json.dumps(a.as_dict()))
+        # the separator is normalized here, in this test's own comparison of what was opened, and nowhere else
+        under = [os.path.basename(p) for p in OPENED if "/.claude/sessions/" in p.replace(os.sep, "/")]
         self.assertEqual(under, ["20.json"])  # every other file there is passed over by name, never opened
 
 

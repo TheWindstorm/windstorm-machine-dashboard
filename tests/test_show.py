@@ -5,6 +5,7 @@ import sys
 import tempfile
 import unicodedata
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -12,6 +13,16 @@ import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
+
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
+
+def planted_show(*a, **k):
+    """show runs the collector: on a planted machine the collector is handed the planted platform and user number."""
+    real = d.collect
+    with unittest.mock.patch.object(d, "collect", lambda *x, **y: real(*x, **dict(PLANTED, **y))):
+        return d.show(*a, **k)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T0 = 1_800_000_000.0
@@ -131,15 +142,12 @@ class Show(unittest.TestCase):
         finally:
             d.collect = real
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G8_1_show_runs_the_collector_on_the_root_it_is_handed(self):
         root = tempfile.mkdtemp()
         os.makedirs(os.path.join(root, "proc"))
         with open(os.path.join(root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("7200.0 1.0\n")
-        code, lines = d.show(root, os.path.join(tempfile.mkdtemp(), "state"), now=T0, path="")
+        code, lines = planted_show(root, os.path.join(tempfile.mkdtemp(), "state"), now=T0, path="")
         self.assertEqual(code, 0)
         self.assertIn("up 2h 0m", "\n".join(lines))
 

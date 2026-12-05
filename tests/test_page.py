@@ -17,6 +17,9 @@ import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
 T0 = 1_800_000_000.0
 CHILD_PAGE = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
               "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); sys.exit(d.main(['dashboard.py', 'page']))")
@@ -104,9 +107,9 @@ class Key(unittest.TestCase):
         for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}", f"[::1]:{self.port}", "127.0.0.1"):
             self.assertNotEqual(get(self.port, f"/{self.key}/", host=host), b"", host)
 
-    @marks.not_on_windows_yet("D76",
-                              'modes 700 and 600 are POSIX; on Windows the state folder is kept by the account that '
-                              'holds it')
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
     def test_G9_1_the_key_is_random_kept_600_and_never_logged(self):
         self.assertGreaterEqual(len(self.key), 43)  # 32 random bytes, URL-safe
         kept = os.path.join(self.folder, "page.json")
@@ -179,9 +182,9 @@ class Key(unittest.TestCase):
         self.assertEqual(got, b"")
         self.assertLess(waited, 3.0, "a sender of single bytes held the connection past the deadline")
 
-    @marks.not_on_windows_yet("D76",
-                              'modes 700 and 600 are POSIX; on Windows the state folder is kept by the account that '
-                              'holds it')
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
     def test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends(self):
         kept = os.path.join(self.folder, "page.json")
         d.PAGE_BEAT_S, beat = 0.2, d.PAGE_BEAT_S
@@ -349,9 +352,9 @@ class PageJsonInTurns(unittest.TestCase):
         self.assertFalse(self.server._renew())
         self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (2, "a-third-start"))
 
-    @marks.not_on_windows_yet("D76",
-                              "the page checks its file's owner by the user number (os.geteuid), which Windows' "
-                              "Python does not have")
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode",
+                     windows_twin="test_G9_8_a_page_json_an_access_entry_refuses_is_not_free_and_nothing_is_written")
     def test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing(self):
         if os.geteuid() == 0:
             self.skipTest("an account that reads every file")
@@ -365,6 +368,31 @@ class PageJsonInTurns(unittest.TestCase):
         self.server.stop()
         os.chmod(self.page_json, 0o600)
         self.assertEqual(self.read()["key"], "another-start-key")  # its stop left the file
+
+    def test_G9_8_a_page_json_an_access_entry_refuses_is_not_free_and_nothing_is_written(self):
+        """G9.8 on every system: page.json's open raises PermissionError (EACCES, "Access is denied"), as Windows
+        answers a read an access entry refuses. The error is INJECTED: this proves the page's answer to a refused
+        page.json, not that a real access rule on Windows reaches this open (that sighting is owed before 0.2.0)."""
+        import builtins
+        import errno
+        from unittest import mock
+        other = json.dumps({"key": "another-start-key", "port": 1, "alive_at": time.time()})
+        as_another_start(self.page_json, other)
+        before = self.raw()
+        refused = os.path.normcase(self.page_json)
+        real_open = builtins.open
+
+        def denied(file, *a, **k):  # the access entry: a deny of read and write on page.json alone
+            if isinstance(file, (str, bytes, os.PathLike)) and os.path.normcase(os.fsdecode(file)) == refused:
+                raise PermissionError(errno.EACCES, "Access is denied", os.fsdecode(file))
+            return real_open(file, *a, **k)
+        self.said.clear()
+        with mock.patch("builtins.open", denied):
+            self.assertFalse(self.server._renew())
+            self.assertEqual(self.said, [])  # could not be read: neither taken nor free; nothing said, nothing written
+            self.server.stop()
+        self.assertEqual(self.raw(), before)  # its beat and its stop left the file as another start wrote it
+        self.assertEqual(self.read()["key"], "another-start-key")
 
     def test_G9_8_every_form_of_page_json_through_renew_and_stop(self):
         """free: not there, an object with no key, or this start's own key; other: an object whose key is a text and
@@ -530,9 +558,6 @@ class PanelsFourAndFive(unittest.TestCase):
         self.assertEqual(served["page"], self.full["page"])
         self.assertIn("SECRET", json.dumps(self.full))  # the snapshot itself keeps it, for the transcripts (G6.2)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them(self):
         root, folder = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "state")
         for path, text in (("proc/stat", "cpu  100 0 100 700 100 0 0 0\ncpu0 100 0 100 700 100 0 0 0\n"),
@@ -540,7 +565,7 @@ class PanelsFourAndFive(unittest.TestCase):
             os.makedirs(os.path.join(root, os.path.dirname(path)), exist_ok=True)
             with open(os.path.join(root, path), "w", encoding="utf-8") as f:
                 f.write(text)
-        self.assertEqual(d.collect(root, folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(root, folder, path="", now=T0, **PLANTED), "written")
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             snap = json.load(f)
         self.assertEqual(snap["page"], d.page_rows(snap, T0))

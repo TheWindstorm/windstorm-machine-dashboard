@@ -33,6 +33,8 @@ if None in (sys.stdout, sys.stderr) or (__name__ == "__main__" and tuple(sys.ver
             setattr(sys, _name, os.fdopen(_nul, "w", encoding="utf-8"))
             getattr(sys, _name).closed_before_the_run = True
 if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
+    if os.name == "nt" and hasattr(sys.stdout, "reconfigure"):  # G15.3: the floor's words name a path, in UTF-8
+        sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
         sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
                          "The Python running it is %s (%s).\nNothing was made or changed.\n"
@@ -49,10 +51,25 @@ if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
             pass
     sys.exit(7)
 
+# G15.3: on Windows Python writes a pipe in the code page, which has no room for most names; past the floor, what the
+# tool prints there is UTF-8 whatever the code page.
+if __name__ == "__main__" and os.name == "nt":
+    for _stream in (sys.stdout, sys.stderr):
+        if _stream is not None:
+            _stream.reconfigure(encoding="utf-8", errors="replace")
+
 try:
-    import fcntl  # Linux and macOS; the tool runs on nothing else
+    import fcntl  # Linux and macOS; on Windows the lock is msvcrt's (G15.2)
 except ImportError:  # pragma: no cover
     fcntl = None
+
+IS_WINDOWS = os.name == "nt"   # G15.2: read at each call, so a test sets Windows' world on any machine
+ADMINISTRATORS = "S-1-5-32-544"
+FILE_ATTRIBUTE_REPARSE_POINT = 0x400
+LOCK_AT = 1 << 20              # G15.2: the one byte the lock holds on Windows, past the pid text read while held
+O_NOFOLLOW = getattr(os, "O_NOFOLLOW", 0)
+O_BINARY = getattr(os, "O_BINARY", 0)
+WIN = None                     # G15.2: the Windows layer, made at its first use there; a test sets a stand-in
 
 sys.dont_write_bytecode = True
 
@@ -538,6 +555,7 @@ def read_power(root):
 # ---------------------------------------------------------------- Helpers the person already has (INV11)
 
 HELPER_TIMEOUT_S = 3.0
+HELPER_GIVE_UP_S = 1.0  # D88: past the limit, how long an ended helper's output is waited for before it is given up
 
 
 CRONTAB_ASK = ("-l",)  # the listing of the person's own table, and nothing else
@@ -549,7 +567,7 @@ HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_L
                 "tardigrade": (CENSUS_ASK,)}
 
 
-def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
+def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None, log_to=None):
     """Run an optional helper by its own name on the PATH, with fixed arguments and a time limit: an Answer whose
     value is its standard output. Not on the PATH: not present. A refusal or no answer in time: could not be read,
     with the helper's own first line. G1.7: a helper is started only with one of the argument lists written above
@@ -568,8 +586,12 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
     env = dict(os.environ, LC_ALL="C.UTF-8")
     env.pop("LANGUAGE", None)
     try:
-        r = subprocess.run(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                           stderr=subprocess.PIPE, timeout=timeout)
+        if IS_WINDOWS:  # D88: a launcher's tree is held, ended at the limit and at the tool's own end
+            r = _held(subprocess.Popen(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                                       stderr=subprocess.PIPE), name, timeout, log_to)
+        else:
+            r = subprocess.run(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
+                               stderr=subprocess.PIPE, timeout=timeout)
     except subprocess.TimeoutExpired:
         return Answer(UNREADABLE, why=f"{name} did not answer in {timeout:g} s")
     except OSError as e:
@@ -580,6 +602,37 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
         return Answer(UNREADABLE, why=f"{name} exit {r.returncode}: {said}" if said else f"{name} exit {r.returncode}")
     return Answer(VALUE, out)
 
+
+
+def _held(p, name, timeout, log_to):
+    """D88: on Windows a helper may be a launcher (a .cmd) that starts a child. Right after the start the layer's
+    job takes hold of the tree, so at the limit the whole tree it holds is ended and its output closes, and the
+    tool's own end ends it too. A child the launcher starts before that hold is not ended with the tree: its output
+    is given up after HELPER_GIVE_UP_S, so the tool still stops waiting and says the same words. Where the hold
+    cannot be taken, the start goes on as before, and the log says why."""
+    job = None
+    try:
+        job = _win().job(p)
+    except (OSError, AttributeError) as e:
+        if log_to:
+            log(log_to, f"{name}: its started tree could not be held ({type(e).__name__}, Windows error "
+                        f"{getattr(e, 'winerror', None)}), so a child it starts is not ended at the time limit")
+    try:
+        try:
+            out, err = p.communicate(timeout=timeout)
+        except subprocess.TimeoutExpired:
+            if job is not None:
+                _win().end_job(job)
+            p.kill()
+            try:
+                p.communicate(timeout=HELPER_GIVE_UP_S)
+            except subprocess.TimeoutExpired:
+                pass  # a child outside the hold still holds the output: given up (its readers are daemon threads)
+            raise subprocess.TimeoutExpired(p.args, timeout) from None
+    finally:
+        if job is not None:
+            _win().close(job)
+    return subprocess.CompletedProcess(p.args, p.returncode, out, err)
 
 # ---------------------------------------------------------------- G3.11 to G3.17 The Machine panel on a Mac
 
@@ -1004,6 +1057,12 @@ def collect_heat(root, folder, now, rows, platform=None, path=None):
             heat[k] = Answer(NOT_PRESENT, why="not read on a Mac in 0.1.0")
         rows.pop("throttling", None)
         return heat
+    if IS_WINDOWS and platform is None:  # G15.1: heat is not read on Windows yet, and no read of Linux's runs there
+        heat = {k: Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for k, what in (
+            ("temperatures", "temperatures"), ("drives", "drive temperatures"), ("zones", "thermal zones"),
+            ("fans", "fans"))}
+        heat["throttling"] = rows.pop("throttling")
+        return heat
     return {"temperatures": fenced(read_temperatures, root), "drives": fenced(read_drive_temperatures, root, folder, now),
             "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
 
@@ -1033,6 +1092,135 @@ def collect_mac_machine(root, saved, now):
         keep = {"at": now}
         if net.kind == VALUE:
             keep["net"] = {n: list(p) for n, p in net.value.items()}
+    return rows, keep, win
+
+
+# ---------------------------------------------------------------- G15.1 the machine on Windows
+
+_WIN_BIOS = "HARDWARE\\DESCRIPTION\\System\\BIOS"
+_WIN_CPU0 = "HARDWARE\\DESCRIPTION\\System\\CentralProcessor\\0"
+_WIN_NT = "SOFTWARE\\Microsoft\\Windows NT\\CurrentVersion"
+
+
+def win_machine_rows(now):
+    """G15.1: the machine's own rows on Windows, each from one call of the Windows layer; a part Windows does not
+    keep says so, and a read that fails is its own row's answer."""
+    def identity():
+        major, minor, build = _win().version()
+        # A server says so in InstallationType, and its ProductName names it truly ("Windows Server 2025 ..."); a
+        # client's ProductName still says "Windows 10" on Windows 11, so a client is named by its build.
+        product = _win().reg(_WIN_NT, "ProductName") if _win().reg(_WIN_NT, "InstallationType") == "Server" else None
+        if product and product.strip():
+            name = clean(product.strip())
+        elif (major, minor) == (10, 0):
+            name = f"Windows {11 if build >= 22000 else 10}"
+        else:
+            name = f"Windows {major}.{minor}"
+        maker, model = _win().reg(_WIN_BIOS, "SystemManufacturer"), _win().reg(_WIN_BIOS, "SystemProductName")
+        return Answer(VALUE, {"system": f"{name} (build {build})", "kernel": f"{major}.{minor}.{build}",
+                              "maker": clean(maker.strip()) or None if maker else None,
+                              "model": clean(model.strip()) or None if model else None, "kind": None, "virtual": None})
+
+    def uptime():
+        return Answer(VALUE, round(_win().uptime_ms() / 1000.0, 3))
+
+    def cpu():
+        n = _win().processors()
+        if not n:
+            return Answer(UNREADABLE, why="Windows counted no processor")
+        brand = _win().reg(_WIN_CPU0, "ProcessorNameString")
+        return Answer(VALUE, {"models": [clean(brand.strip())] if brand and brand.strip() else [], "logical": n})
+
+    def memory():
+        m = _win().memory()
+        if not m.get("total"):
+            return Answer(UNREADABLE, why="Windows gave no memory size")
+        return Answer(VALUE, {"total": m["total"], "used": max(0, m["total"] - m["available"])})
+
+    rows = {"identity": fenced(identity), "uptime": fenced(uptime), "cpu": fenced(cpu), "memory": fenced(memory),
+            "load": Answer(NOT_PRESENT, why="Windows keeps no load average"),
+            "pressure": Answer(NOT_PRESENT, why="Windows keeps no pressure figures like Linux's"),
+            "filesystems": fenced(win_filesystems), "power": fenced(win_power)}
+    for k, what in (("drives", "drives"), ("links", "network links"), ("gpus", "GPUs")):
+        rows[k] = Answer(NOT_PRESENT, why=f"{what} are not read on Windows by this build yet")
+    return rows
+
+
+def win_filesystems():
+    """G15.1: every drive letter once: a drive of this machine measured; a network drive listed and never asked
+    anything (a share whose server is gone can wait for ever, as G3.10); a drive with no disc in it not listed; one
+    that refuses, said so."""
+    out = []
+    for root, kind in _win().drives():
+        if kind == "remote":
+            out.append({"mount": None, "type": None, "answer": VALUE, "network": True, "measured": False})
+            continue
+        try:
+            size, free = _win().space(root)
+        except OSError as e:
+            if getattr(e, "winerror", None) == 21:  # ERROR_NOT_READY: no disc, so no file system there
+                continue
+            row = {"mount": root, "type": None, "answer": UNREADABLE}
+        else:
+            if not size:
+                continue
+            row = {"mount": root, "type": None, "answer": VALUE, "size": size, "free": free}
+        try:
+            row["type"] = _win().fs_name(root)
+        except OSError:
+            pass
+        out.append({k: row[k] for k in ("mount", "type", "answer", "size", "free") if k in row})
+    if not out:
+        return Answer(NOT_PRESENT, why="no drive that holds files")
+    return Answer(VALUE, out)
+
+
+def win_power():
+    """G15.1: the battery's percent and state, and whether mains power is on (255 is Windows' "unknown"). No system
+    battery: no power row."""
+    ac, flag, percent = _win().power()
+    if flag == 255 and ac == 255:
+        return Answer(UNREADABLE, why="Windows says it does not know the power state")
+    if flag & 128:
+        return Answer(NOT_PRESENT, why="no system battery")
+    pct = None if percent == 255 else percent
+    status = "Charging" if flag & 8 else "Discharging" if ac == 0 else "Full" if ac == 1 and pct == 100 else None
+    return Answer(VALUE, {"batteries": [{"name": "battery", "percent": pct, "status": status, "health": None,
+                                         "cycles": None}], "mains": {0: False, 1: True}.get(ac)})
+
+
+def win_cpu_counters():
+    """G15.1: the busy figure's counters on Windows, in cpu_counters' own shape: {"cpu": (total, idle), "cpu0": ...};
+    a core's total is kernel plus user time, kernel time holding idle time."""
+    times = _win().core_times()
+    if not times:
+        return Answer(UNREADABLE, why="Windows gave no processor times")
+    out = {f"cpu{i}": (k + u, i_) for i, (i_, k, u) in enumerate(times)}
+    out["cpu"] = (sum(t for t, _ in out.values()), sum(x for _, x in out.values()))
+    return Answer(VALUE, out)
+
+
+def collect_win_machine(root, saved, now):
+    """G15.1 on Windows: the same rows as on Linux, from the Windows layer; busy from two readings kept between runs
+    as on Linux; what is not read on Windows says so."""
+    rows = win_machine_rows(now)
+    counters = fenced(win_cpu_counters)
+    then = (saved or {}).get("at")
+    window = (now - then) if isinstance(then, (int, float)) else None
+    old = window is not None and window > MAX_WINDOW
+    before = None if old else fenced(_kept, saved, "cpu")
+    win = None if old else window
+    close = win is not None and win < MIN_WINDOW and counters.kind == VALUE and before is not None \
+        and before.kind == VALUE  # G3.4: two readings under the window are at the next read, as on Linux
+    rows["cpu_busy"] = Answer(NEXT_READ, why=close_why(win)) if close else fenced(cpu_busy, before, counters)
+    for k, what in (("disk_rates", "drive rates"), ("net_rates", "network rates"), ("throttling", "throttling")):
+        rows[k] = Answer(NOT_PRESENT, why=f"{what} are not read on Windows by this build yet")
+    if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
+        keep = saved
+    else:
+        keep = {"at": now}
+        if counters.kind == VALUE:
+            keep["cpu"] = {n: list(p) for n, p in counters.value.items()}
     return rows, keep, win
 
 
@@ -1083,7 +1271,7 @@ def read_gpus(root, state=None, now=None, path=None):
     nvidia-smi, the driver's own tool, when it is on the PATH; AMD's and Intel's from the kernel's own files. The
     row names the source that answered. The limits do not change while the machine runs: asked at most hourly."""
     gpus, why, kinds = [], [], []  # kinds: the same, with the tool's own words cut off (G5.11)
-    smi = helper("nvidia-smi", NVIDIA_QUERY, path)
+    smi = helper("nvidia-smi", NVIDIA_QUERY, path, log_to=state)
     if smi.kind == UNREADABLE:
         why.append(smi.why)
         kinds.append(smi.why.split(": ", 1)[0] if smi.why.startswith("nvidia-smi exit ") else smi.why)
@@ -1095,7 +1283,7 @@ def read_gpus(root, state=None, now=None, path=None):
                 and 0 <= now - saved["at"] < 3600 and isinstance(saved.get("gpus"), list):
             limits = saved["gpus"]
         else:
-            q = helper("nvidia-smi", NVIDIA_LIMITS_ASK, path)
+            q = helper("nvidia-smi", NVIDIA_LIMITS_ASK, path, log_to=state)
             limits = nvidia_limits(q.value) if q.kind == VALUE else []
             if cache and q.kind == VALUE and now is not None:
                 write_whole(cache, json.dumps({"at": now, "gpus": limits}))
@@ -1613,6 +1801,18 @@ def _passwd_entry(root, uid):
     return None, None
 
 
+def _home(root, uid, state=None):
+    """(the person's home, why not): on Windows, where no account has a user number (uid None, as collect asks there),
+    Windows' own answer (win_home: the token's profile folder, never USERPROFILE);
+    with a user number, the account database's under the root, as on Linux (a test's planted machine, on any
+    system)."""
+    if IS_WINDOWS and uid is None:
+        a = win_home(state)
+        return (a.value, "") if a.kind == VALUE else (None, a.why)
+    _, home = _passwd_entry(root, uid)
+    return (home, "") if home else (None, "the person's home could not be found")
+
+
 def _unit_file(root, dirs, name):
     """A unit's text found by its name in the unit folders under root (a link's target is never followed: it names
     a path on the real machine). A template instance falls back to its template."""
@@ -1953,6 +2153,129 @@ def mac_processes(root, uid, now, before=None, seconds=None, said=None):
     return Answer(VALUE, value, why=why), ticks
 
 
+FILETIME_EPOCH = 11644473600  # seconds from 1601, Windows' FILETIME start, to 1970
+WIN_NOT_YET = "not read on Windows by this build yet"
+
+
+def win_processes(now, before=None, seconds=None):
+    """G15.1 (slice two): what is running on Windows, grouped as on Linux and a Mac, from the Windows layer's process
+    list: each process's program name (Windows' own image name, never a path), start, CPU time and working set; never
+    its command line, environment or memory (the maintainer's ruling of 2026-12-04). Whose it is reads in three
+    answers: this account's; another account's, counted by program name and nothing else of it read (INV3); or could
+    not be read, counted apart. A terminal, a starter and defunct processes are not things Windows keeps as Linux
+    does: said by None, never 0. Returns (Answer, ticks to keep for the next run)."""
+    try:
+        listed = _win().process_list()
+        me = _win().token()[0]
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"the process list could not be read ({type(e).__name__})"), {}
+    groups, others, accounts, unread, total, ticks = {}, {}, set(), 0, 0, {}
+    rate_ok = before is not None and seconds is not None and seconds >= MIN_WINDOW
+    for p in listed:
+        name = p.get("name")
+        if not p.get("pid") or not name:
+            continue  # the idle count (number 0) is no process
+        prog = clean(name)
+        try:
+            sid = _win().account(p["pid"])
+        except ProcessLookupError:
+            continue  # it ended between the list and the read
+        except OSError:
+            sid = None
+        total += 1
+        if sid != me:
+            others[prog] = others.get(prog, 0) + 1
+            if sid is None:
+                unread += 1
+            else:
+                accounts.add(sid)
+            continue
+        cpu = p["cpu"] / 10_000_000
+        age = max(0.0, now - (p["created"] / 10_000_000 - FILETIME_EPOCH))
+        key = f"{p['pid']}:{p['created']}"
+        ticks[key] = [round(cpu * 100)]
+        g = groups.setdefault(prog, {"program": prog, "count": 0, "cpu_now": 0.0 if rate_ok else None,
+                                     "cpu_since_start": 0.0, "memory": 0, "oldest_s": 0.0, "with_terminal": None,
+                                     "started_by": None, "long_with_no_terminal": None, "left_by_starter": None})
+        g["count"] += 1
+        g["memory"] += p["memory"]
+        g["oldest_s"] = max(g["oldest_s"], round(age, 1))
+        g["cpu_since_start"] += cpu / age * 100.0 if age > 0 else 0.0
+        if rate_ok and key in before:
+            g["cpu_now"] += max(0, cpu * 100 - before[key][0]) / 100 / seconds * 100.0
+    if not total:
+        return Answer(UNREADABLE, why="Windows listed no process"), {}
+    mine = sorted(groups.values(), key=lambda g: (-(g["cpu_now"] or 0), -g["cpu_since_start"], -g["memory"], g["program"]))
+    for g in mine:
+        g["cpu_since_start"] = round(g["cpu_since_start"], 1)
+        if g["cpu_now"] is not None:
+            g["cpu_now"] = round(g["cpu_now"], 1)
+    value = {"total": total, "zombies": None, "mine": mine[:TOP_PROGRAMS], "mine_more": max(0, len(mine) - TOP_PROGRAMS),
+             "others": {"accounts": len(accounts), "by_program": dict(sorted(others.items(), key=lambda kv: (-kv[1], kv[0]))),
+                        "unread": unread}}
+    why = "" if rate_ok else "CPU now needs two readings at least three seconds apart"
+    return Answer(VALUE, value, why=why), ticks
+
+
+def _text_scope(text):
+    """Loopback, all interfaces, or one address, from an address as text."""
+    import ipaddress
+    try:
+        ip = ipaddress.ip_address(text)
+    except ValueError:
+        return None
+    if getattr(ip, "ipv4_mapped", None):
+        ip = ip.ipv4_mapped
+    return "all interfaces" if ip.is_unspecified else "loopback" if ip.is_loopback else "one address"
+
+
+def win_listening():
+    """G15.1 (slice two), by the rule of G5.3: this account's own listening servers by port, scope and program name;
+    another account's counted, one per port, scope and account, and nothing else of them read (INV3). Whose a server
+    is reads in three answers: this account's, another account's, or could not be read (counted apart). The table
+    is Windows' own; a program is named from the process list's image name, never a path or a command line."""
+    try:
+        socks = _win().tcp_listeners()
+        me = _win().token()[0]
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"the listening table could not be read ({type(e).__name__})")
+    mine, others, unread, accounts = {}, set(), set(), {}
+    for addr, port, pid in socks:
+        scope = _text_scope(addr)
+        if scope is None:
+            continue
+        if pid not in accounts:
+            try:
+                accounts[pid] = _win().account(pid)
+            except ProcessLookupError:
+                accounts[pid] = False  # it ended between the table and the read: not counted
+            except OSError:
+                accounts[pid] = None
+        sid = accounts[pid]
+        if sid is False:
+            continue
+        if sid is None:
+            unread.add((port, scope, pid))
+        elif sid != me:
+            others.add((port, scope, sid))
+        else:
+            mine.setdefault((port, scope), pid)
+    names = {}
+    if mine:
+        try:
+            names = {p["pid"]: p["name"] for p in _win().process_list() if p.get("pid")}
+        except OSError:
+            names = None
+    rows = []
+    for (port, scope), pid in sorted(mine.items()):
+        name = (names or {}).get(pid)
+        r = {"port": port, "scope": scope, "program": clean(name) if name else None}
+        if r["program"] is None:
+            r["why"] = "program could not be named"
+        rows.append(r)
+    return Answer(VALUE, {"mine": rows, "others": len(others), "unread": len(unread)})
+
+
 def _saved_read(cache, now, every):
     saved = read_json(cache) if cache else None
     if isinstance(saved, dict) and isinstance(saved.get("at"), (int, float)) and now is not None and \
@@ -2077,6 +2400,136 @@ def mac_jobs(root, state, now):
     return Answer(VALUE, out, at=now)
 
 
+_TASK_WORDS = {"LogonTrigger": "at sign-in", "BootTrigger": "at start-up", "IdleTrigger": "when idle",
+               "EventTrigger": "on an event", "RegistrationTrigger": "when registered",
+               "SessionStateChangeTrigger": "on a session change"}
+_ISO_SPAN = r"P(?:(\d+)D)?(?:T(?:(\d+)H)?(?:(\d+)M)?(?:(\d+)S)?)?"  # an ISO 8601 span, as a task's repetition
+
+
+def _task_trigger_words(t):
+    """One trigger of a task in words; its other elements (an event's query among them) are never read."""
+    import re
+    kind = t.tag
+    if kind == "TimeTrigger":
+        span = re.fullmatch(_ISO_SPAN, (t.findtext("Repetition/Interval") or "").strip())
+        if span and any(span.groups()):
+            dd, hh, mm, ss = (int(x or 0) for x in span.groups())
+            return f"every {human_time(dd * 86400 + hh * 3600 + mm * 60 + ss)}"
+        return "repeating" if t.find("Repetition") is not None else "once"
+    if kind == "CalendarTrigger":
+        start = (t.findtext("StartBoundary") or "").strip()
+        at = f" at {start[11:16]}" if re.fullmatch(r"\d{4}-\d\d-\d\dT\d\d:\d\d.*", start) else ""
+        for by, one, many, every in (("ScheduleByDay", "daily", "days", "DaysInterval"),
+                                     ("ScheduleByWeek", "weekly", "weeks", "WeeksInterval")):
+            if t.find(by) is not None:
+                n = (t.findtext(f"{by}/{every}") or "1").strip()
+                return (one if n in ("", "1") or not n.isdigit() else f"every {int(n)} {many}") + at
+        return "monthly" + at if t.find("ScheduleByMonth") is not None or \
+            t.find("ScheduleByMonthDayOfWeek") is not None else "on a calendar" + at
+    return _TASK_WORDS.get(kind, "on a trigger")
+
+
+def _task_job(data):
+    """G15.1, slice two: one scheduled task's definition (Windows' own XML of it), named as a job is on Linux and a
+    Mac: the task's name, its triggers in words, and the last part of the program's path in its first action that
+    starts one. The arguments, the folder it starts in, a component's data, the description and the author are never
+    kept: the parse drops them here. A task turned off, or with no trigger on, is no job on a schedule (None). A
+    definition that names a document type or entities, or is over the cap, is refused before the parse."""
+    import re
+    import xml.etree.ElementTree as ET
+    if len(data) > READ_CAP:
+        raise ValueError("over 1 MiB")
+    text = data.decode("utf-16") if data[:2] in (b"\xff\xfe", b"\xfe\xff") else data.decode("utf-8")
+    if "<!DOCTYPE" in text or "<!ENTITY" in text:
+        raise ValueError("names a document type")
+    root = ET.fromstring(re.sub(r"\A\s*<\?xml[^>]*\?>", "", text))
+    for el in root.iter():
+        el.tag = el.tag.rsplit("}", 1)[-1]
+    if (root.findtext("Settings/Enabled") or "").strip() == "false":
+        return None
+    triggers = [t for t in root.findall("Triggers/*") if (t.findtext("Enabled") or "").strip() != "false"]
+    if not triggers:
+        return None
+    words = list(dict.fromkeys(_task_trigger_words(t) for t in triggers))
+    schedule = "; ".join(words[:3]) + (f"; and {len(words) - 3} more" if len(words) > 3 else "")
+    actions = root.findall("Actions/*")
+    execs = [a for a in actions if a.tag == "Exec"]
+    job = {"schedule": schedule, "program": None, "label": None, "as": None}
+    uri = (root.findtext("RegistrationInfo/URI") or "").strip()
+    if uri:
+        job["label"] = clean(uri)[:120]
+    who = root.find("Principals/Principal")
+    if who is not None:
+        job["as"] = (who.findtext("UserId") or who.findtext("GroupId") or "").strip() or None
+    if not execs:
+        job["why"] = "starts a Windows component, not a program" if actions else "starts nothing"
+    else:
+        command = (execs[0].findtext("Command") or "").strip().strip('"').strip()
+        program = re.split(r"[\\/]", command)[-1] if command else ""
+        if program:
+            job["program"] = clean(program)[:120]
+        else:
+            job["why"] = "the program could not be named"
+    if len(actions) > 1:
+        job["steps"] = len(actions)  # as a Linux line with more steps says how many (G5.2)
+    return job
+
+
+def _task_side(who, me):
+    """Whose a task is, by the account its definition names (its principal), as read_jobs sorts a cron line: this
+    account's; the system's (a service account or a group Windows itself makes, as root's lines are on Linux);
+    another person's account (one a machine or domain made, S-1-5-21-...); or None, could not be read (no account
+    named, or one named by a name, which this read does not look up)."""
+    if not who:
+        return None
+    if who == me:
+        return "mine"
+    if who.startswith("S-1-5-21-"):
+        return "others"
+    if who.startswith("S-1-"):
+        return "system"
+    return None
+
+
+def win_jobs(state, now):
+    """G15.1, slice two: jobs on a schedule on Windows, from the definitions of the scheduled tasks this account can
+    read, at most once a minute. Whose each is reads in three answers (G15.1, as for a process): this account's are
+    drawn by name, schedule and program; the system's the same, as root's are on Linux; another account's counted and
+    nothing else of them kept; a task whose definition or account could not be read counted apart. A list that
+    cannot be read at all is said, never no tasks."""
+    cache = os.path.join(state, "jobs-windows.json") if state else None
+    fresh = _saved_read(cache, now, JOBS_EVERY_S)
+    if fresh:
+        return Answer(VALUE, fresh["value"], at=fresh["at"])
+    try:
+        me = WIN.token()[0]
+        defs = WIN.task_definitions()
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"the scheduled tasks could not be read ({type(e).__name__})")
+    out = {"mine": [], "system": [], "others": 0, "tasks_unread": 0}
+    for one in defs:
+        if isinstance(one, BaseException):
+            out["tasks_unread"] += 1
+            continue
+        try:
+            job = _task_job(one)
+        except Exception:  # noqa: BLE001  a definition that does not parse: counted, never a byte of it said
+            out["tasks_unread"] += 1
+            continue
+        if job is None:
+            continue
+        side = _task_side(job.pop("as"), me)
+        if side is None:
+            out["tasks_unread"] += 1
+        elif side == "others":
+            out["others"] += 1
+        else:
+            out[side].append(dict(job, **{"from": "your scheduled tasks" if side == "mine" else "scheduled tasks"}))
+    if cache and now is not None:
+        write_whole(cache, json.dumps({"at": now, "value": out}))
+    return Answer(VALUE, out, at=now)
+
+
 # ---------------------------------------------------------------- G2 The collector and its snapshot
 
 NAME = "windstorm-machine-dashboard"
@@ -2087,7 +2540,27 @@ LOG_LIMIT = 256 * 1024   # bytes: the log is cut to its newer half past this
 
 
 def state_folder():
-    """The skill's own folder under the person's home: the system's data folder for the person."""
+    """The skill's own folder under the person's home: the system's data folder for the person. On Windows under
+    LOCALAPPDATA, in three answers (G15.2): there; not set or empty, or no folder, a stop with words (never the home
+    folder in its place); could not be read, said so."""
+    if IS_WINDOWS:
+        import stat as st_
+        base = os.environ.get("LOCALAPPDATA")
+        nothing = "nothing was read or made"
+        if not base:
+            raise NoPlace(f"LOCALAPPDATA is not set, so the dashboard has no folder of its own here; {nothing}. "
+                          "Next: start it from a session of your own Windows account, where Windows sets LOCALAPPDATA")
+        try:
+            folder = st_.S_ISDIR(os.stat(base).st_mode)
+        except (FileNotFoundError, NotADirectoryError):
+            folder = False
+        except OSError as e:
+            raise NoPlace(f"LOCALAPPDATA ({base}) could not be read ({type(e).__name__}); {nothing}. Next: ask "
+                          "again once that folder can be read by your account")
+        if not folder:
+            raise NoPlace(f"LOCALAPPDATA ({base}) is not a folder; {nothing}. Next: LOCALAPPDATA must name your "
+                          "account's local application data folder")
+        return os.path.join(base, NAME)
     if sys.platform == "darwin":
         return os.path.join(os.path.expanduser("~"), "Library", "Application Support", NAME)
     base = os.environ.get("XDG_DATA_HOME") or os.path.join(os.path.expanduser("~"), ".local", "share")
@@ -2098,9 +2571,9 @@ class NotOurs(Exception):
     """The state folder is not the person's own, whose it is could not be read, or it could not be made (G2.10).
     `made` names the error's class when the folder could not be made."""
 
-    def __init__(self, folder, made=""):
+    def __init__(self, folder, made="", why=""):
         super().__init__(folder)
-        self.made = made
+        self.made, self.why = made, why
 
 
 class Word(str):
@@ -2114,6 +2587,621 @@ class Word(str):
 
 def _owner(path):
     return os.stat(path).st_uid
+
+
+# G15.1 (slice two): the Task Scheduler's read calls, by name: (the call's slot in its interface's table, as taskschd.h
+# orders them after IUnknown's three and IDispatch's four; its arguments after the object). Each name is in one
+# interface only. No call that runs, ends, makes, changes or removes a task is here, and the layer reaches the Task
+# Scheduler through this table alone.
+_TASK_CALLS = {
+    "Release": (2, ()),                                              # IUnknown
+    "GetFolder": (7, ("void_p", "out")),                             # ITaskService: the root folder, by a BSTR path
+    "Connect": (10, ("variant",) * 4),                               # ITaskService: this machine, this account
+    "GetFolders": (10, ("long", "out")),                             # ITaskFolder: its folders
+    "GetTasks": (14, ("long", "out")),                               # ITaskFolder: its tasks (1: the hidden ones too)
+    "get_Count": (7, ("long_out",)),                                 # either collection
+    "get_Item": (8, ("variant", "out")),                             # either collection, from 1
+    "get_Xml": (20, ("out",)),                                       # IRegisteredTask: its definition, a BSTR
+}
+
+
+class _Win:
+    """G15.2: the tool's one Windows layer, by ctypes against advapi32 and kernel32, the W calls alone (a path is
+    text, never bytes of a code page). Each failure is an OSError of Windows' own error, never an absence."""
+
+    def __init__(self):
+        import ctypes
+        from ctypes import wintypes as w
+        self.c = ctypes
+        a = self.adv = ctypes.WinDLL("advapi32", use_last_error=True)
+        k = self.k32 = ctypes.WinDLL("kernel32", use_last_error=True)
+        k.GetCurrentProcess.restype = w.HANDLE
+        k.CloseHandle.argtypes = [w.HANDLE]
+        k.LocalFree.argtypes = [ctypes.c_void_p]
+        a.OpenProcessToken.argtypes = [w.HANDLE, w.DWORD, ctypes.POINTER(w.HANDLE)]
+        a.GetTokenInformation.argtypes = [w.HANDLE, ctypes.c_int, ctypes.c_void_p, w.DWORD, ctypes.POINTER(w.DWORD)]
+        a.ConvertSidToStringSidW.argtypes = [ctypes.c_void_p, ctypes.POINTER(w.LPWSTR)]
+        a.GetNamedSecurityInfoW.argtypes = [w.LPCWSTR, ctypes.c_int, w.DWORD] + [ctypes.POINTER(ctypes.c_void_p)] * 5
+        a.GetNamedSecurityInfoW.restype = w.DWORD
+        self.w = w
+
+    def _error(self, code=None):
+        return self.c.WinError(self.c.get_last_error() if code is None else code)
+
+    def _sid(self, psid):
+        out = self.w.LPWSTR()
+        if not self.adv.ConvertSidToStringSidW(psid, self.c.byref(out)):
+            raise self._error()
+        try:
+            return out.value
+        finally:
+            self.k32.LocalFree(self.c.cast(out, self.c.c_void_p))
+
+    def _token_sid(self, handle, kind):
+        c, w = self.c, self.w
+        need = w.DWORD()
+        self.adv.GetTokenInformation(handle, kind, None, 0, c.byref(need))
+        buf = c.create_string_buffer(max(need.value, 8))
+        if not self.adv.GetTokenInformation(handle, kind, buf, len(buf), c.byref(need)):
+            raise self._error()
+        return self._sid(c.c_void_p.from_buffer(buf).value)  # TOKEN_USER and TOKEN_OWNER start with the SID's address
+
+    def _open_token(self, process):
+        h = self.w.HANDLE()
+        if not self.adv.OpenProcessToken(process, 0x0008, self.c.byref(h)):  # TOKEN_QUERY
+            raise self._error()
+        return h
+
+    def token(self):
+        """This process's token: (its user's SID, the SID it gives new objects as their owner)."""
+        h = self._open_token(self.k32.GetCurrentProcess())
+        try:
+            return self._token_sid(h, 1), self._token_sid(h, 4)  # TokenUser, TokenOwner
+        finally:
+            self.k32.CloseHandle(h)
+
+    def owner(self, path):
+        """The owner SID of a file or folder."""
+        c = self.c
+        owner, sd = c.c_void_p(), c.c_void_p()
+        err = self.adv.GetNamedSecurityInfoW(path, 1, 0x1, c.byref(owner), None, None, None, c.byref(sd))
+        if err:
+            raise self._error(err)
+        try:
+            return self._sid(owner.value)
+        finally:
+            self.k32.LocalFree(sd)
+
+    def profile(self):
+        """This token's profile folder: Windows' own answer (GetUserProfileDirectoryW on this process's own token)."""
+        c, w = self.c, self.w
+        ue = c.WinDLL("userenv", use_last_error=True)
+        ue.GetUserProfileDirectoryW.argtypes = [w.HANDLE, w.LPWSTR, c.POINTER(w.DWORD)]
+        ue.GetUserProfileDirectoryW.restype = w.BOOL
+        h = self._open_token(self.k32.GetCurrentProcess())
+        try:
+            size = w.DWORD(0)
+            ue.GetUserProfileDirectoryW(h, None, c.byref(size))  # asks the length the folder's name needs
+            buf = c.create_unicode_buffer(max(size.value, 1))
+            if not ue.GetUserProfileDirectoryW(h, buf, c.byref(size)):
+                raise self._error()
+            return buf.value
+        finally:
+            self.k32.CloseHandle(h)
+
+    def job(self, process):
+        """D88: a job object that holds a started helper's tree (process: its Popen) from now on, ended whole when its last handle closes
+        (KILL_ON_JOB_CLOSE), so the tool's own end ends that tree too; the handle is never inherited. The calls are
+        declared here, at their first use. A failure is an OSError of Windows' own error; the job is then closed."""
+        c, k, w = self.c, self.k32, self.w
+        if not self.__dict__.get("_job_declared"):
+            k.CreateJobObjectW.argtypes = [c.c_void_p, w.LPCWSTR]
+            k.CreateJobObjectW.restype = w.HANDLE
+            k.SetInformationJobObject.argtypes = [w.HANDLE, c.c_int, c.c_void_p, w.DWORD]
+            k.AssignProcessToJobObject.argtypes = [w.HANDLE, w.HANDLE]
+            k.TerminateJobObject.argtypes = [w.HANDLE, w.UINT]
+            self._job_declared = True
+
+        class Basic(c.Structure):
+            _fields_ = [("PerProcessUserTimeLimit", c.c_int64), ("PerJobUserTimeLimit", c.c_int64),
+                        ("LimitFlags", w.DWORD), ("MinimumWorkingSetSize", c.c_size_t),
+                        ("MaximumWorkingSetSize", c.c_size_t), ("ActiveProcessLimit", w.DWORD),
+                        ("Affinity", c.c_size_t), ("PriorityClass", w.DWORD), ("SchedulingClass", w.DWORD)]
+
+        class Extended(c.Structure):
+            _fields_ = [("BasicLimitInformation", Basic), ("IoInfo", c.c_uint64 * 6),
+                        ("ProcessMemoryLimit", c.c_size_t), ("JobMemoryLimit", c.c_size_t),
+                        ("PeakProcessMemoryUsed", c.c_size_t), ("PeakJobMemoryUsed", c.c_size_t)]
+        h = k.CreateJobObjectW(None, None)  # no security attributes: the handle is not inherited
+        if not h:
+            raise self._error()
+        try:
+            info = Extended()
+            info.BasicLimitInformation.LimitFlags = 0x2000  # JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            if not k.SetInformationJobObject(h, 9, c.byref(info), c.sizeof(info)):  # JobObjectExtendedLimitInformation
+                raise self._error()
+            if not k.AssignProcessToJobObject(h, int(process._handle)):
+                raise self._error()
+        except BaseException:
+            k.CloseHandle(h)
+            raise
+        return h
+
+    def end_job(self, h):
+        """Ends every process the job holds; True where Windows says it did."""
+        return bool(self.k32.TerminateJobObject(h, 1))
+
+    def close(self, h):
+        self.k32.CloseHandle(h)
+
+    def _open_process(self, pid):
+        """A process opened for limited query alone. Its calls are declared here, at their first use, never with the
+        layer: the tool's own folder work (its token, a folder's owner) looks up nothing that reads the machine."""
+        k, w = self.k32, self.w
+        if "OpenProcess" not in self.__dict__.get("_declared", ()):
+            k.OpenProcess.argtypes = [w.DWORD, w.BOOL, w.DWORD]
+            k.OpenProcess.restype = w.HANDLE
+            k.QueryFullProcessImageNameW.argtypes = [w.HANDLE, w.DWORD, w.LPWSTR, self.c.POINTER(w.DWORD)]
+            self._declared = ("OpenProcess", "QueryFullProcessImageNameW")
+        return k.OpenProcess(0x1000, False, pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+
+    def process(self, pid):
+        """(the account SID, the image path) of a process; ProcessLookupError where there is none of that number,
+        PermissionError where this account may not look."""
+        c, w = self.c, self.w
+        h = self._open_process(pid)  # PROCESS_QUERY_LIMITED_INFORMATION
+        if not h:
+            code = c.get_last_error()
+            if code == 87:  # ERROR_INVALID_PARAMETER: no process has that number
+                raise ProcessLookupError(pid)
+            raise self._error(code)
+        try:
+            t = self._open_token(h)
+            try:
+                sid = self._token_sid(t, 1)
+            finally:
+                self.k32.CloseHandle(t)
+            size = w.DWORD(32768)
+            buf = c.create_unicode_buffer(size.value)
+            if not self.k32.QueryFullProcessImageNameW(h, 0, buf, c.byref(size)):
+                raise self._error()
+            return sid, buf.value
+        finally:
+            self.k32.CloseHandle(h)
+
+    # G15.1 (slice two): what is running, by program name and times alone
+    def process_list(self):
+        """Every process as Windows lists it, from NtQuerySystemInformation (its process class, 5): each one's number,
+        image name (Windows' own short name, never a path), start (FILETIME), CPU time (user and kernel, in 100 ns)
+        and working set. Nothing more is taken from the list: never a command line, an environment or memory."""
+        c = self.c
+
+        class Entry(c.Structure):
+            _fields_ = [("next", c.c_uint32), ("threads", c.c_uint32), ("private_ws", c.c_int64),
+                        ("hard_faults", c.c_uint32), ("threads_high", c.c_uint32), ("cycles", c.c_uint64),
+                        ("created", c.c_int64), ("user", c.c_int64), ("kernel", c.c_int64),
+                        ("name_len", c.c_uint16), ("name_max", c.c_uint16), ("name", c.c_void_p),
+                        ("priority", c.c_int32), ("pid", c.c_void_p), ("parent", c.c_void_p),
+                        ("handles", c.c_uint32), ("session", c.c_uint32), ("key", c.c_void_p),
+                        ("peak_vm", c.c_size_t), ("vm", c.c_size_t), ("faults", c.c_uint32),
+                        ("peak_ws", c.c_size_t), ("ws", c.c_size_t)]
+        query = c.WinDLL("ntdll").NtQuerySystemInformation
+        size = 1 << 20
+        for _ in range(8):  # the list grows between the asking and the answer: ask again with room to spare
+            buf = c.create_string_buffer(size)
+            got = c.c_uint32()
+            status = query(5, buf, size, c.byref(got)) & 0xFFFFFFFF
+            if status != 0xC0000004:  # STATUS_INFO_LENGTH_MISMATCH
+                break
+            size = max(size * 2, got.value + (1 << 16))
+        if status:
+            raise OSError(errno.EIO, f"NtQuerySystemInformation: status {status:#x}")
+        out, at = [], 0
+        while True:
+            e = Entry.from_buffer(buf, at)
+            out.append({"pid": e.pid or 0, "name": c.wstring_at(e.name, e.name_len // 2) if e.name else "",
+                        "created": e.created, "cpu": e.user + e.kernel, "memory": e.ws})
+            if not e.next:
+                return out
+            at += e.next
+
+    def tcp_listeners(self):
+        """Every listening TCP socket, IPv4 and IPv6, as (local address as text, port, owning process number), from
+        GetExtendedTcpTable (its owner-pid listener table, 3): Windows' own list; no process is opened."""
+        import ipaddress
+        c = self.c
+        ip = c.WinDLL("iphlpapi")
+
+        class Row4(c.Structure):
+            _fields_ = [(k, c.c_uint32) for k in ("state", "local", "port", "remote", "rport", "pid")]
+
+        class Row6(c.Structure):
+            _fields_ = [("local", c.c_ubyte * 16), ("scope", c.c_uint32), ("port", c.c_uint32),
+                        ("remote", c.c_ubyte * 16), ("rscope", c.c_uint32), ("rport", c.c_uint32),
+                        ("state", c.c_uint32), ("pid", c.c_uint32)]
+        out = []
+        for family, row in ((2, Row4), (23, Row6)):  # AF_INET, AF_INET6
+            size = c.c_uint32(0)
+            err = ip.GetExtendedTcpTable(None, c.byref(size), False, family, 3, 0)
+            for _ in range(8):  # the table grows between the asking and the answer: ask again with room to spare
+                buf = c.create_string_buffer(size.value + 4096)
+                size = c.c_uint32(len(buf))
+                err = ip.GetExtendedTcpTable(buf, c.byref(size), False, family, 3, 0)
+                if err != 122:  # ERROR_INSUFFICIENT_BUFFER
+                    break
+            if err:
+                raise self._error(err)
+            n = c.c_uint32.from_buffer(buf).value
+            for r in (row * n).from_buffer(buf, 4):
+                v = r.port & 0xFFFF  # the port in network order in the low two bytes
+                port = ((v & 0xFF) << 8) | (v >> 8)
+                addr = ipaddress.IPv4Address(r.local.to_bytes(4, "little")) if family == 2 else \
+                    ipaddress.IPv6Address(bytes(r.local))
+                out.append((str(addr), port, r.pid))
+        return out
+
+    # G15.1 (slice two): the scheduled tasks, from the Task Scheduler's own interface
+    def _variant(self, number=None):
+        """A VARIANT, empty or a number (VT_I4); its type made once, so every call's argument is of the one type."""
+        c = self.c
+        if not hasattr(self, "_Variant"):
+            class Value(c.Union):
+                _fields_ = [("long", c.c_int32), ("room", c.c_void_p * 2)]
+
+            class Variant(c.Structure):
+                _fields_ = [("vt", c.c_ushort), ("r1", c.c_ushort), ("r2", c.c_ushort), ("r3", c.c_ushort),
+                            ("v", Value)]
+            self._Variant = Variant
+        v = self._Variant()
+        if number is not None:
+            v.vt, v.v.long = 3, number  # VT_I4
+        return v
+
+    def _vcall(self, obj, name, *args):
+        """One call of the Task Scheduler's, by its name in _TASK_CALLS; a failing HRESULT is an OSError of it."""
+        c = self.c
+        slot, kinds = _TASK_CALLS[name]
+        types = {"void_p": c.c_void_p, "out": c.POINTER(c.c_void_p), "long": c.c_int32,
+                 "long_out": c.POINTER(c.c_int32), "variant": type(self._variant())}  # the one type
+        table = c.cast(c.c_void_p(obj), c.POINTER(c.POINTER(c.c_void_p))).contents
+        hr = c.WINFUNCTYPE(c.c_long, c.c_void_p, *(types[k] for k in kinds))(table[slot])(obj, *args)
+        if name != "Release" and hr < 0:
+            hr &= 0xFFFFFFFF
+            raise self._error(hr & 0xFFFF) if hr >> 16 == 0x8007 else OSError(errno.EIO, f"{name}: HRESULT {hr:#x}")
+        return hr
+
+    def task_definitions(self):
+        """Each scheduled task's definition this account may read, as Windows' own XML of it (UTF-8 bytes), from the
+        Task Scheduler's own interface: every folder, the hidden tasks too, at most 4096. The interface answers a
+        standard account where the definitions' own folder cannot be listed (seen on a Windows 11 laptop,
+        2026-12-04). A definition refused, or a folder whose tasks or folders could not be listed, is the error
+        it raised, in the list's place of it. Nothing of a task but its definition is asked."""
+        c = self.c
+        ole, oa = c.WinDLL("ole32"), c.WinDLL("oleaut32")
+        oa.SysAllocString.restype, oa.SysAllocString.argtypes = c.c_void_p, [c.c_wchar_p]
+        oa.SysFreeString.argtypes = [c.c_void_p]
+        ole.CoInitializeEx.argtypes = [c.c_void_p, c.c_uint32]
+        ole.CoCreateInstance.argtypes = [c.c_void_p, c.c_void_p, c.c_uint32, c.c_void_p, c.POINTER(c.c_void_p)]
+        ole.CLSIDFromString.argtypes = [c.c_wchar_p, c.c_void_p]
+        started = (ole.CoInitializeEx(None, 0) & 0xFFFFFFFF) in (0, 1)  # COINIT_MULTITHREADED; S_OK or S_FALSE
+        held, out = [], []
+
+        def obj():
+            p = c.c_void_p()
+            held.append(p)
+            return p
+
+        def count(coll):
+            n = c.c_int32()
+            self._vcall(coll, "get_Count", c.byref(n))
+            return n.value
+
+        try:
+            clsid, iid = (c.c_ubyte * 16)(), (c.c_ubyte * 16)()
+            ole.CLSIDFromString("{0F87369F-A4E5-4CFC-BD3E-73E6154572DD}", c.byref(clsid))  # the Task Scheduler
+            ole.CLSIDFromString("{2FABA4C7-4DA9-4013-9697-20CC3FD40F85}", c.byref(iid))    # its service interface
+            svc = obj()
+            hr = ole.CoCreateInstance(c.byref(clsid), None, 1, c.byref(iid), c.byref(svc)) & 0xFFFFFFFF  # CLSCTX_INPROC_SERVER
+            if hr >> 31:
+                raise self._error(hr & 0xFFFF) if hr >> 16 == 0x8007 else OSError(errno.EIO, f"HRESULT {hr:#x}")
+            empty = self._variant()
+            self._vcall(svc.value, "Connect", empty, empty, empty, empty)
+            root, path = obj(), oa.SysAllocString("\\")
+            try:
+                self._vcall(svc.value, "GetFolder", path, c.byref(root))
+            finally:
+                oa.SysFreeString(path)
+            folders = [root]
+            while folders and len(out) < 4096:
+                folder = folders.pop()
+                try:
+                    tasks = obj()
+                    self._vcall(folder.value, "GetTasks", 1, c.byref(tasks))  # TASK_ENUM_HIDDEN
+                    for i in range(1, min(count(tasks.value), 4096 - len(out)) + 1):
+                        task, xml = obj(), c.c_void_p()
+                        try:
+                            self._vcall(tasks.value, "get_Item", self._variant(i), c.byref(task))
+                            self._vcall(task.value, "get_Xml", c.byref(xml))
+                            out.append(c.wstring_at(xml.value).encode("utf-8") if xml.value else b"")
+                        except OSError as e:
+                            out.append(e)
+                        finally:
+                            if xml.value:
+                                oa.SysFreeString(xml)
+                except OSError as e:
+                    out.append(e)
+                try:
+                    subs = obj()
+                    self._vcall(folder.value, "GetFolders", 0, c.byref(subs))
+                    for i in range(1, count(subs.value) + 1):
+                        sub = obj()
+                        self._vcall(subs.value, "get_Item", self._variant(i), c.byref(sub))
+                        folders.append(sub)
+                except OSError as e:
+                    out.append(e)
+            return out
+        finally:
+            for p in reversed(held):
+                if p.value:
+                    self._vcall(p.value, "Release")
+            if started:
+                ole.CoUninitialize()
+
+    def account(self, pid):
+        """The account SID of a process, from its token, the process opened for limited query alone;
+        ProcessLookupError where there is none of that number, PermissionError where this account may not look."""
+        h = self._open_process(pid)
+        if not h:
+            code = self.c.get_last_error()
+            if code == 87:  # ERROR_INVALID_PARAMETER: no process has that number
+                raise ProcessLookupError(pid)
+            raise self._error(code)
+        try:
+            t = self._open_token(h)
+            try:
+                return self._token_sid(t, 1)
+            finally:
+                self.k32.CloseHandle(t)
+        finally:
+            self.k32.CloseHandle(h)
+
+    # G15.1: the machine's own counts, each one call
+    def version(self):
+        """(major, minor, build) from RtlGetVersion, which no compatibility setting bends."""
+        c, w = self.c, self.w
+
+        class Info(c.Structure):
+            _fields_ = [("size", w.DWORD), ("major", w.DWORD), ("minor", w.DWORD), ("build", w.DWORD),
+                        ("platform", w.DWORD), ("csd", w.WCHAR * 128)]
+        info = Info()
+        info.size = c.sizeof(Info)
+        status = c.WinDLL("ntdll").RtlGetVersion(c.byref(info))
+        if status:
+            raise OSError(errno.EIO, f"RtlGetVersion: status {status & 0xFFFFFFFF:#x}")
+        return info.major, info.minor, info.build
+
+    def reg(self, key, name):
+        """A text value under HKEY_LOCAL_MACHINE; None where the key or the value is not there."""
+        import winreg
+        try:
+            with winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, key) as k:
+                v, kind = winreg.QueryValueEx(k, name)
+        except FileNotFoundError:
+            return None
+        return v if isinstance(v, str) else None
+
+    def uptime_ms(self):
+        self.k32.GetTickCount64.restype = self.c.c_uint64
+        return self.k32.GetTickCount64()
+
+    def processors(self):
+        self.k32.GetActiveProcessorCount.restype = self.w.DWORD
+        self.k32.GetActiveProcessorCount.argtypes = [self.w.WORD]
+        return self.k32.GetActiveProcessorCount(0xFFFF)  # ALL_PROCESSOR_GROUPS
+
+    def memory(self):
+        c, w = self.c, self.w
+
+        class Status(c.Structure):
+            _fields_ = [("length", w.DWORD), ("load", w.DWORD)] + [(n, c.c_uint64) for n in (
+                "total", "available", "page_total", "page_available", "virtual_total", "virtual_available", "ext")]
+        m = Status()
+        m.length = c.sizeof(Status)
+        if not self.k32.GlobalMemoryStatusEx(c.byref(m)):
+            raise self._error()
+        return {"total": m.total, "available": m.available}
+
+    def core_times(self):
+        """[(idle, kernel, user)] per processor, in 100 ns, from NtQuerySystemInformation (its processor performance
+        class, 8); kernel time holds idle time."""
+        c = self.c
+
+        class Times(c.Structure):
+            _fields_ = [(n, c.c_int64) for n in ("idle", "kernel", "user", "dpc", "interrupt")] + [("count", c.c_uint32)]
+        buf = (Times * 256)()
+        got = c.c_uint32()
+        status = c.WinDLL("ntdll").NtQuerySystemInformation(8, c.byref(buf), c.sizeof(buf), c.byref(got))
+        if status:
+            raise OSError(errno.EIO, f"NtQuerySystemInformation: status {status & 0xFFFFFFFF:#x}")
+        return [(t.idle, t.kernel, t.user) for t in buf[:got.value // c.sizeof(Times)]]
+
+    DRIVE_KINDS = {2: "removable", 3: "fixed", 4: "remote", 5: "cdrom", 6: "ramdisk"}
+
+    def drives(self):
+        """[(root, kind)] of every drive letter, by GetLogicalDriveStringsW and GetDriveTypeW (no drive is touched)."""
+        c = self.c
+        buf = c.create_unicode_buffer(1024)
+        n = self.k32.GetLogicalDriveStringsW(len(buf), buf)
+        if not n:
+            raise self._error()
+        roots = [r for r in buf[:n].split("\0") if r]
+        return [(r, self.DRIVE_KINDS.get(self.k32.GetDriveTypeW(r), "unknown")) for r in roots]
+
+    def space(self, root):
+        """(size, free to this account) of a drive, in bytes."""
+        c = self.c
+        free, total = c.c_uint64(), c.c_uint64()
+        if not self.k32.GetDiskFreeSpaceExW(root, c.byref(free), c.byref(total), None):
+            raise self._error()
+        return total.value, free.value
+
+    def fs_name(self, root):
+        c = self.c
+        name = c.create_unicode_buffer(64)
+        if not self.k32.GetVolumeInformationW(root, None, 0, None, None, None, name, len(name)):
+            raise self._error()
+        return name.value or None
+
+    def power(self):
+        """(mains line, battery flags, percent) from GetSystemPowerStatus; 255 is Windows' own "unknown"."""
+        c = self.c
+
+        class Status(c.Structure):
+            _fields_ = [("ac", c.c_ubyte), ("flag", c.c_ubyte), ("percent", c.c_ubyte), ("saver", c.c_ubyte),
+                        ("left", c.c_uint32), ("full", c.c_uint32)]
+        st = Status()
+        if not self.k32.GetSystemPowerStatus(c.byref(st)):
+            raise self._error()
+        return st.ac, st.flag, st.percent
+
+
+def _win():
+    global WIN
+    if WIN is None:
+        WIN = _Win()
+    return WIN
+
+
+def _msvcrt():
+    import msvcrt
+    return msvcrt
+
+
+def _reparse(st):
+    """G15.2: a reparse point (a link, a junction, any other) by the lstat read's own mark; never on Linux or a Mac."""
+    return bool(getattr(st, "st_file_attributes", 0) & FILE_ATTRIBUTE_REPARSE_POINT)
+
+
+ADMIN_MADE = "admin"  # G15.2: the folder is the administrators', made by a run as administrator
+
+
+def _mine(path):
+    """G2.10, G15.2: whether path is the person's own (True or False); OSError where whose it is could not be read.
+    On Windows by SID: the token's user, or the administrators where this very token gives them what it makes (an
+    elevated administrator's run, seen on a laptop and on the hosted runner)."""
+    if not IS_WINDOWS:
+        return _owner(path) == os.getuid()
+    user, new_owner = _win().token()
+    sid = _win().owner(path)
+    return sid == user or (sid == new_owner == ADMINISTRATORS)
+
+
+def win_home(folder=None):
+    """G15.1 (slice two): the person's home on Windows, for the reads of Claude Code's own files: Windows' own answer,
+    the profile folder of this process's own token, never an environment variable, which anyone may set. It is the
+    system's own answer, as the account database's home is on Unix, so no owner test is made on the folder itself;
+    the files in it are read as on Unix, nothing more (the maintainer's rulings of 2026-12-04). Two answers: the
+    folder, or could not be found (said, and nothing read). A USERPROFILE naming another folder is said in the
+    tool's log, without either path, and never followed."""
+    try:
+        home = _win().profile()
+    except OSError as e:
+        return Answer(UNREADABLE, why=f"this account's profile folder could not be found ({type(e).__name__})")
+    told = os.environ.get("USERPROFILE")
+    if told and folder and os.path.normcase(os.path.normpath(told)) != os.path.normcase(os.path.normpath(home)):
+        log(folder, "USERPROFILE names another folder than Windows' own profile of this account; Windows' own is "
+                    "the one read")
+    return Answer(VALUE, home)
+
+
+def _why_not_mine(path):
+    """G15.2: the way back's cause, where a folder not read as the person's own is the administrators'."""
+    if not IS_WINDOWS:
+        return ""
+    try:
+        return ADMIN_MADE if _win().owner(path) == ADMINISTRATORS else ""
+    except OSError:
+        return ""
+
+
+ADMIN_WAY_BACK = ("it was made by a run as administrator; run the uninstall once as administrator, or start the "
+                  "dashboard as administrator")
+
+
+class NoPlace(Exception):
+    """G15.2: on Windows the state folder has no place: LOCALAPPDATA is not set, is empty, is no folder or could not
+    be read. Its text is the tool's own words, with the one next step."""
+
+
+def _head(fd):
+    """G15.2: the lock file's pid text, read from its start wherever the file stands (Windows has no pread)."""
+    os.lseek(fd, 0, os.SEEK_SET)
+    return os.read(fd, 64).decode("ascii", "replace")
+
+
+def _lock_take(fd):
+    """G2.11, G15.2: True where this run now holds the lock, False where another run holds it; OSError for any other
+    refusal, never taken as free. On Windows one byte at LOCK_AT, sought before the call (msvcrt locks from where the
+    file stands), so the pid text at the start stays readable while the lock is held."""
+    if not IS_WINDOWS:
+        try:
+            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            return True
+        except OSError as e:
+            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
+                return False
+            raise
+    m = _msvcrt()
+    os.lseek(fd, LOCK_AT, os.SEEK_SET)
+    try:
+        m.locking(fd, m.LK_NBLCK, 1)
+        return True
+    except OSError as e:
+        if e.errno in (errno.EACCES, errno.EDEADLK):
+            return False
+        raise
+
+
+def _lock_drop(fd):
+    """G15.2: on Windows the byte is let go before the file is closed, sought first; on Linux and a Mac the close does
+    it. A refusal here is let pass: the close that follows ends the lock as well."""
+    if not IS_WINDOWS:
+        return
+    m = _msvcrt()
+    try:
+        os.lseek(fd, LOCK_AT, os.SEEK_SET)
+        m.locking(fd, m.LK_UNLCK, 1)
+    except OSError:
+        pass
+
+
+def _open_lock(path):
+    """G2.11, G15.2: the lock file, made if not there, never through a link (_open_no_link)."""
+    return _open_no_link(path, os.O_RDWR | os.O_CREAT)
+
+
+def _open_no_link(path, flags):
+    """G2.10, G15.2: a file of the tool's own, opened with flags, made if they say so, never through a link:
+    O_NOFOLLOW where the system has it; on Windows a reparse point or anything not a plain file there is refused,
+    before the open and after it (the same file both times)."""
+    import stat as st_
+    if IS_WINDOWS:
+        try:
+            st = os.lstat(path)
+        except FileNotFoundError:
+            st = None
+        if st is not None and (_reparse(st) or not st_.S_ISREG(st.st_mode)):
+            raise OSError(errno.ELOOP, "a reparse point or no plain file", path)
+    fd = os.open(path, flags | O_NOFOLLOW | O_BINARY, 0o600)
+    if IS_WINDOWS:
+        try:
+            st, there = os.fstat(fd), os.lstat(path)
+            if _reparse(there) or (st.st_ino, st.st_dev) != (there.st_ino, there.st_dev):
+                raise OSError(errno.ELOOP, "a reparse point or no plain file", path)
+        except BaseException:
+            os.close(fd)
+            raise
+    return fd
 
 
 class TakenOff(Exception):
@@ -2136,7 +3224,9 @@ def own_folder(folder, make=True):
         except OSError as e:  # a parent that refuses, a file where the folder should be: nothing is written
             raise NotOurs(folder, made=type(e).__name__)
     try:
-        mine = _owner(folder) == os.getuid()
+        if IS_WINDOWS and _reparse(os.lstat(folder)):  # G15.2: its files would be elsewhere
+            raise NotOurs(folder)
+        mine = _mine(folder)
     except FileNotFoundError:
         if not make:
             raise TakenOff(folder)  # gone right after the read: off, as at the two places midway
@@ -2144,7 +3234,9 @@ def own_folder(folder, make=True):
     except OSError:
         mine = False
     if not mine:
-        raise NotOurs(folder)
+        raise NotOurs(folder, why=_why_not_mine(folder))
+    if IS_WINDOWS:
+        return  # G15.2: no mode there; the folder is read by whom the profile's inherited entries name
     try:
         os.chmod(folder, 0o700)
     except FileNotFoundError:
@@ -2175,6 +3267,8 @@ def _gone(folder):
 
 def _narrow(fd):
     """A file of ours that was there before keeps its mode on open: say 600 again where it is ours (G2.8)."""
+    if IS_WINDOWS:
+        return  # G15.2: no mode there
     try:
         if os.fstat(fd).st_uid == os.getuid():
             os.fchmod(fd, 0o600)
@@ -2191,7 +3285,7 @@ def log(folder, line):
             with open(path, encoding="utf-8", errors="replace") as f:
                 keep = f.read()[-LOG_LIMIT // 2:]
             write_whole(path, keep[keep.find("\n") + 1:])
-        fd = os.open(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = _open_no_link(path, os.O_WRONLY | os.O_APPEND | os.O_CREAT)
         _narrow(fd)
         with os.fdopen(fd, "a", encoding="utf-8") as f:
             f.write(f"{stamp} {line}\n")
@@ -2231,6 +3325,8 @@ def collect_machine(root, saved, now, state=None, path=None, platform=None):
     """G3 rows and the counters to keep for the next run's rates (G2.3)."""
     if (platform or sys.platform) == "darwin":
         return collect_mac_machine(root, saved, now)
+    if IS_WINDOWS and platform is None:  # G15.1
+        return collect_win_machine(root, saved, now)
     rows = {k: fenced(fn, root) for k, fn in (
         ("identity", read_identity), ("uptime", read_uptime), ("cpu", read_cpu), ("load", read_load),
         ("memory", read_memory), ("pressure", read_pressure), ("filesystems", read_filesystems),
@@ -2331,8 +3427,10 @@ def collect_said(word, folder):
                 f"; next: ask again in a minute; if {'the same process' if 'process' in getattr(word, 'why', '') else 'it'}"
                 " still holds it then, that run is stuck; whether to end it is the person's own decision, never an agent's (it may"
                 " be the page's own program, or a run they started by hand); this tool ends nothing",
-        "refused": f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
-                   f"written; next: the folder at {folder} must belong to your own account",
+        "refused": (f"refused: the state folder {folder} is not yours: {ADMIN_WAY_BACK}; nothing was written"
+                    if getattr(word, "cause", "") == ADMIN_MADE else
+                    f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
+                    f"written; next: the folder at {folder} must belong to your own account"),
         "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",
         "off": f"off: the state folder {folder} is not there (taken off here, or never set up here); nothing was read or "
                "made; next: nothing to do; a session started from now on sets it up again only if the plugin is still "
@@ -2383,6 +3481,18 @@ def _lock_holder(root, text):
     pid = text.strip()
     if not pid.isdigit():
         return "held, with no holder named"
+    if IS_WINDOWS:  # G15.2: three answers, and a process this account may not look at is never "free"
+        try:
+            sid, image = _win().process(int(pid))
+            user, _ = _win().token()
+        except ProcessLookupError:
+            return "held, with no holder named"
+        except PermissionError:
+            return "held by a process this account cannot name"
+        except OSError:
+            return "held; its holder could not be read"
+        name = image.replace("/", "\\").rsplit("\\", 1)[-1]  # the program's name, never its path
+        return f"held by process {pid} ({clean(name)})" if sid == user else f"held by process {pid}, not one of yours"
     try:
         name = _lock_holder_name(root, int(pid))
     except FileNotFoundError:
@@ -2410,18 +3520,31 @@ def settle_line(folder, items, now):
     return items
 
 
-def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False, platform=None):
+def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False, platform=None,
+            uid=None):
     """One run (G2): fresh -> nothing; another run holds the lock -> nothing; else every read, then the snapshot
     written whole. Returns one word: "fresh", "busy", "written", "refused" (the state folder is not the person's own,
     G2.10) or "unlocked" (the lock could not be taken for another reason than another run, G2.11). `path` is where
-    helpers are looked for: the person's PATH when None; a test hands its own folder, or "" for none."""
+    helpers are looked for: the person's PATH when None; a test hands its own folder, or "" for none.
+    `platform` and `uid` are a test's planted machine only (G15.1): with a platform named, the root is read that
+    platform's way on any system, and `uid` is that machine's user number; the real run names neither."""
+    if uid is not None and platform is None:
+        raise ValueError("collect: a user number is taken only with a named platform (a planted machine's); "
+                         "the real run names neither")
+    if platform is not None and uid is None and IS_WINDOWS:
+        raise ValueError("collect: a named platform on Windows needs its planted user number; Windows has none of "
+                         "its own to give")
+    win = IS_WINDOWS and platform is None  # G15.1: Windows' own readers only for the machine this runs on
+    me = None if win else (uid if uid is not None else os.getuid())
     folder = folder or state_folder()
     try:
         own_folder(folder, make=not if_made)
     except TakenOff:
         return "off"  # G13.2: taken off here; nothing read, nothing made
     except NotOurs as e:
-        return Word("refused", e.made)
+        word = Word("refused", e.made)
+        word.cause = e.why
+        return word
     snap_path = os.path.join(folder, "snapshot.json")
     now = time.time() if now is None else now
     old = read_json(snap_path)
@@ -2437,30 +3560,31 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         return "fresh"
     lock_path = os.path.join(folder, "collector.lock")
     try:
-        fd = os.open(lock_path, os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+        fd = _open_lock(lock_path)
     except OSError as e:
         gone = _gone(folder)  # G13.2: the folder went before the lock: nothing made (no file is made in a missing one)
         if gone is not None:
             return gone
         log(folder, f"the lock file could not be opened ({type(e).__name__}); nothing was read")
         return "unlocked"
+    held = False
     _narrow(fd)
     try:
         try:
-            fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
+            held = _lock_take(fd)
         except OSError as e:
-            if e.errno in (errno.EWOULDBLOCK, errno.EAGAIN):
-                try:
-                    holder = _lock_holder(root, os.pread(fd, 64, 0).decode("ascii", "replace"))
-                except OSError:
-                    holder = "held; its holder could not be read"
-                return Word("busy", holder)
             log(folder, f"the lock could not be taken ({type(e).__name__}); nothing was read")
             return "unlocked"
+        if not held:
+            try:
+                holder = _lock_holder(root, _head(fd))
+            except OSError:
+                holder = "held; its holder could not be read"
+            return Word("busy", holder)
         newer = newer_at_work(read_json(snap_path), now)  # G2.12 again under the lock: two runs that start together
         if newer:
             return Word("newer", newer)
-        last = os.read(fd, 64).decode("ascii", "replace").strip()
+        last = _head(fd).strip()
         if last:  # a run that ended without clearing the lock file: the kernel freed its lock when it ended
             log(folder, f"the run before (process {last[:12]}) ended before it finished; this run goes on")
         os.lseek(fd, 0, os.SEEK_SET)
@@ -2476,25 +3600,37 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         procs_before = procs_before if isinstance(procs_before, dict) else None
         ps_said = fenced(mac_ask, root, "ps") if mac else None  # G5.8, G6.4: one start of ps for Burning and Agents
         try:
-            if mac:
-                procs, procs_ticks = mac_processes(root, os.getuid(), now, procs_before, window, ps_said)
+            if win:  # G15.1: by the Windows layer; no user number on Windows
+                procs, procs_ticks = win_processes(now, procs_before, window)
+            elif mac:
+                procs, procs_ticks = mac_processes(root, me, now, procs_before, window, ps_said)
             else:
-                procs, procs_ticks = read_processes(root, os.getuid(), procs_before, window,
+                procs, procs_ticks = read_processes(root, me, procs_before, window,
                                                     os.sysconf("SC_CLK_TCK"), os.sysconf("SC_PAGE_SIZE"))
         except Exception as e:  # noqa: BLE001  G2.9: its own row's answer, never the run's end
             procs, procs_ticks = Answer(UNREADABLE, why=f"the read failed ({type(e).__name__})"), {}
         if keep.get("at") == now:
             keep["procs"] = procs_ticks
-        if mac:  # G5.9, G5.10
-            listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
+        if win:  # G15.1: the reads not built for Windows yet say so; none asks for a user number
+            listening, jobs = fenced(win_listening), fenced(win_jobs, folder, now)
+            agents = fenced(read_agents, root, None, folder, now, path)  # the home is Windows' own answer (win_home)
+            running = [x["session_id"] for x in agents.value.get("sessions", [])
+                       if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
+                if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
+            usage = fenced(read_usage, root, None, folder, now, running)
+            account = fenced(read_account, root, None, folder, now)
         else:
-            listening = fenced(read_listening, root, os.getuid(), folder, now)
-            jobs = fenced(read_jobs, root, os.getuid(), folder, now, path)
-        agents = fenced(read_agents, root, os.getuid(), folder, now, path, ps_said)
-        running = [x["session_id"] for x in agents.value.get("sessions", [])
-                   if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
-            if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
-        usage = fenced(read_usage, root, os.getuid(), folder, now, running)
+            if mac:  # G5.9, G5.10
+                listening, jobs = fenced(mac_listening, root, folder, now), fenced(mac_jobs, root, folder, now)
+            else:
+                listening = fenced(read_listening, root, me, folder, now)
+                jobs = fenced(read_jobs, root, me, folder, now, path)
+            agents = fenced(read_agents, root, me, folder, now, path, ps_said)
+            running = [x["session_id"] for x in agents.value.get("sessions", [])
+                       if isinstance(x, dict) and isinstance(x.get("session_id"), str)] \
+                if agents.kind == VALUE and isinstance(agents.value, dict) else []  # their context is kept (G7.4)
+            usage = fenced(read_usage, root, me, folder, now, running)
+            account = fenced(read_account, root, me, folder, now)
         try:
             heat = collect_heat(root, folder, now, rows, platform, path)
         except Exception as e:  # noqa: BLE001  G2.9: the panel's failure is its row's answer, never the run's end
@@ -2507,7 +3643,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                                        "jobs": jobs.as_dict()},
                            "agents": {"claude_code": agents.as_dict()},
                            "fuel": {"claude_code": usage.as_dict(),
-                                    "account": fenced(read_account, root, os.getuid(), folder, now).as_dict()}}}
+                                    "account": account.as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
         try:
@@ -2557,6 +3693,8 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             return gone
         raise
     finally:
+        if held:
+            _lock_drop(fd)
         os.close(fd)
 
 
@@ -2569,6 +3707,9 @@ SESSION_FIELDS = ("name", "status", "window", "folder", "started_at", "updated_a
 COUNT_FIELDS = ("running", "with_window", "hidden", "down", "waiting", "other_users")
 BY_CENSUS, BY_OWN = "Windstorm Tardigrade", "the dashboard's own read"
 NO_TARDIGRADE = "Windstorm Tardigrade is not set up on this machine; with it set up, the two rows above are read"
+TARDIGRADE_WINDOWS = (0, 1, 12)  # G15.1: the version of Tardigrade that brings Windows; before it, never asked there
+TARDIGRADE_NOT_ON_WINDOWS = "Windstorm Tardigrade does not run on Windows yet; the dashboard's own read answers"
+NOT_SIGNED_IN = "a session not yet signed in has no record of it, and is seen only if it runs as claude.exe"
 
 
 class Shape(Exception):
@@ -2672,30 +3813,94 @@ def _own_sessions(root, uid, home, ps=None):
         if not isinstance(sj, dict) or not isinstance(sj.get("sessionId"), str):
             missing += 1
             continue
-        if sj.get("kind", "interactive") != "interactive":
-            continue
-
-        def ms(k):
-            v = sj.get(k)
-            return int(v / 1000) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
-        sessions.append({"name": clean(sj.get("name") or "") if isinstance(sj.get("name"), str) else "",
-                         "status": clean(sj["status"]) if isinstance(sj.get("status"), str) else "",
-                         "window": None, "folder": clean(sj["cwd"]) if isinstance(sj.get("cwd"), str) else "",
-                         "started_at": ms("startedAt"), "updated_at": ms("updatedAt"),
-                         "session_id": clean(sj["sessionId"])})
+        row = _session_row(sj)
+        if row:
+            sessions.append(row)
     counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None,
               "waiting": None,  # the word once counted was carried by no session file read so far: not read here
               "other_accounts": others, "no_session_file": missing}
     return {"sessions": sessions, "down": [], "counts": counts}
 
 
+def _session_row(sj):
+    """G6.4: the named fields of one session file Claude Code keeps (sessions/<pid>.json); None for one that is not
+    an interactive session. Nothing else of the file is kept."""
+    if sj.get("kind", "interactive") != "interactive":
+        return None
+
+    def ms(k):
+        v = sj.get(k)
+        return int(v / 1000) if isinstance(v, (int, float)) and not isinstance(v, bool) else None
+    return {"name": clean(sj.get("name") or "") if isinstance(sj.get("name"), str) else "",
+            "status": clean(sj["status"]) if isinstance(sj.get("status"), str) else "",
+            "window": None, "folder": clean(sj["cwd"]) if isinstance(sj.get("cwd"), str) else "",
+            "started_at": ms("startedAt"), "updated_at": ms("updatedAt"), "session_id": clean(sj["sessionId"])}
+
+
+def _own_sessions_win(home):
+    """G15.1 (slice two): this account's Claude Code sessions on Windows (the maintainer's ruling of 2026-12-04).
+    Claude Code's own record of a signed-in session (.claude/sessions/<pid>.json) names one whatever its program's
+    name (claude.exe, or node.exe for one started through Node) when that process is alive, is this account's, and
+    started before the record was last written; a number a later process took is not that session. Beside them each
+    claude.exe by its name: one of this account's with no record is counted as with no session file; another
+    account's counted; one whose account could not be read counted apart. The key file beside a record is never
+    opened: only names ending in .json are read."""
+    me = _win().token()[0]
+    procs = {p["pid"]: p for p in _win().process_list() if p.get("pid")}
+    folder = os.path.join(home, ".claude", "sessions")
+    try:
+        names = os.listdir(folder)
+    except FileNotFoundError:
+        names = []
+    except OSError as e:
+        raise Shape(f"Claude Code's session records could not be listed ({type(e).__name__})")
+    records = {}
+    for n in names:
+        if not (n.endswith(".json") and n[:-5].isdigit()):
+            continue
+        pid, p = int(n[:-5]), procs.get(int(n[:-5]))
+        if p is None:
+            continue  # its process has ended: a record left behind
+        try:
+            written = os.stat(os.path.join(folder, n)).st_mtime
+        except OSError:
+            continue
+        if p["created"] / 10_000_000 - FILETIME_EPOCH > written:
+            continue  # the number now names a process started after the record: not that session
+        records[pid] = os.path.join(folder, n)
+    named = {pid for pid, p in procs.items() if (p.get("name") or "").lower() == "claude.exe"}
+    sessions, others, missing, unread = [], 0, 0, 0
+    for pid in sorted(set(records) | named):
+        try:
+            owner = _win().account(pid)
+        except ProcessLookupError:
+            continue
+        except OSError:
+            unread += 1
+            continue
+        if owner != me:
+            others += 1
+            continue
+        sj = read_json(records[pid]) if pid in records else None
+        if not isinstance(sj, dict) or not isinstance(sj.get("sessionId"), str):
+            missing += 1
+            continue
+        row = _session_row(sj)
+        if row:
+            sessions.append(row)
+    counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None, "waiting": None,
+              "other_accounts": others, "no_session_file": missing, "account_unread": unread}
+    return {"sessions": sessions, "down": [], "counts": counts, "note": NOT_SIGNED_IN}
+
+
 def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     """G6: panel 4 for Claude Code. Tardigrade's census where its own setup installed it, asked at most once a minute
     with a time limit, named fields only; a slow or failed call keeps the last good answer with its time. An unknown
     shape, a version that cannot be read, or no copy: the dashboard's own narrower read answers. Says which answered."""
-    name, home = _passwd_entry(root, uid)
+    home, why_not = _home(root, uid, state)
     if not home:
-        return Answer(UNREADABLE, why="the person's home could not be found")
+        return Answer(UNREADABLE, why=why_not)
+    win = IS_WINDOWS and uid is None  # Windows' own way, as _home: a planted machine by user number is read as Linux
     cache = os.path.join(state, "agents.json") if state else None
     saved = read_json(cache) if cache else None
     saved = saved if isinstance(saved, dict) else {}
@@ -2703,7 +3908,10 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     why, fresh = "", False
     version = _tardigrade_version(root, home)
     copy = os.path.join(root, home.lstrip("/"), TARDIGRADE_COPY)
-    if not os.path.isfile(copy):
+    if win and not (os.path.isfile(copy) and version and
+                           tuple(int(x) for x in version.split(".")) >= TARDIGRADE_WINDOWS):
+        why, good = TARDIGRADE_NOT_ON_WINDOWS, None  # G15.1: never asked before the version that brings Windows
+    elif not os.path.isfile(copy):
         why, good = NO_TARDIGRADE, None  # a plugin's cache folder is never called: only the copy its setup made
     elif version is None:
         why, good = "Tardigrade's census could not be read: its version could not be read", None
@@ -2711,7 +3919,7 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
         why = saved.get("why", "")
     else:
         fresh = True
-        a = helper("tardigrade", CENSUS_ASK, timeout=CENSUS_TIMEOUT_S, copy=copy)
+        a = helper("tardigrade", CENSUS_ASK, timeout=CENSUS_TIMEOUT_S, copy=copy, log_to=state)
         if a.kind == VALUE:
             try:
                 good = dict(census_fields(json.loads(a.value)), at=now, version=version)
@@ -2726,7 +3934,7 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
         v.update(answered_by=f"{BY_CENSUS} {good['version']}", census_at=good["at"], census_why=why)
         return Answer(VALUE, v, at=now)
     try:
-        v = _own_sessions(root, uid, home, ps)
+        v = _own_sessions_win(home) if win else _own_sessions(root, uid, home, ps)
     except Shape as e:
         return Answer(UNREADABLE, why=str(e))
     v.update(answered_by=BY_OWN, census_at=None, census_why=why)
@@ -3060,9 +4268,9 @@ def read_account(root, uid, state, now):
     """G7.1: from Claude Code's own account file (~/.claude.json) the plan's name and the first-start time only. The
     file is read again only when its size or time changed, and at most every ACCOUNT_EVERY_S; between, the last
     answer stands, from a small file that holds the two and nothing else."""
-    _, home = _passwd_entry(root, uid)
+    home, why = _home(root, uid, state)
     if not home:
-        return Answer(UNREADABLE, why="the person's home could not be found")
+        return Answer(UNREADABLE, why=why)
     rel = os.path.join(home, ".claude.json")
     try:
         st = os.stat(os.path.join(root, rel.lstrip("/")))
@@ -3112,9 +4320,9 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     file under its name, is read again from its start with the rest of its folder, the folder's old numbers taken out. Per transcript the index keeps how
     far it was read, its numbers per local day and model, its last session record; per project folder, the hashes
     of the reply ids counted there (a reply written as several lines, or in two files of one folder, counts once)."""
-    name, home = _passwd_entry(root, uid)
+    home, why = _home(root, uid, state)
     if not home:
-        return Answer(UNREADABLE, why="the person's home could not be found")
+        return Answer(UNREADABLE, why=why)
     projects = os.path.join(root, home.lstrip("/"), ".claude", "projects")
     if not os.path.isdir(projects):
         return Answer(NOT_PRESENT, why="no Claude Code transcripts here")
@@ -3438,6 +4646,11 @@ def _num(v, digits=0):
     return _fixed(v, digits) if isinstance(v, (int, float)) else "?"
 
 
+def counted(n, one, many=None):
+    """G8.9: a count with its noun's number: "1 process", "2 processes"."""
+    return f"{n} {one if n == 1 else many or one + 's'}"
+
+
 def _row(panel, name):
     r = panel.get(name)
     return r if isinstance(r, dict) and r.get("answer") in KINDS else None
@@ -3656,7 +4869,7 @@ def _heat(h, dr, size):
     fans = _row(h, "fans")
     if fans and fans["answer"] == VALUE and fans["value"]:
         spin = [f for f in fans["value"] if f.get("rpm")]
-        tail.append(f"{len(spin)} of {len(fans['value'])} fans turning")
+        tail.append(f"{len(spin)} of {counted(len(fans['value']), 'fan')} turning")
     if full:
         dr.each("Heat", items)
         if fans and fans["answer"] == VALUE:
@@ -3683,11 +4896,14 @@ def _burning(b, dr, size, now):
     if procs and procs["answer"] == VALUE:
         v = procs["value"]
         oth = v.get("others") or {}
-        items = [f"{v.get('total')} processes"]
+        items = [counted(v.get('total'), "process", "processes")]
         if v.get("zombies"):
             items.append(f"{v['zombies']} defunct")
         if oth.get("accounts"):
-            items.append(f"{sum(oth.get('by_program', {}).values())} processes of {oth['accounts']} other accounts")
+            items.append(f"{counted(sum(oth.get('by_program', {}).values()) - (oth.get('unread') or 0), 'process', 'processes')}"
+                         f" of {counted(oth['accounts'], 'other account')}")
+        if oth.get("unread"):  # G15.1: the third answer, never folded into another account's
+            items.append(f"{counted(oth['unread'], 'process', 'processes')} whose account could not be read")
         dr.add("Burning", items)
         groups = v.get("mine", [])
         for g in groups if full else groups[:5]:
@@ -3700,7 +4916,7 @@ def _burning(b, dr, size, now):
                 facts.append(f"{g['left_by_starter']} left running by what started them")
             dr.add("", facts)
         if not full and len(groups) > 5:
-            dr.add("", [f"+{len(groups) - 5 + v.get('mine_more', 0)} more programs of yours on the page"])
+            dr.add("", [f"+{counted(len(groups) - 5 + v.get('mine_more', 0), 'more program')} of yours on the page"])
     elif procs and procs["answer"] == UNREADABLE:
         dr.add("Burning", [_said(procs, full, "processes")])
     lis = _row(b, "listening")
@@ -3712,6 +4928,8 @@ def _burning(b, dr, size, now):
                                   for r in mine], none="none of yours")
             if lis["value"].get("others"):
                 dr.add("", [f"{lis['value']['others']} of other accounts"])
+            if lis["value"].get("unread"):  # G15.1: the third answer, said apart
+                dr.add("", [f"{lis['value']['unread']} whose account could not be read"])
         else:
             scopes = {}
             for r in mine:
@@ -3719,6 +4937,8 @@ def _burning(b, dr, size, now):
             items = [f"{len(mine)} of yours"] + [f"{n} {s}" for s, n in sorted(scopes.items())]
             if lis["value"].get("others"):
                 items.append(f"{lis['value']['others']} of other accounts")
+            if lis["value"].get("unread"):
+                items.append(f"{lis['value']['unread']} whose account could not be read")
             dr.add("Listening", items)
     elif lis and lis["answer"] == UNREADABLE:
         dr.add("Listening", [_said(lis, full, "listening servers")])
@@ -3727,7 +4947,9 @@ def _burning(b, dr, size, now):
         v = jobs["value"]
         said = v.get("crontab_said") if isinstance(v.get("crontab_said"), str) else ""
         failed = said.startswith("your crontab could not be read")
-        part = bool(v.get("unread") or v.get("lines_not_read"))  # G5.11: a part of the count could not be read
+        part = bool(v.get("unread") or v.get("lines_not_read") or v.get("tasks_unread"))  # G5.11: a part not read
+        tasks_unread = f"{counted(v['tasks_unread'], 'scheduled task')} whose account could not be read" \
+            if v.get("tasks_unread") else ""
         if full:
             dr.each("Jobs", [f"{clean(j.get('schedule') or 'schedule not read')} "
                              f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, yours)"
@@ -3743,6 +4965,8 @@ def _burning(b, dr, size, now):
             if v.get("lines_not_read"):
                 n = v["lines_not_read"]
                 dr.add("", [f"{n} cron line{'' if n == 1 else 's'} could not be read"])
+            if tasks_unread:
+                dr.add("", [tasks_unread])
             if isinstance(v.get("crontab_at"), (int, float)):
                 dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
             if said:
@@ -3754,7 +4978,9 @@ def _burning(b, dr, size, now):
                 [f"{len(v.get('system', []))} of the system"]
             if v.get("others"):
                 items.append(f"{v['others']} of other accounts")
-            if part:
+            if tasks_unread:
+                items.append(tasks_unread)
+            elif part:
                 items.append("part could not be read")
             if isinstance(v.get("crontab_at"), (int, float)):
                 items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
@@ -3785,6 +5011,8 @@ def _agents(a, dr, size, now):
         items.append(f"{c['other_accounts']} of other accounts")
     if c.get("no_session_file"):
         items.append(f"{c['no_session_file']} with no session file")
+    if c.get("account_unread"):
+        items.append(f"{c['account_unread']} whose account could not be read")
     dr.add("Agents", items)
     dr.add("", [f"by {clean(v.get('answered_by', '?'))}"])
     sessions = v.get("sessions", [])
@@ -3798,7 +5026,7 @@ def _agents(a, dr, size, now):
             facts.append(clean(sn["folder"]))
         dr.add("", facts)
     if not full and len(sessions) > 5:
-        dr.add("", [f"+{len(sessions) - 5} more sessions on the page"])
+        dr.add("", [f"+{counted(len(sessions) - 5, 'more session')} on the page"])
     if full:
         for dn in v.get("down", []):
             dr.add("", [f"down: {clean(dn.get('name') or 'no name')}", clean(dn.get("folder") or "")])
@@ -3807,6 +5035,8 @@ def _agents(a, dr, size, now):
             dr.add("", ["waiting on you: not read without Windstorm Tardigrade"])
         if v.get("census_why"):
             dr.add("", [clean(v["census_why"])])
+        if v.get("note"):
+            dr.add("", [clean(v["note"])])
         if isinstance(v.get("census_at"), (int, float)) and now - v["census_at"] > 2 * CENSUS_EVERY_S:
             dr.add("", [f"the census answered {human_time(now - v['census_at'])} ago"])
 
@@ -3897,9 +5127,9 @@ def _fuel(panels, dr, size, now):
     if v.get("behind_bytes"):
         dr.add("", [f"reading earlier transcripts: {human_bytes(v['behind_bytes'])} to go"])
     if v.get("sessions_more"):
-        dr.add("", [f"+{v['sessions_more']} more sessions in the transcripts not shown"])
+        dr.add("", [f"+{counted(v['sessions_more'], 'more session')} in the transcripts not shown"])
     if v.get("not_read_lines"):
-        dr.add("", [f"{v['not_read_lines']} lines not read"])
+        dr.add("", [f"{counted(v['not_read_lines'], 'line')} not read"])
     dr.add("", [FUEL_SAID])
     dr.add("", [QUOTA_SAID])
 
@@ -4492,7 +5722,7 @@ class PageServer:
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
-    "listening-names.json", "jobs-mac.json", "listening-mac.json", "macmon.json"))
+    "listening-names.json", "jobs-mac.json", "jobs-windows.json", "listening-mac.json", "macmon.json"))
 LOCK_NAME = "collector.lock"
 UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
 UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded
@@ -4558,7 +5788,12 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
         own_folder(folder, make=False)
     except TakenOff:
         return 0, gone
-    except NotOurs:
+    except NotOurs as e:
+        if e.why == ADMIN_MADE:  # G15.2: the way back, named; nothing is taken and no ownership is taken
+            return REFUSED_EXIT, [f"refused: the state folder {folder} is not yours: it was made by a run as "
+                                  "administrator; nothing was taken away.",
+                                  "Next: run the uninstall once as administrator, or start the dashboard as "
+                                  f"administrator: {again}"]
         return REFUSED_EXIT, [f"refused: the state folder {folder} is not yours, or whose it is could not be read; "
                               "nothing was taken away; it never takes away a folder that is not yours.", gone[1]]
 
@@ -4578,21 +5813,31 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
     if theirs is not None and version_key(VERSION) is not None and theirs > version_key(VERSION):
         at = head.get("at")
         later = (head["version"], now - at if isinstance(at, (int, float)) and not isinstance(at, bool) else None)
-    me = os.getuid()
-    removed, kept, unread, done = 0, [], [], False
+    me = None if IS_WINDOWS else os.getuid()
+    lock_path = os.path.join(folder, LOCK_NAME)
+
+    def theirs_to_take(path, st):
+        """G13.3, G15.2: a plain file of this account, never a reparse point; on Windows whose it is by SID."""
+        if not st_.S_ISREG(st.st_mode) or _reparse(st):
+            return False
+        return _mine(path) if IS_WINDOWS else st.st_uid == me
+    removed, kept, unread, reparse, done = 0, [], [], [], False
     for _ in range(UNINSTALL_PASSES):
-        kept, unread = [], []
+        kept, unread, reparse = [], [], []
         try:
-            fd = os.open(os.path.join(folder, LOCK_NAME), os.O_RDWR | os.O_CREAT | os.O_NOFOLLOW, 0o600)
+            fd = _open_lock(lock_path)
         except OSError as e:
             unread.append(f"{LOCK_NAME} ({type(e).__name__})")
             break
+        held = False
         try:
             end = time.monotonic() + wait_s
             while True:
                 try:
-                    fcntl.flock(fd, fcntl.LOCK_EX | fcntl.LOCK_NB)
-                    break
+                    held = _lock_take(fd)
+                    if held:
+                        break
+                    raise BlockingIOError(errno.EWOULDBLOCK, "held")
                 except OSError as e:
                     if e.errno not in (errno.EWOULDBLOCK, errno.EAGAIN) or time.monotonic() >= end:
                         took = f"{removed} of its files were taken away; " if removed else "nothing was taken away; "
@@ -4626,7 +5871,15 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                 except OSError as e:
                     unread.append(f"{name} ({type(e).__name__})")
                     continue
-                if st_.S_ISREG(st.st_mode) and st.st_uid == me and own_entry(name, False):  # another account's: kept
+                if _reparse(st):  # G15.2: a link or junction is never taken, counted and named
+                    reparse.append(name)
+                    continue
+                try:
+                    take = own_entry(name, False) and theirs_to_take(path, st)  # another account's: kept
+                except OSError as e:
+                    unread.append(f"{name} ({type(e).__name__})")
+                    continue
+                if take:
                     try:
                         os.unlink(path)
                         removed += 1
@@ -4644,7 +5897,10 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                         p = os.path.join(path, sub)
                         try:
                             sub_st = os.lstat(p)
-                            ok = st_.S_ISREG(sub_st.st_mode) and sub_st.st_uid == me and own_id(sub)
+                            if _reparse(sub_st):
+                                reparse.append(f"{name}/{sub}")
+                                continue
+                            ok = own_id(sub) and theirs_to_take(p, sub_st)
                         except FileNotFoundError:
                             continue
                         except OSError as e:
@@ -4665,19 +5921,40 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                     except FileNotFoundError:
                         pass
                     except OSError:
-                        if not any(k.startswith(name + "/") for k in kept + unread):
+                        if not any(k.startswith(name + "/") for k in kept + unread + reparse):
                             unread.append(f"{name} (not empty)")
                 else:
                     kept.append(name)
+            if not IS_WINDOWS:
+                try:
+                    os.unlink(lock_path)  # the lock last, while it is still held
+                except FileNotFoundError:
+                    pass
+                except OSError as e:
+                    unread.append(f"{LOCK_NAME} ({type(e).__name__})")
+        finally:
+            if held:
+                _lock_drop(fd)
+            os.close(fd)
+        if IS_WINDOWS:  # G15.2: Windows removes no file still open: let go, closed, then removed
             try:
-                os.unlink(os.path.join(folder, LOCK_NAME))  # the lock last, while it is still held
+                os.unlink(lock_path)
             except FileNotFoundError:
                 pass
             except OSError as e:
-                unread.append(f"{LOCK_NAME} ({type(e).__name__})")
-        finally:
-            os.close(fd)
-        if kept or unread:
+                if getattr(e, "winerror", None) != 32:  # not ERROR_SHARING_VIOLATION: it says why, as any file
+                    unread.append(f"{LOCK_NAME} ({type(e).__name__})")
+                else:  # another run took the lock in that gap and keeps it
+                    try:
+                        with open(lock_path, "rb") as f:
+                            holder = _lock_holder("", f.read(64).decode("ascii", "replace"))
+                    except OSError:
+                        holder = "held; its holder could not be read"
+                    took = f"{removed} of its files were taken away; " if removed else "nothing was taken away; "
+                    return BUSY_EXIT, [f"busy: the dashboard's lock is held by another run ({holder}); {took}the "
+                                       "folder stays.",
+                                       f"1. Run the uninstall again when it ends: {again}"]
+        if kept or unread or reparse:
             break  # the folder stays for what was kept
         try:
             os.rmdir(folder)  # only when empty; the folders above it are never touched
@@ -4688,7 +5965,7 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             break
         except OSError:
             continue  # a collector started between the lock's removal and now: one more pass
-    if not done and not kept and not unread:
+    if not done and not kept and not unread and not reparse:
         try:
             unread = [f"{n} (made again during the uninstall)" for n in sorted(os.listdir(folder))]
         except OSError as e:
@@ -4701,12 +5978,14 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                f"Kept, as not this copy's own: {_names(kept)}; the folder stays for them."]
         if unread:
             out.append(f"Kept, as it could not be read or taken away: {_names(unread)}.")
+        if reparse:
+            out.append(_reparse_said(reparse))
         out += [f"newer: version {clean(version)} of this dashboard wrote here{when}; this copy is version {VERSION}, "
                 f"and what is kept may be that version's own.",
                 f"1. Ask for the uninstall again in a session started since the update: that session runs version "
                 f"{clean(version)}."]
         return NEWER_EXIT, out
-    if kept and not removed and not done and not unread:  # took nothing, read everything: no second run is asked for
+    if kept and not removed and not done and not unread and not reparse:  # took nothing, read everything: no second run is asked for
         return 0, [f"uninstall: nothing of the dashboard's own is left in {folder}; nothing was taken away.",
                    f"Kept, as not the dashboard's own: {_names(kept)}; they are yours or another program's, so the "
                    "folder stays for them.",
@@ -4716,11 +5995,19 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
         out.append(f"Kept, as not the dashboard's own: {_names(kept)}; the folder stays for them.")
     if unread:
         out.append(f"Kept, as it could not be read or taken away: {_names(unread)}.")
+    if reparse:
+        out.append(_reparse_said(reparse))
     out += [f"1. Take off the plugin (a session started or resumed before this can make the folder again at its first "
             f"look; step 2 then takes it away): {PLUGIN_LINE}",
             f"2. Then run this uninstall once more; it says that nothing of the dashboard is here, or what it took "
             f"away: {again}"]
-    return (1 if unread else 0), out
+    return (1 if unread or reparse else 0), out
+
+
+def _reparse_said(names):
+    """G15.2: the uninstall's count and names of what it never takes: a link or a junction (a reparse point)."""
+    return (f"Kept, as {len(names)} reparse point(s) (a link or a junction), never taken nor followed: "
+            f"{_names(names)}; the folder stays for them.")
 
 def reader_gone(e):
     """G13.5: a write failed because whatever reads the output has stopped reading: BrokenPipeError (errno EPIPE) on
@@ -4811,7 +6098,8 @@ def run_command(argv):
         if newer:
             print(collect_said(Word("newer", newer), server.folder))
             return NEWER_EXIT
-        signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
+        if os.name != "nt":  # G15.4: no signal is set on a path that runs on Windows; there Ctrl-C ends it
+            signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
         try:  # the start and the link inside: a signal at any moment after the key is made still ends in finally
             server.start()
             print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)

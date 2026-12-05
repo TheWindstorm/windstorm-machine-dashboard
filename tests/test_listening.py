@@ -8,15 +8,15 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D75",
-                                          'listening servers are read from /proc/net; Windows reads its own '
-                                          'connection table'))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
-ME = os.getuid()
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+ME = 4242
 OTHER = ME + 1
+PLANTED = {"platform": "linux", "uid": ME}
 MARK = "PLANTED-OPEN-FILE-8K2"
 T0 = 1_800_000_000.0
 HEAD = "  sl  local_address rem_address   st tx_queue rx_queue tr tm->when retrnsmt   uid  timeout inode\n"
@@ -54,7 +54,7 @@ class Listening(unittest.TestCase):
         fd = os.path.join(self.root, f"proc/{pid}/fd")
         os.makedirs(fd, exist_ok=True)
         for i, target in enumerate(links):
-            os.symlink(target, os.path.join(fd, str(i + 3)))
+            marks.link(target, os.path.join(fd, str(i + 3)))
         self.put(f"/proc/{pid}/fdinfo/3", f"pos: 0 {MARK}\n")
         if mode is not None:
             os.chmod(fd, mode)
@@ -119,8 +119,12 @@ class Listening(unittest.TestCase):
         self.assertEqual(a.value, {"mine": [], "others": 1})
         self.assertEqual(self.fd_lists(), [])  # (b)
 
+    @marks.unix_only("a folder's 000 mode is a POSIX refusal; on Windows os.chmod sets the read-only flag alone, so "
+                     "the folder stays readable",
+                     "a 000 fd folder",
+                     windows_twin="test_G15_1_this_accounts_servers_by_port_scope_and_program_and_whose_in_three_answers")
     def test_G5_3_a_refused_fd_folder_says_could_not_be_named_never_left_out(self):
-        if ME == 0:
+        if os.getuid() == 0:
             self.skipTest("root opens a 000 folder: the refusal cannot be made as root")
         self.tables(line("0100007F:1F90", "0A", ME, 111))
         trap = self.proc(10, "node", ME, ["socket:[111]"], mode=0o000)
@@ -165,7 +169,7 @@ class Listening(unittest.TestCase):
             f.write("424242")  # so this run writes a log line too
         try:
             WATCH[0] = True
-            self.assertEqual(d.collect(root, state, now=T0, path=""), "written")
+            self.assertEqual(d.collect(root, state, now=T0, path="", **PLANTED), "written")
         finally:
             WATCH[0] = False
             os.chmod(trap, 0o755)

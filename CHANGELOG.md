@@ -1,5 +1,26 @@
 # Changelog
 
+## 0.2.0 (not yet released)
+
+- **On Windows a helper that starts a child is held to its time limit.** A helper program found on the PATH may be a
+  launcher (a `.cmd`) that starts a child of its own. On Windows the dashboard now holds the tree it started: at the
+  time limit it ends that tree and says the helper did not answer, and when the dashboard itself ends, the tree ends
+  with it. A child the launcher starts in the moment before the hold is taken is not ended with the tree; the
+  dashboard still stops waiting at the limit. Where the hold cannot be taken, the read goes on as before and the log
+  says why. Windows support is not yet released.
+- **A count agrees with its number.** The band and the page said "1 processes" and "of 1 other accounts"; a count
+  now takes its noun's number: "1 process", "1 other account", "1 more program", "1 of 1 fan turning". The same
+  words were in 0.1.0.
+- **The report line asks Windows for its Python by `py`.** On Windows `python3 --version` can reach the Microsoft
+  Store's stand-in, whose words a person would paste as their Python's version. The README's "Report a problem" now
+  asks Windows by `py --version`, or `python --version` where there is no `py`, and says to paste the Store's words
+  as they are when they come: that is the answer. Linux and macOS keep `python3 --version`.
+- **Tests changed.** Three tests of 0.1.0 each lose their POSIX mode's check to a test of its own that runs on Unix
+  only, beside its Windows counterpart: the small file of the band's rows (the 600 mode of `views.json`); an error is
+  never an absence (a parent folder that cannot be searched); and the account file is read again only when it changed
+  (a file of mode 0, refused; its counterpart refuses the read by a stand-in, on every system). What each still holds
+  runs on Windows too.
+
 ## 0.1.0 (not yet tagged)
 
 - **The first release.** A band above the prompt and a pane in Claude Code, a page in a browser tab on this

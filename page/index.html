@@ -119,7 +119,8 @@ function heat(h, sec) {
 function burning(b, sec, at) {
   answer(b, "processes", "Processes", v => { const o = v.others || {};
     row(sec, "Processes", `${v.total} running` + (v.zombies ? ` · ${v.zombies} defunct` : ""),
-      o.accounts ? `${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0)} of ${o.accounts} other accounts` : "");
+      [o.accounts ? `${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0) - (o.unread || 0)} of ${o.accounts} other account${o.accounts === 1 ? "" : "s"}` : "",
+       o.unread ? `${o.unread} whose account could not be read` : ""].filter(x => x).join(" · "));
     const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["oldest", 1]])
       hr.append($("th", n ? "n" : "", h)); t.append(hr);
     for (const g of v.mine || []) { const tr = $("tr");
@@ -131,11 +132,13 @@ function burning(b, sec, at) {
         $("td", "n", bytes(g.memory)), $("td", "n", ago(g.oldest_s || 0))); t.append(tr); }
     sec.append(t); if (v.mine_more) sec.append($("div", "sub", `${v.mine_more} more not listed`)); }, sec);
   answer(b, "listening", "Listening", v => { for (const r of v.mine || []) row(sec, String(r.port), r.scope,
-      r.program || r.why || ""); if (v.others) row(sec, "Others", `${v.others} of other accounts`); }, sec);
+      r.program || r.why || ""); if (v.others) row(sec, "Others", `${v.others} of other accounts`);
+    if (v.unread) row(sec, "Not read", `${v.unread} whose account could not be read`); }, sec);
   answer(b, "jobs", "Jobs", v => { for (const j of v.mine || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, yours`);
     for (const j of v.system || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, the system's`);
     if (v.others) row(sec, "Others", `${v.others} of other accounts`);
     for (const f of v.unread || []) row(sec, "Not read", `${f} could not be read`);
+    if (v.tasks_unread) row(sec, "Not read", `${v.tasks_unread} scheduled task${v.tasks_unread === 1 ? "" : "s"} whose account could not be read`);
     if (v.lines_not_read) row(sec, "Not read", `${v.lines_not_read} cron line${v.lines_not_read === 1 ? "" : "s"} could not be read`);
     if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${ago(at - v.crontab_at)} before this snapshot`);
     if (typeof v.crontab_said === "string") row(sec, "Crontab", v.crontab_said); }, sec);

@@ -7,6 +7,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import standin  # noqa: E402  G1.7: one program of a test's own, on every system
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -24,9 +25,9 @@ class Reads(unittest.TestCase):
             f.write(data)
         os.chmod(full, mode)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode",
+                     windows_twin="test_G1_1_a_read_an_access_entry_refuses_is_could_not_be_read")
     def test_G1_1_every_read_has_three_answers(self):
         self.put("/proc/uptime", b"12.5 40.0\n")
         self.put("/proc/refused", b"x", mode=0o000)
@@ -39,6 +40,28 @@ class Reads(unittest.TestCase):
             self.assertEqual(d.read_text(self.root, "/proc/refused").kind, d.UNREADABLE)
         with self.assertRaises(ValueError):
             d.Answer("none")
+
+    def test_G1_1_a_read_an_access_entry_refuses_is_could_not_be_read(self):
+        """INV8's refusal on every system: the open of one planted file raises PermissionError (EACCES, "Access is
+        denied"), as Windows answers a read an access entry refuses. The error is INJECTED: this proves the three
+        answers, not that a real access rule on Windows reaches this open (that sighting is owed before 0.2.0)."""
+        import builtins
+        import errno
+        from unittest import mock
+        self.put("/proc/uptime", b"12.5 40.0\n")
+        self.put("/proc/refused", b"12.5 40.0\n")
+        refused = os.path.normcase(os.path.join(self.root, "proc", "refused"))
+        real_open = builtins.open
+
+        def denied(file, *a, **k):  # the access entry: a deny of read on this one file
+            if isinstance(file, (str, bytes, os.PathLike)) and os.path.normcase(os.fsdecode(file)) == refused:
+                raise PermissionError(errno.EACCES, "Access is denied", os.fsdecode(file))
+            return real_open(file, *a, **k)
+        with mock.patch("builtins.open", denied):
+            a = d.read_text(self.root, "/proc/refused")
+            b = d.read_text(self.root, "/proc/uptime")
+        self.assertEqual((a.kind, a.value, a.why), (d.UNREADABLE, None, "/proc/refused: permission refused"))
+        self.assertEqual((b.kind, b.value), (d.VALUE, "12.5 40.0\n"))  # the deny is on one file only
 
     def test_G1_2_missing_is_not_unreadable(self):
         self.put("/proc/empty", b"")
@@ -63,14 +86,12 @@ class Reads(unittest.TestCase):
         a = d.read_text(self.root, "/proc/big")
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "/proc/big: longer than 1 MiB, so not read as if it were whole"))
 
-    @marks.not_on_windows_yet("D75", "a helper's environment and locale are set the POSIX way here")
     def test_G1_7_a_helper_runs_with_the_persons_environment_and_one_locale(self):
-        import stat as st
         b = tempfile.mkdtemp()
-        p = os.path.join(b, "nvidia-smi")
-        with open(p, "w", encoding="utf-8") as f:
-            f.write('#!/bin/sh\necho "LC_ALL=$LC_ALL LANGUAGE=${LANGUAGE-unset} HOME_SET=${HOME:+yes} ARGS=$*"\n')
-        os.chmod(p, os.stat(p).st_mode | st.S_IXUSR)
+        standin.program(b, "nvidia-smi", "import os\ne = os.environ\n"
+                        "say(f\"LC_ALL={e.get('LC_ALL', '')} LANGUAGE={e.get('LANGUAGE', 'unset')} \"\n"
+                        "    f\"HOME_SET={'yes' if e.get('HOME') else ''} ARGS={' '.join(argv)}\\n\")",
+                        os.path.join(b, "calls.log"))
         os.environ["LANGUAGE"] = "fr"
         try:
             a = d.helper("nvidia-smi", ["-q", "-d", "TEMPERATURE"], path=b)
