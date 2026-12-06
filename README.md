@@ -54,11 +54,11 @@ its first row says how many are below and how to read them.
 
 The band takes at most half your terminal's rows, so the conversation keeps the other half. When there are more rows,
 its first row says which ones show, of how many: press ctrl+x tab, then n for the next rows and p for the previous
-ones (Escape gives the keys back to your prompt); a click on "n: next rows" or "p: previous rows" does the same. To
-change the height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the dashboard's own
-`config.json`, for example `{"band_rows": "all"}`, in `~/.local/share/windstorm-machine-dashboard/` on Linux or
-`~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. With `"all"`, the band can take your whole
-terminal, and on a small one its first rows can be above the top of the screen. It is not a Claude Code setting.
+ones (Escape gives the keys back to your prompt); in fullscreen, a click on "n: next rows" or "p: previous rows" does
+the same. To change the height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the
+dashboard's own `config.json`, for example `{"band_rows": "all"}`, in `~/.local/share/windstorm-machine-dashboard/` on
+Linux or `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. With `"all"`, the band can take your
+whole terminal, and on a small one its first rows can be above the top of the screen. It is not a Claude Code setting.
 
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.
