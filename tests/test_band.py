@@ -4,7 +4,9 @@ of a colour class or of what they say shows at once; and a good run clears the m
 import json
 import os
 import re
+import shutil
 import stat
+import subprocess
 import sys
 import tempfile
 import unittest
@@ -49,7 +51,7 @@ class Views(Planted):
         v, snap = self.load("views.json"), self.load("snapshot.json")
         self.assertEqual(sorted(v), ["at", "format", "tool", "version", "views"])  # version: G2.12
         self.assertEqual((v["tool"], v["format"], v["at"]), (d.NAME, d.FORMAT, T0))
-        self.assertEqual(v["views"], {k: snap["views"][k] for k in ("line", "compact")})
+        self.assertEqual(v["views"], {"full": snap["views"]["full"]})
         self.assertLess(os.path.getsize(os.path.join(self.folder, "views.json")),
                         os.path.getsize(os.path.join(self.folder, "snapshot.json")))
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, "views.json")).st_mode), 0o600)
@@ -60,39 +62,52 @@ class Held(Planted):
                               "the state folder's owner is checked by the person's user number (os.getuid), which "
                               "Windows' Python does not have")
     def test_G10_14_the_bands_numbers_are_held_30_seconds(self):
-        d.collect(self.root, self.folder, path="", now=T0)
-        first = self.load("views.json")["views"]["line"][0]["items"]
+        d.collect(self.root, self.folder, path="", now=T0)  # the first run: CPU busy at the next read (words)
+        self.put("/proc/stat", "cpu  200 0 200 1400 100 0 0 0\ncpu0 200 0 200 1400 100 0 0 0\n")
+        d.collect(self.root, self.folder, path="", now=T0 + 10)  # CPU busy has its value: a word gone, so at once
+        first = self.load("views.json")["views"]["full"]
         self.put("/proc/uptime", "55.0 10.0\n")
         self.put("/proc/loadavg", "0.99 0.30 0.20 1/100 999\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 10)
-        self.assertEqual(self.load("views.json")["views"]["line"][0]["items"], first)  # the same text: no redraw
-        self.assertNotEqual(self.load("views.json")["views"]["compact"], [])  # the pane's rows are written too
-        d.collect(self.root, self.folder, path="", now=T0 + 10 + d.BAND_HOLD_S)
-        later = [i[0] for i in self.load("views.json")["views"]["line"][0]["items"]]
-        self.assertIn("load 0.99", later)
+        self.put("/proc/stat", "cpu  300 0 300 2100 100 0 0 0\ncpu0 300 0 300 2100 100 0 0 0\n")
+        d.collect(self.root, self.folder, path="", now=T0 + 20)
+        self.assertEqual(self.load("views.json")["views"]["full"], first)  # numbers only: the same text, no redraw
+        d.collect(self.root, self.folder, path="", now=T0 + 20 + d.BAND_HOLD_S)
+        later = [i[0] for r in self.load("views.json")["views"]["full"] for i in r["items"]]
+        self.assertIn("load 0.99 0.30 0.20", later)
         self.assertEqual(d.BAND_HOLD_S, 30.0)
 
     def test_G10_14_a_count_a_colour_class_or_a_new_item_shows_at_once(self):
         folder = self.folder
         os.makedirs(folder, mode=0o700)
-        held = d.settle_line(folder, ["up 1m", "CPU 3%", "agents 3", "hottest 50 C ok"], T0)
-        self.assertEqual(held, ["up 1m", "CPU 3%", "agents 3", "hottest 50 C ok"])
-        self.assertEqual(d.settle_line(folder, ["up 1m", "CPU 9%", "agents 3", "hottest 51 C ok"], T0 + 5),
-                         ["up 1m", "CPU 3%", "agents 3", "hottest 50 C ok"])  # numbers only: held
-        for now, items in ((T0 + 6, ["up 1m", "CPU 9%", "agents 4", "hottest 51 C ok"]),  # a count
-                           (T0 + 7, ["up 1m", "CPU 9%", "agents 4", "hottest 71 C warm"]),  # a colour class
-                           (T0 + 8, ["up 1m", "CPU 9%", "agents 4", "hottest 71 C warm", "top node 4%"]),  # an item
-                           (T0 + 9, ["up 1m", "CPU could not be read", "agents 4", "hottest 71 C warm", "top node 4%"])):
-            self.assertEqual(d.settle_line(folder, items, now), items, items)
+        def rows(items, colours=None):
+            r = {"head": "", "items": [[i, d.cells(i)] for i in items], "age": True}
+            if colours:
+                r["marks"] = [[None, c] if c else None for c in colours]
+            return [r]
+        first = rows(["up 1m", "CPU 3%", "agents 3", "hottest 50 C ok"], [None, "green", None, "green"])
+        self.assertEqual(d.settle_rows(folder, "band", first, T0), first)
+        self.assertEqual(d.settle_rows(folder, "band", rows(["up 1m", "CPU 9%", "agents 3", "hottest 51 C ok"],
+                                                            [None, "green", None, "green"]), T0 + 5),
+                         first)  # numbers only: held
+        for now, r in ((T0 + 6, rows(["up 1m", "CPU 9%", "agents 4", "hottest 51 C ok"], [None, "green", None, "green"])),
+                       (T0 + 7, rows(["up 1m", "CPU 9%", "agents 4", "hottest 71 C warm"], [None, "green", None, "yellow"])),
+                       (T0 + 8, rows(["up 1m", "CPU 79%", "agents 4", "hottest 71 C warm"], [None, "yellow", None, "yellow"])),
+                       (T0 + 9, rows(["up 1m", "CPU 79%", "agents 4", "hottest 71 C warm", "top node 4%"],
+                                     [None, "yellow", None, "yellow", None])),
+                       (T0 + 10, rows(["up 1m", "CPU could not be read", "agents 4", "hottest 71 C warm", "top node 4%"],
+                                      [None, None, None, "yellow", None]))):  # a count, a colour class (twice), an item, a word
+            self.assertEqual(d.settle_rows(folder, "band", r, now), r, r)
         with open(os.path.join(folder, "band.json"), encoding="utf-8") as f:
-            self.assertEqual(sorted(json.load(f)), ["items", "made_at", "shape"])
+            self.assertEqual(sorted(json.load(f)), ["made_at", "rows", "shape"])
 
     def test_G10_14_a_kept_band_that_does_not_read_is_made_anew(self):
         os.makedirs(self.folder, mode=0o700)
         with open(os.path.join(self.folder, "band.json"), "w", encoding="utf-8") as f:
             f.write("{not json")
-        self.assertEqual(d.settle_line(self.folder, ["up 1m"], T0), ["up 1m"])
-        self.assertEqual(d.settle_line(self.folder, ["up 2m"], T0 - 100), ["up 2m"])  # a clock moved back: made anew
+        one = [{"head": "", "items": [["up 1m", 5]], "age": True}]
+        two = [{"head": "", "items": [["up 2m", 5]], "age": True}]
+        self.assertEqual(d.settle_rows(self.folder, "band", one, T0), one)
+        self.assertEqual(d.settle_rows(self.folder, "band", two, T0 - 100), two)  # a clock moved back: made anew
 
 
 class Pane(Planted):
@@ -127,10 +142,11 @@ class Pane(Planted):
     @marks.not_on_windows_yet("D76",
                               "the state folder's owner is checked by the person's user number (os.getuid), which "
                               "Windows' Python does not have")
-    def test_G10_13_the_small_file_carries_no_full_size(self):
+    def test_G10_13_the_small_file_carries_the_rows_alone_and_no_panel(self):
         d.collect(self.root, self.folder, path="", now=T0)
-        self.assertEqual(sorted(self.load("views.json")["views"]), ["compact", "line"])
-        self.assertIn("full", self.load("snapshot.json")["views"])
+        self.assertEqual(sorted(self.load("views.json")["views"]), ["full"])  # G10.19: the band and the pane draw it
+        self.assertNotIn("panels", self.load("views.json"))
+        self.assertEqual(sorted(self.load("snapshot.json")["views"]), ["compact", "full", "line"])
 
 
 class Starts(Planted):
@@ -152,16 +168,66 @@ def tearDownModule():
 
 
 
-class EveryValue(unittest.TestCase):
+
+def _section(src, name):
+    return src[src.index(f"// {name}:start"):src.index(f"// {name}:end")]
+
+
+_TYPES = r"(?:Seg|Token|Item|Row|Share|Limits|Context|string|number|boolean|null|undefined|any|unknown)(?:\[\])*"
+
+
+def _pack_js(src):
+    """The mod's fit, limits and pack sections as plain JavaScript (their type marks taken out), so node runs them as
+    they are: no engine is in them."""
+    fit = re.sub(r":\s*(\[string, number\]\[\]|Item\[\]|Item|string\[\]|string|number|boolean)(?=[\s,)=;{])", "",
+                 _section(src, "fit"))
+    lim = re.sub(r"^type [^\n]*$", "", _section(src, "limits"), flags=re.M)
+    lim = re.sub(r":\s*(?:Record<string, string>|unknown|number|string|Item\[\])(?=[\s,)={;])", "", lim)
+    pack = re.sub(r":\s*" + _TYPES + r"(?:\s*\|\s*" + _TYPES + r")*(?=\s*[,)=;{])", "", _section(src, "pack"))
+    return fit + lim + pack
+
+
+def _mod():
+    with open(os.path.join(ROOT, "hooks", "register.tsx"), encoding="utf-8") as f:
+        return f.read()
+
+
+def _node(src, body, data):
+    """Runs `body` after the mod's sections, with `a` the data; returns what it wrote as JSON."""
+    folder = tempfile.mkdtemp()
+    js, arg = os.path.join(folder, "pack.js"), os.path.join(folder, "data.json")
+    with open(js, "w", encoding="utf-8") as f:
+        f.write(_pack_js(src) + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n" + body)
+    with open(arg, "w", encoding="utf-8") as f:
+        json.dump(data, f, ensure_ascii=False)
+    run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                         stdin=subprocess.DEVNULL)
+    if run.returncode != 0:
+        raise AssertionError(run.stderr[-2000:])
+    return json.loads(run.stdout)
+
+
+WEEK = ["week 47% used, resets in 2d 3h", 31]
+LIM = {"items": [WEEK, ["context 42% used", 16]], "marks": [[47, "green"], [42, "green"]]}
+
+
+def _full(**over):
+    snap = json.loads(json.dumps(test_show.planted(**over)))
+    return d.views(snap, test_show.T0 + 2)["full"]
+
+
+def _flat(text):
+    return " ".join(text.split())
+
+
+class EveryValueSaid(unittest.TestCase):
     """G10.19 (row D96, a FALSE against the plan's own words): under the terminal, by default, the band shows every
     value this machine has, every panel's rows, not a line of a few of them; nobody but the person leaves one out."""
 
     def test_G10_19_the_bands_default_shows_every_panels_rows(self):
         """The rows the mod's band draws by default (the size it names, read from its own source) carry every head and
         every item of the full size, for a planted snapshot with every panel filled."""
-        with open(os.path.join(ROOT, "hooks", "register.tsx"), encoding="utf-8") as f:
-            mod = f.read()
-        m = re.search(r"const nextBand[^\n]*?views\.(\w+)", mod)
+        m = re.search(r"const nextBand[^\n]*?views\.(\w+)", _mod())
         self.assertIsNotNone(m, "the band's size is not named where the mod makes its rows")
         snap = json.loads(json.dumps(test_show.planted()))
         v = d.views(snap, test_show.T0 + 2)
@@ -182,8 +248,118 @@ class EveryValue(unittest.TestCase):
         g = re.search(r"\| G10\.19 \| ([^|]*)\|", plan)
         self.assertIsNotNone(g, "no G10.19 in the plan")
         for said in ("by default, the band shows every value this machine has", "every panel's rows",
-                     "the pane and the page add detail, never replace it"):
+                     "with nothing dropped for width", "it never shows less than the band",
+                     "the page adds detail, never replaces it"):
             self.assertIn(said, g.group(1))
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's band")
+class EveryValue(unittest.TestCase):
+    """G10.19: the mod's band run as it is in node: every value packed across the width, the cut said, our bands, the
+    context beside the week, and a pane that never shows less than the band."""
+
+    def test_G10_19_every_item_is_drawn_at_every_width_over_more_rows_and_none_is_dropped(self):
+        """At 80 columns, and at every width from 30 to 200, the band's packed rows hold every head and every item of
+        the full size, the week and the context, in order of their words, and no row is wider than the width; at 80
+        the rows are more than one, and fewer than the full size's own one-item rows would be."""
+        full = _full()
+        widths = [30, 40, 60, 80, 100, 120, 160, 200]
+        got = _node(_mod(), "const rows = withLimits(a.full, a.lim, false);\nconst out = {};\n"
+                    "for (const w of a.widths) out[w] = packed(rows, w, '', null).map(r => r.map(x => x.text).join(''));\n"
+                    "process.stdout.write(JSON.stringify(out));\n", {"full": full, "lim": LIM, "widths": widths})
+        words = [r["head"].strip() for r in full if r["head"].strip()] + [i[0] for r in full for i in r["items"]]
+        words += [i[0] for i in LIM["items"]]
+        for w in widths:
+            rows = got[str(w)]
+            self.assertTrue(all(d.cells(r) <= w for r in rows), (w, [r for r in rows if d.cells(r) > w][:2]))
+            flat = _flat(" ".join(rows))
+            self.assertEqual([x for x in words if _flat(x) not in flat], [], w)
+        self.assertGreater(len(got["80"]), 1)
+        self.assertLess(len(got["200"]), len(got["80"]))
+
+    def test_G10_19_the_cut_is_said_in_the_first_row_and_no_row_is_left_out(self):
+        """Where the rows are more than the engine gives, the first row says how many are below and how to read them,
+        and every row is still drawn for the engine's window to reach; where they fit, nothing is said."""
+        got = _node(_mod(), "const rows = withLimits(a.full, a.lim, false);\n"
+                    "process.stdout.write(JSON.stringify([10, 200, null].map(m => packed(rows, 80, '', m)"
+                    ".map(r => r.map(x => x.text).join('')))));\n", {"full": _full(), "lim": LIM})
+        cut, roomy, unlimited = got
+        said = re.search(r"(\d+) more rows below: focus the band to read them \(ctrl\+x tab\)", " ".join(cut[:2]))
+        self.assertIsNotNone(said, cut[:2])
+        self.assertEqual(int(said.group(1)), len(cut) - 9)  # the engine's window shows 9 and its own "n more" row
+        self.assertEqual(roomy, unlimited)
+        self.assertNotIn("more rows below", " ".join(roomy))
+        words = lambda rows: [w for w in " ".join(rows).replace(said.group(0), "").split() if w not in ("·", "│")]
+        self.assertEqual(words(cut), words(unlimited))  # every word of every row, the cut's own words apart
+
+    def test_G10_19_our_bands_are_the_plans_numbers_in_the_collector_and_the_mod(self):
+        """The plan names our bands for a share; the collector's numbers, the mod's and the words the band says are the
+        same, and each colours its edges alike: green under the first, yellow from it, red from the second."""
+        with open(os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md"), encoding="utf-8") as f:
+            g = next(ln for ln in f if ln.startswith("| G10.19 |"))
+        plan = re.search(r"green under (\d+)%, yellow from (\d+)%, red from (\d+)%", g)
+        self.assertIsNotNone(plan)
+        yellow, red = int(plan.group(2)), int(plan.group(3))
+        self.assertEqual(int(plan.group(1)), yellow)
+        self.assertEqual(d.OUR_PCT_BANDS, (float(yellow), float(red)))
+        src = _mod()
+        self.assertEqual(re.search(r"^const PCT_BANDS = \[(\d+), (\d+)\]", src, re.M).groups(), (str(yellow), str(red)))
+        self.assertIn(f"const LEGEND = 'bars: our bands, yellow from {yellow}%, red from {red}%'", src)
+        edges = [0, yellow - 0.1, yellow, red - 0.1, red, 100, 140]
+        want = ["green", "green", "yellow", "yellow", "red", "red", "red"]
+        self.assertEqual([d.pct_colour(p) for p in edges], want)
+        self.assertEqual(_node(src, "process.stdout.write(JSON.stringify(a.map(pctColour)));\n", edges), want)
+        self.assertEqual(d.HEAT_COLOUR, {"ok": "green", "warm": "yellow", "hot": "red", "critical": "red"})
+
+    def test_G10_19_a_share_has_its_bar_and_colour_and_an_unread_one_has_neither(self):
+        """CPU, memory, swap and a GPU carry their share and colour to the band; a heat its colour and no bar; a CPU
+        busy that could not be read, or is at the next read, neither. The bar is 10 cells of the share."""
+        marks = {i[0]: m for r in _full() for i, m in zip(r["items"], r.get("marks", [None] * len(r["items"])))}
+        self.assertEqual(marks["13% busy"], [13.0, "green"])
+        self.assertEqual(marks["16.0 GiB of 64.0 GiB (25%)"], [25.0, "green"])
+        self.assertEqual(marks["swap 0 B of 8.0 GiB"], [0.0, "green"])
+        self.assertEqual(marks["Package id 0 77 C warm (its own limit)"], [None, "yellow"])
+        gpu = next(k for k in marks if k.startswith("Planted GPU 90"))
+        self.assertEqual(marks[gpu], [14.0, "green"])
+        self.assertIsNone(marks["24 logical"])
+        for answer, why in (("could not be read", "/proc/stat: permission denied"),
+                            ("at the next read", "one reading so far, the next read has it")):
+            full = _full(machine__cpu_busy=test_show.row(None, answer, why))
+            cpu = next(r for r in full if r["head"].strip() == "CPU")
+            self.assertNotIn("marks", cpu, answer)
+        segs = _node(_mod(), "process.stdout.write(JSON.stringify(a.map(c => itemSegs(c[0], c[1]))));\n",
+                     [[["13% busy", 8], [13.0, "green"]], [["77 C warm", 9], [None, "yellow"]], [["24 logical", 10], None],
+                      [["full", 4], [100, "red"]]])
+        self.assertEqual([[x["text"], x["colour"]] for x in segs[0]], [["█░░░░░░░░░ ", "green"], ["13% busy", "green"]])
+        self.assertEqual([[x["text"], x["colour"]] for x in segs[1]], [["77 C warm", "yellow"]])
+        self.assertEqual([[x["text"], x["colour"]] for x in segs[2]], [["24 logical", None]])
+        self.assertEqual(segs[3][0]["text"], "█" * 10 + " ")
+
+    def test_G10_19_the_context_stands_beside_the_week_and_is_said_in_words_where_unread(self):
+        ctx = _node(_mod(), "process.stdout.write(JSON.stringify(a.map(contextItem)));\n",
+                    [{"percent": 42.4, "window": 200000}, {"window": 200000}, None, {"percent": "x"}])
+        self.assertEqual(ctx[0], {"item": ["context 42% used", 16], "mark": [42, "green"]})
+        for c in ctx[1:]:
+            self.assertEqual(c, {"item": ["context not read yet: Claude Code gave no figure", 48], "mark": None})
+        first = _node(_mod(), "process.stdout.write(JSON.stringify(withLimits(a.full, a.lim, false)[0]));\n",
+                      {"full": _full(), "lim": LIM})
+        self.assertEqual([i[0] for i in first["items"]][:3], ["Machine Dashboard", WEEK[0], "context 42% used"])
+        self.assertEqual(first["marks"][:3], [None, [47, "green"], [42, "green"]])
+        src = _mod()
+        self.assertIn("const ctx = contextItem(usage?.contextShare)", src)
+        self.assertIn("return { rateLimits: u.rateLimits, contextShare: u.context }", src)
+
+    def test_G10_19_the_pane_never_shows_less_than_the_band_and_says_why_a_row_could_not_be_read(self):
+        src = _mod()
+        self.assertRegex(src, r"const nextBand[^\n]*withLimits\(views\.full as Row\[\], lim, false\)")
+        self.assertRegex(src, r"await draw\(\$, nextBand, placed, \(\) => \(\{ rows: views \? withLimits\(views\.full as "
+                              r"Row\[\], lim, true\)")
+        full = _full(machine__cpu_busy=test_show.row(None, "could not be read", "/proc/stat: permission denied"))
+        for lim in (LIM, {"items": [["context 42% used", 16]], "marks": [[42, "green"]]}):
+            band, pane = _node(src, "process.stdout.write(JSON.stringify([false, true].map(p => withLimits(a.full, a.lim, p)"
+                               ".map(r => r.items.map(i => i[0])).flat())));\n", {"full": full, "lim": lim})
+            self.assertEqual([i for i in band if i not in pane], [])
+        self.assertIn("CPU busy could not be read (/proc/stat: permission denied)", pane)
 
 
 if __name__ == "__main__":

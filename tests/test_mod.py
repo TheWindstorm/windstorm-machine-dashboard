@@ -216,8 +216,10 @@ class Mod(unittest.TestCase):
         self.assertIn("const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)", body)
         self.assertLess(body.index("if (placed) {"), body.index("await update($, pane"))
         self.assertLess(body.index("await update($, band"), body.index("if (placed) {"))
-        self.assertIn("views.line as Row[]", body)
-        self.assertIn("views.compact as Row[]", body)
+        self.assertIn("withLimits(views.full as Row[], lim, false)", body)  # G10.19: the band draws the full size
+        self.assertIn("withLimits(views.full as Row[], lim, true)", body)  # and the pane the same rows
+        self.assertNotIn("views.line", body)
+        self.assertNotIn("views.compact", body)
         self.assertIn("`last read ${settledAge(age)} ago`", body)  # the age in settled minutes, and only when old
         self.assertIn("ours && age > OLD_AFTER_S ?", body)
         self.assertIn("const OLD_AFTER_S = 4 * (EVERY_MS / 1000)", self.code)  # four looks, not intervals
@@ -612,7 +614,8 @@ class Limits(unittest.TestCase):
         for name, items in self.out.items():
             for text, cols in items:
                 self.assertEqual(cols, len(text), name)
-        self.assertIn("$.session.usage()).rateLimits", source())  # its plain form: no breakdown, so no request
+        self.assertIn("const u = await $.session.usage()\n", source())  # its plain form: no breakdown, so no request
+        self.assertIn("return { rateLimits: u.rateLimits, contextShare: u.context }", source())
         self.assertNotRegex(source(), r"session\.usage\(\{")
 
     def test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves(self):
@@ -623,7 +626,7 @@ class Limits(unittest.TestCase):
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + """
 let asked = 0, mode = 'ok'
-const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw new Error('no'); return { rateLimits: [asked] } } } }
+const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw new Error('no'); return { rateLimits: [asked], context: { percent: asked } } } } }
 ;(async () => {
   const out = []
   for (const t of [0, 10, 59.9]) out.push([await sessionWindows($, t), asked])
@@ -641,15 +644,21 @@ const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw 
         self.assertEqual(run.returncode, 0, run.stderr)
         out, every = json.loads(run.stdout)
         self.assertEqual(every, 60)
-        self.assertEqual(out, [[[1], 1], [[1], 1], [[1], 1], [[2], 2],           # 0 s, 10, 59.9: one call; 60: the next
-                              [[], 3], [[], 3],                                 # a failed call: no window, kept 60 s
-                              [[4], 4], [[5], 5], [[[6], [6]], 6]])             # 182: asked; a clock moved back: asked; two looks at once: one ask
-        self.assertIn("limitItems(await sessionWindows($, now), now)", text)  # the countdown is made anew in every look
+        def R(n):
+            return {"rateLimits": [n], "contextShare": {"percent": n}}
+        F = {"rateLimits": [], "contextShare": None}
+        self.assertEqual(out, [[R(1), 1], [R(1), 1], [R(1), 1], [R(2), 2],      # 0 s, 10, 59.9: one call; 60: the next
+                              [F, 3], [F, 3],                                   # a failed call: no window, kept 60 s
+                              [R(4), 4], [R(5), 5], [[R(6), R(6)], 6]])         # 182: asked; a clock moved back: asked; two looks at once: one ask
+        self.assertIn("const usage: any = await sessionWindows($, now)", text)
+        self.assertIn("limitItems(usage?.rateLimits, now)", text)  # the countdown is made anew in every look
 
     def test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item(self):
         text = source()
-        self.assertIn("[...rows.slice(0, 1), { head: 'Limits    ', items: windows.length ? windows : NO_WINDOWS, age: false }, ...rows.slice(1)]", text)
-        self.assertIn("if (!windows.length || !rows.length) return rows", text)
+        self.assertIn("const items = none ? [...NO_WINDOWS, ...lim.items] : lim.items", text)
+        self.assertIn("return [...rows.slice(0, 1), { head: 'Limits    ', items, age: false, marks }, ...rows.slice(1)]", text)
+        self.assertIn("items: [...first.items.slice(0, 1), ...lim.items, ...first.items.slice(1)]", text)
+        self.assertIn("if (!first) return rows", text)
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Mac fence")

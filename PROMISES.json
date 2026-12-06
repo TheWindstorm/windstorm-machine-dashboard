@@ -874,14 +874,14 @@
     {
       "id": "D47",
       "seen": "2026-11-28: with ten sessions and the band on, reading the whole snapshot at each tick and redrawing at each tick were most of a session's cost (about 2.6 and 2.2 points of one core over the ten; a sitting on a stock guest with the mod taken apart).",
-      "promise": "The collector writes the rows the band and the pane draw alone, in a small file that carries no full size, and a session reads that file, never the whole snapshot.",
+      "promise": "The collector writes the rows the band and the pane draw alone, in a small file that carries no panel and no other size, and a session reads that file, never the whole snapshot.",
       "codon": "G10.13",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file",
-        "test_G10_13_the_small_file_carries_no_full_size"
+        "test_G10_13_the_small_file_carries_the_rows_alone_and_no_panel"
       ],
       "proven": "Seen once, 2026-11-29, the sitting of D48 (head f4cd867, sitting log sha256 a53549670940dbc6): with ten sessions at 120 columns, the whole mod cost 0.162 point of one core a session above the no-mod control (3.21% against 1.59%), where reading the whole snapshot at each tick had alone been about 2.6 points over ten (2026-11-28).",
       "issue": null,
@@ -1694,6 +1694,12 @@
       "ship_in": "0.1.0",
       "test": [
         "test_G10_19_the_bands_default_shows_every_panels_rows",
+        "test_G10_19_every_item_is_drawn_at_every_width_over_more_rows_and_none_is_dropped",
+        "test_G10_19_the_cut_is_said_in_the_first_row_and_no_row_is_left_out",
+        "test_G10_19_our_bands_are_the_plans_numbers_in_the_collector_and_the_mod",
+        "test_G10_19_a_share_has_its_bar_and_colour_and_an_unread_one_has_neither",
+        "test_G10_19_the_context_stands_beside_the_week_and_is_said_in_words_where_unread",
+        "test_G10_19_the_pane_never_shows_less_than_the_band_and_says_why_a_row_could_not_be_read",
         "test_G10_19_the_plan_promises_every_value_under_the_terminal_and_no_band_of_a_few_lines"
       ],
       "proven": "",
