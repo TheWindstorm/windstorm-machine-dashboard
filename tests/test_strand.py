@@ -1089,15 +1089,20 @@ class Strand(unittest.TestCase):
         self.assertEqual(src.count("subprocess.run("), src.count("env=installer_env()") + src.count("env=env"))  # no
         # shell of the check is started with the environment it was handed
         self.assertIn("THE INSTALL FAILED, not the README's lines", src)  # an install that fails is never the lines'
-        os.environ["PSModulePath"] = "C:\\ps7\\Modules"  # as PowerShell 7 hands it to what it starts
-        try:
-            self.assertFalse("PSModulePath" in t.home_env("h", "b"), "the module path handed on")  # each shell finds its own
-            self.assertFalse("PSModulePath" in t.installer_env(), "the module path handed on to the installer")
-            for line in t.probe_lines():  # the probes say yes, no, a version or why not, never a value
-                self.assertRegex(line, r"(: (yes|no)|: not on this machine|: version ([0-9.]+|not read)|: not read \(\w+\))$")
-            # modules, as when a person opens it (a yes or no: a failure never prints the environment)
-        finally:
-            os.environ.pop("PSModulePath", None)
+        # PowerShell 7 hands its module path to what it starts, by whatever spelling (Windows' Python keeps keys in upper
+        # case); none reaches a child, and never two spellings of one key. Plain dicts: os.environ is never set here, and
+        # every check is a yes or no, so a failure never prints an environment.
+        for base in ({"PSModulePath": "C:\\ps7\\Modules", "PATH": "p"}, {"PSMODULEPATH": "C:\\ps7\\Modules", "PATH": "p"},
+                     {"PSModulePath": "C:\\ps7\\Modules", "PSMODULEPATH": "C:\\ps7\\Modules", "Path": "q", "PATH": "p"}):
+            self.assertTrue(t.has_module_path(base), "the look misses a spelling")
+            for name, env in (("the installer", t.installer_env(base)), ("a shell", t.home_env("h", "b", base))):
+                self.assertFalse(t.has_module_path(env), f"a module path handed on to {name}")
+                upper = [k.upper() for k in env]
+                self.assertTrue(len(upper) == len(set(upper)), f"two spellings of one key handed on to {name}")
+            path = [v for k, v in t.home_env("h", "b", base).items() if k.upper() == "PATH"]
+            self.assertTrue(path == ["b" + os.pathsep + "p"], "the bin folder first on the one path")
+        for line in t.probe_lines():  # the probes say yes, no, a version, a program's path or why not, never a value
+            self.assertRegex(line, r"(: (yes|no)|: not on this machine|: version ([0-9.]+|not read)|: not read \(\w+\)|: started as \S.*)$")
         self.assertNotIn("secrets.", fread(os.path.join(ROOT, ".github", "workflows", "tests.yml")))  # no secret read
         if os.name != "nt":
             self.assertEqual(t.main(), 2)  # elsewhere it says so and runs nothing

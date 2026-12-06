@@ -43,22 +43,39 @@ def shell_line(exe, line):
     return [exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", line]
 
 
-def installer_env():
+def has_module_path(env):
+    """Whether a module path is in env, by any spelling: on Windows Python keeps every key of os.environ in upper
+    case (PSMODULEPATH), so a look for one spelling alone finds nothing there (seen in CI: 'no', yet handed on)."""
+    return any(k.upper() == "PSMODULEPATH" for k in env)
+
+
+def child_env(env):
+    """What is handed to a child: no module path by any spelling, and never two spellings of one key (Windows reads
+    names without case, so of two the later stands alone).
+    PowerShell 7 hands its own module path to what it starts, and Windows PowerShell 5.1 then loads PowerShell 7's
+    Microsoft.PowerShell.Utility, which has no Get-FileHash for it (seen: the installer's Get-FileHash "not
+    recognized", while the runner's own 5.1 finds it). A person who opens either shell has none handed on."""
+    out = {}
+    for k, v in env.items():
+        for same in [o for o in out if o.upper() == k.upper()]:
+            del out[same]
+        if k.upper() != "PSMODULEPATH":
+            out[k] = v
+    return out
+
+
+def installer_env(base=None):
     """The environment the installer runs in: this one, with no module path handed on (as in home_env)."""
-    env = dict(os.environ)
-    env.pop("PSModulePath", None)
-    return env
+    return child_env(dict(os.environ if base is None else base))
 
 
-def home_env(home, bin_dir):
-    env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=os.path.join(home, "AppData", "Roaming"),
+def home_env(home, bin_dir, base=None):
+    env = child_env(dict(os.environ if base is None else base))
+    path_key = next((k for k in env if k.upper() == "PATH"), "PATH")
+    env.update(HOME=home, USERPROFILE=home, APPDATA=os.path.join(home, "AppData", "Roaming"),
                LOCALAPPDATA=os.path.join(home, "AppData", "Local"))
-    env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
-    # PowerShell 7 hands its own module path to what it starts, and Windows PowerShell 5.1 then cannot load its own
-    # commands (seen: the installer's Get-FileHash "not recognized"). A person who opens either shell has none
-    # handed on, so each shell here finds its own modules.
-    env.pop("PSModulePath", None)
-    return env
+    env[path_key] = bin_dir + os.pathsep + env.get(path_key, "")
+    return child_env(env)
 
 
 LOGIN_WORDS = ("log in", "login", "sign in", "signin", "authenticat", "/login", "api key")
@@ -95,7 +112,7 @@ def probe_lines():
     """Before the install, what the installer's environment holds, in yes or no only, never a value: whether the
     module path is in it, and whether each shell started with it finds the command the installer stopped on."""
     env = installer_env()
-    out = [f"PSModulePath in the installer's environment: {yes('PSModulePath' in env)}"]
+    out = [f"a module path (any spelling) in the installer's environment: {yes(has_module_path(env))}"]
     for label, sh in SHELLS:
         if not shutil.which(sh):
             out.append(f"{label}: not on this machine")
