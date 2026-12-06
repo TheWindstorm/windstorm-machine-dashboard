@@ -454,6 +454,33 @@ class Height(unittest.TestCase):
             self.assertNotIn(word, paras[0].lower())
 
 
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's band")
+class Reach(unittest.TestCase):
+    """G10.21, row D97 (due 0.1.1; the maintainer's ruling of 2026-12-06): under a cut of the person's, every row past
+    the cut is reached from the band itself, by a way its first row names."""
+
+    def test_G10_21_every_row_past_a_cut_is_reached_from_the_band(self):
+        """The 2026-12-06 drive, played by the engine's own rule from its types: on the main screen the band may take
+        the terminal's height (maxRows 24 at 80x24), and the engine scrolls only a tree taller than that; a tree that
+        fits moves only by the mod's own way, Buttons whose hotkeys the engine arms while the band holds the focus.
+        With "half" on the planted full machine at 80x24, the rows reached from the top by that way are every row."""
+        got = _node(_mod(), _ROWS_80 + _TEXT +
+                    "const lim = capLimit('half', 24, 24);\n"
+                    "const w = windowed(content, lim, 80);\n"
+                    "const own = typeof bandPage === 'function';\n"
+                    "const reached = new Set();\n"
+                    "let win = w.win; for (let k = 0; k < 200; k++) {\n"
+                    "  for (let r = win.offset; r < win.offset + (win.body || content.length); r++) reached.add(r);\n"
+                    "  if (!own) break; const to = bandPage(win, 1); if (!to) break; win = to }\n"
+                    "process.stdout.write(JSON.stringify({ tree: w.rows.length, total: content.length, own, reached: [...reached].length, first: text(w.rows[0]) }));\n",
+                    {"full": _full(), "lim": LIM})
+        engine_scrolls = got["tree"] > 24
+        self.assertTrue(engine_scrolls or got["own"], "a cut that fits the band, and no way of the mod's own to move it")
+        self.assertEqual(got["reached"], got["total"], "rows past the cut that nothing reaches")
+        if got["own"]:
+            self.assertRegex(got["first"], r"\b[np]\b")  # the first row names the way
+
+
 if __name__ == "__main__":
     import finish
     finish.main()

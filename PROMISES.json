@@ -1723,7 +1723,9 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.1",
       "ship_in": "0.1.1",
-      "test": [],
+      "test": [
+        "test_G10_21_every_row_past_a_cut_is_reached_from_the_band"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
