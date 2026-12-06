@@ -4510,8 +4510,9 @@ class PageServer:
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
-    "listening-names.json", "jobs-mac.json", "listening-mac.json", "macmon.json",
-    "config.json"))  # G10.20: the person's band_rows, a setting of the dashboard's own; nothing of the tool writes it
+    "listening-names.json", "jobs-mac.json", "listening-mac.json", "macmon.json"))
+# G10.20: config.json (the person's band_rows) is not on it: nothing of the tool writes it, so it is the person's, and
+# the uninstall keeps it and names it (the family's rule: a foreign file does not stop a leave)
 LOCK_NAME = "collector.lock"
 UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
 UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded

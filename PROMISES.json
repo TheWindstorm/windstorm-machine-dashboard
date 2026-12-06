@@ -1706,7 +1706,8 @@
         "test_G10_20_half_the_terminal_by_default_and_every_row_still_reached",
         "test_G10_20_band_rows_takes_half_a_number_or_all_and_says_what_it_did_not_understand",
         "test_G10_20_a_scroll_moves_the_bands_own_window_and_at_its_edge_is_the_engines",
-        "test_G10_20_the_readme_and_the_cut_name_the_setting"
+        "test_G10_20_the_readme_and_the_cut_name_the_setting",
+        "test_G10_20_the_persons_band_rows_setting_is_kept_at_uninstall_and_named_and_the_rest_goes"
       ],
       "proven": "",
       "issue": null,

@@ -82,6 +82,27 @@ class Uninstall(unittest.TestCase):
         self.assertTrue(lines[0].startswith(f"uninstall: took away the dashboard's own {len(d.OWN_FILES) + 10} files "
                                             f"and its state folder {self.folder}."), lines[0])
 
+    def test_G10_20_the_persons_band_rows_setting_is_kept_at_uninstall_and_named_and_the_rest_goes(self):
+        """G10.20, by the family's rule that a foreign file does not stop a leave: config.json, written by the person
+        (the tool never writes it), stays with its folder and is named with why the folder stayed; everything of the
+        dashboard's own goes; no command touches it; the exit is success."""
+        self.every_own_name()
+        setting = self.put("config.json", '{"band_rows": "all"}\n')
+        code, lines = self.run_it()
+        self.assertEqual(code, 0, lines)
+        self.assertEqual(sorted(listing(self.folder)), ["config.json"])  # all of ours gone, the lock last
+        with open(setting, encoding="utf-8") as f:
+            self.assertEqual(f.read(), '{"band_rows": "all"}\n')
+        self.assertIn("Kept, as not the dashboard's own: config.json; the folder stays for them.", lines)
+        self.assertTrue(lines[0].startswith(f"uninstall: took away the dashboard's own {len(d.OWN_FILES) + 10} files "
+                                            f"from {self.folder}."), lines[0])
+        self.assertFalse([ln for ln in lines if "config.json" in ln and ("rm " in ln or "del " in ln or "remove" in ln)])
+        code, again = self.run_it()  # asked again: nothing of ours is left, the setting still stays, still success
+        self.assertEqual(code, 0, again)
+        self.assertEqual(sorted(listing(self.folder)), ["config.json"])
+        self.assertIn("Kept, as not the dashboard's own: config.json; they are yours or another program's, so the folder "
+                      "stays for them.", again)
+
     def test_G13_3_anything_not_its_own_is_kept_and_named_and_a_link_is_never_followed(self):
         self.every_own_name()
         self.put("my-notes.txt", "the person's")

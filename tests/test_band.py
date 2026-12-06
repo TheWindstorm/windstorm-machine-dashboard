@@ -420,8 +420,8 @@ class Height(unittest.TestCase):
         self.assertIn("return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", src)
         self.assertIn("return { rows: 'half', bad: true }\n  }\n}", src)  # a config.json that cannot be read is said
         self.assertRegex(src, r"const nextBand[^\n]*, cap \}")
-        self.assertIn("config.json", d.OWN_FILES)  # the uninstall takes it with the folder, never leaves it as another's
-        self.assertNotIn("config.json", d.__loader__.get_source("dashboard").replace('"config.json"))', ""))  # nothing of the collector writes it
+        self.assertNotIn("config.json", d.OWN_FILES)  # the person's: the uninstall keeps it and names it (G13.3)
+        self.assertNotIn('"config.json"', d.__loader__.get_source("dashboard"))  # nothing of the collector names it, so writes it
 
     def test_G10_20_a_scroll_moves_the_bands_own_window_and_at_its_edge_is_the_engines(self):
         got = _node(_mod(), "const w = { offset: 0, total: 34, body: 11 };\n"
