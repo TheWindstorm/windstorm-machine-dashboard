@@ -63,6 +63,11 @@ jobs:
       - name: Every test file in a process of its own, on Windows' own Python (G14.12)
         if: ${{ always() }}
         run: python -I tests/run_all.py
+      - name: Windows PowerShell 5.1 started by the runner's own shell, not through Python, finds Get-FileHash, yes or no (G14.15, a diagnosis)
+        if: ${{ always() }}
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -NonInteractive -Command "if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { 'the runner''s own powershell.exe: Get-Command Get-FileHash found: yes' } else { 'the runner''s own powershell.exe: Get-Command Get-FileHash found: no' }; if ($env:PSModulePath -match '[\\/]PowerShell[\\/]7') { 'its module path holds a PowerShell 7 folder: yes' } else { 'its module path holds a PowerShell 7 folder: no' }; 'started as: ' + (Get-Process -Id $PID).Path"
       - name: The README's typed lines in Windows PowerShell 5.1 and PowerShell 7, from a home holding a space (G14.15)
         if: ${{ always() }}
         run: python -I tests/typed_lines.py

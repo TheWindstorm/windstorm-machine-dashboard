@@ -835,8 +835,12 @@ class Strand(unittest.TestCase):
         self.assertNotIn("wsl", steps.lower())  # Windows' own Python, never WSL
         self.assertIn("actions/setup-python", job.group(1))
         runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
-        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py",
-                                "python -I tests/typed_lines.py"])
+        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py", "|",
+                                "python -I tests/typed_lines.py"])  # "|": the diagnosis below, a block of one line
+        diag = re.search(r"(?m)^\s*run: \|\n\s*(powershell\.exe -NoProfile -NonInteractive -Command .+)$", job.group(1))
+        self.assertTrue(diag, "the runner's own powershell.exe, not through Python (G14.15, a diagnosis)")
+        self.assertRegex(job.group(1), r"(?m)^\s*shell: cmd\s*$")  # started by the runner's shell, never by Python
+        self.assertNotRegex(diag.group(1), r"\+\s*\$env:")  # yes or no about the module path, never its value
         self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 
@@ -1089,6 +1093,8 @@ class Strand(unittest.TestCase):
         try:
             self.assertFalse("PSModulePath" in t.home_env("h", "b"), "the module path handed on")  # each shell finds its own
             self.assertFalse("PSModulePath" in t.installer_env(), "the module path handed on to the installer")
+            for line in t.probe_lines():  # the probes say yes, no, a version or why not, never a value
+                self.assertRegex(line, r"(: (yes|no)|: not on this machine|: version ([0-9.]+|not read)|: not read \(\w+\))$")
             # modules, as when a person opens it (a yes or no: a failure never prints the environment)
         finally:
             os.environ.pop("PSModulePath", None)

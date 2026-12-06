@@ -13,6 +13,7 @@ What it shows: that the README's lines are lines both of Windows' shells take as
 What it does not show: the band or the pane on Windows (the tool reads nothing on Windows in 0.1.0), or the tree of
 the head under test (the lines fetch the repository's published branch, as a person's would)."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -79,6 +80,45 @@ def installed_here(home):
     return False
 
 
+PROBES = (("Get-Command Get-FileHash found", "if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"),
+          ("Microsoft.PowerShell.Utility importable",
+           "try { Import-Module Microsoft.PowerShell.Utility -ErrorAction Stop; exit 0 } catch { exit 1 }"),
+          ("the module path it sees holds a PowerShell 7 folder",
+           "if ($env:PSModulePath -match '[\\\\/]PowerShell[\\\\/]7') { exit 0 } else { exit 1 }"))
+
+
+def yes(b):
+    return "yes" if b else "no"
+
+
+def probe_lines():
+    """Before the install, what the installer's environment holds, in yes or no only, never a value: whether the
+    module path is in it, and whether each shell started with it finds the command the installer stopped on."""
+    env = installer_env()
+    out = [f"PSModulePath in the installer's environment: {yes('PSModulePath' in env)}"]
+    for label, sh in SHELLS:
+        if not shutil.which(sh):
+            out.append(f"{label}: not on this machine")
+            continue
+        out.append(f"{label}: started as {shutil.which(sh)}")  # a path, not a secret
+        for name, cmd in PROBES:
+            try:
+                r = subprocess.run(shell_line(sh, cmd), capture_output=True, text=True, encoding="utf-8",
+                                   errors="replace", env=installer_env(), timeout=120, stdin=subprocess.DEVNULL)
+                out.append(f"{label}, the installer's environment: {name}: {yes(r.returncode == 0)}")
+            except (OSError, subprocess.TimeoutExpired) as e:
+                out.append(f"{label}, the installer's environment: {name}: not read ({type(e).__name__})")
+        try:
+            r = subprocess.run(shell_line(sh, "$PSVersionTable.PSVersion.ToString()"), capture_output=True, text=True,
+                               encoding="utf-8", errors="replace", env=installer_env(), timeout=120,
+                               stdin=subprocess.DEVNULL)
+            v = r.stdout.strip()
+            out.append(f"{label}: version {v if re.fullmatch(r'[0-9.]+', v) else 'not read'}")
+        except (OSError, subprocess.TimeoutExpired) as e:
+            out.append(f"{label}: version not read ({type(e).__name__})")
+    return out
+
+
 def main():
     if os.name != "nt":
         print("typed_lines: not Windows; this runs on Windows only (G14.15)")
@@ -90,6 +130,8 @@ def main():
         print("FAULT: the README has no claude plugin line in a bash block")
         return 1
     faults = 0
+    for line in probe_lines():
+        print(f"   probe: {line}")
     print(f"Claude Code by its maker's installer: {INSTALLER}")
     try:
         r = subprocess.run(shell_line("powershell.exe", INSTALLER), capture_output=True, text=True, encoding="utf-8",
