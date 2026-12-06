@@ -1683,6 +1683,24 @@
       "filed": "",
       "proof_due": "0.1.0",
       "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read"
+    },
+    {
+      "id": "D96",
+      "seen": "2026-12-05 (a FALSE against the plan's own words, seen on a fresh Linux machine of the maintainer's, a pre-release copy installed from a local catalog): under the terminal the band was one line (uptime, the week's use, CPU, load, memory, the root disk, the hottest part, agents, tokens today), where the plan's want says everything that can be measured is listed and the person, not the tool, decides what matters. The one-to-three-line band was our own choice of what the person may want to see.",
+      "promise": "Under the terminal, by default, the dashboard shows every value this machine has: every panel's rows, in rows sized to the terminal, with the colours and bars of the plan; the pane and the page add detail, never replace it.",
+      "codon": "G10.19",
+      "owner": "person",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_19_the_bands_default_shows_every_panels_rows",
+        "test_G10_19_the_plan_promises_every_value_under_the_terminal_and_no_band_of_a_few_lines"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

@@ -1,8 +1,9 @@
-"""G10.13, G10.14, G10.15: what the collector does so that the band costs a session little. It writes the rows alone
+"""G10.19: the band shows every value by default. G10.13, G10.14, G10.15: what the collector does so that the band costs a session little. It writes the rows alone
 in a small file for the mod; it holds the band's and the pane's numbers for 30 seconds, while a change of a count,
 of a colour class or of what they say shows at once; and a good run clears the mark of failed starts."""
 import json
 import os
+import re
 import stat
 import sys
 import tempfile
@@ -11,10 +12,12 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import test_show  # noqa: E402  its planted snapshot, every panel filled (G10.19)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T0 = 1_800_000_000.0
 
 
@@ -146,6 +149,41 @@ class Starts(Planted):
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+
+
+class EveryValue(unittest.TestCase):
+    """G10.19 (row D96, a FALSE against the plan's own words): under the terminal, by default, the band shows every
+    value this machine has, every panel's rows, not a line of a few of them; nobody but the person leaves one out."""
+
+    def test_G10_19_the_bands_default_shows_every_panels_rows(self):
+        """The rows the mod's band draws by default (the size it names, read from its own source) carry every head and
+        every item of the full size, for a planted snapshot with every panel filled."""
+        with open(os.path.join(ROOT, "hooks", "register.tsx"), encoding="utf-8") as f:
+            mod = f.read()
+        m = re.search(r"const nextBand[^\n]*?views\.(\w+)", mod)
+        self.assertIsNotNone(m, "the band's size is not named where the mod makes its rows")
+        snap = json.loads(json.dumps(test_show.planted()))
+        v = d.views(snap, test_show.T0 + 2)
+        band = v[m.group(1)]
+        heads = {r["head"].strip() for r in band}
+        items = {i[0] for r in band for i in r["items"]}
+        lost_heads = [r["head"].strip() for r in v["full"] if r["head"].strip() and r["head"].strip() not in heads]
+        lost_items = [i[0] for r in v["full"] for i in r["items"] if i[0] not in items]
+        self.assertEqual((lost_heads, lost_items), ([], []),
+                         f"the band ({m.group(1)}, {len(band)} rows) leaves out {len(lost_heads)} heads and "
+                         f"{len(lost_items)} items of the full size's {len(v['full'])} rows")
+
+    def test_G10_19_the_plan_promises_every_value_under_the_terminal_and_no_band_of_a_few_lines(self):
+        with open(os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md"), encoding="utf-8") as f:
+            plan = " ".join(f.read().split())
+        for gone in ("a band of one to three lines", "a few lines under the terminal"):
+            self.assertNotIn(gone, plan)
+        g = re.search(r"\| G10\.19 \| ([^|]*)\|", plan)
+        self.assertIsNotNone(g, "no G10.19 in the plan")
+        for said in ("by default, the band shows every value this machine has", "every panel's rows",
+                     "the pane and the page add detail, never replace it"):
+            self.assertIn(said, g.group(1))
 
 
 if __name__ == "__main__":
