@@ -9,7 +9,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Context, Item, Limits, Row, Seg, Share, Shown, Token } from '../types'
+import type { Cap, CapRows, Context, Item, Limits, Row, Seg, Share, Shown, Token, Win, Windowed } from '../types'
 
 const NAME = 'windstorm-machine-dashboard'
 const band = atom({ plugin: 'windstorm-machine-dashboard', key: 'band' } as const, null)
@@ -312,6 +312,53 @@ function contextItem(raw: any): Context {
   if (p === null) return { item: [CONTEXT_UNREAD, CONTEXT_UNREAD.length], mark: null }
   const text = `context ${p}% used`
   return { item: [text, text.length], mark: [p, pctColour(p)] }
+}
+
+// G10.20: the band's height. By default half the terminal's rows, the share the engine gives fullscreen's slot, so the
+// conversation keeps the other half; the person lifts it with one setting of the dashboard's own, "band_rows" in its
+// config.json: "half", a number of rows, or "all" (no cap of ours: the engine's own window, as G10.19 says). Past the
+// cap every row is still drawn, in a window the person moves with the wheel or the scroll keys once the band holds the
+// focus (ctrl+x tab); the first row says which rows show, of how many, and how to lift it. Never less than 2 rows,
+// never more than the engine gives.
+const CAP_KEY = 'band_rows'
+const CAP_MOST = 1000
+const CAP_BAD = `"${CAP_KEY}" in config.json not understood: half the terminal used`
+const HALF: Cap = { rows: 'half', bad: false }
+function capOf(text: string | null): Cap { // null: no config.json, so the default
+  if (text === null) return HALF
+  let c: any = null
+  try { c = JSON.parse(text) } catch { return { rows: 'half', bad: true } }
+  if (c === null || typeof c !== 'object' || Array.isArray(c)) return { rows: 'half', bad: true }
+  if (!Object.prototype.hasOwnProperty.call(c, CAP_KEY)) return HALF
+  const v = c[CAP_KEY]
+  if (v === 'half' || v === 'all') return { rows: v, bad: false }
+  if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= CAP_MOST) return { rows: v, bad: false }
+  return { rows: 'half', bad: true }
+}
+function capLimit(cap: CapRows, termRows: number, maxRows: number): number | null { // null: no cap of ours
+  if (cap === 'all') return null
+  const want = cap === 'half' ? Math.floor(termRows / 2) : cap
+  return Math.max(2, Math.min(want, maxRows))
+}
+function cutNote(first: number, last: number, total: number, width: number): string {
+  return tailFor([
+    `rows ${first}-${last} of ${total}: focus the band (ctrl+x tab) and scroll for the rest; "${CAP_KEY}" in the dashboard's config.json lifts it (half, a number of rows, or all)`,
+    `rows ${first}-${last} of ${total}: ctrl+x tab, then scroll; "${CAP_KEY}" lifts it`,
+    `rows ${first}-${last} of ${total}`], width)
+}
+// the rows under the cap: the first row says the cut, the rest a window over every row from where it stands
+function windowed(content: Seg[][], limit: number, offset: number, width: number): Windowed {
+  if (content.length <= limit) return { rows: content, win: { offset: 0, total: content.length, body: 0 } }
+  const body = limit - 1
+  const off = Math.max(0, Math.min(offset, content.length - body))
+  return { rows: [[seg(cutNote(off + 1, off + body, content.length, width))], ...content.slice(off, off + body)],
+    win: { offset: off, total: content.length, body } }
+}
+// a scroll over the band moves our window; at its edge (or with none) it is the engine's own move: null
+function scrolled(win: Win, by: number): Win | null {
+  if (!win.body) return null
+  const to = Math.max(0, Math.min(win.offset + by, win.total - win.body))
+  return to === win.offset ? null : { ...win, offset: to }
 }
 // pack:end
 
@@ -623,6 +670,16 @@ const WINDOWS_SHOWN: Shown = { rows: null, said: WINDOWS_SAID, old: '', link: ''
 // windows:end
 
 let folderKept: string | null = null // the state folder, worked out once a session: three engine calls fewer a tick
+// G10.20: the person's "band_rows", read at every look so a change shows within one; no config.json is the default,
+// and one there that cannot be read is said, never taken for none
+async function readCap($: EngineInterface, folder: string): Promise<Cap> {
+  const path = `${folder}/config.json`
+  try {
+    return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)
+  } catch {
+    return { rows: 'half', bad: true }
+  }
+}
 async function tick($: EngineInterface): Promise<void> {
   if (await onWindows($)) { // G13.4: before the state folder is worked out or anything is read
     return draw($, WINDOWS_SHOWN, (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced), () => WINDOWS_SHOWN)
@@ -659,9 +716,10 @@ async function tick($: EngineInterface): Promise<void> {
   const usage: any = await sessionWindows($, now)
   const windows = limitItems(usage?.rateLimits, now)
   const ctx = contextItem(usage?.contextShare)
+  const cap = await readCap($, folder)
   const lim = { items: [...windows, ctx.item], marks: [...limitMarks(usage?.rateLimits), ctx.mark] }
   // G10.19: the band and the pane both draw the full size; the pane never less than the band
-  const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.full as Row[], lim, false) : null, ...common }
+  const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.full as Row[], lim, false) : null, ...common, cap }
   await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.full as Row[], lim, true) : null, ...common }))
 }
 
@@ -740,19 +798,26 @@ async function paneCommand($: EngineInterface): Promise<string> {
 
 const COLOURS: Record<string, string> = { green: 'success', yellow: 'warning', red: 'error' } // the colours of the person's own look
 
-// G10.19: the rows packed, each a run of coloured pieces; the words alone where there are no rows (G10.15)
-function rowsOf(v: Shown, width: number, maxRows: number | null): Seg[][] {
-  if (v.rows === null) return lines(v, width).map(l => [seg(l)])
+// G10.19: the rows packed, each a run of coloured pieces; the words alone where there are no rows (G10.15). G10.20:
+// the band's rows under the person's cap (maxRows given), in a window from `offset`; the pane's (maxRows null) all
+const NO_WIN: Win = { offset: 0, total: 0, body: 0 }
+function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null, offset: number): Windowed {
+  if (v.rows === null) return { rows: lines(v, width).map(l => [seg(l)]), win: NO_WIN }
   const ageRow = v.rows.find(r => r.age)
-  const out = packed(v.rows, width, ageRow ? tailFor(forms(v.old), width) : '', maxRows)
-  if (v.link && v.link.length <= width) out.push([seg(v.link)]) // a link is shown whole or not at all
-  return out
+  const tail = ageRow ? tailFor(forms(v.old), width) : ''
+  const cap = v.cap ?? HALF
+  const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
+  const link = v.link && v.link.length <= width ? [[seg(v.link)]] : [] // a link is shown whole or not at all
+  if (limit === null) return { rows: [...packed(v.rows, width, tail, maxRows), ...link], win: NO_WIN }
+  return windowed([...pack(v.rows, width, tail, cap.bad ? CAP_BAD : ''), ...link], limit, offset, width)
 }
 
-function drawn(Box: any, Text: any, v: Shown, width: number, maxRows: number | null) {
+let bandWin: Win = NO_WIN // G10.20: where the band's own window stands, kept between draws; moved by ui.scroll
+
+function drawn(Box: any, Text: any, rows: Seg[][]) {
   return (
     <Box flexDirection="column">
-      {rowsOf(v, width, maxRows).map((row, i) => (
+      {rows.map((row, i) => (
         <Text key={String(i)} wrap="truncate-end">
           {row.map((x, k) => <Text key={String(k)} color={x.colour ? COLOURS[x.colour] : undefined} bold={x.bold || undefined}>{x.text}</Text>)}
         </Text>
@@ -781,7 +846,20 @@ export const register: Register = on => {
     const width = Math.max(10, typeof e.props?.bodyColumns === 'number' ? e.props.bodyColumns - FIT_MARGIN
       : (e.viewport?.columns ?? 80) - 5 - FIT_MARGIN)
     const maxRows = typeof e.props?.maxRows === 'number' ? e.props.maxRows : null
-    return drawn(Box, Text, v, width, maxRows)
+    const termRows = typeof e.viewport?.rows === 'number' ? e.viewport.rows : null
+    const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)
+    bandWin = out.win
+    return drawn(Box, Text, out.rows)
+  })
+
+  // G10.20: the person's wheel or scroll keys over the band move our window while it cuts; at its edge, or with no
+  // cut, the move is the engine's own
+  on('ui.scroll', { component: 'AbovePrompt' }, async ($, e, next) => {
+    const to = scrolled(bandWin, e.by)
+    if (to === null) return next(e)
+    bandWin = to
+    $.ui.invalidate('ui.render')
+    return {}
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -795,6 +873,6 @@ export const register: Register = on => {
         </Box>
       )
     }
-    return drawn(Box, Text, v, width, null) // the pane scrolls as its body is taller: nothing is cut there
+    return drawn(Box, Text, rowsOf(v, width, null, null, 0).rows) // the pane scrolls as its body is taller: nothing is cut there
   })
 }

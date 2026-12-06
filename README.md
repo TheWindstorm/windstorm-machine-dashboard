@@ -52,6 +52,12 @@ or Claude Code's, and the band says so. A temperature is coloured against that p
 could not be read has neither a bar nor a colour. Where the rows are more than the space Claude Code gives the band,
 its first row says how many are below and how to read them.
 
+The band takes at most half your terminal's rows, so the conversation keeps the other half; focus the band
+(ctrl+x tab) and scroll for the rest. To change that, set `"band_rows"` to `"half"` (the default), a number of rows,
+or `"all"` in the dashboard's own `config.json`, for example `{"band_rows": "all"}`, in
+`~/.local/share/windstorm-machine-dashboard/` on Linux or `~/Library/Application Support/windstorm-machine-dashboard/`
+on a Mac. It is not a Claude Code setting.
+
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.
 

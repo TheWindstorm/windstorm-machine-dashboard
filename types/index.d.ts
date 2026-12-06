@@ -6,7 +6,13 @@ export type Seg = { text: string; cells: number; colour: string | null; bold: bo
 export type Token = { segs: Seg[]; cells: number; sep: string } // split across rows only by its own words; sep: what goes before it on a row
 export type Limits = { items: Item[]; marks: (Share | null)[] } // G10.19: the session's windows and context, as items
 export type Context = { item: Item; mark: Share | null } // G10.19: the context window, as an item
-export type Shown = { rows: Row[] | null; said: string; old: string; link: string }
+// G10.20: the band's height, the person's own setting ("band_rows" in the dashboard's config.json): half the terminal's
+// rows (the default), a number of rows, or all of them; bad is a setting that was there and could not be understood
+export type CapRows = 'half' | 'all' | number
+export type Cap = { rows: CapRows; bad: boolean }
+export type Win = { offset: number; total: number; body: number }
+export type Windowed = { rows: Seg[][]; win: Win }
+export type Shown = { rows: Row[] | null; said: string; old: string; link: string; cap?: Cap }
 
 declare module 'claude-code' {
   interface PluginState {

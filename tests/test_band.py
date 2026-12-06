@@ -173,7 +173,7 @@ def _section(src, name):
     return src[src.index(f"// {name}:start"):src.index(f"// {name}:end")]
 
 
-_TYPES = r"(?:Seg|Token|Item|Row|Share|Limits|Context|string|number|boolean|null|undefined|any|unknown)(?:\[\])*"
+_TYPES = r"(?:Seg|Token|Item|Row|Share|Limits|Context|Cap|CapRows|Win|Windowed|string|number|boolean|null|undefined|any|unknown)(?:\[\])*"
 
 
 def _pack_js(src):
@@ -360,6 +360,95 @@ class EveryValue(unittest.TestCase):
                                ".map(r => r.items.map(i => i[0])).flat())));\n", {"full": full, "lim": lim})
             self.assertEqual([i for i in band if i not in pane], [])
         self.assertIn("CPU busy could not be read (/proc/stat: permission denied)", pane)
+
+
+_ROWS_80 = "const rows = withLimits(a.full, a.lim, false);\nconst content = pack(rows, 80, '', '');\n"
+_TEXT = "const text = r => r.map(x => x.text).join('');\n"
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's band")
+class Height(unittest.TestCase):
+    """G10.20 (the maintainer's ruling of 2026-12-05 on D96's height): by default the band takes half the terminal's
+    rows, every row still drawn and reached by the person's scroll once the band holds the focus; the person lifts it
+    with one setting of the dashboard's own, "band_rows": "half", a number, or "all"."""
+
+    def test_G10_20_half_the_terminal_by_default_and_every_row_still_reached(self):
+        """On 80x24 the planted full machine's band is 12 rows: the first says which rows show, of how many, and how to
+        lift it; a window moved from the top to the end shows every row. On 200x50 nothing is cut and nothing said."""
+        got = _node(_mod(), _ROWS_80 + _TEXT +
+                    "const lim = capLimit(capOf(null).rows, 24, 24);\n"
+                    "const views = [];\n"
+                    "for (let off = 0; off <= content.length; off++) { const w = windowed(content, lim, off, 80); views.push([w.rows.map(text), w.win]) }\n"
+                    "const wide = pack(rows, 200, '', '');\n"
+                    "const roomy = windowed(wide, capLimit('half', 50, 50), 0, 200);\n"
+                    "process.stdout.write(JSON.stringify({ lim, content: content.map(text), views, wide: wide.map(text), roomy: [roomy.rows.map(text), roomy.win] }));\n",
+                    {"full": _full(), "lim": LIM})
+        self.assertEqual(got["lim"], 12)
+        content = got["content"]
+        self.assertGreater(len(content), 12)
+        seen = set()
+        for rows, win in got["views"]:
+            self.assertEqual(len(rows), 12)
+            self.assertEqual(win["body"], 11)
+            self.assertTrue(rows[0].startswith(f'rows {win["offset"] + 1}-{win["offset"] + 11} of {len(content)}: '), rows[0])
+            self.assertIn("ctrl+x tab", rows[0])
+            self.assertIn('"band_rows"', rows[0])
+            self.assertEqual(rows[1:], content[win["offset"]:win["offset"] + 11])
+            seen.update(range(win["offset"], win["offset"] + 11))
+        self.assertEqual(seen, set(range(len(content))))  # every row reached
+        self.assertEqual(got["views"][-1][1]["offset"], len(content) - 11)  # past the end it stops at the end
+        rows, win = got["roomy"]
+        self.assertEqual((rows, win["body"]), (got["wide"], 0))  # 200x50: the 12 rows whole, nothing said
+        self.assertLessEqual(len(rows), 25)
+
+    def test_G10_20_band_rows_takes_half_a_number_or_all_and_says_what_it_did_not_understand(self):
+        texts = [None, "{}", '{"band_rows": "half"}', '{"band_rows": "all"}', '{"band_rows": 9}', '{"other": 1}',
+                 '{"band_rows": 0}', '{"band_rows": 2.5}', '{"band_rows": "lots"}', '{"band_rows": null}',
+                 '{"band_rows": 1001}', "[9]", "9", "not json", ""]
+        got = _node(_mod(), "process.stdout.write(JSON.stringify({ caps: a.texts.map(capOf), "
+                    "limits: [['half', 24, 24], ['half', 50, 50], ['half', 50, 10], [9, 24, 24], [500, 24, 24], [1, 24, 24], ['all', 24, 24]]"
+                    ".map(x => capLimit(x[0], x[1], x[2])), bad: CAP_BAD, said: pack(withLimits(a.full, a.lim, false), 80, '', CAP_BAD)"
+                    ".slice(0, 2).map(r => r.map(x => x.text).join('')).join(' ') }));\n",
+                    {"texts": texts, "full": _full(), "lim": LIM})
+        half, bad = {"rows": "half", "bad": False}, {"rows": "half", "bad": True}
+        self.assertEqual(got["caps"], [half, half, half, {"rows": "all", "bad": False}, {"rows": 9, "bad": False}, half]
+                         + [bad] * 9)
+        self.assertEqual(got["limits"], [12, 25, 10, 9, 24, 2, None])  # all: no cap of ours, the engine's own window
+        self.assertIn(_flat(got["bad"]), _flat(got["said"]))  # a setting not understood is said in the first row
+        self.assertIn('"band_rows"', got["bad"])
+        src = _mod()
+        self.assertIn("return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", src)
+        self.assertIn("return { rows: 'half', bad: true }\n  }\n}", src)  # a config.json that cannot be read is said
+        self.assertRegex(src, r"const nextBand[^\n]*, cap \}")
+        self.assertIn("config.json", d.OWN_FILES)  # the uninstall takes it with the folder, never leaves it as another's
+        self.assertNotIn("config.json", d.__loader__.get_source("dashboard").replace('"config.json"))', ""))  # nothing of the collector writes it
+
+    def test_G10_20_a_scroll_moves_the_bands_own_window_and_at_its_edge_is_the_engines(self):
+        got = _node(_mod(), "const w = { offset: 0, total: 34, body: 11 };\n"
+                    "process.stdout.write(JSON.stringify([scrolled({ offset: 0, total: 5, body: 0 }, 1), scrolled(w, -1), "
+                    "scrolled(w, 1), scrolled(w, 11), scrolled(w, 1000), scrolled({ offset: 23, total: 34, body: 11 }, 1), "
+                    "scrolled({ offset: 23, total: 34, body: 11 }, -5)]));\n", {})
+        self.assertEqual(got, [None, None, {"offset": 1, "total": 34, "body": 11}, {"offset": 11, "total": 34, "body": 11},
+                               {"offset": 23, "total": 34, "body": 11}, None, {"offset": 18, "total": 34, "body": 11}])
+        src = _mod()
+        self.assertIn("on('ui.scroll', { component: 'AbovePrompt' }, async ($, e, next) => {", src)
+        self.assertIn("if (to === null) return next(e)", src)
+        self.assertIn("const termRows = typeof e.viewport?.rows === 'number' ? e.viewport.rows : null", src)
+        self.assertIn("const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)", src)
+        self.assertIn("return drawn(Box, Text, rowsOf(v, width, null, null, 0).rows)", src)  # the pane: never cut
+
+    def test_G10_20_the_readme_and_the_cut_name_the_setting(self):
+        with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
+            paras = [_flat(p) for p in f.read().split("\n\n") if '"band_rows"' in p]
+        self.assertEqual(len(paras), 1, "the README names band_rows in one place")
+        for said in ('"half"', '"all"', "number of rows", "config.json", "half your terminal's rows", "(ctrl+x tab)",
+                     "~/.local/share/windstorm-machine-dashboard/",
+                     "~/Library/Application Support/windstorm-machine-dashboard/", "It is not a Claude Code setting."):
+            self.assertIn(said, paras[0])
+        wide = _node(_mod(), "process.stdout.write(JSON.stringify([cutNote(1, 11, 34, 200), cutNote(1, 11, 34, 74), cutNote(1, 11, 34, 20)]));\n", {})
+        self.assertIn("\"band_rows\" in the dashboard's config.json lifts it (half, a number of rows, or all)", wide[0])
+        self.assertIn('"band_rows" lifts it', wide[1])
+        self.assertEqual(wide[2], "rows 1-11 of 34")
 
 
 if __name__ == "__main__":

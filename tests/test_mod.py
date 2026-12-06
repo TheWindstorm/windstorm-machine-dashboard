@@ -32,9 +32,9 @@ ALLOWED = {
     "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
     "session.info": "the platform: the state folder's place on a Mac, whether the Mac's fence applies (G10.17), and whether this is Windows (G13.4)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
-    "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
+    "fs.read": "the rows (views.json), page.json, the mark of failed starts and the person's band_rows (config.json, G10.20), in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
-    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2)",
+    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2); whether the person's config.json is there (G10.20)",
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
     "process.run": "the collector, by one fixed line (G10.2)",
     "clock.every": "the mod's own timer",
@@ -42,6 +42,7 @@ ALLOWED = {
     "ui.close": "the pane, when the person types the command again (D)",
     "command.register": "the one command, /machine-dashboard, that opens and closes the pane (D)",
     "ui.resolve": "the elements to draw with",
+    "ui.invalidate": "the band drawn again after the person's scroll moved its own window (G10.20)",
 }
 
 
@@ -95,7 +96,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON",
                                                                                          "XCODE_PYTHON"])  # D84
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
-        self.assertEqual(self.code.count("$.fs.exists("), 1)
+        self.assertEqual(self.code.count("$.fs.exists("), 2)
+        self.assertIn("capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", self.code)  # G10.20: a read alone
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
@@ -182,11 +184,12 @@ class Mod(unittest.TestCase):
         said = re.findall(r"[`'\"][^`'\"]*http://[^`'\"]*[`'\"]", self.code)
         self.assertEqual(said, ["`page: http://127.0.0.1:${page.port}/${page.key}/`"])  # drawn as text, never asked
 
-    def test_G10_6_the_mod_reads_only_its_three_files_of_the_state_folder(self):
+    def test_G10_6_the_mod_reads_only_its_four_files_of_the_state_folder(self):
         self.assertEqual(sorted(set(re.findall(r"readJson\(\$, (`[^`]*`)\)", self.code))),
                          ["`${folder}/page.json`", "`${folder}/starts.json`", "`${folder}/views.json`"])
+        self.assertIn("const path = `${folder}/config.json`", self.code)  # G10.20: the person's band_rows, the fourth
         self.assertNotIn("snapshot.json", self.code)  # G10.13: a session reads the small rows file, never the snapshot
-        self.assertEqual(self.code.count("$.fs.read("), 1)  # inside readJson alone
+        self.assertEqual(self.code.count("$.fs.read("), 2)  # inside readJson, and readCap's (G10.20)
         for bad in ("/proc", "/sys", "nvidia", "crontab", "sysctl", "ioreg", "/dev/"):
             self.assertNotIn(bad, self.code, bad)
         self.assertIn("`${home}/Library/Application Support/${NAME}`", self.code)
