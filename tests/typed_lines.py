@@ -46,6 +46,10 @@ def home_env(home, bin_dir):
     env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=os.path.join(home, "AppData", "Roaming"),
                LOCALAPPDATA=os.path.join(home, "AppData", "Local"))
     env["PATH"] = bin_dir + os.pathsep + env.get("PATH", "")
+    # PowerShell 7 hands its own module path to what it starts, and Windows PowerShell 5.1 then cannot load its own
+    # commands (seen: the installer's Get-FileHash "not recognized"). A person who opens either shell has none
+    # handed on, so each shell here finds its own modules.
+    env.pop("PSModulePath", None)
     return env
 
 

@@ -1083,6 +1083,12 @@ class Strand(unittest.TestCase):
         self.assertEqual(t.asks_login(["Added marketplace", "Please run /login to sign in"]), "Please run /login to sign in")
         self.assertEqual(t.asks_login(["Successfully installed plugin"]), "")
         self.assertIn("THE INSTALL FAILED, not the README's lines", src)  # an install that fails is never the lines'
+        os.environ["PSModulePath"] = "C:\\ps7\\Modules"  # as PowerShell 7 hands it to what it starts
+        try:
+            self.assertFalse("PSModulePath" in t.home_env("h", "b"), "the module path handed on")  # each shell finds its own
+            # modules, as when a person opens it (a yes or no: a failure never prints the environment)
+        finally:
+            os.environ.pop("PSModulePath", None)
         self.assertNotIn("secrets.", fread(os.path.join(ROOT, ".github", "workflows", "tests.yml")))  # no secret read
         if os.name != "nt":
             self.assertEqual(t.main(), 2)  # elsewhere it says so and runs nothing
