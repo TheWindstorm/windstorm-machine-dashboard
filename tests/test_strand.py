@@ -1082,10 +1082,13 @@ class Strand(unittest.TestCase):
         self.assertNotRegex(src, r"cmd(\.exe)?\s*/[ck]")  # no line, no path, through cmd /c or /k
         self.assertEqual(t.asks_login(["Added marketplace", "Please run /login to sign in"]), "Please run /login to sign in")
         self.assertEqual(t.asks_login(["Successfully installed plugin"]), "")
+        self.assertEqual(src.count("subprocess.run("), src.count("env=installer_env()") + src.count("env=env"))  # no
+        # shell of the check is started with the environment it was handed
         self.assertIn("THE INSTALL FAILED, not the README's lines", src)  # an install that fails is never the lines'
         os.environ["PSModulePath"] = "C:\\ps7\\Modules"  # as PowerShell 7 hands it to what it starts
         try:
             self.assertFalse("PSModulePath" in t.home_env("h", "b"), "the module path handed on")  # each shell finds its own
+            self.assertFalse("PSModulePath" in t.installer_env(), "the module path handed on to the installer")
             # modules, as when a person opens it (a yes or no: a failure never prints the environment)
         finally:
             os.environ.pop("PSModulePath", None)

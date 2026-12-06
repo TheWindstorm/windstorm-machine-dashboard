@@ -42,6 +42,13 @@ def shell_line(exe, line):
     return [exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", line]
 
 
+def installer_env():
+    """The environment the installer runs in: this one, with no module path handed on (as in home_env)."""
+    env = dict(os.environ)
+    env.pop("PSModulePath", None)
+    return env
+
+
 def home_env(home, bin_dir):
     env = dict(os.environ, HOME=home, USERPROFILE=home, APPDATA=os.path.join(home, "AppData", "Roaming"),
                LOCALAPPDATA=os.path.join(home, "AppData", "Local"))
@@ -86,7 +93,7 @@ def main():
     print(f"Claude Code by its maker's installer: {INSTALLER}")
     try:
         r = subprocess.run(shell_line("powershell.exe", INSTALLER), capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", timeout=600, stdin=subprocess.DEVNULL)
+                           errors="replace", env=installer_env(), timeout=600, stdin=subprocess.DEVNULL)
         code, words = r.returncode, (r.stdout + r.stderr).strip().splitlines()
     except (OSError, subprocess.TimeoutExpired) as e:
         code, words = None, [f"{type(e).__name__}: {e}"]
