@@ -24,6 +24,62 @@ README = os.path.join(ROOT, "README.md")
 NAME = "windstorm-machine-dashboard"
 SHELLS = (("Windows PowerShell 5.1", "powershell.exe"), ("PowerShell 7", "pwsh.exe"))
 INSTALLER = "irm https://claude.ai/install.ps1 | iex"
+REPO = "TheWindstorm/windstorm-machine-dashboard"
+REPO_URL = f"https://github.com/{REPO}.git"
+WALK = "walk-0.1.0"  # the walk form's branch: the release with its catalog's ref and the README's first line on it
+TAG = "v0.1.0"  # the release's catalog pins this ref: the README's lines can pass as typed only once it exists
+WALK_ADD = f"claude plugin marketplace add {REPO}#{WALK}"
+ADD_FORM_DOCS = "https://code.claude.com/docs/en/plugins/host-marketplace.md"  # "append #<ref>" for a branch
+
+
+def form_of(env):
+    """Which run this is, read from the run's own environment by name (never put into a shell line):
+    "walk" on a pull request whose head is our own repository's walk branch, by its exact name; "main" on a push to
+    main; "other" on anything else, a fork's branch of the same name included."""
+    head, ref = env.get("GITHUB_HEAD_REF", ""), env.get("GITHUB_REF", "")
+    if head == WALK and env.get("PR_HEAD_REPO", "") == REPO:
+        return "walk"
+    if not head and ref == "refs/heads/main":
+        return "main"
+    return "other"
+
+
+def ref_named(env):
+    return env.get("GITHUB_HEAD_REF") or env.get("GITHUB_REF") or "(no ref)"
+
+
+def remote_ref(ref, run=subprocess.run):
+    """("yes", sha), ("no", None) or ("unread", why) for one ref of our repository, read with git ls-remote. An
+    answer that could not be read is never taken as an absence."""
+    try:
+        r = run(["git", "ls-remote", REPO_URL, ref], capture_output=True, text=True, encoding="utf-8",
+                errors="replace", timeout=120, stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired) as e:
+        return "unread", type(e).__name__
+    if r.returncode != 0:
+        return "unread", f"git ls-remote exit {r.returncode}"
+    shas = [line.split()[0] for line in r.stdout.splitlines() if line.strip().endswith(ref)]
+    if not shas:
+        return "no", None
+    if len(shas) != 1 or not re.fullmatch(r"[0-9a-f]{40}", shas[0]):
+        return "unread", "not one commit id"
+    return "yes", shas[0]
+
+
+def file_sum(commit, path, run=subprocess.run):
+    """The sha256 of one file of a commit of our repository, fetched by its id into this checkout; None if not read.
+    A pull request's run checks out a merge commit, so the walk branch's own head is fetched, never the checkout."""
+    import hashlib
+    try:
+        f = run(["git", "-C", ROOT, "fetch", "-q", "--depth=1", REPO_URL, commit], capture_output=True, timeout=300,
+                stdin=subprocess.DEVNULL)
+        if f.returncode != 0:
+            return None
+        r = run(["git", "-C", ROOT, "show", f"{commit}:{path}"], capture_output=True, timeout=60,
+                stdin=subprocess.DEVNULL)
+    except (OSError, subprocess.TimeoutExpired):
+        return None
+    return hashlib.sha256(r.stdout).hexdigest() if r.returncode == 0 else None
 
 
 def typed_lines(text):
@@ -102,12 +158,20 @@ def asks_login(words):
     return ""
 
 
-def installed_here(home):
+def installed_tools(home):
     cache = os.path.join(home, ".claude", "plugins", "cache")
-    for w, _, fs in os.walk(cache):
-        if "dashboard.py" in fs and os.path.basename(w) == "scripts":
-            return True
-    return False
+    return [os.path.join(w, "dashboard.py") for w, _, fs in os.walk(cache)
+            if "dashboard.py" in fs and os.path.basename(w) == "scripts"]
+
+
+def installed_here(home):
+    return bool(installed_tools(home))
+
+
+def sum_of(path):
+    import hashlib
+    with open(path, "rb") as f:
+        return hashlib.sha256(f.read()).hexdigest()
 
 
 PROBES = (("Get-Command Get-FileHash found", "if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { exit 0 } else { exit 1 }"),
@@ -150,13 +214,15 @@ def probe_lines():
     return out
 
 
-def main():
+def main(env=None):
     if os.name != "nt":
         say("typed_lines: not Windows; this runs on Windows only (G14.15)")
         return 2
+    env_run = os.environ if env is None else env
+    form = form_of(env_run)
     with open(README, encoding="utf-8") as f:
         lines = typed_lines(f.read())
-    say(f"typed_lines: the README's typed lines: {len(lines)}")
+    say(f"typed_lines: the README's typed lines: {len(lines)}; this run: {ref_named(env_run)} ({form})")
     if not lines:
         say("FAULT: the README has no claude plugin line in a bash block")
         return 1
@@ -183,6 +249,34 @@ def main():
         return 1
     bin_dir = os.path.dirname(exe)
     say(f"   claude at {exe}")
+    to_type, want = lines, None
+    if form == "other":
+        say(f"the README's lines are proven on {WALK} and on main after {TAG}, not on {ref_named(env_run)}: "
+            "the install alone is read here")
+        return 0
+    if form == "main":
+        state, why = remote_ref(f"refs/tags/{TAG}")
+        if state == "unread":
+            say(f"FAULT: whether {TAG} is there could not be read ({why}); never taken as an absence")
+            return 1
+        if state == "no":
+            say(f"the README's lines wait for {TAG} (main, before the tag): not a fault")
+            return 0
+        say(f"{TAG} is there ({why[:12]}): the README's lines as typed")
+    if form == "walk":
+        say(f"STEERED: walk form; the catalog added by branch, not as the README types it: {WALK_ADD} "
+            f"(the form for a branch, as {ADD_FORM_DOCS} gives it)")
+        state, walk_sha = remote_ref(f"refs/heads/{WALK}")
+        want = file_sum(walk_sha, "scripts/dashboard.py") if state == "yes" else None
+        head = subprocess.run(["git", "-C", ROOT, "rev-parse", "HEAD"], capture_output=True, text=True,
+                              encoding="utf-8", errors="replace", env=installer_env(), timeout=60,
+                              stdin=subprocess.DEVNULL).stdout.strip()
+        walk_named = walk_sha if state == "yes" else "(not read)"
+        say(f"   the checkout: {head or '(not read)'}; {WALK}'s own head: {walk_named}")
+        if not want:
+            say(f"FAULT: {WALK}'s own head or its tool could not be read; nothing of the README was run")
+            return 1
+        to_type = [WALK_ADD] + [line for line in lines if line.startswith("claude plugin install ")]
     for label, sh in SHELLS:
         if not shutil.which(sh):
             say(f"FAULT: {label} ({sh}) is not on this machine")
@@ -193,7 +287,7 @@ def main():
         if " " not in home:
             faults += 1
         env = home_env(home, bin_dir)
-        for line in lines:
+        for line in to_type:
             r = subprocess.run(shell_line(sh, line), capture_output=True, text=True, encoding="utf-8", errors="replace",
                                cwd=home, env=env, timeout=300, stdin=subprocess.DEVNULL)
             words = (r.stdout + r.stderr).strip().splitlines()
@@ -209,10 +303,17 @@ def main():
         r = subprocess.run(shell_line(sh, "claude plugin list"), capture_output=True, text=True,
                            encoding="utf-8", errors="replace", cwd=home, env=env, timeout=120, stdin=subprocess.DEVNULL)
         listed = NAME in r.stdout
-        here = installed_here(home)
+        tools = installed_tools(home)
+        here = bool(tools)
         say(f"   claude plugin list: exit {r.returncode}; {NAME} listed: {listed}; its tool under this home: {here}")
         if not (listed and here):
             faults += 1
+        if want and here:
+            same = len(tools) == 1 and sum_of(tools[0]) == want
+            word = "SAME" if same else "DIFFERENT"
+            say(f"   the installed tool against {WALK}'s own: {word} ({len(tools)} installed)")
+            if not same:
+                faults += 1
         shutil.rmtree(home, ignore_errors=True)
     say(f"typed_lines: {faults} fault(s)")
     return 0 if faults == 0 else 1

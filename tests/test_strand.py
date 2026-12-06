@@ -1117,7 +1117,40 @@ class Strand(unittest.TestCase):
         self.assertTrue(r.returncode == 0 and r.stdout.startswith("ok ") and "\ufffd" in r.stdout, "a stray byte")
         self.assertTrue(re.search(r"say\(f\"   the installer's exit: \{code\}\"\)", src),
                         "the installer's exit code not said alone, before its words")
-        self.assertNotIn("secrets.", fread(os.path.join(ROOT, ".github", "workflows", "tests.yml")))  # no secret read
+        # Which run it is, by name from the run's own environment: the walk form only on our own repository's walk
+        # branch by its exact name, main only on a push to main, and anything else (a fork's same-named branch too) other.
+        own, fork = "TheWindstorm/windstorm-machine-dashboard", "someone/windstorm-machine-dashboard"
+        for env, form in (({"GITHUB_HEAD_REF": "walk-0.1.0", "PR_HEAD_REPO": own}, "walk"),
+                          ({"GITHUB_HEAD_REF": "walk-0.1.0", "PR_HEAD_REPO": fork}, "other"),
+                          ({"GITHUB_HEAD_REF": "walk-0.1.0"}, "other"),
+                          ({"GITHUB_HEAD_REF": "walk-0.1.0x", "PR_HEAD_REPO": own}, "other"),
+                          ({"GITHUB_REF": "refs/heads/main"}, "main"),
+                          ({"GITHUB_HEAD_REF": "main", "GITHUB_REF": "refs/pull/7/merge", "PR_HEAD_REPO": own}, "other"),
+                          ({"GITHUB_HEAD_REF": "band-every-row", "PR_HEAD_REPO": own}, "other"), ({}, "other")):
+            self.assertEqual(t.form_of(env), form, env)
+        wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
+        self.assertIn("PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}", wf)
+        self.assertFalse(re.search(r"(?m)^\s*run:.*\$\{\{", wf), "a value of the run put into a shell line")
+        self.assertFalse(re.search(r"GITHUB_HEAD_REF|GITHUB_REF|PR_HEAD_REPO", "".join(re.findall(r'"[^"]*"', "".join(
+            l for l in src.splitlines() if "shell_line(" in l)))), "the run's ref put into a shell line")
+        # Whether the tag is there has three answers; one that could not be read is a fault, never an absence.
+        sha = "a" * 40
+        class R:
+            def __init__(self, code, out):
+                self.returncode, self.stdout = code, out
+        def runner(code, out="", boom=None):
+            def run(*a, **k):
+                if boom:
+                    raise boom
+                return R(code, out)
+            return run
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, sha + "\trefs/tags/v0.1.0\n")), ("yes", sha))
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, "")), ("no", None))
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(128))[0], "unread")
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, "", OSError()))[0], "unread")
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, "x\trefs/tags/v0.1.0\n"))[0], "unread")
+        self.assertEqual(t.file_sum(sha, "scripts/dashboard.py", runner(1)), None)  # not fetched: no sum, never a guess
+        self.assertNotIn("secrets.", wf)  # no secret read
         if os.name != "nt":
             self.assertEqual(t.main(), 2)  # elsewhere it says so and runs nothing
 
