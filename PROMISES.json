@@ -1717,7 +1717,7 @@
     },
     {
       "id": "D97",
-      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with band_rows half, Claude Code 2.1.337): the rows past a cut of the person's could not be reached from the band. After ctrl+x tab, arrows, PageDown, End, Home and the wheel, on the main screen and in fullscreen, the band showed its first rows every time: on the main screen the engine scrolls only a tree taller than the terminal, and the cut fits. Nothing is lost: the person chose the cut, the first row says how many rows are not shown and that \"band_rows\": \"all\" shows them, and the pane and the page show every row.",
+      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with band_rows half, Claude Code 2.1.337): the rows past a cut of the person's could not be reached from the band. After ctrl+x tab, arrows, PageDown, End, Home and the wheel, on the main screen and in fullscreen, the band showed its first rows every time: on the main screen the engine scrolls only a tree taller than the terminal, and the cut fits. Nothing is lost: the person chose the cut, the first row says how many rows are not shown and that \"band_rows\": \"all\" shows them, and the pane and the page show every row. Its test, test_G10_21_every_row_past_a_cut_is_reached_from_the_band, stands red on the branch band-reach-0.1.1 until the row is built; this version's row names no test, so it holds no version before 0.1.1.",
       "promise": "Under a cut of the person's (band_rows half or a number of rows), every row past the cut is reached from the band itself, by a way the first row names and that is seen to work on the main screen and in fullscreen.",
       "codon": "G10.21",
       "owner": "maintainer",
