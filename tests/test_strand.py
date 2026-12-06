@@ -1075,8 +1075,14 @@ class Strand(unittest.TestCase):
         sys.path.insert(0, TESTS)
         import typed_lines as t
         lines = t.typed_lines(fread(os.path.join(ROOT, "README.md")))
-        self.assertEqual(lines, ["claude plugin marketplace add TheWindstorm/windstorm-machine-dashboard",
-                                 "claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard"])
+        # The catalog's pin says which tree this is: the release (the tag) adds the catalog by the bare address; the
+        # walk branch (its own name) adds it by that branch, in the documented #ref form, and differs in those two
+        # lines alone.
+        refs = [p["source"]["ref"] for p in json.loads(fread(os.path.join(ROOT, ".claude-plugin", "marketplace.json")))["plugins"]]
+        self.assertIn(refs, [[t.TAG], [t.WALK]])
+        add = f"claude plugin marketplace add {t.REPO}" + (f"#{t.WALK}" if refs == [t.WALK] else "")
+        self.assertEqual(lines, [add, "claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard"])
+        self.assertEqual(t.WALK_ADD, f"claude plugin marketplace add {t.REPO}#{t.WALK}")
         self.assertEqual(t.typed_lines("x\n```bash\nclaude plugin a\n```\nclaude plugin b\n```text\nclaude plugin c\n```\n"),
                          ["claude plugin a"])  # bash blocks only, never a line outside one
         self.assertEqual([sh for _, sh in t.SHELLS], ["powershell.exe", "pwsh.exe"])  # 5.1 and 7, never cmd
