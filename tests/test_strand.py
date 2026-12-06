@@ -338,16 +338,55 @@ def text_calls_without_encoding(text):
     return sorted(out)
 
 
-def gate_findings(rows, version_now, passed, not_run=frozenset()) -> list:
+PLATFORMS = ("win32", "darwin", "linux")
+
+
+def problem_of_test_on(r):
+    """G14.16: a row's test_on, where it has one, is a map of win32, darwin or linux to one test's name, and the
+    row keeps its 'test' (test_on never empties a row). The problem in one line, or "" where there is none."""
+    if "test_on" not in r:
+        return ""
+    t = r["test_on"]
+    if not isinstance(t, dict) or not t:
+        return f"{r['id']}: its 'test_on' is not a map of a platform to a test"
+    bad = sorted(k for k in t if k not in PLATFORMS)
+    if bad:
+        return f"{r['id']}: its 'test_on' has a key that is not win32, darwin or linux: {', '.join(map(str, bad))}"
+    odd = [x for x in t.values() if not (isinstance(x, str) and x.startswith("test"))]
+    if odd:
+        return f"{r['id']}: its 'test_on' names something that is not a test: {odd[0]}"
+    if not tests_of(r):
+        return f"{r['id']}: test_on never empties a row: its 'test' is empty"
+    return ""
+
+
+def asked_of(r, platform):
+    """The tests the gate asks of a row on this platform: its test_on's name where test_on names the platform
+    (G14.16), else its 'test'."""
+    on = r.get("test_on")
+    if isinstance(on, dict) and platform in on:
+        return [on[platform]]
+    return tests_of(r)
+
+
+def said_of_test_on(rows, passed, platform) -> list:
+    """G14.16: the log's one line for each row whose test_on names this platform."""
+    return [f"{r['id']} on {platform}: asked {r['test_on'][platform]} (test_on), "
+            + ("passed" if r["test_on"][platform] in passed else "did not pass")
+            for r in rows if not problem_of_test_on(r) and isinstance(r.get("test_on"), dict) and platform in r["test_on"]]
+
+
+def gate_findings(rows, version_now, passed, not_run=frozenset(), platform=sys.platform) -> list:
     """The ONE function that decides. Every finding is one line; an empty list is a pass. `not_run`: tests a mark
-    keeps from running on this machine (G14.12, held by mark_findings): not run here, never a pass, never proven."""
+    keeps from running on this machine (G14.12, held by mark_findings): not run here, never a pass, never proven.
+    `platform`: where test_on names it, the row's test there is that one (G14.16)."""
     out = []
     for r in rows:
-        p = filed_problem(r)
+        p = filed_problem(r) or problem_of_test_on(r)
         if p:
             out.append(p)
             continue
-        named = tests_of(r)
+        named = asked_of(r, platform)
         if named is None:
             out.append(f"{r['id']}: its 'test' is neither a test's name nor a list of names")
             continue
@@ -523,9 +562,12 @@ class Promises(unittest.TestCase):
     def test_PROMISES_the_gate_passes_this_version(self):
         ver, problems = version_in(ROOT)
         found = problems or gate_findings(self.rows, ver, self.tests, not_run=not_run_here())
+        for line in said_of_test_on(self.rows, self.tests, sys.platform):
+            print(line, file=sys.stderr)  # G14.16: the log says which test was asked where test_on names this platform
         self.assertEqual(found, [], gate_rows_said(found))  # the log names every row, whatever the diff shows
         for r in self.rows:
-            for t in tests_of(r) or []:
+            on = r.get("test_on") if isinstance(r.get("test_on"), dict) else {}
+            for t in (tests_of(r) or []) + [x for x in on.values() if isinstance(x, str)]:
                 self.assertIn(f"`{t}`", self.plan, f"{r['id']}: its test {t} is not named in the plan")
 
     def test_PROMISES_a_failing_gate_names_every_row_in_its_own_words(self):
@@ -541,6 +583,37 @@ class Promises(unittest.TestCase):
                 self.assertTrue(r.get("moved_why"), f"{r['id']}: its date moved with no reason written")
                 if r["owner"] == "person":
                     self.assertTrue(r.get("moved_by_person"), f"{r['id']}: only the person who saw it can move its date")
+
+    def test_G14_16_test_on_names_a_rows_test_where_one_platform_proves_it_another_way(self):
+        """G14.16, each case planted: on the platform test_on names, the gate asks that test instead of 'test', says
+        so in one line, and counts only its pass; 'test' stays and is asked everywhere else; a key or a name that is
+        not one is a finding; test_on never empties a row."""
+        base = {"id": "X1", "seen": "s", "promise": "p", "codon": "G1.1", "owner": "maintainer",
+                "first_ship_in": "0.1.0", "ship_in": "0.1.0", "test": "test_unix", "proven": "", "filed": "",
+                "test_on": {"win32": "test_win"}}
+        row = lambda **k: dict(base, **k)
+        ver = v("0.1.0")
+        self.assertEqual(gate_findings([row()], ver, {"test_win"}, platform="win32"), [])
+        self.assertEqual(gate_findings([row()], ver, {"test_unix"}, platform="win32"),
+                         ["X1: its test test_win was not collected or did not pass"])  # on win32 only test_win counts
+        self.assertEqual(gate_findings([row()], ver, {"test_unix"}, platform="linux"), [])
+        self.assertEqual(gate_findings([row()], ver, {"test_win"}, platform="darwin"),
+                         ["X1: its test test_unix was not collected or did not pass"])  # 'test' everywhere else
+        self.assertEqual(said_of_test_on([row()], {"test_win"}, "win32"), ["X1 on win32: asked test_win (test_on), passed"])
+        self.assertEqual(said_of_test_on([row()], set(), "win32"), ["X1 on win32: asked test_win (test_on), did not pass"])
+        self.assertEqual(said_of_test_on([row()], {"test_unix"}, "linux"), [])
+        self.assertEqual(gate_findings([row(test_on={"windows": "test_win"})], ver, {"test_unix"}, platform="linux"),
+                         ["X1: its 'test_on' has a key that is not win32, darwin or linux: windows"])
+        self.assertEqual(gate_findings([row(test_on={"win32": "check_win"})], ver, {"test_unix"}, platform="linux"),
+                         ["X1: its 'test_on' names something that is not a test: check_win"])
+        self.assertEqual(gate_findings([row(test_on=["test_win"])], ver, {"test_unix"}, platform="linux"),
+                         ["X1: its 'test_on' is not a map of a platform to a test"])
+        self.assertEqual(gate_findings([row(test="")], ver, {"test_win"}, platform="win32"),
+                         ["X1: test_on never empties a row: its 'test' is empty"])
+        self.assertEqual(gate_findings([dict(base, test_on=None)], ver, {"test_unix"}, platform="win32"),
+                         ["X1: its 'test_on' is not a map of a platform to a test"])  # present means a map
+        plain = {k: x for k, x in base.items() if k != "test_on"}
+        self.assertEqual(gate_findings([plain], ver, {"test_unix"}, platform="win32"), [])  # absent: as before
 
     def test_G14_2_the_gate_reads_filed_and_proof_owed_as_the_plan_says(self):
         """G14.2, each case planted: the gate is seen to refuse, and to pass where it must."""
