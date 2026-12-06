@@ -42,6 +42,7 @@ ALLOWED = {
     "ui.close": "the pane, when the person types the command again (D)",
     "command.register": "the one command, /machine-dashboard, that opens and closes the pane (D)",
     "ui.resolve": "the elements to draw with",
+    "ui.invalidate": "the band drawn again after its n or p Button moved its own window (G10.20)",
 }
 
 

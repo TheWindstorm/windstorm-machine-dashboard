@@ -368,36 +368,39 @@ _TEXT = "const text = r => r.map(x => x.text).join('');\n"
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's band")
 class Height(unittest.TestCase):
-    """G10.20 (the maintainer's rulings of 2026-12-05 and 2026-12-06 on D96's height): by default the band draws every
-    row, the engine's own window reaching what passes its height; the person cuts it with one setting of the
-    dashboard's own, "band_rows": "half" or a number of rows ("all", the default, lifts it). Under a cut of the
-    person's the first row says how many rows are not shown and the one way to see them, and never names a key or a
-    scroll: the rows past the cut are not reached from the band (row D97, due 0.1.1)."""
+    """G10.20 (the maintainer's rulings of 2026-12-05 and 2026-12-06 on D96's height): by default the band takes half
+    the terminal's rows; past it every row is still drawn, in a window of the band's own that two Buttons of its first
+    row move ("n: next rows", "p: previous rows"), pressed after ctrl+x tab. The person sets "band_rows": "half", a
+    number of rows, or "all". The first row names only the keys that move the window, never a scroll."""
 
-    NO_PROMISE = ("ctrl+x", "scroll", "focus", "tab")
+    NO_PROMISE = ("scroll", "focus")
 
-    def test_G10_20_every_row_by_default_and_a_cut_of_the_persons_says_what_it_hides_and_the_way_to_see_it(self):
-        """By default nothing of ours is cut. On 80x24 with "half" the planted full machine's band is 12 rows: the
-        first says rows 1-11 of how many, how many are not shown and that "band_rows": "all" shows them; the other 11
-        are the first 11 rows. On 200x50 with "half" nothing is cut and nothing said."""
+    def test_G10_20_half_by_default_and_the_first_row_says_the_cut_and_the_keys(self):
+        """On 80x24 the planted full machine's band is 12 rows: the first says which rows show, of how many, and the
+        keys (ctrl+x tab, then n or p); the other 11 are the window's rows. On 200x50 nothing is cut and nothing said."""
         got = _node(_mod(), _ROWS_80 + _TEXT +
-                    "const dflt = capLimit(capOf(null).rows, 24, 24);\n"
-                    "const lim = capLimit('half', 24, 24);\n"
-                    "const w = windowed(content, lim, 80);\n"
+                    "const lim = capLimit(capOf(null).rows, 24, 24);\n"
+                    "const w = windowed(content, lim, 0, 80);\n"
+                    "const w2 = windowed(content, lim, 11, 80);\n"
+                    "const narrow = windowed(content, lim, 0, 44);\n"
                     "const wide = pack(rows, 200, '', '');\n"
-                    "const roomy = windowed(wide, capLimit('half', 50, 50), 200);\n"
-                    "process.stdout.write(JSON.stringify({ dflt, lim, content: content.map(text), cut: w.rows.map(text), wide: wide.map(text), roomy: roomy.rows.map(text) }));\n",
+                    "const roomy = windowed(wide, capLimit('half', 50, 50), 0, 200);\n"
+                    "process.stdout.write(JSON.stringify({ lim, content: content.map(text), cut: w.rows.map(text), cut2: w2.rows.map(text), "
+                    "press: w.rows[0].map(x => x.press ?? null), narrow: text(narrow.rows[0]), wide: wide.map(text), roomy: roomy.rows.map(text) }));\n",
                     {"full": _full(), "lim": LIM})
-        self.assertIsNone(got["dflt"])  # "all": no cap of ours
         self.assertEqual(got["lim"], 12)
         content, cut = got["content"], got["cut"]
         self.assertGreater(len(content), 12)
         self.assertEqual(len(cut), 12)
-        hidden = len(content) - 11
-        self.assertEqual(cut[0], f'rows 1-11 of {len(content)}: "band_rows": "all" shows the other {hidden}')
-        for word in self.NO_PROMISE:
-            self.assertNotIn(word, cut[0].lower())
+        self.assertEqual(cut[0], f"rows 1-11 of {len(content)} · ctrl+x tab, then n: next rows p: previous rows")
+        self.assertEqual(got["press"], [None, 1, None, -1])  # the two Buttons, and the words between them
         self.assertEqual(cut[1:], content[:11])
+        self.assertEqual(got["cut2"][0], f"rows 12-22 of {len(content)} · ctrl+x tab, then n: next rows p: previous rows")
+        self.assertEqual(got["cut2"][1:], content[11:22])
+        self.assertEqual(got["narrow"], f"rows 1-11 of {len(content)}: n: next rows p: previous rows")
+        for said in (cut[0], got["narrow"]):
+            for word in self.NO_PROMISE:
+                self.assertNotIn(word, said.lower())
         self.assertEqual(got["roomy"], got["wide"])  # 200x50: the rows whole, nothing said
         self.assertLessEqual(len(got["roomy"]), 25)
 
@@ -410,48 +413,47 @@ class Height(unittest.TestCase):
                     ".map(x => capLimit(x[0], x[1], x[2])), bad: CAP_BAD, said: pack(withLimits(a.full, a.lim, false), 80, '', CAP_BAD)"
                     ".slice(0, 2).map(r => r.map(x => x.text).join('')).join(' ') }));\n",
                     {"texts": texts, "full": _full(), "lim": LIM})
-        every, bad = {"rows": "all", "bad": False}, {"rows": "all", "bad": True}
-        self.assertEqual(got["caps"], [every, every, {"rows": "half", "bad": False}, every, {"rows": 9, "bad": False},
-                                       every] + [bad] * 9)
+        half, bad = {"rows": "half", "bad": False}, {"rows": "half", "bad": True}
+        self.assertEqual(got["caps"], [half, half, half, {"rows": "all", "bad": False}, {"rows": 9, "bad": False}, half]
+                         + [bad] * 9)
         self.assertEqual(got["limits"], [12, 25, 10, 9, 24, 2, None])  # all: no cap of ours, the engine's own window
         self.assertIn(_flat(got["bad"]), _flat(got["said"]))  # a setting not understood is said in the first row
         self.assertIn('"band_rows"', got["bad"])
-        self.assertIn("every row shown", got["bad"])
+        self.assertIn("half the terminal used", got["bad"])
         src = _mod()
         self.assertIn("return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", src)
-        self.assertIn("return { rows: 'all', bad: true }\n  }\n}", src)  # a config.json that cannot be read is said
+        self.assertIn("return { rows: 'half', bad: true }\n  }\n}", src)  # a config.json that cannot be read is said
         self.assertRegex(src, r"const nextBand[^\n]*, cap \}")
         self.assertNotIn("config.json", d.OWN_FILES)  # the person's: the uninstall keeps it and names it (G13.3)
         self.assertNotIn('"config.json"', d.__loader__.get_source("dashboard"))  # nothing of the collector names it, so writes it
 
-    def test_G10_20_the_band_moves_no_window_of_its_own_and_no_word_of_it_promises_a_scroll(self):
-        """The 2026-12-06 sighting (row D97): on the main screen the engine scrolls only a tree taller than the
-        terminal, so a cut of ours that fits was never moved by a key or the wheel. The mod keeps no window of its own
-        and hooks no scroll, and the cut's words in every form name no key and no scroll."""
-        got = _node(_mod(), "process.stdout.write(JSON.stringify([cutNote(1, 11, 34, 200), cutNote(1, 11, 34, 60), cutNote(1, 11, 34, 20), CAP_BAD]));\n", {})
-        self.assertEqual(got[0], 'rows 1-11 of 34: "band_rows": "all" in the dashboard\'s config.json shows the other 23')
-        self.assertEqual(got[1], 'rows 1-11 of 34: "band_rows": "all" shows the other 23')
-        self.assertEqual(got[2], "rows 1-11 of 34")
-        for said in got:
-            for word in self.NO_PROMISE:
-                self.assertNotIn(word, said.lower())
+    def test_G10_20_n_and_p_move_the_bands_own_window_and_stop_at_its_ends(self):
+        got = _node(_mod(), "const w = { offset: 0, total: 34, body: 11 };\n"
+                    "process.stdout.write(JSON.stringify([bandPage({ offset: 0, total: 5, body: 0 }, 1), bandPage(w, -1), bandPage(w, 1), "
+                    "bandPage({ offset: 11, total: 34, body: 11 }, 1), bandPage({ offset: 22, total: 34, body: 11 }, 1), "
+                    "bandPage({ offset: 23, total: 34, body: 11 }, 1), bandPage({ offset: 23, total: 34, body: 11 }, -1), "
+                    "bandPage({ offset: 5, total: 34, body: 11 }, -1)]));\n", {})
+        self.assertEqual(got, [None, None, {"offset": 11, "total": 34, "body": 11}, {"offset": 22, "total": 34, "body": 11},
+                               {"offset": 23, "total": 34, "body": 11}, None, {"offset": 12, "total": 34, "body": 11},
+                               {"offset": 0, "total": 34, "body": 11}])
         src = _mod()
-        for gone in ("on('ui.scroll'", "scrolled(", "ui.invalidate", "bandWin"):
-            self.assertNotIn(gone, src)
-        self.assertIn("const termRows = typeof e.viewport?.rows === 'number' ? e.viewport.rows : null", src)
-        self.assertIn("return drawn(Box, Text, rowsOf(v, width, maxRows, termRows).rows)", src)
-        self.assertIn("return drawn(Box, Text, rowsOf(v, width, null, null).rows)", src)  # the pane: never cut
+        self.assertNotIn("on('ui.scroll'", src)  # the engine raises no scroll over a tree that fits it (2026-12-06)
+        self.assertIn("hotkey={x.press > 0 ? 'n' : 'p'}", src)
+        self.assertIn("const to = bandPage(bandWin, dir)", src)
+        self.assertIn("$.ui.invalidate('ui.render')", src)
+        self.assertIn("const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)", src)
+        self.assertIn("return drawn(Box, Text, Button, rowsOf(v, width, null, null, 0).rows, null)", src)  # the pane: never cut
 
-    def test_G10_20_the_readme_names_the_setting_and_promises_no_scroll_of_a_cut(self):
+    def test_G10_20_the_readme_names_the_setting_the_keys_and_the_limit_of_all(self):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
             paras = [_flat(p) for p in f.read().split("\n\n") if '"band_rows"' in p]
         self.assertEqual(len(paras), 1, "the README names band_rows in one place")
-        for said in ('"all"', "(the default)", '"half"', "number of rows", "config.json", "not shown",
+        for said in ('"half"', "(the default)", '"all"', "number of rows", "config.json", "ctrl+x tab", "n", "p",
+                     "above the top of the screen",
                      "~/.local/share/windstorm-machine-dashboard/",
                      "~/Library/Application Support/windstorm-machine-dashboard/", "It is not a Claude Code setting."):
             self.assertIn(said, paras[0])
-        for word in ("ctrl+x", "scroll", "focus"):
-            self.assertNotIn(word, paras[0].lower())
+        self.assertNotIn("scroll", paras[0].lower())
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's band")
@@ -466,7 +468,7 @@ class Reach(unittest.TestCase):
         With "half" on the planted full machine at 80x24, the rows reached from the top by that way are every row."""
         got = _node(_mod(), _ROWS_80 + _TEXT +
                     "const lim = capLimit('half', 24, 24);\n"
-                    "const w = windowed(content, lim, 80);\n"
+                    "const w = windowed(content, lim, 0, 80);\n"
                     "const own = typeof bandPage === 'function';\n"
                     "const reached = new Set();\n"
                     "let win = w.win; for (let k = 0; k < 200; k++) {\n"
@@ -479,6 +481,23 @@ class Reach(unittest.TestCase):
         self.assertEqual(got["reached"], got["total"], "rows past the cut that nothing reaches")
         if got["own"]:
             self.assertRegex(got["first"], r"\b[np]\b")  # the first row names the way
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's band")
+class FirstRow(unittest.TestCase):
+    """G10.22, row D98 (the maintainer's ruling of 2026-12-06): on the main screen the engine lets the band take the
+    terminal's whole height, and with every row drawn the prompt below pushed the band's first rows above the top of
+    the screen. By default the band draws at most half the terminal's rows, so its first row and the conversation stay
+    on screen."""
+
+    def test_G10_22_by_default_the_bands_first_row_is_on_screen_and_the_conversation_keeps_rows(self):
+        got = _node(_mod(), _ROWS_80 + _TEXT +
+                    "const out = [[24, 24], [30, 30], [40, 40], [50, 50]].map(([t, m]) => { const w = windowed(content, capLimit(capOf(null).rows, t, m), 0, 80); return [t, w.rows.length, text(w.rows[0])] });\n"
+                    "process.stdout.write(JSON.stringify({ out, first: text(content[0]) }));\n",
+                    {"full": _full(), "lim": LIM})
+        for term, drawn_rows, first in got["out"]:
+            self.assertLessEqual(drawn_rows, term // 2)  # the prompt's rows and the conversation's keep the other half
+            self.assertTrue(first.startswith("rows 1-") or first == got["first"], first)  # row 1: the cut said, or the title
 
 
 if __name__ == "__main__":

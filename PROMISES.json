@@ -1689,7 +1689,7 @@
     {
       "id": "D96",
       "seen": "2026-12-05 (a FALSE against the plan's own words, seen on a fresh Linux machine of the maintainer's, a pre-release copy installed from a local catalog): under the terminal the band was one line (uptime, the week's use, CPU, load, memory, the root disk, the hottest part, agents, tokens today), where the plan's want says everything that can be measured is listed and the person, not the tool, decides what matters. The one-to-three-line band was our own choice of what the person may want to see.",
-      "promise": "Under the terminal, by default, the dashboard shows every value this machine has: every panel's rows, in rows sized to the terminal, with the colours and bars of the plan, every row by default, the engine's own window holding what passes its height; the person's own setting (band_rows: all, half, or a number of rows) decides the height, and under a cut of the person's the first row says how many rows are not shown and the one way to see them, never a key or a scroll; the pane and the page add detail, never replace it.",
+      "promise": "Under the terminal, by default, the dashboard shows every value this machine has: every panel's rows, in rows sized to the terminal, with the colours and bars of the plan, at most half the terminal's rows by default, every row past that reached from the band itself by the keys its first row names (ctrl+x tab, then n and p), and the person's own setting (band_rows: half, a number of rows, or all) decides the height; the pane and the page add detail, never replace it.",
       "codon": "G10.19",
       "owner": "person",
       "first_ship_in": "0.1.0",
@@ -1703,10 +1703,10 @@
         "test_G10_19_the_context_stands_beside_the_week_and_is_said_in_words_where_unread",
         "test_G10_19_the_pane_never_shows_less_than_the_band_and_says_why_a_row_could_not_be_read",
         "test_G10_19_the_plan_promises_every_value_under_the_terminal_and_no_band_of_a_few_lines",
-        "test_G10_20_every_row_by_default_and_a_cut_of_the_persons_says_what_it_hides_and_the_way_to_see_it",
+        "test_G10_20_half_by_default_and_the_first_row_says_the_cut_and_the_keys",
         "test_G10_20_band_rows_takes_half_a_number_or_all_and_says_what_it_did_not_understand",
-        "test_G10_20_the_band_moves_no_window_of_its_own_and_no_word_of_it_promises_a_scroll",
-        "test_G10_20_the_readme_names_the_setting_and_promises_no_scroll_of_a_cut",
+        "test_G10_20_n_and_p_move_the_bands_own_window_and_stop_at_its_ends",
+        "test_G10_20_the_readme_names_the_setting_the_keys_and_the_limit_of_all",
         "test_G10_20_the_persons_band_rows_setting_is_kept_at_uninstall_and_named_and_the_rest_goes"
       ],
       "proven": "",
@@ -1717,20 +1717,41 @@
     },
     {
       "id": "D97",
-      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with band_rows half, Claude Code 2.1.337): the rows past a cut of the person's could not be reached from the band. After ctrl+x tab, arrows, PageDown, End, Home and the wheel, on the main screen and in fullscreen, the band showed its first rows every time: on the main screen the engine scrolls only a tree taller than the terminal, and the cut fits. Nothing is lost: the person chose the cut, the first row says how many rows are not shown and that \"band_rows\": \"all\" shows them, and the pane and the page show every row. Its test, test_G10_21_every_row_past_a_cut_is_reached_from_the_band, stands red on the branch band-reach-0.1.1 until the row is built; this version's row names no test, so it holds no version before 0.1.1.",
-      "promise": "Under a cut of the person's (band_rows half or a number of rows), every row past the cut is reached from the band itself, by a way the first row names and that is seen to work on the main screen and in fullscreen.",
+      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with band_rows half, Claude Code 2.1.337): the rows past a cut of the person's could not be reached from the band. After ctrl+x tab, arrows, PageDown, End, Home and the wheel, on the main screen and in fullscreen, the band showed its first rows every time: on the main screen the engine scrolls only a tree taller than the terminal, and the cut fits. Nothing is lost: the person chose the cut, the first row says how many rows are not shown and that \"band_rows\": \"all\" shows them, and the pane and the page show every row.",
+      "promise": "Under a cut (band_rows half, the default, or a number of rows), every row past the cut is reached from the band itself: its first row names the keys, ctrl+x tab then n for the next rows and p for the previous ones, and holds them as two Buttons, seen to work on the main screen and in fullscreen.",
       "codon": "G10.21",
       "owner": "maintainer",
       "first_ship_in": "0.1.1",
-      "ship_in": "0.1.1",
+      "ship_in": "0.1.0",
       "test": [
         "test_G10_21_every_row_past_a_cut_is_reached_from_the_band"
       ],
       "proven": "",
       "issue": null,
+      "moved_why": "Moved from 0.1.1 to 0.1.0 by the maintainer's ruling of 2026-12-06: with every row the band hid its own first rows and the conversation on the main screen (row D98), and with half it hid the rows past the cut, so the window of the band's own is built for 0.1.0.",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": "a drive on a stock guest at 80x24, on the main screen and in fullscreen: after ctrl+x tab, n reaches the last row and p comes back to the first, and Escape gives the keys back to the prompt (the maintainer's ruling of 2026-12-06)"
+    },
+    {
+      "id": "D98",
+      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with every row drawn, Claude Code 2.1.337): on the main screen the engine let the band take the terminal's whole height, and the prompt below it pushed the band's first six rows (the title, the cut's words, the context, the bars, the system and the machine) above the top of the screen in every shot, at the top of the engine's window and after every key; the conversation above was covered. Nothing is lost: the pane and the page show every row.",
+      "promise": "By default the band's first row is on screen on the main screen and in fullscreen, and the conversation keeps rows above the band: the band draws at most half the terminal's rows.",
+      "codon": "G10.22",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_22_by_default_the_bands_first_row_is_on_screen_and_the_conversation_keeps_rows"
+      ],
+      "proven": "",
+      "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": "the same drive: the band's first row on screen in every shot, on the main screen and in fullscreen, with the conversation's rows above the band"
     }
   ],
   "declined": []

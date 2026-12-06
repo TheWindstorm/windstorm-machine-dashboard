@@ -314,46 +314,56 @@ function contextItem(raw: any): Context {
   return { item: [text, text.length], mark: [p, pctColour(p)] }
 }
 
-// G10.20: the band's height (the maintainer's rulings of 2026-12-05 and 2026-12-06 on D96). By default every row is
-// drawn, no cap of ours: the engine's own window holds what passes its height (G10.19). The person cuts it with one
-// setting of the dashboard's own, "band_rows" in its config.json: "all" (the default), "half" the terminal's rows, or
-// a number of rows. Under a cut the first row says how many rows are not shown and the one way to see them; it names
-// no key and no scroll, as nothing reaches the rows past the cut from the band (seen 2026-12-06: on the main screen
-// the engine scrolls only a tree taller than the terminal; row D97). Never less than 2 rows, never more than the
-// engine gives.
+// G10.20: the band's height (the maintainer's rulings of 2026-12-05 and 2026-12-06 on D96). By default half the
+// terminal's rows, so the band's first row and the conversation stay on screen (row D98: on the main screen the engine
+// lets the band take the whole height, and with every row the prompt pushed the first rows above the screen's top).
+// Past the cut every row is still drawn, in a window of the band's own: its first row says which rows show, of how
+// many, and holds two Buttons, "n: next rows" and "p: previous rows", whose hotkeys the engine arms while the band
+// holds the focus (ctrl+x tab, or a click). The engine scrolls no tree that fits it, so the band moves its own window
+// (row D97). The person sets "band_rows" in the dashboard's config.json: "half" (the default), a number of rows, or
+// "all" (no cap of ours: the engine's own window, G10.19). Never less than 2 rows, never more than the engine gives.
 const CAP_KEY = 'band_rows'
 const CAP_MOST = 1000
-const CAP_BAD = `"${CAP_KEY}" in config.json not understood: every row shown`
-const ALL: Cap = { rows: 'all', bad: false }
+const CAP_BAD = `"${CAP_KEY}" in config.json not understood: half the terminal used`
+const HALF: Cap = { rows: 'half', bad: false }
 function capOf(text: string | null): Cap { // null: no config.json, so the default
-  if (text === null) return ALL
+  if (text === null) return HALF
   let c: any = null
-  try { c = JSON.parse(text) } catch { return { rows: 'all', bad: true } }
-  if (c === null || typeof c !== 'object' || Array.isArray(c)) return { rows: 'all', bad: true }
-  if (!Object.prototype.hasOwnProperty.call(c, CAP_KEY)) return ALL
+  try { c = JSON.parse(text) } catch { return { rows: 'half', bad: true } }
+  if (c === null || typeof c !== 'object' || Array.isArray(c)) return { rows: 'half', bad: true }
+  if (!Object.prototype.hasOwnProperty.call(c, CAP_KEY)) return HALF
   const v = c[CAP_KEY]
   if (v === 'half' || v === 'all') return { rows: v, bad: false }
   if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= CAP_MOST) return { rows: v, bad: false }
-  return { rows: 'all', bad: true }
+  return { rows: 'half', bad: true }
 }
 function capLimit(cap: CapRows, termRows: number, maxRows: number): number | null { // null: no cap of ours
   if (cap === 'all') return null
   const want = cap === 'half' ? Math.floor(termRows / 2) : cap
   return Math.max(2, Math.min(want, maxRows))
 }
-function cutNote(first: number, last: number, total: number, width: number): string {
-  const other = total - (last - first + 1)
-  return tailFor([
-    `rows ${first}-${last} of ${total}: "${CAP_KEY}": "all" in the dashboard's config.json shows the other ${other}`,
-    `rows ${first}-${last} of ${total}: "${CAP_KEY}": "all" shows the other ${other}`,
-    `rows ${first}-${last} of ${total}`], width)
+// the first row under a cut: which rows show, of how many, the keys, and the two Buttons that move the window
+const NEXT_ROWS: Seg = { ...seg('n: next rows'), press: 1 }
+const PREVIOUS_ROWS: Seg = { ...seg('p: previous rows'), press: -1 }
+const KEYS_CELLS = NEXT_ROWS.cells + 1 + PREVIOUS_ROWS.cells
+function cutRow(first: number, last: number, total: number, width: number): Seg[] {
+  const said = tailFor([`rows ${first}-${last} of ${total} · ctrl+x tab, then `, `rows ${first}-${last} of ${total}: `],
+    width - KEYS_CELLS)
+  return [seg(said), NEXT_ROWS, seg(' '), PREVIOUS_ROWS]
 }
-// the rows under a cut of the person's: the first row says the cut, the rest are the first rows
-function windowed(content: Seg[][], limit: number, width: number): Windowed {
+// the rows under the cut: the first row says the cut, the rest a window over every row from where it stands
+function windowed(content: Seg[][], limit: number, offset: number, width: number): Windowed {
   if (content.length <= limit) return { rows: content, win: { offset: 0, total: content.length, body: 0 } }
   const body = limit - 1
-  return { rows: [[seg(cutNote(1, body, content.length, width))], ...content.slice(0, body)],
-    win: { offset: 0, total: content.length, body } }
+  const off = Math.max(0, Math.min(offset, content.length - body))
+  return { rows: [cutRow(off + 1, off + body, content.length, width), ...content.slice(off, off + body)],
+    win: { offset: off, total: content.length, body } }
+}
+// n (1) and p (-1): the window a page on or back, stopped at the ends; null where it does not move
+function bandPage(win: Win, dir: number): Win | null {
+  if (!win.body) return null
+  const to = Math.max(0, Math.min(win.offset + dir * win.body, win.total - win.body))
+  return to === win.offset ? null : { ...win, offset: to }
 }
 // pack:end
 
@@ -672,7 +682,7 @@ async function readCap($: EngineInterface, folder: string): Promise<Cap> {
   try {
     return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)
   } catch {
-    return { rows: 'all', bad: true }
+    return { rows: 'half', bad: true }
   }
 }
 async function tick($: EngineInterface): Promise<void> {
@@ -796,25 +806,34 @@ const COLOURS: Record<string, string> = { green: 'success', yellow: 'warning', r
 // G10.19: the rows packed, each a run of coloured pieces; the words alone where there are no rows (G10.15). G10.20:
 // the band's rows under the person's cap (maxRows given), in a window from `offset`; the pane's (maxRows null) all
 const NO_WIN: Win = { offset: 0, total: 0, body: 0 }
-function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null): Windowed {
+function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null, offset: number): Windowed {
   if (v.rows === null) return { rows: lines(v, width).map(l => [seg(l)]), win: NO_WIN }
   const ageRow = v.rows.find(r => r.age)
   const tail = ageRow ? tailFor(forms(v.old), width) : ''
-  const cap = v.cap ?? ALL
+  const cap = v.cap ?? HALF
   const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
   const link = v.link && v.link.length <= width ? [[seg(v.link)]] : [] // a link is shown whole or not at all
   if (limit === null) return { rows: [...packed(v.rows, width, tail, maxRows), ...link], win: NO_WIN }
-  return windowed([...pack(v.rows, width, tail, cap.bad ? CAP_BAD : ''), ...link], limit, width)
+  return windowed([...pack(v.rows, width, tail, cap.bad ? CAP_BAD : ''), ...link], limit, offset, width)
 }
 
+let bandWin: Win = NO_WIN // G10.20: where the band's own window stands, kept between draws; moved by n and p
 
-function drawn(Box: any, Text: any, rows: Seg[][]) {
+
+function drawn(Box: any, Text: any, Button: any, rows: Seg[][], move: ((dir: number) => void) | null) {
+  const piece = (x: Seg, k: number) => (
+    <Text key={String(k)} color={x.colour ? COLOURS[x.colour] : undefined} bold={x.bold || undefined}>{x.text}</Text>)
   return (
     <Box flexDirection="column">
-      {rows.map((row, i) => (
-        <Text key={String(i)} wrap="truncate-end">
-          {row.map((x, k) => <Text key={String(k)} color={x.colour ? COLOURS[x.colour] : undefined} bold={x.bold || undefined}>{x.text}</Text>)}
-        </Text>
+      {rows.map((row, i) => move && row.some(x => x.press) ? (
+        <Box key={String(i)} flexDirection="row">
+          {row.map((x, k) => x.press ? (
+            <Button key={x.press > 0 ? 'next-rows' : 'previous-rows'} plain hotkey={x.press > 0 ? 'n' : 'p'}
+              label={x.press > 0 ? 'next rows' : 'previous rows'} onPress={() => move(x.press as number)} />
+          ) : piece(x, k))}
+        </Box>
+      ) : (
+        <Text key={String(i)} wrap="truncate-end">{row.map(piece)}</Text>
       ))}
     </Box>
   )
@@ -835,18 +854,25 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const v = await read($, band)
     if (v === null) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     // C: the cells the engine gives the band (its column less the five of its [-] mark), less a margin of one
     const width = Math.max(10, typeof e.props?.bodyColumns === 'number' ? e.props.bodyColumns - FIT_MARGIN
       : (e.viewport?.columns ?? 80) - 5 - FIT_MARGIN)
     const maxRows = typeof e.props?.maxRows === 'number' ? e.props.maxRows : null
     const termRows = typeof e.viewport?.rows === 'number' ? e.viewport.rows : null
-    return drawn(Box, Text, rowsOf(v, width, maxRows, termRows).rows)
+    const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)
+    bandWin = out.win
+    return drawn(Box, Text, Button, out.rows, dir => {
+      const to = bandPage(bandWin, dir)
+      if (to === null) return
+      bandWin = to
+      $.ui.invalidate('ui.render')
+    })
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const v = await read($, pane)
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     const width = Math.max(10, (e.props.bodyColumns ?? PANE_WIDTH) - FIT_MARGIN)
     if (v === null) {
       return (
@@ -855,6 +881,6 @@ export const register: Register = on => {
         </Box>
       )
     }
-    return drawn(Box, Text, rowsOf(v, width, null, null).rows) // the pane scrolls as its body is taller: nothing is cut there
+    return drawn(Box, Text, Button, rowsOf(v, width, null, null, 0).rows, null) // the pane scrolls as its body is taller: nothing is cut there
   })
 }
