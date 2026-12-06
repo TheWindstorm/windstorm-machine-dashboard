@@ -705,12 +705,12 @@ class OpeningLines(unittest.TestCase):
 
 
 class ReportLine(unittest.TestCase):
-    """G14.15 (row D95, filed): the README's report section asks each system for its Python by a name that is a
+    """G14.17 (row D95, filed): the README's report section asks each system for its Python by a name that is a
     Python there. On Windows `python3` can reach the Microsoft Store's stand-in, whose words a person would paste as
     their Python's version: so Windows is asked by `py --version`, or `python --version` where there is no `py`, and
     the Store's words, when they come, are pasted as the answer. The dashboard's own --version is never the way."""
 
-    def test_G14_15_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer(self):
+    def test_G14_17_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer(self):
         readme = fread(os.path.join(ROOT, "README.md"))
         self.assertEqual(readme.count("\n## Report a problem\n"), 1)
         section = readme.split("\n## Report a problem\n", 1)[1].split("\n## ", 1)[0]
