@@ -63,3 +63,6 @@ jobs:
       - name: Every test file in a process of its own, on Windows' own Python (G14.12)
         if: ${{ always() }}
         run: python -I tests/run_all.py
+      - name: The README's typed lines in Windows PowerShell 5.1 and PowerShell 7, from a home holding a space (G14.15)
+        if: ${{ always() }}
+        run: python -I tests/typed_lines.py

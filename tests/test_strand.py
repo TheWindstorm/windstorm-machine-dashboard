@@ -835,7 +835,8 @@ class Strand(unittest.TestCase):
         self.assertNotIn("wsl", steps.lower())  # Windows' own Python, never WSL
         self.assertIn("actions/setup-python", job.group(1))
         runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
-        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py"])
+        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py",
+                                "python -I tests/typed_lines.py"])
         self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 
@@ -1065,6 +1066,26 @@ class Strand(unittest.TestCase):
         for k in ("TEMP", "TMP", "TMPDIR"):
             self.assertIn(f'"{k}"', guard)
         self.assertIn("tempfile.tempdir = _TEMP", guard)
+
+    def test_G14_15_the_typed_lines_are_the_readmes_and_reach_both_windows_shells_from_a_spaced_home(self):
+        sys.path.insert(0, TESTS)
+        import typed_lines as t
+        lines = t.typed_lines(fread(os.path.join(ROOT, "README.md")))
+        self.assertEqual(lines, ["claude plugin marketplace add TheWindstorm/windstorm-machine-dashboard",
+                                 "claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard"])
+        self.assertEqual(t.typed_lines("x\n```bash\nclaude plugin a\n```\nclaude plugin b\n```text\nclaude plugin c\n```\n"),
+                         ["claude plugin a"])  # bash blocks only, never a line outside one
+        self.assertEqual([sh for _, sh in t.SHELLS], ["powershell.exe", "pwsh.exe"])  # 5.1 and 7, never cmd
+        self.assertEqual(t.shell_line("pwsh.exe", lines[0])[-2:], ["-Command", lines[0]])  # the line whole, as typed
+        src = fread(os.path.join(TESTS, "typed_lines.py"))
+        self.assertIn('prefix="home two "', src)  # every home of the check holds a space
+        self.assertNotRegex(src, r"cmd(\.exe)?\s*/[ck]")  # no line, no path, through cmd /c or /k
+        self.assertEqual(t.asks_login(["Added marketplace", "Please run /login to sign in"]), "Please run /login to sign in")
+        self.assertEqual(t.asks_login(["Successfully installed plugin"]), "")
+        self.assertIn("THE INSTALL FAILED, not the README's lines", src)  # an install that fails is never the lines'
+        self.assertNotIn("secrets.", fread(os.path.join(ROOT, ".github", "workflows", "tests.yml")))  # no secret read
+        if os.name != "nt":
+            self.assertEqual(t.main(), 2)  # elsewhere it says so and runs nothing
 
     def test_G14_12_the_windows_check_names_every_fault_and_passes_only_the_words(self):
         import subprocess as sp
