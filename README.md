@@ -30,8 +30,8 @@ dashboard's page.
 ## What it is
 
 You point Claude Code at this repository (any other agent: not tried). It looks at what your machine has and what is
-running on it, and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser
-tab you can keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In
+running on it, and builds you a dashboard of exactly that: every value of it under your terminal, packed across the terminal's width,
+and a page in a browser tab you can keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In
 Claude Code, a pane shows more of it; the pane opens only when you type `/machine-dashboard`, and the same command
 closes it. Seen with Claude Code 2.1.332, in terminals 120 and 160 columns wide: the pane stood under the chat across
 the terminal's width, was given 6 lines in a 24-line terminal and 13 in a 45-line one, and showed its rows from the
@@ -45,6 +45,20 @@ top; Agents and Fuel and money were not among them in either. The page shows eve
 - **Fuel and money**: your plan, and what your use would cost at API rates; inside Claude Code, also the limits and
   resets your session reports (seen so far only in a session that reported none, and the pane said so; the page and
   the terminal command show none).
+
+Under the terminal, CPU, GPU, memory, swap, your session's limit windows and its context each have a bar of 10 cells
+and a colour in our bands: green under 70%, yellow from 70%, red from 90%. These bands are ours, not your machine's
+or Claude Code's, and the band says so. A temperature is coloured against that part's own limit, and a value that
+could not be read has neither a bar nor a colour. Where the rows are more than the space Claude Code gives the band,
+its first row says how many are below and how to read them.
+
+The band takes at most half your terminal's rows, so the conversation keeps the other half. When there are more rows,
+its first row says which ones show, of how many: press ctrl+x tab, then n for the next rows and p for the previous
+ones (Escape gives the keys back to your prompt); in fullscreen, a click on "n: next rows" or "p: previous rows" does
+the same. To change the height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the
+dashboard's own `config.json`, for example `{"band_rows": "all"}`, in `~/.local/share/windstorm-machine-dashboard/` on
+Linux or `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. With `"all"`, the band can take your
+whole terminal, and on a small one its first rows can be above the top of the screen. It is not a Claude Code setting.
 
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.

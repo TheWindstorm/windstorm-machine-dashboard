@@ -32,9 +32,9 @@ ALLOWED = {
     "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
     "session.info": "the platform: the state folder's place on a Mac, whether the Mac's fence applies (G10.17), and whether this is Windows (G13.4)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
-    "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
+    "fs.read": "the rows (views.json), page.json, the mark of failed starts and the person's band_rows (config.json, G10.20), in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
-    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2)",
+    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2); whether the person's config.json is there (G10.20)",
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
     "process.run": "the collector, by one fixed line (G10.2)",
     "clock.every": "the mod's own timer",
@@ -42,6 +42,7 @@ ALLOWED = {
     "ui.close": "the pane, when the person types the command again (D)",
     "command.register": "the one command, /machine-dashboard, that opens and closes the pane (D)",
     "ui.resolve": "the elements to draw with",
+    "ui.invalidate": "the band drawn again after its n or p Button moved its own window (G10.20)",
 }
 
 
@@ -95,7 +96,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON",
                                                                                          "XCODE_PYTHON"])  # D84
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
-        self.assertEqual(self.code.count("$.fs.exists("), 1)
+        self.assertEqual(self.code.count("$.fs.exists("), 2)
+        self.assertIn("capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", self.code)  # G10.20: a read alone
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
@@ -182,11 +184,12 @@ class Mod(unittest.TestCase):
         said = re.findall(r"[`'\"][^`'\"]*http://[^`'\"]*[`'\"]", self.code)
         self.assertEqual(said, ["`page: http://127.0.0.1:${page.port}/${page.key}/`"])  # drawn as text, never asked
 
-    def test_G10_6_the_mod_reads_only_its_three_files_of_the_state_folder(self):
+    def test_G10_6_the_mod_reads_only_its_four_files_of_the_state_folder(self):
         self.assertEqual(sorted(set(re.findall(r"readJson\(\$, (`[^`]*`)\)", self.code))),
                          ["`${folder}/page.json`", "`${folder}/starts.json`", "`${folder}/views.json`"])
+        self.assertIn("const path = `${folder}/config.json`", self.code)  # G10.20: the person's band_rows, the fourth
         self.assertNotIn("snapshot.json", self.code)  # G10.13: a session reads the small rows file, never the snapshot
-        self.assertEqual(self.code.count("$.fs.read("), 1)  # inside readJson alone
+        self.assertEqual(self.code.count("$.fs.read("), 2)  # inside readJson, and readCap's (G10.20)
         for bad in ("/proc", "/sys", "nvidia", "crontab", "sysctl", "ioreg", "/dev/"):
             self.assertNotIn(bad, self.code, bad)
         self.assertIn("`${home}/Library/Application Support/${NAME}`", self.code)
@@ -216,8 +219,10 @@ class Mod(unittest.TestCase):
         self.assertIn("const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)", body)
         self.assertLess(body.index("if (placed) {"), body.index("await update($, pane"))
         self.assertLess(body.index("await update($, band"), body.index("if (placed) {"))
-        self.assertIn("views.line as Row[]", body)
-        self.assertIn("views.compact as Row[]", body)
+        self.assertIn("withLimits(views.full as Row[], lim, false)", body)  # G10.19: the band draws the full size
+        self.assertIn("withLimits(views.full as Row[], lim, true)", body)  # and the pane the same rows
+        self.assertNotIn("views.line", body)
+        self.assertNotIn("views.compact", body)
         self.assertIn("`last read ${settledAge(age)} ago`", body)  # the age in settled minutes, and only when old
         self.assertIn("ours && age > OLD_AFTER_S ?", body)
         self.assertIn("const OLD_AFTER_S = 4 * (EVERY_MS / 1000)", self.code)  # four looks, not intervals
@@ -612,7 +617,8 @@ class Limits(unittest.TestCase):
         for name, items in self.out.items():
             for text, cols in items:
                 self.assertEqual(cols, len(text), name)
-        self.assertIn("$.session.usage()).rateLimits", source())  # its plain form: no breakdown, so no request
+        self.assertIn("const u = await $.session.usage()\n", source())  # its plain form: no breakdown, so no request
+        self.assertIn("return { rateLimits: u.rateLimits, contextShare: u.context }", source())
         self.assertNotRegex(source(), r"session\.usage\(\{")
 
     def test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves(self):
@@ -623,7 +629,7 @@ class Limits(unittest.TestCase):
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + """
 let asked = 0, mode = 'ok'
-const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw new Error('no'); return { rateLimits: [asked] } } } }
+const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw new Error('no'); return { rateLimits: [asked], context: { percent: asked } } } } }
 ;(async () => {
   const out = []
   for (const t of [0, 10, 59.9]) out.push([await sessionWindows($, t), asked])
@@ -641,15 +647,21 @@ const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw 
         self.assertEqual(run.returncode, 0, run.stderr)
         out, every = json.loads(run.stdout)
         self.assertEqual(every, 60)
-        self.assertEqual(out, [[[1], 1], [[1], 1], [[1], 1], [[2], 2],           # 0 s, 10, 59.9: one call; 60: the next
-                              [[], 3], [[], 3],                                 # a failed call: no window, kept 60 s
-                              [[4], 4], [[5], 5], [[[6], [6]], 6]])             # 182: asked; a clock moved back: asked; two looks at once: one ask
-        self.assertIn("limitItems(await sessionWindows($, now), now)", text)  # the countdown is made anew in every look
+        def R(n):
+            return {"rateLimits": [n], "contextShare": {"percent": n}}
+        F = {"rateLimits": [], "contextShare": None}
+        self.assertEqual(out, [[R(1), 1], [R(1), 1], [R(1), 1], [R(2), 2],      # 0 s, 10, 59.9: one call; 60: the next
+                              [F, 3], [F, 3],                                   # a failed call: no window, kept 60 s
+                              [R(4), 4], [R(5), 5], [[R(6), R(6)], 6]])         # 182: asked; a clock moved back: asked; two looks at once: one ask
+        self.assertIn("const usage: any = await sessionWindows($, now)", text)
+        self.assertIn("limitItems(usage?.rateLimits, now)", text)  # the countdown is made anew in every look
 
     def test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item(self):
         text = source()
-        self.assertIn("[...rows.slice(0, 1), { head: 'Limits    ', items: windows.length ? windows : NO_WINDOWS, age: false }, ...rows.slice(1)]", text)
-        self.assertIn("if (!windows.length || !rows.length) return rows", text)
+        self.assertIn("const items = none ? [...NO_WINDOWS, ...lim.items] : lim.items", text)
+        self.assertIn("return [...rows.slice(0, 1), { head: 'Limits    ', items, age: false, marks }, ...rows.slice(1)]", text)
+        self.assertIn("items: [...first.items.slice(0, 1), ...lim.items, ...first.items.slice(1)]", text)
+        self.assertIn("if (!first) return rows", text)
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Mac fence")
