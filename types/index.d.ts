@@ -6,8 +6,9 @@ export type Seg = { text: string; cells: number; colour: string | null; bold: bo
 export type Token = { segs: Seg[]; cells: number; sep: string } // split across rows only by its own words; sep: what goes before it on a row
 export type Limits = { items: Item[]; marks: (Share | null)[] } // G10.19: the session's windows and context, as items
 export type Context = { item: Item; mark: Share | null } // G10.19: the context window, as an item
-// G10.20: the band's height, the person's own setting ("band_rows" in the dashboard's config.json): half the terminal's
-// rows (the default), a number of rows, or all of them; bad is a setting that was there and could not be understood
+// G10.20: the band's height, the person's own setting ("band_rows" in the dashboard's config.json): all of the rows
+// (the default), half the terminal's rows, or a number of rows; bad is a setting that was there and could not be
+// understood. Win: how many rows a cut of the person's shows (body) of how many (total); it never moves (row D97)
 export type CapRows = 'half' | 'all' | number
 export type Cap = { rows: CapRows; bad: boolean }
 export type Win = { offset: number; total: number; body: number }

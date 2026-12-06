@@ -314,26 +314,27 @@ function contextItem(raw: any): Context {
   return { item: [text, text.length], mark: [p, pctColour(p)] }
 }
 
-// G10.20: the band's height. By default half the terminal's rows, the share the engine gives fullscreen's slot, so the
-// conversation keeps the other half; the person lifts it with one setting of the dashboard's own, "band_rows" in its
-// config.json: "half", a number of rows, or "all" (no cap of ours: the engine's own window, as G10.19 says). Past the
-// cap every row is still drawn, in a window the person moves with the wheel or the scroll keys once the band holds the
-// focus (ctrl+x tab); the first row says which rows show, of how many, and how to lift it. Never less than 2 rows,
-// never more than the engine gives.
+// G10.20: the band's height (the maintainer's rulings of 2026-12-05 and 2026-12-06 on D96). By default every row is
+// drawn, no cap of ours: the engine's own window holds what passes its height (G10.19). The person cuts it with one
+// setting of the dashboard's own, "band_rows" in its config.json: "all" (the default), "half" the terminal's rows, or
+// a number of rows. Under a cut the first row says how many rows are not shown and the one way to see them; it names
+// no key and no scroll, as nothing reaches the rows past the cut from the band (seen 2026-12-06: on the main screen
+// the engine scrolls only a tree taller than the terminal; row D97). Never less than 2 rows, never more than the
+// engine gives.
 const CAP_KEY = 'band_rows'
 const CAP_MOST = 1000
-const CAP_BAD = `"${CAP_KEY}" in config.json not understood: half the terminal used`
-const HALF: Cap = { rows: 'half', bad: false }
+const CAP_BAD = `"${CAP_KEY}" in config.json not understood: every row shown`
+const ALL: Cap = { rows: 'all', bad: false }
 function capOf(text: string | null): Cap { // null: no config.json, so the default
-  if (text === null) return HALF
+  if (text === null) return ALL
   let c: any = null
-  try { c = JSON.parse(text) } catch { return { rows: 'half', bad: true } }
-  if (c === null || typeof c !== 'object' || Array.isArray(c)) return { rows: 'half', bad: true }
-  if (!Object.prototype.hasOwnProperty.call(c, CAP_KEY)) return HALF
+  try { c = JSON.parse(text) } catch { return { rows: 'all', bad: true } }
+  if (c === null || typeof c !== 'object' || Array.isArray(c)) return { rows: 'all', bad: true }
+  if (!Object.prototype.hasOwnProperty.call(c, CAP_KEY)) return ALL
   const v = c[CAP_KEY]
   if (v === 'half' || v === 'all') return { rows: v, bad: false }
   if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= CAP_MOST) return { rows: v, bad: false }
-  return { rows: 'half', bad: true }
+  return { rows: 'all', bad: true }
 }
 function capLimit(cap: CapRows, termRows: number, maxRows: number): number | null { // null: no cap of ours
   if (cap === 'all') return null
@@ -341,24 +342,18 @@ function capLimit(cap: CapRows, termRows: number, maxRows: number): number | nul
   return Math.max(2, Math.min(want, maxRows))
 }
 function cutNote(first: number, last: number, total: number, width: number): string {
+  const other = total - (last - first + 1)
   return tailFor([
-    `rows ${first}-${last} of ${total}: focus the band (ctrl+x tab) and scroll for the rest; "${CAP_KEY}" in the dashboard's config.json lifts it (half, a number of rows, or all)`,
-    `rows ${first}-${last} of ${total}: ctrl+x tab, then scroll; "${CAP_KEY}" lifts it`,
+    `rows ${first}-${last} of ${total}: "${CAP_KEY}": "all" in the dashboard's config.json shows the other ${other}`,
+    `rows ${first}-${last} of ${total}: "${CAP_KEY}": "all" shows the other ${other}`,
     `rows ${first}-${last} of ${total}`], width)
 }
-// the rows under the cap: the first row says the cut, the rest a window over every row from where it stands
-function windowed(content: Seg[][], limit: number, offset: number, width: number): Windowed {
+// the rows under a cut of the person's: the first row says the cut, the rest are the first rows
+function windowed(content: Seg[][], limit: number, width: number): Windowed {
   if (content.length <= limit) return { rows: content, win: { offset: 0, total: content.length, body: 0 } }
   const body = limit - 1
-  const off = Math.max(0, Math.min(offset, content.length - body))
-  return { rows: [[seg(cutNote(off + 1, off + body, content.length, width))], ...content.slice(off, off + body)],
-    win: { offset: off, total: content.length, body } }
-}
-// a scroll over the band moves our window; at its edge (or with none) it is the engine's own move: null
-function scrolled(win: Win, by: number): Win | null {
-  if (!win.body) return null
-  const to = Math.max(0, Math.min(win.offset + by, win.total - win.body))
-  return to === win.offset ? null : { ...win, offset: to }
+  return { rows: [[seg(cutNote(1, body, content.length, width))], ...content.slice(0, body)],
+    win: { offset: 0, total: content.length, body } }
 }
 // pack:end
 
@@ -677,7 +672,7 @@ async function readCap($: EngineInterface, folder: string): Promise<Cap> {
   try {
     return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)
   } catch {
-    return { rows: 'half', bad: true }
+    return { rows: 'all', bad: true }
   }
 }
 async function tick($: EngineInterface): Promise<void> {
@@ -801,18 +796,17 @@ const COLOURS: Record<string, string> = { green: 'success', yellow: 'warning', r
 // G10.19: the rows packed, each a run of coloured pieces; the words alone where there are no rows (G10.15). G10.20:
 // the band's rows under the person's cap (maxRows given), in a window from `offset`; the pane's (maxRows null) all
 const NO_WIN: Win = { offset: 0, total: 0, body: 0 }
-function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null, offset: number): Windowed {
+function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null): Windowed {
   if (v.rows === null) return { rows: lines(v, width).map(l => [seg(l)]), win: NO_WIN }
   const ageRow = v.rows.find(r => r.age)
   const tail = ageRow ? tailFor(forms(v.old), width) : ''
-  const cap = v.cap ?? HALF
+  const cap = v.cap ?? ALL
   const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
   const link = v.link && v.link.length <= width ? [[seg(v.link)]] : [] // a link is shown whole or not at all
   if (limit === null) return { rows: [...packed(v.rows, width, tail, maxRows), ...link], win: NO_WIN }
-  return windowed([...pack(v.rows, width, tail, cap.bad ? CAP_BAD : ''), ...link], limit, offset, width)
+  return windowed([...pack(v.rows, width, tail, cap.bad ? CAP_BAD : ''), ...link], limit, width)
 }
 
-let bandWin: Win = NO_WIN // G10.20: where the band's own window stands, kept between draws; moved by ui.scroll
 
 function drawn(Box: any, Text: any, rows: Seg[][]) {
   return (
@@ -847,19 +841,7 @@ export const register: Register = on => {
       : (e.viewport?.columns ?? 80) - 5 - FIT_MARGIN)
     const maxRows = typeof e.props?.maxRows === 'number' ? e.props.maxRows : null
     const termRows = typeof e.viewport?.rows === 'number' ? e.viewport.rows : null
-    const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)
-    bandWin = out.win
-    return drawn(Box, Text, out.rows)
-  })
-
-  // G10.20: the person's wheel or scroll keys over the band move our window while it cuts; at its edge, or with no
-  // cut, the move is the engine's own
-  on('ui.scroll', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const to = scrolled(bandWin, e.by)
-    if (to === null) return next(e)
-    bandWin = to
-    $.ui.invalidate('ui.render')
-    return {}
+    return drawn(Box, Text, rowsOf(v, width, maxRows, termRows).rows)
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -873,6 +855,6 @@ export const register: Register = on => {
         </Box>
       )
     }
-    return drawn(Box, Text, rowsOf(v, width, null, null, 0).rows) // the pane scrolls as its body is taller: nothing is cut there
+    return drawn(Box, Text, rowsOf(v, width, null, null).rows) // the pane scrolls as its body is taller: nothing is cut there
   })
 }
