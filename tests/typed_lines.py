@@ -43,6 +43,19 @@ def shell_line(exe, line):
     return [exe, "-NoLogo", "-NoProfile", "-NonInteractive", "-Command", line]
 
 
+def shown(text, encoding=None):
+    """Text as the step's own output can hold it: on Windows that output is cp1252, and a child's words (the
+    installer's check mark, seen in CI) can hold signs it cannot; those become \\u escapes, so nothing stops and
+    nothing is lost."""
+    enc = encoding or getattr(sys.stdout, "encoding", None) or "utf-8"
+    return str(text).encode(enc, "backslashreplace").decode(enc)
+
+
+def say(text):
+    """Every line this step prints, its own and its children's words alike, goes out through shown()."""
+    print(shown(text), flush=True)
+
+
 def has_module_path(env):
     """Whether a module path is in env, by any spelling: on Windows Python keeps every key of os.environ in upper
     case (PSMODULEPATH), so a look for one spelling alone finds nothing there (seen in CI: 'no', yet handed on)."""
@@ -120,8 +133,9 @@ def probe_lines():
         out.append(f"{label}: started as {shutil.which(sh)}")  # a path, not a secret
         for name, cmd in PROBES:
             try:
-                r = subprocess.run(shell_line(sh, cmd), capture_output=True, text=True, encoding="utf-8",
-                                   errors="replace", env=installer_env(), timeout=120, stdin=subprocess.DEVNULL)
+                r = subprocess.run(shell_line(sh, cmd), capture_output=True, text=True,
+                                   encoding="utf-8", errors="replace", env=installer_env(), timeout=120,
+                                   stdin=subprocess.DEVNULL)
                 out.append(f"{label}, the installer's environment: {name}: {yes(r.returncode == 0)}")
             except (OSError, subprocess.TimeoutExpired) as e:
                 out.append(f"{label}, the installer's environment: {name}: not read ({type(e).__name__})")
@@ -138,66 +152,69 @@ def probe_lines():
 
 def main():
     if os.name != "nt":
-        print("typed_lines: not Windows; this runs on Windows only (G14.15)")
+        say("typed_lines: not Windows; this runs on Windows only (G14.15)")
         return 2
     with open(README, encoding="utf-8") as f:
         lines = typed_lines(f.read())
-    print(f"typed_lines: the README's typed lines: {len(lines)}")
+    say(f"typed_lines: the README's typed lines: {len(lines)}")
     if not lines:
-        print("FAULT: the README has no claude plugin line in a bash block")
+        say("FAULT: the README has no claude plugin line in a bash block")
         return 1
     faults = 0
     for line in probe_lines():
-        print(f"   probe: {line}")
-    print(f"Claude Code by its maker's installer: {INSTALLER}")
+        say(f"   probe: {line}")
+    say(f"Claude Code by its maker's installer: {INSTALLER}")
     try:
-        r = subprocess.run(shell_line("powershell.exe", INSTALLER), capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", env=installer_env(), timeout=600, stdin=subprocess.DEVNULL)
+        r = subprocess.run(shell_line("powershell.exe", INSTALLER), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", env=installer_env(), timeout=600,
+                           stdin=subprocess.DEVNULL)
         code, words = r.returncode, (r.stdout + r.stderr).strip().splitlines()
     except (OSError, subprocess.TimeoutExpired) as e:
         code, words = None, [f"{type(e).__name__}: {e}"]
-    print(f"   exit {code}; {words[-1] if words else '(no words)'}")
+    say(f"   the installer's exit: {code}")  # the code first, alone: no word of the child can hide it
+    say(f"   its last line: {words[-1] if words else '(no words)'}")
     bin_dir = os.path.join(os.path.expanduser("~"), ".local", "bin")
     exe = shutil.which("claude", path=bin_dir) or shutil.which("claude")
     if code != 0 or not exe:
-        print(f"THE INSTALL FAILED, not the README's lines: the installer's exit {code}; claude found: {bool(exe)}. "
-              "Nothing of the README was run.")
+        say(f"THE INSTALL FAILED, not the README's lines: the installer's exit {code}; claude found: {bool(exe)}. "
+            "Nothing of the README was run.")
         for w in words[-12:]:
-            print(f"   | {w}")
+            say(f"   | {w}")
         return 1
     bin_dir = os.path.dirname(exe)
-    print(f"   claude at {exe}")
+    say(f"   claude at {exe}")
     for label, sh in SHELLS:
         if not shutil.which(sh):
-            print(f"FAULT: {label} ({sh}) is not on this machine")
+            say(f"FAULT: {label} ({sh}) is not on this machine")
             faults += 1
             continue
         home = tempfile.mkdtemp(prefix="home two ")
-        print(f"{label}: home {home!r} (a space in it: {' ' in home})")
+        say(f"{label}: home {home!r} (a space in it: {' ' in home})")
         if " " not in home:
             faults += 1
         env = home_env(home, bin_dir)
         for line in lines:
-            r = subprocess.run(shell_line(sh, line), capture_output=True, text=True, encoding="utf-8",
-                               errors="replace", cwd=home, env=env, timeout=300, stdin=subprocess.DEVNULL)
+            r = subprocess.run(shell_line(sh, line), capture_output=True, text=True, encoding="utf-8", errors="replace",
+                               cwd=home, env=env, timeout=300, stdin=subprocess.DEVNULL)
             words = (r.stdout + r.stderr).strip().splitlines()
-            print(f"   {line} : exit {r.returncode}; {words[-1] if words else '(no words)'}")
+            say(f"   {line} : exit {r.returncode}")
+            say(f"   its last line: {words[-1] if words else '(no words)'}")
             login = asks_login(words)
             if login:
-                print(f"   FAULT: the line asked for a login on this runner, which signs in nothing: {login}")
+                say(f"   FAULT: the line asked for a login on this runner, which signs in nothing: {login}")
             if r.returncode != 0 or login:
                 faults += 1
                 for w in words[-12:]:
-                    print(f"   | {w}")
-        r = subprocess.run(shell_line(sh, "claude plugin list"), capture_output=True, text=True, encoding="utf-8",
-                           errors="replace", cwd=home, env=env, timeout=120, stdin=subprocess.DEVNULL)
+                    say(f"   | {w}")
+        r = subprocess.run(shell_line(sh, "claude plugin list"), capture_output=True, text=True,
+                           encoding="utf-8", errors="replace", cwd=home, env=env, timeout=120, stdin=subprocess.DEVNULL)
         listed = NAME in r.stdout
         here = installed_here(home)
-        print(f"   claude plugin list: exit {r.returncode}; {NAME} listed: {listed}; its tool under this home: {here}")
+        say(f"   claude plugin list: exit {r.returncode}; {NAME} listed: {listed}; its tool under this home: {here}")
         if not (listed and here):
             faults += 1
         shutil.rmtree(home, ignore_errors=True)
-    print(f"typed_lines: {faults} fault(s)")
+    say(f"typed_lines: {faults} fault(s)")
     return 0 if faults == 0 else 1
 
 

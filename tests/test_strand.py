@@ -1103,6 +1103,20 @@ class Strand(unittest.TestCase):
             self.assertTrue(path == ["b" + os.pathsep + "p"], "the bin folder first on the one path")
         for line in t.probe_lines():  # the probes say yes, no, a version, a program's path or why not, never a value
             self.assertRegex(line, r"(: (yes|no)|: not on this machine|: version ([0-9.]+|not read)|: not read \(\w+\)|: started as \S.*)$")
+        # A child's words, both ways (seen in CI: the installer's check mark stopped the step on cp1252 output): every
+        # line goes out through shown(), and every child's bytes are read by a named encoding that never stops on a stray byte.
+        self.assertEqual(src.count("print("), 1, "a line printed past shown()")
+        self.assertTrue("print(shown(text)" in src, "say() prints past shown()")
+        self.assertEqual(src.count("subprocess.run("), src.count('encoding="utf-8", errors="replace",'),
+                         "a child's words read with no named encoding, or one that stops on a stray byte")
+        said = t.shown("\u2705 installed", "cp1252")
+        self.assertTrue(said.encode("cp1252") == said.encode("ascii") and "\\u2705" in said, "a sign cp1252 cannot hold")
+        r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.stdout.buffer.write(b'ok \\xff\\xfe\\n')"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=60, stdin=subprocess.DEVNULL)  # as every child of typed_lines is read
+        self.assertTrue(r.returncode == 0 and r.stdout.startswith("ok ") and "\ufffd" in r.stdout, "a stray byte")
+        self.assertTrue(re.search(r"say\(f\"   the installer's exit: \{code\}\"\)", src),
+                        "the installer's exit code not said alone, before its words")
         self.assertNotIn("secrets.", fread(os.path.join(ROOT, ".github", "workflows", "tests.yml")))  # no secret read
         if os.name != "nt":
             self.assertEqual(t.main(), 2)  # elsewhere it says so and runs nothing
