@@ -18,3 +18,7 @@
   and a colour in our bands (green under 70%, yellow from 70%, red from 90%), and the session's context stands beside
   its week. The pane shows the same rows, never fewer.
   What was and was not seen on a real machine is on the release page.
+- **Where other accounts are hidden.** On Linux, where /proc is mounted to hide other accounts' processes
+  (hidepid), Burning now and Agents say that other accounts' processes and agents are hidden on this computer, in
+  place of a count, never 0 or none; your own are shown as always. A process the system refuses to show is counted
+  as could not be read, never taken as ended. Built on made mount tables; not yet seen on a real machine.

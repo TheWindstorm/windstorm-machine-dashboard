@@ -4,6 +4,7 @@ import os
 import sys
 import tempfile
 import unicodedata
+import shutil
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -312,6 +313,29 @@ class Show(unittest.TestCase):
         for word in ("safe", "clean", "protected", "no issues", "zombie", "rogue", "malware", "suspicious", "orphan",
                      "stuck", "leak", "healthy"):
             self.assertNotIn(word, text.lower())
+
+    def test_G5_13_other_accounts_hidden_or_not_read_carry_no_zero_and_no_none(self):
+        """W1: where /proc hides other accounts, or their processes could not be read, the words say so, in the
+        terminal and on the page, with no 0 and no "none"; the person's own rows stand."""
+        import re
+        for view, words in (("hidden", "other accounts' processes are hidden on this computer"),
+                            ("could not be read", "other accounts' processes could not be read")):
+            others = {"accounts": None, "by_program": None, "view": view, "why": "/proc hidepid=invisible", "unread": 0}
+            snap = planted(burning__processes=row({"total": 12, "zombies": 0, "mine": [], "mine_more": 0,
+                                                   "others": others}))
+            texts = {size: "\n".join(draw(snap, size, 200)) for size in ("compact", "full")}
+            if shutil.which("node"):
+                texts["page"] = "\n".join(page_texts(snap))
+            for where, text in texts.items():
+                with self.subTest(view=view, where=where):
+                    self.assertIn(words, text)
+                    for ln in text.split("\n"):
+                        if words in ln:
+                            self.assertIsNone(re.search(r"\b0\b|\bnone\b|of 0|None", ln), ln)
+        others = {"accounts": 1, "by_program": {"sshd": 1}, "view": "open", "why": "", "unread": 2}
+        text = "\n".join(draw(planted(burning__processes=row({"total": 12, "zombies": 0, "mine": [], "mine_more": 0,
+                                                                "others": others})), "compact", 200))
+        self.assertIn("2 processes could not be read", text)
 
 
 

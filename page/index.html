@@ -118,8 +118,12 @@ function heat(h, sec) {
 
 function burning(b, sec, at) {
   answer(b, "processes", "Processes", v => { const o = v.others || {};
-    row(sec, "Processes", `${v.total} running` + (v.zombies ? ` · ${v.zombies} defunct` : ""),
-      o.accounts ? `${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0)} of ${o.accounts} other accounts` : "");
+    // W1: hidden and not read are said in words, never a 0 or none; a snapshot with no view reads open
+    const said = o.view === "hidden" ? ["other accounts' processes are hidden on this computer"]
+      : o.view && o.view !== "open" ? ["other accounts' processes could not be read"]
+      : o.accounts ? [`${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0)} of ${o.accounts} other accounts`] : [];
+    if (Number.isInteger(o.unread) && o.unread > 0) said.push(`${o.unread} process${o.unread === 1 ? "" : "es"} could not be read`);
+    row(sec, "Processes", `${v.total} running` + (v.zombies ? ` · ${v.zombies} defunct` : ""), said.join(" · "));
     const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["oldest", 1]])
       hr.append($("th", n ? "n" : "", h)); t.append(hr);
     for (const g of v.mine || []) { const tr = $("tr");

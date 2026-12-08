@@ -64,6 +64,12 @@ class Planted(unittest.TestCase):
         os.makedirs(self.state, mode=0o700)
         self.put("/etc/passwd", f"me:x:{ME}:{ME}::{HOME}:/bin/bash\nother:x:{OTHER}:{OTHER}::/home/you:/bin/sh\n")
         self.put("/proc/uptime", f"{UPTIME} 1.0\n")
+        self.mount("rw,relatime")  # W1: other accounts open to this one, as on a stock machine
+
+    def mount(self, opts):
+        """W1: /proc/self/mountinfo with one proc line at /proc, of these super options."""
+        self.put("/proc/self/mountinfo", "25 1 259:2 / / rw shared:1 - ext4 /dev/root rw\n"
+                 f"22 25 0:21 / /proc rw,nosuid,nodev,noexec,relatime shared:12 - proc proc {opts}\n")
 
     def put(self, path, text, mode=None):
         full = os.path.join(self.root, path.lstrip("/"))
@@ -330,6 +336,85 @@ class Views(Planted):
         unread = "\n".join(d.draw(self.snap(answer=d.UNREADABLE, why="the process table could not be listed"),
                                   "full", 160, T0 + 5))
         self.assertIn("agents could not be read (the process table could not be listed)", unread)
+
+
+class HiddenWorlds(Planted):
+    """W1: where /proc hides other accounts' processes, their agents are hidden, never a count and never none."""
+
+    def as_me(self, fn):
+        real = d._ids
+        d._ids = lambda: (ME, {ME})
+        try:
+            return fn()
+        finally:
+            d._ids = real
+
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
+    def test_G6_6_the_own_read_says_other_accounts_agents_are_hidden_not_zero(self):
+        self.proc(20, "claude", ME)
+        self.session_file(20)
+        self.mount("rw,hidepid=invisible")
+        a = self.as_me(self.read)
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        self.assertIsNone(a.value["counts"]["other_accounts"])
+        self.assertEqual(a.value["others_view"]["view"], "hidden")
+        self.assertEqual(a.value["counts"]["running"], 1)  # the person's own sessions stand
+
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
+    def test_G6_6_a_census_count_of_other_accounts_is_not_taken_where_they_are_hidden(self):
+        self.copy()
+        self.mount("rw,hidepid=2")
+        a = self.as_me(self.read)
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        self.assertIn("Tardigrade", a.value["answered_by"])
+        self.assertIsNone(a.value["counts"]["other_accounts"])
+        self.assertEqual(a.value["others_view"]["view"], "hidden")
+
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
+    def test_G6_6_a_refused_status_is_counted_as_not_read_and_an_ended_one_is_not_counted(self):
+        self.proc(20, "claude", ME)
+        self.session_file(20)
+        self.proc(30, "claude", OTHER)
+        self.proc(31, "claude", OTHER)
+        self.proc(32, "claude", OTHER)
+        os.unlink(os.path.join(self.root, "proc/32/status"))  # it ended between the list and the read
+        refuse = os.path.join(self.root, "proc/31/status")
+        d.open = lambda path, mode="r", *a, **k: _raise(PermissionError(13, "refused")) if path == refuse \
+            else open(path, "rb", *a, **k) if mode == "rb" else open(path, mode, *a, encoding=k.pop("encoding"), **k)
+        try:
+            a = self.as_me(self.read)
+        finally:
+            del d.open
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        self.assertEqual(a.value["counts"]["other_accounts"], 1)
+        self.assertEqual((a.value["others_view"]["view"], a.value["others_view"]["unread"]), ("open", 1))
+
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
+    def test_G6_6_the_words_for_hidden_and_not_read_carry_no_zero_and_no_none(self):
+        self.proc(20, "claude", ME)
+        self.session_file(20)
+        for opts, words in (("rw,hidepid=invisible", "other accounts' agents are hidden on this computer"),
+                            ("rw,hidepid=9", "other accounts' agents could not be read")):
+            with self.subTest(opts=opts):
+                self.mount(opts)
+                snap = Views.snap(self, self.as_me(self.read).value)
+                for size in ("compact", "full"):
+                    text = "\n".join(d.draw(snap, size, 200, T0 + 5))
+                    self.assertIn(words, text, size)
+                    line = [x for x in text.split("\n") if words in x][0]
+                    self.assertNotRegex(line, r"\b0\b|\bnone\b|\bno other\b", line)
+
+
+def _raise(e):
+    raise e
 
 
 OPENED = []
