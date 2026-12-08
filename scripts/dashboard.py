@@ -1407,13 +1407,34 @@ def started_by(cgroup_text):
     return "other"
 
 
+ENDED, REFUSED = "ended", "refused"
+
+
+def _status_text(root, pid):
+    """W1: /proc/PID/status as text, or ENDED, or REFUSED. Which is told by the error, never by the read failing: no
+    such file, or no such process (ESRCH), is a process that ended between the list and the read; a refusal (EACCES,
+    EPERM, as under hidepid=noaccess) or any other error is a process that could not be read, never one that ended."""
+    try:
+        with open(os.path.join(root, f"proc/{pid}/status"), "rb") as f:
+            raw = f.read(READ_CAP + 1)
+    except (FileNotFoundError, ProcessLookupError):
+        return ENDED
+    except OSError:
+        return REFUSED
+    try:
+        return raw.decode("utf-8") if len(raw) <= READ_CAP else REFUSED
+    except UnicodeDecodeError:
+        return REFUSED
+
+
 def _status(root, pid):
-    """Name and real uid from /proc/PID/status: the two facts read of every process."""
-    a = read_text(root, f"/proc/{pid}/status")
-    if a.kind != VALUE:
-        return None, None
+    """Name and real uid from /proc/PID/status: the two facts read of every process. (None, ENDED) where it ended;
+    (None, REFUSED) where it could not be read, a status without both lines included (W1)."""
+    text = _status_text(root, pid)
+    if text in (ENDED, REFUSED):
+        return None, text
     name = uid = None
-    for line in a.value.split("\n"):
+    for line in text.split("\n"):
         if line.startswith("Name:"):
             name = line[5:].strip()
         elif line.startswith("Uid:"):
@@ -1421,7 +1442,54 @@ def _status(root, pid):
             uid = int(f[0]) if f and f[0].isdigit() else None
         if name is not None and uid is not None:
             break
-    return name, uid
+    return (name, uid) if name is not None and uid is not None else (None, REFUSED)
+
+
+def _ids():
+    """This process's effective uid and its groups, the primary one included (W1)."""
+    return os.geteuid(), set(os.getgroups()) | {os.getegid()}
+
+
+# W1: the values of /proc's hidepid option, both spellings, and whether each hides other accounts' processes
+_HIDEPID = {"0": False, "off": False, "1": True, "noaccess": True, "2": True, "invisible": True,
+            "4": True, "ptraceable": True}
+OPEN, HIDDEN = "open", "hidden"
+
+
+def proc_view(root):
+    """W1: whether /proc shows this account the processes of other accounts. From /proc/self/mountinfo, the line whose
+    mount point is /proc and whose type is proc; where there are several, the last decides (the mount on top). Its
+    options hold hidepid= and gid=. Returns (view, why): OPEN with no hidepid, hidepid off, an effective uid of 0, or
+    this account in the gid= group; HIDDEN under noaccess, invisible or ptraceable; UNREADABLE where mountinfo cannot
+    be read, has no such line, or holds a hidepid this tool does not know. A non-root process holding CAP_SYS_PTRACE
+    also sees every process: that world is not read, and it reads hidden here."""
+    a = read_text(root, "/proc/self/mountinfo")
+    if a.kind != VALUE:
+        return UNREADABLE, f"/proc's mount options: {a.why}"
+    opts = None
+    for line in a.value.split("\n"):
+        f = line.split(" ")
+        if " - " not in line or len(f) < 6 or f[4] != "/proc":
+            continue
+        after = line.split(" - ", 1)[1].split(" ")
+        if after[0] == "proc":
+            opts = f[5].split(",") + (after[2].split(",") if len(after) > 2 else [])
+    if opts is None:
+        return UNREADABLE, "/proc's mount options: no line for /proc in mountinfo"
+    hide = gid = None
+    for o in opts:
+        if o.startswith("hidepid="):
+            hide = o[len("hidepid="):]
+        elif o.startswith("gid="):
+            gid = o[len("gid="):]
+    if hide is None:
+        return OPEN, ""
+    if hide not in _HIDEPID:
+        return UNREADABLE, "/proc's mount options: a hidepid this tool does not know"
+    euid, groups = _ids()
+    if not _HIDEPID[hide] or euid == 0 or (gid is not None and gid.isdigit() and int(gid) in groups):
+        return OPEN, ""
+    return HIDDEN, f"/proc hidepid={hide}"
 
 
 def _program_name(root, pid, comm):
@@ -1448,15 +1516,18 @@ def read_processes(root, uid, before=None, seconds=None, hz=100, page=4096):
     up = read_uptime(root)
     if up.kind != VALUE:
         return Answer(UNREADABLE, why="no uptime: the ages could not be worked out"), {}
-    groups, others, accounts, zombies, total, ticks = {}, {}, set(), 0, 0, {}
+    groups, others, accounts, zombies, total, ticks, unread = {}, {}, set(), 0, 0, {}, 0
     rate_ok = before is not None and seconds is not None and seconds >= MIN_WINDOW
     for n in names:
         if not n.isdigit():
             continue
         name, owner = _status(root, n)
-        if name is None:
+        if owner == ENDED:
             continue  # it ended between the list and the read
         total += 1
+        if owner == REFUSED:
+            unread += 1  # W1: could not be read, never taken as ended
+            continue
         if owner != uid:
             others[name] = others.get(name, 0) + 1
             accounts.add(owner)
@@ -1500,8 +1571,12 @@ def read_processes(root, uid, before=None, seconds=None, hz=100, page=4096):
         g["cpu_since_start"] = round(g["cpu_since_start"], 1)
         if g["cpu_now"] is not None:
             g["cpu_now"] = round(g["cpu_now"], 1)
+    view, view_why = proc_view(root)
+    seen = view == OPEN
     value = {"total": total, "zombies": zombies, "mine": mine[:TOP_PROGRAMS], "mine_more": max(0, len(mine) - TOP_PROGRAMS),
-             "others": {"accounts": len(accounts), "by_program": dict(sorted(others.items(), key=lambda kv: (-kv[1], kv[0])))}}
+             "others": {"accounts": len(accounts) if seen else None,
+                        "by_program": dict(sorted(others.items(), key=lambda kv: (-kv[1], kv[0]))) if seen else None,
+                        "view": view, "why": view_why, "unread": unread}}
     why = "" if rate_ok else "CPU now needs two readings at least three seconds apart"
     return Answer(VALUE, value, why=why), ticks
 
@@ -2625,17 +2700,18 @@ def _tardigrade_version(root, home):
 
 
 def _proc_names(root):
-    """Each process's id, short name and owner from /proc (Linux): only the Name and Uid lines of its status file."""
+    """Each process's id, short name and owner from /proc (Linux): only the Name and Uid lines of its status file.
+    One that ended between the list and the read is passed over; one that could not be read is yielded with the
+    name and owner None (W1: an error is never an absence)."""
     try:
         pids = sorted(int(n) for n in os.listdir(os.path.join(root, "proc")) if n.isdigit())
     except OSError as e:
         raise Shape(f"the process table could not be listed ({type(e).__name__})")
     for pid in pids:
-        st = read_text(root, f"/proc/{pid}/status")
-        if st.kind != VALUE:
+        name, owner = _status(root, pid)
+        if owner == ENDED:
             continue
-        f = dict(ln.split(":", 1) for ln in st.value.split("\n") if ":" in ln)
-        yield pid, f.get("Name", "").strip(), (f.get("Uid", "").split() or [""])[0]
+        yield (pid, None, None) if owner == REFUSED else (pid, name, str(owner))
 
 
 def _ucomm(field):
@@ -2661,8 +2737,11 @@ def _own_sessions(root, uid, home, ps=None):
     it (sessions/<pid>.json); another account's as a count. A process's arguments and environment are never opened.
     On a Mac (`ps` handed) the processes come from the run's one start of ps."""
     import re
-    sessions, others, missing = [], 0, 0
+    sessions, others, missing, unread = [], 0, 0, 0
     for pid, comm, owner in (_ps_names(ps) if ps is not None else _proc_names(root)):
+        if comm is None:
+            unread += 1  # W1: its name could not be read, so whether it is Claude Code is not known
+            continue
         if not (comm == "claude" or re.fullmatch(r"\d+\.\d+\.\d+", comm)):  # as Tardigrade's census counts them
             continue
         if owner != str(uid):
@@ -2686,7 +2765,7 @@ def _own_sessions(root, uid, home, ps=None):
     counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None,
               "waiting": None,  # the word once counted was carried by no session file read so far: not read here
               "other_accounts": others, "no_session_file": missing}
-    return {"sessions": sessions, "down": [], "counts": counts}
+    return {"sessions": sessions, "down": [], "counts": counts, "others_view": {"unread": unread}}
 
 
 def read_agents(root, uid, state=None, now=None, path=None, ps=None):
@@ -2723,13 +2802,20 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
         write_whole(cache, json.dumps({"asked_at": now, "why": why, "good": good}))
     if good is not None:
         v = {k: good[k] for k in ("sessions", "down", "counts")}
-        v.update(answered_by=f"{BY_CENSUS} {good['version']}", census_at=good["at"], census_why=why)
-        return Answer(VALUE, v, at=now)
-    try:
-        v = _own_sessions(root, uid, home, ps)
-    except Shape as e:
-        return Answer(UNREADABLE, why=str(e))
-    v.update(answered_by=BY_OWN, census_at=None, census_why=why)
+        v.update(answered_by=f"{BY_CENSUS} {good['version']}", census_at=good["at"], census_why=why,
+                 others_view={"unread": None})
+    else:
+        try:
+            v = _own_sessions(root, uid, home, ps)
+        except Shape as e:
+            return Answer(UNREADABLE, why=str(e))
+        v.update(answered_by=BY_OWN, census_at=None, census_why=why)
+    # W1: where /proc hides other accounts' processes from this one, no count of their agents is taken, the census's
+    # included; a Mac's ps sees every account's
+    view, view_why = proc_view(root) if ps is None else (OPEN, "")
+    v["others_view"].update(view=view, why=view_why)
+    if view != OPEN:
+        v["counts"] = dict(v["counts"], other_accounts=None)
     return Answer(VALUE, v, at=now)
 
 
@@ -3686,8 +3772,8 @@ def _burning(b, dr, size, now):
         items = [f"{v.get('total')} processes"]
         if v.get("zombies"):
             items.append(f"{v['zombies']} defunct")
-        if oth.get("accounts"):
-            items.append(f"{sum(oth.get('by_program', {}).values())} processes of {oth['accounts']} other accounts")
+        items += _others_words(oth, "processes",
+                               lambda: f"{sum(oth.get('by_program', {}).values())} processes of {oth['accounts']} other accounts")
         dr.add("Burning", items)
         groups = v.get("mine", [])
         for g in groups if full else groups[:5]:
@@ -3763,6 +3849,23 @@ def _burning(b, dr, size, now):
         dr.add("Jobs", [_said(jobs, full, "jobs")])
 
 
+def _others_words(o, what, counted):
+    """W1: what is said of other accounts' processes or agents. Hidden and not read are said in words, with no
+    figure: never a 0 and never none. Where they are open, the count only above 0 (`counted`), as before; processes
+    whose status could not be read are said as such. A snapshot with no view (a Mac, an older one) reads open."""
+    view = o.get("view", OPEN)
+    if view == HIDDEN:
+        out = [f"other accounts' {what} are hidden on this computer"]
+    elif view != OPEN:
+        out = [f"other accounts' {what} could not be read"]
+    else:
+        out = [counted()] if o.get("accounts") else []
+    n = o.get("unread")
+    if isinstance(n, int) and n > 0:
+        out.append(f"{n} process{'' if n == 1 else 'es'} could not be read")
+    return out
+
+
 def _agents(a, dr, size, now):
     """G6.5: panel 4 for Claude Code: the counts, the sessions, and which read answered."""
     full = size == "full"
@@ -3781,8 +3884,8 @@ def _agents(a, dr, size, now):
         items.append(f"{c['hidden']} with no window")
     if c.get("down"):
         items.append(f"{c['down']} down")
-    if c.get("other_accounts"):
-        items.append(f"{c['other_accounts']} of other accounts")
+    items += _others_words(dict(v.get("others_view") or {}, accounts=c.get("other_accounts")), "agents",
+                           lambda: f"{c['other_accounts']} of other accounts")
     if c.get("no_session_file"):
         items.append(f"{c['no_session_file']} with no session file")
     dr.add("Agents", items)
