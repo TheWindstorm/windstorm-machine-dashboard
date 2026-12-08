@@ -1752,6 +1752,32 @@
       "filed": "",
       "proof_due": "0.1.0",
       "proof_owed": ""
+    },
+    {
+      "id": "D99",
+      "seen": "2026-12-07: a test machine's /proc was switched to hidepid=invisible, where each account sees only its own processes and the others are absent with no error. Read against this tool's code: Burning now and Agents would have said nothing of other accounts, as if there were none; and under hidepid=noaccess a status file refused was passed over as a process that had ended (the maintainer's read of the code).",
+      "promise": "On Linux the options of /proc's mount are read (hidepid and gid, the last /proc line deciding). Where other accounts' processes are hidden from this account, Burning now and Agents say \"other accounts' processes are hidden on this computer\" and \"other accounts' agents are hidden on this computer\" in place of a count, and take no count of Tardigrade's either; where the options cannot be read, \"could not be read\". Neither ever says 0 or none. A process is taken as ended only where its status is not there or the system says no such process; any other failure is counted as could not be read and said. Root and members of the gid group see every process. A process holding CAP_SYS_PTRACE without being root is a world not read.",
+      "codon": "G5.13",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_13_each_hidepid_value_is_read_from_the_proc_line_of_mountinfo",
+        "test_G5_13_a_member_of_the_gid_group_and_root_see_every_process",
+        "test_G5_13_where_proc_is_mounted_twice_the_last_line_decides",
+        "test_G5_13_mount_options_not_read_are_could_not_be_read",
+        "test_G5_13_ended_and_refused_are_told_by_the_error_never_by_the_read_failing",
+        "test_G5_13_other_accounts_hidden_or_not_read_carry_no_zero_and_no_none",
+        "test_G6_6_the_own_read_says_other_accounts_agents_are_hidden_not_zero",
+        "test_G6_6_a_census_count_of_other_accounts_is_not_taken_where_they_are_hidden",
+        "test_G6_6_a_refused_status_is_counted_as_not_read_and_an_ended_one_is_not_counted",
+        "test_G6_6_the_words_for_hidden_and_not_read_carry_no_zero_and_no_none"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

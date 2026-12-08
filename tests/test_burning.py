@@ -37,7 +37,15 @@ class Planted(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.put("/proc/uptime", f"{UPTIME} 1.0\n")
+        self.mount("rw,relatime")  # W1: /proc as a stock machine mounts it, other accounts open to this one
         del OPENED[:]
+
+    def mount(self, *opts):
+        """W1: /proc/self/mountinfo with one proc line at /proc for each of `opts` (super options), in order."""
+        lines = ["25 1 259:2 / / rw,relatime shared:1 - ext4 /dev/root rw"]
+        lines += [f"{22 + i} 25 0:{21 + i} / /proc rw,nosuid,nodev,noexec,relatime shared:{12 + i} - proc proc {o}"
+                  for i, o in enumerate(opts)]
+        self.put("/proc/self/mountinfo", "\n".join(lines) + "\n")
 
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
@@ -131,7 +139,8 @@ class NeverRead(Planted):
         self.proc(902, "postgres", OTHER + 1)
         self.proc(100, "python3", ME)
         a, ticks = self.read()
-        self.assertEqual(a.value["others"], {"accounts": 2, "by_program": {"sshd": 2, "postgres": 1}})
+        self.assertEqual({k: a.value["others"][k] for k in ("accounts", "by_program", "view", "unread")},
+                         {"accounts": 2, "by_program": {"sshd": 2, "postgres": 1}, "view": "open", "unread": 0})
         self.assertEqual(a.value["total"], 4)
         self.assertEqual([g["program"] for g in a.value["mine"]], ["python3"])
         self.assertEqual([k.split(":")[0] for k in ticks], ["100"])
@@ -146,6 +155,100 @@ class NeverRead(Planted):
         for p in OPENED:
             self.assertNotRegex(p, r"/(cmdline|environ|fd|fdinfo|maps|smaps|cwd|root|mem|io)(/|$)", p)
         self.assertNotIn(MARK, json.dumps(a.as_dict()) + json.dumps(ticks))
+
+
+class _Refusing:
+    """W1: open() for the reads, refusing the files whose path ends in a given /proc path with the error given."""
+
+    def __init__(self, errors):
+        self.errors = errors
+
+    def __call__(self, path, mode="r", *a, **k):
+        for end, err in self.errors.items():
+            if str(path).endswith(end):
+                raise err
+        if mode == "rb":
+            return open(path, "rb", *a, **k)
+        return open(path, mode, *a, encoding=k.pop("encoding"), **k)  # a text open with no encoding named fails here
+
+
+class HiddenWorlds(Planted):
+    """W1: /proc can hide other accounts' processes with no error; hidden is could not be read, never none."""
+
+    def others(self, ids=(ME, {ME})):
+        real = d._ids
+        d._ids = lambda: ids
+        try:
+            a, _ = self.read()
+        finally:
+            d._ids = real
+        self.assertEqual(a.kind, d.VALUE, a.why)
+        return a.value
+
+    def test_G5_13_each_hidepid_value_is_read_from_the_proc_line_of_mountinfo(self):
+        self.proc(100, "python3", ME)
+        self.proc(900, "sshd", OTHER)
+        for opts, view in (("rw", "open"), ("rw,hidepid=0", "open"), ("rw,hidepid=off", "open"),
+                           ("rw,hidepid=1", "hidden"), ("rw,hidepid=noaccess", "hidden"),
+                           ("rw,hidepid=2", "hidden"), ("rw,hidepid=invisible,gid=4242", "hidden"),
+                           ("rw,hidepid=4", "hidden"), ("rw,hidepid=ptraceable", "hidden"),
+                           ("rw,hidepid=7", "could not be read"), ("rw,hidepid=", "could not be read")):
+            with self.subTest(opts=opts):
+                self.mount(opts)
+                o = self.others()["others"]
+                self.assertEqual(o["view"], view, o)
+                if view == "open":
+                    self.assertEqual((o["accounts"], o["by_program"]), (1, {"sshd": 1}))
+                else:
+                    self.assertEqual((o["accounts"], o["by_program"]), (None, None))  # never a 0, never none
+                    self.assertTrue(o["why"], o)
+
+    def test_G5_13_a_member_of_the_gid_group_and_root_see_every_process(self):
+        self.proc(900, "sshd", OTHER)
+        self.mount("rw,hidepid=invisible,gid=4242")
+        self.assertEqual(self.others((ME, {ME, 4242}))["others"]["view"], "open")
+        self.assertEqual(self.others((0, {0}))["others"]["view"], "open")
+        self.assertEqual(self.others((ME, {ME}))["others"]["view"], "hidden")
+
+    def test_G5_13_where_proc_is_mounted_twice_the_last_line_decides(self):
+        self.proc(900, "sshd", OTHER)
+        self.mount("rw,hidepid=invisible", "rw")
+        self.assertEqual(self.others()["others"]["view"], "open")
+        self.mount("rw", "rw,hidepid=invisible")
+        self.assertEqual(self.others()["others"]["view"], "hidden")
+
+    def test_G5_13_mount_options_not_read_are_could_not_be_read(self):
+        self.proc(900, "sshd", OTHER)
+        os.unlink(os.path.join(self.root, "proc/self/mountinfo"))
+        o = self.others()["others"]
+        self.assertEqual((o["view"], o["accounts"], o["by_program"]), ("could not be read", None, None))
+        self.put("/proc/self/mountinfo", "25 1 259:2 / / rw,relatime shared:1 - ext4 /dev/root rw\n")  # no /proc line
+        self.assertEqual(self.others()["others"]["view"], "could not be read")
+        self.put("/proc/self/mountinfo", "22 25 0:21 / /proc rw shared:12 - tmpfs none rw\n")  # /proc, not of type proc
+        self.assertEqual(self.others()["others"]["view"], "could not be read")
+        self.mount("rw")
+        d.open = _Refusing({"/proc/self/mountinfo": PermissionError(13, "refused")})
+        try:
+            self.assertEqual(self.others()["others"]["view"], "could not be read")
+        finally:
+            del d.open
+
+    def test_G5_13_ended_and_refused_are_told_by_the_error_never_by_the_read_failing(self):
+        self.proc(100, "python3", ME)
+        self.proc(900, "sshd", OTHER)
+        for pid in (901, 902, 903, 904):
+            self.proc(pid, "sshd", OTHER)
+        os.unlink(os.path.join(self.root, "proc/901/status"))  # ended: no such file
+        d.open = _Refusing({"/proc/902/status": ProcessLookupError(3, "no such process"),  # ended: ESRCH
+                            "/proc/903/status": PermissionError(13, "refused"),  # refused: could not be read
+                            "/proc/904/status": OSError(5, "input/output error")})  # any other error: not read  # any other error: could not be read
+        try:
+            v = self.others()
+        finally:
+            del d.open
+        o = v["others"]
+        self.assertEqual((o["accounts"], o["by_program"], o["unread"]), (1, {"sshd": 1}, 2))
+        self.assertEqual(v["total"], 4)  # 100, 900 and the two not read; the two that ended are not counted
 
 
 class Collector(Planted):
