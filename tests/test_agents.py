@@ -349,6 +349,9 @@ class HiddenWorlds(Planted):
         finally:
             d._ids = real
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_the_own_read_says_other_accounts_agents_are_hidden_not_zero(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -359,6 +362,9 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["others_view"]["view"], "hidden")
         self.assertEqual(a.value["counts"]["running"], 1)  # the person's own sessions stand
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_a_census_count_of_other_accounts_is_not_taken_where_they_are_hidden(self):
         self.copy()
         self.mount("rw,hidepid=2")
@@ -368,6 +374,9 @@ class HiddenWorlds(Planted):
         self.assertIsNone(a.value["counts"]["other_accounts"])
         self.assertEqual(a.value["others_view"]["view"], "hidden")
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_a_refused_status_is_counted_as_not_read_and_an_ended_one_is_not_counted(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -386,6 +395,9 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["counts"]["other_accounts"], 1)
         self.assertEqual((a.value["others_view"]["view"], a.value["others_view"]["unread"]), ("open", 1))
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_the_words_for_hidden_and_not_read_carry_no_zero_and_no_none(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
