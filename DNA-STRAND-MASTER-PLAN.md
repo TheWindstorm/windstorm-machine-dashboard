@@ -463,6 +463,15 @@ docs/CONTRACTS.md             what each platform was seen to answer
 | C4 | The Linux reads of panels 1 to 5 answer as the panel list says on a stock machine. | Seen once, 2026-11-28, stock Ubuntu 24.04.5 virtual machine, by the read-only probe. |
 | C5 | The Mac reads of panels 1 to 5 (panel 1: G3.11 to G3.17). | NOT seen. Built with planted programs; the macOS CI leg checks shapes and counts; the Mac proving sitting sees them. |
 
+### Worlds a panel meets
+
+A world is a way a person's machine can be set up that changes what a read sees. Each is named here before its
+code; its row and test come with the code that reads it.
+
+| ID | World | What the panels do there | Seen |
+|---|---|---|---|
+| W1 | Linux's /proc mounted with `hidepid=invisible` (or `2`): each account sees only its own processes, and another account's are absent from /proc with no error. A `gid=` option names a group whose members still see every process; root sees every process. With `hidepid=noaccess` (or `1`) they are listed but cannot be read. | Burning now (G5.4, G5.6) and Agents (G6.4) read the mount options of /proc (`hidepid`, `gid`) from `/proc/self/mountinfo`. Where other accounts are hidden from this account, the panels say "other accounts' processes are hidden on this computer" and "other accounts' agents are hidden on this computer" in place of a count: hidden is could not be read, never none (G5.11). The person's own rows stand. Where the mount options cannot be read, other accounts' count is could not be read too. | NOT seen. Named 2026-12-07, when a test machine was switched to it; no code reads it yet. |
+
 ---
 
 ## Part 8. Milestones and acceptance
