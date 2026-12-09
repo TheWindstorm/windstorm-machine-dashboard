@@ -16,7 +16,8 @@
   The band shows every value under the terminal, packed across its width and never dropped for width; where its rows
   are more than Claude Code gives it, its first row says how many are below and how to read them. Shares have a bar
   and a colour in our bands (green under 70%, yellow from 70%, red from 90%), and the session's context stands beside
-  its week. The pane shows the same rows, never fewer.
+  its week. The pane shows the same rows, never fewer. A moment (when the machine, a program or a session started,
+  when your crontab was read) is shown as a clock time in the machine's own time, so it stays true between redraws.
   What was and was not seen on a real machine is on the release page.
 - **Where other accounts are hidden.** On Linux, where /proc is mounted to hide other accounts' processes
   (hidepid), Burning now and Agents say that other accounts' processes and agents are hidden on this computer, in

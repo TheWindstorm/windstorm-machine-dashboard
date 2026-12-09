@@ -392,9 +392,9 @@ class Fit(unittest.TestCase):
 
     def test_G10_6_the_snapshot_carries_the_rows_the_terminal_command_draws(self):
         snap = {"tool": d.NAME, "format": d.FORMAT, "at": 1_800_000_000.0, "panels": {
-            "machine": {"uptime": {"answer": d.VALUE, "value": 7200.0},
+            "machine": {"uptime": {"answer": d.VALUE, "value": 7200.0, "at": 1_800_000_000.0},
                         "load": {"answer": d.VALUE, "value": [0.5, 0.4, 0.3]}},
-            "burning": {"processes": {"answer": d.VALUE, "value": {"mine": [{"program": "日本語のプロセス", "count": 1,
+            "burning": {"processes": {"answer": d.VALUE, "at": 1_800_000_000.0, "value": {"mine": [{"program": "日本語のプロセス", "count": 1,
                                                                              "cpu_now": 3.0, "memory": 1, "oldest_s": 5}]}}}}}
         now = snap["at"] + 2
         v = d.views(snap, now)
