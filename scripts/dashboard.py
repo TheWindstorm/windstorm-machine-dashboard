@@ -2606,6 +2606,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             snap["views"] = None
             log(folder, f"the views could not be drawn ({type(e).__name__})")
         try:
+            snap["clock"] = clock_said(snap, now)  # G10.23: the moments' words, for the page
+        except Exception as e:  # noqa: BLE001  the same: the page's moments go unsaid, never the snapshot
+            snap["clock"] = None
+            log(folder, f"the moments' words could not be made ({type(e).__name__})")
+        try:
             snap["page"] = page_rows(snap, now)  # G9.7: panels 4 and 5 for the page, apart from the mod's views
         except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
             snap["page"] = None
@@ -3526,6 +3531,56 @@ def human_time(s):
     return f"{s} s"
 
 
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def clock_words(t, now):
+    """G10.23: a moment as this machine's clock shows it, hours and minutes, formatted by hand (no locale, no %-I, which
+    Windows refuses): "3:17 PM" today; "Tue 3:17 PM" within the last six days, so the weekday is never today's and stays
+    the latest one of that name for days; "Dec 2" before that, with ", 2025" in another year. Words that stay true
+    however long after they are drawn, where an age ("4m 39s ago") is true only at the moment it is measured."""
+    lt, ln = time.localtime(t), time.localtime(now)
+    hm = f"{lt.tm_hour % 12 or 12}:{lt.tm_min:02d} {'AM' if lt.tm_hour < 12 else 'PM'}"
+    if (lt.tm_year, lt.tm_yday) == (ln.tm_year, ln.tm_yday):
+        return hm
+    if 0 < now - t < 6 * 86400:
+        return f"{WEEKDAYS[lt.tm_wday]} {hm}"
+    day = f"{MONTHS[lt.tm_mon - 1]} {lt.tm_mday}"
+    return day if lt.tm_year == ln.tm_year else f"{day}, {lt.tm_year}"
+
+
+def _read_at(words):
+    """G10.23: "at 3:17 PM" for a time of today, "Tue 3:17 PM" or "Dec 2" as they are."""
+    return f"at {words}" if words[:1].isdigit() else words
+
+
+def _moments(snap):
+    """G10.23: the moments the band and the page show as clock times, each a whole second: the machine's start, each
+    program's oldest process (yours), and the crontab's read. Read from the rows the snapshot carries, each from its
+    own read's time, never from the drawing's."""
+    panels = snap.get("panels", {})
+    out = []
+    up = _row(panels.get("machine", {}), "uptime")
+    if up and up["answer"] == VALUE:
+        out.append(up["at"] - up["value"])
+    burning = panels.get("burning", {})
+    procs = _row(burning, "processes")
+    if procs and procs["answer"] == VALUE:
+        out += [procs["at"] - g.get("oldest_s", 0) for g in procs["value"].get("mine", [])]
+    jobs = _row(burning, "jobs")
+    if jobs and jobs["answer"] == VALUE and isinstance(jobs["value"].get("crontab_at"), (int, float)):
+        out.append(jobs["value"]["crontab_at"])
+    return out
+
+
+def clock_said(snap, now):
+    """G10.23: for the page, each moment's words as the band draws them, keyed by the whole second (the page's script
+    floors the same sum: a moment is a positive count of seconds, so int() is the floor), so the page says the same
+    words in this machine's time, not the browser's."""
+    return {str(int(t)): clock_words(t, now) for t in _moments(snap)}
+
+
 def _num(v, digits=0):
     return _fixed(v, digits) if isinstance(v, (int, float)) else "?"
 
@@ -3580,7 +3635,7 @@ class _Drawing:
             self.add(label if i == 0 else "", [item])
 
 
-def _machine(m, dr, size):
+def _machine(m, dr, size, now):
     full = size == "full"
     ident = _row(m, "identity")
     up = _row(m, "uptime")
@@ -3592,8 +3647,8 @@ def _machine(m, dr, size):
                   " ".join(x for x in (clean(v.get("kind") or ""), "(virtual)" if v.get("virtual") else "") if x)]
     elif ident and ident["answer"] == UNREADABLE:
         items.append(_said(ident, full, "identity"))
-    if up and up["answer"] == VALUE:
-        items.insert(0, f"up {human_time(up['value'])}")
+    if up and up["answer"] == VALUE:  # G10.23: since a clock time, true until the next drawing
+        items.insert(0, f"up since {clock_words(up['at'] - up['value'], now)}")
     items = [x for x in items if x]
     if items:  # G1.3: a row with nothing to say is not laid out, not even its head
         dr.add("Machine", items)
@@ -3797,7 +3852,8 @@ def _burning(b, dr, size, now):
         for g in groups if full else groups[:5]:
             facts = [f"{clean(g['program'])} ×{g['count']}",
                      f"{_num(g['cpu_now'])}% CPU" if g.get("cpu_now") is not None else "CPU now not yet read",
-                     human_bytes(g.get("memory")), f"oldest {human_time(g.get('oldest_s', 0))}"]
+                     human_bytes(g.get("memory")),  # G10.23: the oldest one's start, as a clock time
+                     ("since " if g["count"] == 1 else "oldest since ") + clock_words(procs["at"] - g.get("oldest_s", 0), now)]
             if g.get("long_with_no_terminal"):
                 facts.append(f"{g['long_with_no_terminal']} running a day or more with no terminal")
             if g.get("left_by_starter"):
@@ -3848,7 +3904,7 @@ def _burning(b, dr, size, now):
                 n = v["lines_not_read"]
                 dr.add("", [f"{n} cron line{'' if n == 1 else 's'} could not be read"])
             if isinstance(v.get("crontab_at"), (int, float)):
-                dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
+                dr.add("", [f"your crontab read {_read_at(clock_words(v['crontab_at'], now))}"])  # G10.23
             if said:
                 dr.add("", [clean(said)])
             if "crontab" in v and v["crontab"] is None:  # G5.10: a Mac's
@@ -3861,7 +3917,7 @@ def _burning(b, dr, size, now):
             if part:
                 items.append("part could not be read")
             if isinstance(v.get("crontab_at"), (int, float)):
-                items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
+                items.append(f"your crontab read {_read_at(clock_words(v['crontab_at'], now))}")  # G10.23
             dr.add("Jobs", items)
     elif jobs and jobs["answer"] == UNREADABLE:
         dr.add("Jobs", [_said(jobs, full, "jobs")])
@@ -3914,7 +3970,7 @@ def _agents(a, dr, size, now):
         if sn.get("window") is False:
             facts.append("no window")
         if isinstance(sn.get("started_at"), (int, float)):
-            facts.append(f"up {human_time(now - sn['started_at'])}")
+            facts.append(f"up since {clock_words(sn['started_at'], now)}")  # G10.23
         if full and sn.get("folder"):
             facts.append(clean(sn["folder"]))
         dr.add("", facts)
@@ -4107,8 +4163,8 @@ def _one_line(snap, width, now, interval):
     m, h, b = (snap.get("panels", {}).get(k, {}) for k in ("machine", "heat", "burning"))
     items = []
     up, busy, load, mem, fs = (_row(m, k) for k in ("uptime", "cpu_busy", "load", "memory", "filesystems"))
-    if up and up["answer"] == VALUE:
-        items.append(f"up {human_time(up['value'])}")
+    if up and up["answer"] == VALUE:  # G10.23
+        items.append(f"up since {clock_words(up['at'] - up['value'], now)}")
     if busy and busy["answer"] == VALUE:
         items.append(f"CPU {_num(busy['value']['total'])}%")
     elif busy and busy["answer"] == UNREADABLE:
@@ -4154,7 +4210,7 @@ def _rows(snap, size, now):
     dr = _Drawing(80, size == "full")
     panels = snap.get("panels", {})
     dr.rows.append({"head": "", "items": ["Machine Dashboard"], "age": True})
-    _machine(panels.get("machine", {}), dr, size)
+    _machine(panels.get("machine", {}), dr, size, now)
     _heat(panels.get("heat", {}), dr, size)
     _burning(panels.get("burning", {}), dr, size, now)
     _agents(panels.get("agents", {}), dr, size, now)

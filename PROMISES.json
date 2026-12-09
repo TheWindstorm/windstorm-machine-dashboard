@@ -687,7 +687,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_its_age",
+        "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_the_time_it_was_read",
         "test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one",
         "test_G1_7_any_other_list_starts_nothing",
         "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed",
@@ -1792,6 +1792,25 @@
       ],
       "proven": "",
       "issue": 10,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D101",
+      "seen": "2026-12-09 (a FALSE, seen on a stock Ubuntu 24.04 guest with Claude Code 2.1.340, the run's log d8cebbfa660f6414): the page and the band, read within 3 ms of each other in three rounds 6 s apart: round 1 the same, \"4m 39s\"; round 2 the page \"read 4m 45s before this snapshot\", the band still \"your crontab read 4m 39s ago\"; round 3 the page 4m 51s, the band 4m 45s. At a moment when the crontab had been read 4m 45s before, the band said \"4m 39s ago\". Two earlier runs at 2.1.340 missed the match in all three rounds; the six earlier runs at 2.1.337 matched in every round. Read in the code, not compared in a run: the band draws three more ages the same way (the machine's uptime, a program's oldest process, a session's time up). Issue #11.",
+      "promise": "Every time figure the band draws stays true until the band is next drawn: a moment is shown as a clock time, never as an age measured at drawing (G10.23): \"up since 11:15 AM\" for the machine, \"since 3:17 PM\" or \"oldest since 3:17 PM\" for a program, \"up since 3:17 PM\" for a session, \"your crontab read at 3:17 PM\", in every size under the terminal and on the page. Not part of it, by name: \"the census answered T ago\" and the band's \"last read T ago\" for an old reading, because each states its own staleness.",
+      "codon": "G10.23",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn",
+        "test_G10_23_a_time_drawn_before_midnight_stays_true_after_it",
+        "test_G10_23_a_weekday_drawn_at_the_six_day_edge_stays_true_after_it"
+      ],
+      "proven": "",
+      "issue": 11,
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
