@@ -3785,7 +3785,9 @@ def _burning(b, dr, size, now):
     if procs and procs["answer"] == VALUE:
         v = procs["value"]
         oth = v.get("others") or {}
-        items = [f"{v.get('total')} processes"]
+        # G5.14: where other accounts are not seen, the total is only what this account sees, and says so
+        seen = oth.get("view", OPEN) == OPEN
+        items = [f"{v.get('total')} processes" if seen else f"{v.get('total')} you can see"]
         if v.get("zombies"):
             items.append(f"{v['zombies']} defunct")
         items += _others_words(oth, "processes",

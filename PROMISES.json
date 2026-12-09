@@ -1778,6 +1778,23 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D100",
+      "seen": "2026-12-09: read in this tool's code before the release, for a machine about to mount /proc with hidepid=invisible: where other accounts' processes are hidden, or could not be read, Burning now printed its process total as \"312 processes\" in the terminal and \"312 running\" on the page. That figure counts only the processes this account sees; read alone, it says the machine runs that many, which is false (the maintainer's read of the code). Issue #10.",
+      "promise": "On Linux, where other accounts' processes are hidden from this account or could not be read (G5.13), Burning now's process total says \"N you can see\" in every size under the terminal and on the page, never a bare \"N processes\" or \"N running\" that reads as the machine's count. Where /proc shows every process, the total stays as it was.",
+      "codon": "G5.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_14_where_other_accounts_are_not_seen_the_total_says_you_can_see"
+      ],
+      "proven": "",
+      "issue": 10,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

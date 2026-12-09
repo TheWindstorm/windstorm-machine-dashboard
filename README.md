@@ -106,7 +106,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 - **On Linux, where /proc hides other accounts' processes** (it is mounted with hidepid, as on some shared or
   hardened machines), Burning now and Agents say "other accounts' processes are hidden on this computer" and "other
   accounts' agents are hidden on this computer" in place of a count, never 0 or none; your own processes and
-  sessions are shown as always. Root, and members of the group /proc's mount names, see every process and get the
+  sessions are shown as always, and the count of processes then says how many you can see ("312 you can see"),
+  not the machine's. Root, and members of the group /proc's mount names, see every process and get the
   count. Where /proc's mount options cannot be read, the count of other accounts says it could not be read. A process
   the system refuses to show is counted as could not be read, never as one that ended. Built and tested on made mount
   tables; not yet seen on a real machine.

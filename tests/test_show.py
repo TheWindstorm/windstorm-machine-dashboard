@@ -337,6 +337,36 @@ class Show(unittest.TestCase):
                                                                 "others": others})), "compact", 200))
         self.assertIn("2 processes could not be read", text)
 
+    def test_G5_14_where_other_accounts_are_not_seen_the_total_says_you_can_see(self):
+        """G5.14: where /proc hides other accounts, or they could not be read, the process total counts only what this
+        account sees: every place it is printed says "N you can see", never a bare "N processes" or "N running" that
+        reads as the machine's count. Where /proc shows every process, it stays as it was."""
+        import re
+        total = 4321
+        for view, why in (("open", ""), ("hidden", "/proc hidepid=invisible"),
+                          ("could not be read", "/proc's mount options: a hidepid this tool does not know")):
+            seen = view == "open"
+            others = {"accounts": 1 if seen else None, "by_program": {"sshd": 2} if seen else None, "view": view,
+                      "why": why, "unread": 0}
+            snap = planted(burning__processes=row({"total": total, "zombies": 0, "mine": [], "mine_more": 0,
+                                                   "others": others}))
+            texts = {size: "\n".join(draw(snap, size, 200)) for size in ("line", "compact", "full")}
+            if shutil.which("node"):
+                texts["page"] = "\n".join(page_texts(snap))
+            printed = 0
+            for where, text in texts.items():
+                for ln in text.split("\n"):
+                    for m in re.finditer(rf"\b{total}\b(.{{0,13}})", ln):
+                        printed += 1
+                        with self.subTest(view=view, where=where, line=ln):
+                            if seen:
+                                self.assertNotIn("you can see", m.group(1))
+                                self.assertRegex(m.group(1), r"^ (processes|running)\b")
+                            else:
+                                self.assertTrue(m.group(1).startswith(" you can see"), ln)
+            with self.subTest(view=view):
+                self.assertGreaterEqual(printed, 3 if "page" in texts else 2)  # compact, full and the page at least
+
 
 
 class NoEmptyPanel(unittest.TestCase):
