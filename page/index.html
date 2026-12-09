@@ -123,7 +123,9 @@ function burning(b, sec, at) {
       : o.view && o.view !== "open" ? ["other accounts' processes could not be read"]
       : o.accounts ? [`${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0)} of ${o.accounts} other accounts`] : [];
     if (Number.isInteger(o.unread) && o.unread > 0) said.push(`${o.unread} process${o.unread === 1 ? "" : "es"} could not be read`);
-    row(sec, "Processes", `${v.total} running` + (v.zombies ? ` · ${v.zombies} defunct` : ""), said.join(" · "));
+    // G5.14: where other accounts are not seen, the total is only what this account sees, and says so
+    const seen = !o.view || o.view === "open";
+    row(sec, "Processes", (seen ? `${v.total} running` : `${v.total} you can see`) + (v.zombies ? ` · ${v.zombies} defunct` : ""), said.join(" · "));
     const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["oldest", 1]])
       hr.append($("th", n ? "n" : "", h)); t.append(hr);
     for (const g of v.mine || []) { const tr = $("tr");
