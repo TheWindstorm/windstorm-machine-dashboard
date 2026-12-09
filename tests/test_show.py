@@ -427,6 +427,88 @@ class Show(unittest.TestCase):
                                         drawn[where]):
                     self.assertIn(words, later[where])
 
+    def _clock_world(self, moment, drawn_at):
+        """G10.23: a snapshot whose four moments are one moment, read 2 s before the draw: the band's own rows."""
+        at = drawn_at - 2
+        snap = planted(burning__jobs=row({"mine": [], "system": [], "others": 0, "crontab_at": moment}))
+        snap["panels"]["machine"]["uptime"] = dict(row(at - moment), at=at)
+        procs = snap["panels"]["burning"]["processes"]
+        procs["at"] = at
+        del procs["value"]["mine"][1:]
+        procs["value"]["mine"][0].update(count=1, oldest_s=at - moment)
+        snap["panels"]["agents"] = {"claude_code": row({"sessions": [{"name": "s1", "status": "idle", "started_at": moment}],
+                                                        "counts": {"running": 1}, "answered_by": "the dashboard's own read"})}
+        return snap
+
+    @staticmethod
+    def _band_moments(snap, now):
+        """The four figures' clock words in the band's own rows drawn at now: {figure: words}."""
+        import re
+        text = "\n".join(" · ".join(i[0] for i in r["items"]) for r in d.views(snap, now)["full"])
+        pat = r"((?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M|[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?)"
+        out = {}
+        for name, lead in (("machine", r"(?m)^up since "), ("program", r"prog0 ×1 · .*? · since "),
+                           ("session", r"s1 · idle · up since "), ("crontab", r"your crontab read (?:at )?")):
+            m = re.search(lead + pat, text)
+            out[name] = m.group(1) if m else None
+        return out
+
+    @staticmethod
+    def _names(words, moment, read_at):
+        """Whether clock words read at read_at name moment's minute: a time alone is the latest such time, a weekday
+        and a time the latest such day and time, a date that date (this year's, or the one it names)."""
+        import datetime as dt
+        import re
+        r, m = dt.datetime.fromtimestamp(read_at), dt.datetime.fromtimestamp(moment).replace(second=0, microsecond=0)
+        hm = re.fullmatch(r"(?:([A-Z][a-z]{2}) )?(\d{1,2}):(\d\d) ([AP]M)", words)
+        if hm:
+            day, h, mi, ap = hm.groups()
+            h = int(h) % 12 + (12 if ap == "PM" else 0)
+            c = r.replace(hour=h, minute=int(mi), second=0, microsecond=0)
+            if day:
+                c -= dt.timedelta(days=(c.weekday() - ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").index(day)) % 7)
+            while c > r:
+                c -= dt.timedelta(days=7 if day else 1)
+            return c == m
+        md = re.fullmatch(r"([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?", words)
+        if md:
+            mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").index(md.group(1)) + 1
+            c = dt.date(int(md.group(3) or r.year), mon, int(md.group(2)))
+            if not md.group(3) and c > r.date():
+                c = c.replace(year=c.year - 1)
+            return c == m.date()
+        return False
+
+    def test_G10_23_a_time_drawn_before_midnight_stays_true_after_it(self):
+        """G10.23, the window tried past its end: drawn at 11:59:30 PM for a moment at 3:17 PM that day, read at
+        12:00:30 AM: the drawn "3:17 PM" still names the latest 3:17 PM, and drawn again then it is "<weekday> 3:17 PM"."""
+        import time
+        moment = time.mktime((2027, 1, 14, 15, 17, 0, 0, 0, -1))
+        drawn_at = time.mktime((2027, 1, 14, 23, 59, 30, 0, 0, -1))
+        read_at = drawn_at + 60
+        snap = self._clock_world(moment, drawn_at)
+        drawn, again = self._band_moments(snap, drawn_at), self._band_moments(snap, read_at)
+        for figure in drawn:
+            with self.subTest(figure=figure):
+                self.assertEqual(drawn[figure], "3:17 PM")
+                self.assertTrue(self._names(drawn[figure], moment, read_at), drawn[figure])  # read after midnight
+                self.assertEqual(again[figure], "Thu 3:17 PM")  # drawn again: no longer today
+                self.assertTrue(self._names(again[figure], moment, read_at), again[figure])
+
+    def test_G10_23_a_weekday_drawn_at_the_six_day_edge_stays_true_after_it(self):
+        """G10.23, the six-day edge: a moment 5 days 23 h 59 m before the draw is drawn with its weekday, and read
+        2 minutes later those words still name it, unchanged."""
+        import time
+        drawn_at = time.mktime((2027, 1, 14, 15, 17, 0, 0, 0, -1))
+        moment = drawn_at - (5 * 86400 + 23 * 3600 + 59 * 60)
+        read_at = drawn_at + 120
+        snap = self._clock_world(moment, drawn_at)
+        drawn = self._band_moments(snap, drawn_at)
+        for figure in drawn:
+            with self.subTest(figure=figure):
+                self.assertEqual(drawn[figure], "Fri 3:18 PM")
+                self.assertTrue(self._names(drawn[figure], moment, read_at), drawn[figure])
+
 
 
 class NoEmptyPanel(unittest.TestCase):

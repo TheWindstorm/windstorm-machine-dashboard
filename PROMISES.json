@@ -1805,7 +1805,9 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn"
+        "test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn",
+        "test_G10_23_a_time_drawn_before_midnight_stays_true_after_it",
+        "test_G10_23_a_weekday_drawn_at_the_six_day_edge_stays_true_after_it"
       ],
       "proven": "",
       "issue": 11,
