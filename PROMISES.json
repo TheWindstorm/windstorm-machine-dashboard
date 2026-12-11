@@ -1859,9 +1859,9 @@
       "test": "test_G14_17_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer",
       "proven": "",
       "issue": null,
-      "moved_why": "",
+      "moved_why": "filed word dropped by the maintainer's ruling of 2026-12-11: the 0.2.0 wiped-seat walk shows it",
       "moved_by_person": "",
-      "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Built and tested; not seen by us on a real machine: no report has yet carried the Store's words as its Python.",
+      "filed": "",
       "proof_owed": "the report line run on a wiped seat where python is the Store's stand-in, its answer pasted whole",
       "proof_due": "0.2.0"
     },
