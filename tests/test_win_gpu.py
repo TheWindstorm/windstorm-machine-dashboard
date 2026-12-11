@@ -201,7 +201,7 @@ class Drawn(unittest.TestCase):
         alone = {"panels": {"machine": {"gpus": refused_rows["gpus"].as_dict()}}}  # the GPU row alone: room for its why
         text = "\n".join(d.draw(alone, size="full", width=200, now=T0))  # where it fits; else "+1 more on the page"
         self.assertIn("Intel(R) Graphics 128 MiB memory, in use could not be read", text)
-        self.assertIn("part could not be read (Windows gives its performance counters to this account at the keyboard", text)
+        self.assertIn("part could not be read\n          (Windows gives its performance counters to this account at the keyboard", text)  # D110
         self.assertNotIn("?", text)
         self.assertNotIn(" 0 B", text)  # never a zero for what was not read
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),

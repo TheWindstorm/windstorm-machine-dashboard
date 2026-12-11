@@ -5349,7 +5349,9 @@ def _machine(m, dr, size):
         (dr.each if full else dr.add)("GPUs", items)
         if full:
             for x in parts:
-                dr.add("", [f"part could not be read ({clean(x)})"])
+                said = Said("part could not be read")  # D110: the words on a line of their own, the reason under
+                said.why = f"({clean(x)})"
+                dr.add("", [said])
     elif gpus and gpus["answer"] == UNREADABLE:
         dr.add("GPUs", [_said(gpus, full, "GPUs")])
 

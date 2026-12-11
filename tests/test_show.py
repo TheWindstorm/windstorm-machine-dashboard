@@ -269,6 +269,14 @@ class Show(unittest.TestCase):
                 self.assertEqual(sum(ln.rstrip().endswith(words) for ln in lines), 1, (width, words, lines))
             self.assertEqual(sum(ln.startswith("Heat ") for ln in lines), 1, (width, lines))
             self.assertTrue(all(cells(ln) <= width for ln in lines), width)
+        gpu = {"source": "windows", "vendor": "Intel", "name": "Intel(R) Graphics", "busy": None, "vram_used": None,
+               "vram_total": 128 * GiB // 1024}  # seen on Windows 11 (2026-12-11): read, its busy share refused
+        part = dict(row([gpu]), why=win)
+        for width in (80, 120):
+            lines = draw(planted(machine__gpus=part), "full", width)
+            at = [i for i, ln in enumerate(lines) if ln.rstrip().endswith("part could not be read")]
+            self.assertEqual(len(at), 1, (width, lines))  # the words on a line of their own, the reason under them
+            self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({win})"), (width, lines))
         plist = "/Library/LaunchDaemons/com.vendor.updater.helper.plist"  # a Mac's job file refused (G5.10)
         jobs = planted(burning__jobs=row({"mine": [], "others": 0, "system": [
             {"schedule": None, "program": None, "label": None, "from": "launch daemons",

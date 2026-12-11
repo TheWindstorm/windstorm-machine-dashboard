@@ -181,7 +181,7 @@ class Gpus(unittest.TestCase):
                 self.assertEqual(a.why, kind)  # the error's kind and the tool's fixed texts, never the tool's words
                 v = self.views(a, T0)
                 self.assertIn("part could not be read", v["compact"])
-                self.assertIn(f"part could not be read ({kind})", v["full"])
+                self.assertIn(f"part could not be read\n          ({kind})", v["full"])  # D110: the reason under
                 if "page" in v:
                     self.assertIn(kind, v["page"])
                 for name, text in v.items():
@@ -207,7 +207,7 @@ class Gpus(unittest.TestCase):
         self.assertEqual((a.kind, a.why), (d.VALUE, "card1 gpu_busy_percent could not be read"))
         v = self.views(a, T0)
         self.assertIn("part could not be read", v["compact"])
-        self.assertIn("part could not be read (card1 gpu_busy_percent could not be read)", v["full"])
+        self.assertIn("part could not be read\n          (card1 gpu_busy_percent could not be read)", v["full"])  # D110
         for name, text in v.items():
             self.assertNotIn("no figure from the kernel", text, name)
 
