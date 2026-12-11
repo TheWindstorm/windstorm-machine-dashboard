@@ -1213,6 +1213,24 @@ def win_heat():
     return Answer(VALUE, out)
 
 
+def win_throttling():
+    """G15.1, G4.7 on Windows: whether the CPU's speed is limited NOW, from Windows' own % Performance Limit (100 = not
+    limited; below it, limited, for heat or for power). Windows keeps no count of throttling events as Linux's CPUs do,
+    so this is a reading of the moment, said so, never "since the last run". A logon Windows refuses the counters to
+    says why; a Windows that keeps no such counter says so; never 0."""
+    try:
+        got = _win().counters([WIN_PERF_LIMIT])
+    except PermissionError:
+        return Answer(UNREADABLE, why=WIN_COUNTERS_REFUSED)
+    if WIN_PERF_LIMIT not in got:
+        return Answer(NOT_PRESENT, why="this Windows keeps no performance limit for its CPU")
+    values = [v for _, v in got[WIN_PERF_LIMIT] if v is not None]
+    if not values:
+        return Answer(UNREADABLE, why="Windows gave no reading of the CPU's performance limit")
+    limit = int(round(min(values)))
+    return Answer(VALUE, {"limit_now": limit, "throttled": limit < 100})
+
+
 def win_cpu_counters():
     """G15.1: the busy figure's counters on Windows, in cpu_counters' own shape: {"cpu": (total, idle), "cpu0": ...};
     a core's total is kernel plus user time, kernel time holding idle time."""
@@ -1237,8 +1255,9 @@ def collect_win_machine(root, saved, now):
     close = win is not None and win < MIN_WINDOW and counters.kind == VALUE and before is not None \
         and before.kind == VALUE  # G3.4: two readings under the window are at the next read, as on Linux
     rows["cpu_busy"] = Answer(NEXT_READ, why=close_why(win)) if close else fenced(cpu_busy, before, counters)
-    for k, what in (("disk_rates", "drive rates"), ("net_rates", "network rates"), ("throttling", "throttling")):
+    for k, what in (("disk_rates", "drive rates"), ("net_rates", "network rates")):
         rows[k] = Answer(NOT_PRESENT, why=f"{what} are not read on Windows by this build yet")
+    rows["throttling"] = fenced(win_throttling)
     if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
         keep = saved
     else:
@@ -2186,6 +2205,7 @@ PDH_CSTATUS_NO_OBJECT, PDH_CSTATUS_NO_COUNTER = 0xC0000BB8, 0xC0000BB9
 PDH_CANNOT_READ_NAME_STRINGS = 0xC0000BC8
 WIN_ZONES_HP = r"\Thermal Zone Information(*)\High Precision Temperature"  # tenths of a kelvin
 WIN_ZONES_K = r"\Thermal Zone Information(*)\Temperature"                 # whole kelvins
+WIN_PERF_LIMIT = r"\Processor Information(_Total)\% Performance Limit"     # 100 = the CPU's speed is not limited now
 WIN_COUNTERS_REFUSED = ("Windows gives its performance counters to this account at the keyboard, not to a network "
                         "logon such as ssh or a service")
 
@@ -4969,8 +4989,13 @@ def _heat(h, dr, size):
             tail.append(f"CPU speed limited to {v['speed_limit']}%")
     elif th and th["answer"] == UNREADABLE:
         tail.append(_said(th, full, "thermal state"))
-    if thr and thr["answer"] == VALUE:
+    if thr and thr["answer"] == VALUE and "limit_now" in thr["value"]:  # G15.1: Windows' reading of the moment
+        lim = thr["value"]["limit_now"]
+        tail.append(f"CPU speed limited to {lim}% now" if isinstance(lim, int) and lim < 100 else "CPU speed not limited now")
+    elif thr and thr["answer"] == VALUE:
         tail.append("throttled since the last run" if thr["value"].get("throttled") else "not throttled since the last run")
+    elif thr and thr["answer"] == UNREADABLE:
+        tail.append(_said(thr, full, "throttling"))
     elif thr and thr["answer"] == NEXT_READ:
         tail.append(_next(thr, full, "throttling"))
     fans = _row(h, "fans")

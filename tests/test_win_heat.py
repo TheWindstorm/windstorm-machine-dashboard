@@ -21,6 +21,7 @@ import dashboard as d  # noqa: E402
 T0 = 1_800_000_000.0
 HP = "\\Thermal Zone Information(*)\\High Precision Temperature"  # Windows' own English paths
 K = "\\Thermal Zone Information(*)\\Temperature"
+LIMIT = "\\Processor Information(_Total)\\% Performance Limit"  # 100: the CPU's speed is not limited now
 
 
 class Counters:
@@ -112,6 +113,60 @@ class Heat(unittest.TestCase):
         drawn = "\n".join(d.draw(snap, "full", 200, now=T0))
         self.assertIn("network logon", drawn)
         self.assertNotIn(" 0 C", drawn)
+
+
+class Throttling(unittest.TestCase):
+    """G15.1, G4.7 on Windows: Windows keeps no count of throttling events; its % Performance Limit says whether the
+    CPU's speed is limited NOW (seen 100 on a laptop at the keyboard, 2026-12-11), and the words say it is now."""
+
+    def row(self, answer):
+        with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", Counters(answer)):
+            return d.win_throttling()
+
+    def drawn(self, a, size="full"):
+        snap = {"tool": d.NAME, "format": d.FORMAT, "at": T0, "panels": {"heat": {"throttling": a.as_dict()}}}
+        return "\n".join(d.draw(snap, size, 200, now=T0))
+
+    def test_G15_1_below_one_hundred_the_cpus_speed_is_limited_now_and_said_so(self):
+        a = self.row({LIMIT: [("_Total", 61.6)]})
+        self.assertEqual((a.kind, a.value), (d.VALUE, {"limit_now": 62, "throttled": True}))
+        for size in ("compact", "full"):
+            self.assertIn("CPU speed limited to 62% now", self.drawn(a, size), size)
+
+    def test_G15_1_at_one_hundred_it_is_not_limited_now_never_since_the_last_run(self):
+        a = self.row({LIMIT: [("_Total", 100.0)]})
+        self.assertEqual(a.value, {"limit_now": 100, "throttled": False})
+        out = self.drawn(a)
+        self.assertIn("CPU speed not limited now", out)
+        self.assertNotIn("since the last run", out)
+
+    def test_G15_1_a_logon_windows_refuses_the_counters_to_says_so_for_throttling(self):
+        a = self.row(refused())
+        self.assertEqual(a.kind, d.UNREADABLE)
+        self.assertIn("network logon", self.drawn(a))
+
+    def test_G15_1_a_windows_with_no_such_counter_says_so_and_a_bad_reading_could_not_be_read(self):
+        self.assertEqual(self.row({}).kind, d.NOT_PRESENT)
+        self.assertEqual(self.row({LIMIT: [("_Total", None)]}).kind, d.UNREADABLE)
+
+    def test_G15_1_the_collector_reads_throttling_on_windows_and_the_rates_are_not_yet(self):
+        from test_win_machine import Machine
+
+        class Both(Machine):
+            def counters(self, paths, wait_s=0.0):
+                return {p: [("_Total", 100.0)] for p in paths if p == LIMIT}
+        with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", Both()):
+            rows, _, _ = d.collect_win_machine("/", None, T0)
+        self.assertEqual(rows["throttling"].kind, d.VALUE)
+        for k in ("disk_rates", "net_rates"):
+            self.assertIn("not read on Windows by this build yet", rows[k].why, k)
+
+    def test_G15_1_the_page_says_the_windows_reading_is_of_now(self):
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
+                  encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("CPU speed limited to ${v.limit_now}% now", page)
+        self.assertIn("CPU speed not limited now", page)
 
 
 if __name__ == "__main__":
