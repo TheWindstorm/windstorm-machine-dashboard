@@ -137,8 +137,10 @@ class Adapters(unittest.TestCase):
     def test_G15_1_a_remote_desktops_second_listing_of_a_gpu_is_not_a_second_gpu(self):
         """Seen 2026-12-11 at a Remote Desktop logon: DXGI lists the laptop's one Intel GPU twice, the second under a
         LUID Windows' counters never name (the remote display's own). Where the counters are read, a listing they do
-        not name is left out when its twin (same name, maker and memory) is named; two GPUs alike that the counters
-        both name stay two; where the counters are not read, every listing stays (none is hidden on a guess)."""
+        not name is left out when its twin (same name, maker and memory) is named. The key is the LUID, Windows' own
+        id of each adapter, never the name: two GPUs alike are two LUIDs, each named by the memory counter even when
+        idle (no engine at work), so they stay two; where the counters are not read, every listing stays (none is
+        hidden on a guess)."""
         rdp = LAPTOP[:1] + [adapter("Intel(R) Graphics", 0x8086, 128 * MiB, "0x00000001_0x3635253C")] + LAPTOP[1:]
         rows, _, _ = run(World(adapters=rdp), None, T0)
         self.assertEqual([x["name"] for x in rows["gpus"].value], ["Intel(R) Graphics"])
@@ -146,7 +148,7 @@ class Adapters(unittest.TestCase):
                  adapter("NVIDIA RTX A4000", 0x10DE, 16 * 1024 * MiB, "0x00000000_0x0000BEEF")]
         ded = [(f"luid_{NV}_phys_0", 0.0), ("luid_0x00000000_0x0000BEEF_phys_0", 0.0)]
         two, _, _ = run(World(adapters=twins, ded=ded), None, T0)
-        self.assertEqual(len(two["gpus"].value), 2)
+        self.assertEqual([x["name"] for x in two["gpus"].value], ["NVIDIA RTX A4000", "NVIDIA RTX A4000"])
         refused_rdp, _, _ = run(World(adapters=rdp, runs=refused()), None, T0)
         self.assertEqual(len(refused_rdp["gpus"].value), 2)
 
@@ -177,7 +179,7 @@ class Busy(unittest.TestCase):
         g = rows["gpus"]
         self.assertEqual(g.kind, d.VALUE)
         self.assertEqual(g.value, [{"source": "windows", "vendor": "Intel", "name": "Intel(R) Graphics", "busy": None,
-                                    "vram_used": None, "vram_total": 128 * MiB}])
+                                    "vram_used": None, "vram_unread": True, "vram_total": 128 * MiB}])
         self.assertEqual(g.why, d.WIN_COUNTERS_REFUSED)
         self.assertNotIn("gpu", keep)
 
@@ -193,15 +195,31 @@ class Drawn(unittest.TestCase):
         rows2, _, _ = run(World(runs=run_times(extra=8_000_000)), keep, T0 + 4)
         self.assertIn("Intel(R) Graphics 20% 0 B of 128 MiB", "\n".join(d.draw(self.snap(rows2), size="full", width=120,
                                                                               now=T0 + 4)))
-        refused_rows, _, _ = run(World(runs=refused()), None, T0)  # memory in use not read: its size alone, never "?"
-        text = "\n".join(d.draw(self.snap(refused_rows), size="full", width=120, now=T0))
-        self.assertIn("Intel(R) Graphics 128 MiB", text)
+        refused_rows, _, _ = run(World(runs=refused()), None, T0)  # memory in use not read: said in words, why beside
+        alone = {"panels": {"machine": {"gpus": refused_rows["gpus"].as_dict()}}}  # the GPU row alone: room for its why
+        text = "\n".join(d.draw(alone, size="full", width=200, now=T0))  # where it fits; else "+1 more on the page"
+        self.assertIn("Intel(R) Graphics 128 MiB memory, in use could not be read", text)
+        self.assertIn("part could not be read (Windows gives its performance counters to this account at the keyboard", text)
         self.assertNotIn("?", text)
+        self.assertNotIn(" 0 B", text)  # never a zero for what was not read
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
                   encoding="utf-8") as f:
             page = f.read()
         self.assertIn('parts.push("busy at the next read")', page)
-        self.assertIn("parts.push(g.vram_used === null || g.vram_used === undefined ? bytes(g.vram_total)", page)
+        self.assertIn('bytes(g.vram_total) + " memory, in use " + (g.vram_unread ? "could not be read" : "not given")', page)
+
+    def test_G3_9_everywhere_a_gpus_memory_in_use_not_read_is_said_in_words_never_a_mark_or_a_zero(self):
+        """Linux's kernel too: memory in use that could not be read says so (its file named beside, G5.11); a card
+        whose kernel gives no such figure says it is not given."""
+        for flag, words in ((True, "in use could not be read"), (False, "in use not given")):
+            g = {"source": "kernel", "vendor": "AMD", "card": "card0", "busy": 37.0, "vram_used": None,
+                 "vram_total": 8 * 1024 * MiB}
+            if flag:
+                g["vram_unread"] = True
+            snap = {"panels": {"machine": {"gpus": {"answer": d.VALUE, "value": [g], "why": "", "at": T0}}}}
+            text = "\n".join(d.draw(snap, size="full", width=120, now=T0))
+            self.assertIn(f"AMD 37% 8.0 GiB memory, {words}", text)
+            self.assertNotIn("?", text)
 
 
 if __name__ == "__main__":

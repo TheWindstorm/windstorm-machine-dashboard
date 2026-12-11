@@ -1401,6 +1401,8 @@ def win_gpus(adapters, read, busy, smi):
              "vram_total": a.get("dedicated") or None}
         if g["busy"] is None and read.kind == VALUE and busy is None:
             g["busy_next"] = True
+        if read.kind != VALUE:
+            g["vram_unread"] = True  # memory in use could not be read: said in words, its why beside the GPUs
         out.append(g)
     out = nvidia + out
     if out:
@@ -1549,7 +1551,7 @@ def read_gpus(root, state=None, now=None, path=None):
                 why.append(f"{c} {name} could not be read")
                 kinds.append(why[-1])
         gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": busy[1], "vram_used": used[1],
-                     "vram_total": total[1]})
+                     "vram_total": total[1], **({"vram_unread": True} if used[0] == UNREADABLE else {})})
     if gpus:
         return Answer(VALUE, gpus, why="; ".join(dict.fromkeys(kinds)))  # drawn beside the GPUs (G5.11)
     if why:
@@ -5253,8 +5255,9 @@ def _machine(m, dr, size):
                 t += f" {_num(g['busy'])}%"
             elif g.get("busy_next"):
                 t += " busy at the next read"
-            if g.get("vram_total") and g.get("vram_used") is None:  # in use not read (said beside): its size alone
-                t += f" {human_bytes(g['vram_total'])}"
+            if g.get("vram_total") and g.get("vram_used") is None:  # in words, never a mark or a zero (its why beside)
+                t += f" {human_bytes(g['vram_total'])} memory, in use " + ("could not be read" if g.get("vram_unread")
+                                                                          else "not given")
             elif g.get("vram_total"):
                 t += f" {human_bytes(g.get('vram_used'))} of {human_bytes(g['vram_total'])}"
             if g.get("temp_c") is not None:
