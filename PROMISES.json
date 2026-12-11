@@ -1492,11 +1492,13 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "",
-      "proven": "",
+      "proven": "Seen on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account (Windows 11 build 26300, Python 3.14.2), each run in a folder of its own with LOCALAPPDATA pointed into it, 2026-12-11: the terminal view (collect, collect --now after 4 s, show --full, uninstall) ended 0 on both accounts at 33d9271, 3d8ae88 and 2dc1207 (logs' sha256 6e6ee4d2a7b86bdf, a0b3bb7966e07f75, 899fbc0e6e4211b1); the page at 2dc1207 answered 200 to its own link, nothing to a wrong key, a wrong path or the bare port, and Edge headless drew it, its key not in the snapshot (31b4bef60e2e6510); the machine's rows, what is running and a whole collect by the tool's own readers, 0 faults on both accounts at 2230b92 (3ca801cac7885fbc); every command started as a person would, 11 of 11 steps held at 2dc1207 (c995fff33ff4f519). Not yet seen: the band and the pane, and the counters Windows refuses over a network logon (proof_owed).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "the band and the pane (D81 sitting); the counters refused over a network logon, read at the keyboard (a desktop slot)",
+      "proof_due": "0.2.0"
     },
     {
       "id": "D76",
@@ -1537,7 +1539,9 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "the administrators'-folder case met by a run that is not elevated, seen on the laptop",
+      "proof_due": "0.2.0"
     },
     {
       "id": "D77",
@@ -1552,7 +1556,9 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "a name outside the code page printed whole in a real console (a desktop slot)",
+      "proof_due": "0.2.0"
     },
     {
       "id": "D78",
@@ -1563,7 +1569,7 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "test_G15_4_no_signal_is_set_or_sent_on_a_path_that_runs_on_windows",
-      "proven": "",
+      "proven": "Seen on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account, 2026-12-11: every command ran with no signal set or sent, 11 of 11 steps held at 2dc1207 (log sha256 c995fff33ff4f519); the page's program, ended from outside by its own PID (TerminateProcess, which runs no handler of its own), closed its port at 2dc1207 (31b4bef60e2e6510), and at 2230b92 the uninstall then said only what it knew, 0 faults on both accounts (3ca801cac7885fbc). Its tests hold that no handler is set on Windows' path.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1591,7 +1597,9 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "the band on Windows (D81); the Store stand-in case and 'waiting for Python' on a wiped seat",
+      "proof_due": "0.2.0"
     },
     {
       "id": "D80",
@@ -1605,11 +1613,12 @@
         "test_G15_6_on_windows_the_skills_text_finds_python_then_py_3_never_bare_one_command_to_a_line",
         "test_G15_6_the_tools_own_lines_on_windows_name_python_never_python3_and_its_floor_names_windows"
       ],
-      "proven": "",
+      "proven": "The tool's own lines seen on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account, 2026-12-11, at 2dc1207: every command started as a person would, and none printed a python3 line (11 of 11 steps held, log sha256 c995fff33ff4f519); the README at 2230b92 names python, or py where the launcher is, one command to a line. The skill's text read by an agent on Windows is owed (proof_owed).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "the skill's text read by an agent on Windows (a signed-in sitting), due with the first version that carries the skill's Windows text: held, by the maintainer's ruling of 2026-12-11, until the install-manager sighting; 0.2.0 only if that sighting and that text come before its tag, else the version after"
     },
     {
       "id": "D81",
@@ -1694,7 +1703,7 @@
         "test_G8_9_no_drawn_count_stands_before_a_noun_that_cannot_agree_with_it",
         "test_G8_9_counted_gives_one_and_many"
       ],
-      "proven": "",
+      "proven": "Seen in the plural on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account, 2026-12-11, at 2dc1207: \"182 processes of 9 other accounts\" (log sha256 899fbc0e6e4211b1), and on a stock Ubuntu 24.04 guest in the dress at dcece94 the same day: \"134 processes of 9 other accounts\" (log sha256 dfbe672488b934c0). The singular forms are string formatting with no stand-in: by the maintainer's ruling of 2026-12-11, their tests are their proof.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1720,7 +1729,9 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "the sighting on a stock Windows (a wiped seat)",
+      "proof_due": "0.2.0"
     },
     {
       "id": "D89",
@@ -1850,7 +1861,9 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Built and tested; not seen by us on a real machine: no report has yet carried the Store's words as its Python."
+      "filed": "By the maintainer's word, 2026-12-05: waits for a real report. Built and tested; not seen by us on a real machine: no report has yet carried the Store's words as its Python.",
+      "proof_owed": "the report line run on a wiped seat where python is the Store's stand-in, its answer pasted whole",
+      "proof_due": "0.2.0"
     },
     {
       "id": "D110",
@@ -1881,11 +1894,13 @@
         "test_G8_3_lines_dropped_next_to_each_other_become_one_line_saying_how_many_and_where",
         "test_G8_3_the_mods_lines_dropped_next_to_each_other_are_one_line_as_the_terminal_commands"
       ],
-      "proven": "",
+      "proven": "Seen in the terminal on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account (Python 3.14.2), at 3d8ae88 and 2dc1207, 2026-12-11, show --full at 80 columns: where 33d9271 drew 122 lines of \"+1 more on the page\" under Jobs, each run of dropped lines was one line saying how many (29 lines, the largest +24; the standard account 25, the largest +20), none two next to each other, none wider than 80 characters. The log's sha256 a0b3bb7966e07f75 (2dc1207: 899fbc0e6e4211b1). The pane's sighting, owed before 0.2.0's tag, still stands.",
       "issue": 20,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_owed": "the pane's sighting (rides the D81 sitting)",
+      "proof_due": "0.2.0"
     },
     {
       "id": "D111",
