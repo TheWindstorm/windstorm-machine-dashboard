@@ -3596,9 +3596,21 @@ def _row(panel, name):
     return r if isinstance(r, dict) and r.get("answer") in KINDS else None
 
 
+class Said(str):
+    """G8.4: the words "X could not be read" in the full size, carrying their reason. The drawing puts them on a line
+    of their own and the reason, in brackets, on the line under them, so a reason too long for the width is dropped
+    alone ("+1 more on the page") and never takes the words with it (D110)."""
+    why = ""
+
+
 def _said(r, full, label):
     """G8.4: a row that could not be read, in words, with its reason in the full size."""
-    return f"{label} could not be read" + (f" ({clean(r.get('why') or 'no reason given')})" if full and r.get("why") else "")
+    words = f"{label} could not be read".strip()
+    if not (full and r.get("why")):
+        return words
+    said = Said(words)
+    said.why = f"({clean(r.get('why') or 'no reason given')})"
+    return said
 
 
 def _next(r, full, label):
@@ -3615,11 +3627,19 @@ class _Drawing:
         self.width, self.full, self.rows = width, full, []
 
     def add(self, label, items, tail="", more=0):
+        said = [i for i in items if isinstance(i, Said) and i.why]
+        items = [i for i in items if i and not any(i is x for x in said)]
         head = f"{label:<10}" if label else " " * 10
-        row = {"head": head, "items": [i for i in items if i], "age": False}
-        if more:
-            row["more"] = more  # items the row does not carry, counted in its "+N more"
-        self.rows.append(row)
+        if items or not said:
+            row = {"head": head, "items": items, "age": False}
+            if more:
+                row["more"] = more  # items the row does not carry, counted in its "+N more"
+            self.rows.append(row)
+            head = " " * 10
+        for s in said:  # D110: the words on a line of their own, the reason under them
+            self.rows += [{"head": head, "items": [str(s)], "age": False},
+                          {"head": " " * 10, "items": [s.why], "age": False}]
+            head = " " * 10
 
     def lines(self, snap, now, interval):
         age = _age(snap, now, interval)
@@ -3687,7 +3707,7 @@ def _machine(m, dr, size, now):
             items.append(f"pressure {clean(pres['value']['level'])}")
         dr.add("Memory", items)
     elif mem and mem["answer"] == UNREADABLE:
-        dr.add("Memory", [_said(mem, full, "").strip()])
+        dr.add("Memory", [_said(mem, full, "")])
 
     fs = _row(m, "filesystems")
     if fs and fs["answer"] == VALUE:
@@ -3779,15 +3799,29 @@ def _machine(m, dr, size, now):
         dr.add("GPUs", [_said(gpus, full, "GPUs")])
 
 
+def _job_item(j, whose):
+    """One job in the full size. A job whose file could not be read (a Mac's, G5.10) says so on a line of its own in
+    words of a fixed length, and the file's name with the reason under it (D110): "a job file of launch daemons could
+    not be read (the system's)", then "(x.plist: the reason)"; a reason that names the file already is not doubled."""
+    why, src = clean(j.get("why", "")), clean(j.get("from", ""))
+    head, sep, reason = why.partition(" could not be read (")
+    if not j.get("program") and sep and reason.endswith(")"):
+        said = Said(f"a job file of {src} could not be read ({whose})")
+        said.why = f"({reason}" if head in reason else f"({head}: {reason}"
+        return said
+    return f"{clean(j.get('schedule') or 'schedule not read')} {clean(j.get('program') or why)} ({src}, {whose})"
+
+
 def _heat(h, dr, size):
     full = size == "full"
-    temps = []
+    temps, headed = [], False
     for k in ("temperatures", "drives"):
         r = _row(h, k)
         if r and r["answer"] == VALUE:
             temps += [t for t in r["value"] if t.get("answer") == VALUE and t.get("c") is not None]
         elif r and r["answer"] == UNREADABLE:
-            dr.add("Heat", [_said(r, full, k)])
+            dr.add("" if headed else "Heat", [_said(r, full, k)])  # D110: the label heads one line
+            headed = True
     temps.sort(key=lambda t: -t["c"])
     items = []
     for t in temps if full else temps[:3]:
@@ -3815,7 +3849,7 @@ def _heat(h, dr, size):
         spin = [f for f in fans["value"] if f.get("rpm")]
         tail.append(f"{len(spin)} of {len(fans['value'])} fans turning")
     if full:
-        dr.each("Heat", items)
+        dr.each("" if headed else "Heat", items)
         if fans and fans["answer"] == VALUE:
             dr.each("Fans", [f"{clean(f.get('label', '?'))} {_num(f.get('rpm'))} rpm"
                              + (f" ({_num(f['share'])}% of its range)" if f.get("share") is not None else "")
@@ -3826,12 +3860,12 @@ def _heat(h, dr, size):
                 f" {clean(t.get('type', '?'))} at {_num(t.get('c'))} C" for t in z.get("trips", []))
                 for z in zones["value"] if z.get("answer") == VALUE])
         if tail:
-            dr.add("" if items else "Heat", tail)
+            dr.add("" if items or headed else "Heat", tail)
         mm = _row(h, "macmon")
         if mm and mm["answer"] == VALUE and mm["value"].get("here") is False:
             dr.add("", list(MACMON_ITEMS))
     elif items or tail:
-        dr.add("Heat", items + tail)
+        dr.add("" if headed else "Heat", items + tail)
 
 
 def _burning(b, dr, size, now):
@@ -3889,12 +3923,8 @@ def _burning(b, dr, size, now):
         failed = said.startswith("your crontab could not be read")
         part = bool(v.get("unread") or v.get("lines_not_read"))  # G5.11: a part of the count could not be read
         if full:
-            dr.each("Jobs", [f"{clean(j.get('schedule') or 'schedule not read')} "
-                             f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, yours)"
-                             for j in v.get("mine", [])] +
-                    [f"{clean(j.get('schedule') or 'schedule not read')} "
-                     f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, the system's)"
-                     for j in v.get("system", [])],
+            dr.each("Jobs", [_job_item(j, "yours") for j in v.get("mine", [])] +
+                    [_job_item(j, "the system's") for j in v.get("system", [])],
                     none="none that could be read" if failed or part else "none of yours or the system's")
             if v.get("others"):
                 dr.add("", [f"{v['others']} of other accounts"])

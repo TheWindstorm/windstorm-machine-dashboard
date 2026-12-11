@@ -359,7 +359,8 @@ class EveryValue(unittest.TestCase):
             band, pane = _node(src, "process.stdout.write(JSON.stringify([false, true].map(p => withLimits(a.full, a.lim, p)"
                                ".map(r => r.items.map(i => i[0])).flat())));\n", {"full": full, "lim": lim})
             self.assertEqual([i for i in band if i not in pane], [])
-        self.assertIn("CPU busy could not be read (/proc/stat: permission denied)", pane)
+        at = pane.index("CPU busy could not be read")  # D110: the words an item of their own, the reason the next
+        self.assertEqual(pane[at + 1], "(/proc/stat: permission denied)")
 
 
 _ROWS_80 = "const rows = withLimits(a.full, a.lim, false);\nconst content = pack(rows, 80, '', '');\n"
