@@ -160,7 +160,8 @@ def main():
     for name, check in (("the tool's own lock and names", lambda: tool_checks(base)),
                         ("D86, a refusal by an access entry", lambda: refusal_checks(base, user, elevated)),
                         ("D75, the machine's own rows", machine_checks),
-                        ("D75, what is running and a whole collect", lambda: running_checks(base))):
+                        ("D75, what is running and a whole collect", lambda: running_checks(base)),
+                        ("D111, a page ended from outside", lambda: page_end_checks(base))):
         try:
             faults += check()
         except Exception as e:  # noqa: BLE001  a check that stops is said, never an absence
@@ -460,6 +461,72 @@ def running_checks(base):
                     os.rmdir(os.path.join(w, name))
             os.rmdir(folder)
     print(f"removed: {'no, still there: ' + folder if os.path.exists(folder) else 'yes'}")
+    return faults
+
+
+def page_end_checks(base):
+    """D111 (G13.3) on this Windows: a real page's program, started with LOCALAPPDATA in a folder of this check's own
+    (the account's real state folder is never touched) and ended from outside by its own PID (TerminateProcess, what
+    Stop-Process does: no handler of the page runs), keeps its key; the uninstall asked at once says only that the
+    link renewed N s ago so its program may still be running, takes nothing away and exits 1; asked again after three
+    beats, it takes the files away and exits 0. The page's key is never printed."""
+    import json
+    import shutil
+    import subprocess
+    import time
+    scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+    sys.path.insert(0, scripts)
+    import dashboard as d
+    faults = []
+    local = os.path.join(base, f"windstorm-machine-dashboard-page-{os.getpid()}")
+    folder = os.path.join(local, d.NAME)
+    os.mkdir(local)
+    try:
+        env = dict(os.environ, LOCALAPPDATA=local)
+        p = subprocess.Popen([sys.executable, "-I", os.path.join(scripts, "dashboard.py"), "page"], env=env,
+                             stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
+        page, end = None, time.monotonic() + 20
+        try:
+            while time.monotonic() < end and p.poll() is None:
+                try:
+                    with open(os.path.join(folder, "page.json"), encoding="utf-8") as f:
+                        page = json.load(f)
+                    if isinstance(page.get("key"), str) and isinstance(page.get("alive_at"), (int, float)):
+                        break
+                except (OSError, ValueError):
+                    pass
+                page = None
+                time.sleep(0.2)
+        finally:
+            if p.poll() is None:
+                p.kill()  # TerminateProcess by its own PID
+            p.wait(timeout=10)
+        if page is None:
+            faults.append(f"D111: the page wrote no link in 20 s (it ended with {p.returncode})")
+            print(faults[-1])
+            return faults
+        with open(os.path.join(folder, "page.json"), encoding="utf-8") as f:
+            kept = json.load(f)
+        print(f"D111: the page ended from outside with {p.returncode}; its key kept: {isinstance(kept.get('key'), str)}")
+        if not isinstance(kept.get("key"), str):
+            faults.append("D111: the page ended from outside took its key away; the case the words are for was not made")
+        before = sorted(os.listdir(folder))
+        now = time.time()
+        code, lines = d.uninstall(folder=folder, now=now, script="dashboard.py")
+        print(f"D111: uninstall asked at once: exit {code}; " + " | ".join(lines))
+        want = (f"stopped: the page renewed its link {d.human_time(now - kept['alive_at'])} ago, so its program may "
+                "still be running. Nothing was taken away and nothing was ended.")
+        if code != 1 or not lines or lines[0] != want:
+            faults.append(f"D111: asked at once: exit {code}, first line {lines[:1]}")
+        if sorted(set(os.listdir(folder)) - {d.LOCK_NAME}) != before:
+            faults.append("D111: asked at once, something was taken away")
+        code, lines = d.uninstall(folder=folder, now=kept["alive_at"] + 3 * d.PAGE_BEAT_S + 1, script="dashboard.py")
+        print(f"D111: asked after the window: exit {code}; the folder {'still there' if os.path.exists(folder) else 'gone'}")
+        if code != 0 or os.path.exists(folder):
+            faults.append(f"D111: asked after the window: exit {code}; " + " | ".join(lines))
+    finally:
+        shutil.rmtree(local, ignore_errors=True)
+        print(f"removed: {'no, still there: ' + local if os.path.exists(local) else 'yes'}")
     return faults
 
 

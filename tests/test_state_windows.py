@@ -427,6 +427,34 @@ class LockGap(Base):
         self.assertEqual(d._lock_holder(self.top, "4242"), "held by a process this account cannot name")
 
 
+class PageStop(Base):
+    """D111 on Windows: a page's program ended from outside (Stop-Process, a closed window: TerminateProcess, which
+    runs no handler of its own) keeps its key, so a link renewed within three beats is said only as what it is: renewed
+    N s ago, so its program may still be running. Nothing is taken away; asked again after the window, the uninstall
+    takes the files away. The real ending is held by tests/windows_state_real.py in the Windows job."""
+
+    def test_G13_3_on_windows_a_page_renewed_within_the_window_is_said_may_still_be_running_and_after_it_goes(self):
+        self.world(StandIn())
+        os.makedirs(self.folder)
+        now = 1_800_000_000.0
+        with open(os.path.join(self.folder, "page.json"), "w", encoding="utf-8") as f:
+            f.write('{"key": "k", "port": 1, "alive_at": %r}' % (now - 2))
+        before = sorted(os.listdir(self.folder))
+        code, lines = d.uninstall(folder=self.folder, now=now, script="dashboard.py")
+        self.assertEqual(code, 1, lines)
+        self.assertEqual(lines[:2], [
+            "stopped: the page renewed its link 2 s ago, so its program may still be running. Nothing was taken away "
+            "and nothing was ended.",
+            "1. If the page's program is still running, end it: Ctrl-C where it runs."])
+        self.assertTrue(lines[2].startswith(f"2. Ask for the uninstall again in {d.human_time(3 * d.PAGE_BEAT_S)}: "),
+                        lines[2])
+        self.assertNotIn("the page's program is running", "\n".join(lines))  # never said as fact
+        self.assertEqual(sorted(set(os.listdir(self.folder)) - {d.LOCK_NAME}), before)
+        code, lines = d.uninstall(folder=self.folder, now=now - 2 + 3 * d.PAGE_BEAT_S + 1, script="dashboard.py")
+        self.assertEqual(code, 0, lines)
+        self.assertFalse(os.path.exists(self.folder), lines)
+
+
 class Text(Base):
     def test_G15_2_paths_reach_the_windows_layer_whole_as_text(self):
         self.local = os.path.join(self.top, "Zo\u00eb \u674e", "AppData", "Local")  # outside cp1252 too
