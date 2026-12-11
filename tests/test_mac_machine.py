@@ -13,9 +13,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D75",
-                                          "the Mac's readers ask sysctl and Apple's own programs; Windows gets "
-                                          "readers of its own"))
+marks.whole_file(marks.unix_only("the Mac's readers ask sysctl and Apple's own programs, stood in here by POSIX shell "
+                                  "scripts; Windows has readers of its own", "the Mac's readers",
+                                  windows_twin="test_G15_1_uptime_cpu_and_memory_from_windows_own_counts"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402

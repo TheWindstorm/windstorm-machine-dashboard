@@ -86,7 +86,6 @@ class Key(unittest.TestCase):
                     f"GET /{self.key}/ HTTP/1.0\r\n\r\n".encode()):  # no Host at all: not one that names the loopback
             self.assertEqual(ask(self.port, raw), b"", raw)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_1_with_the_key_the_page_and_the_snapshot_and_nothing_else(self):
         page = get(self.port, f"/{self.key}/")
         self.assertTrue(page.startswith(b"HTTP/1.0 200") or page.startswith(b"HTTP/1.1 200"), page[:40])
@@ -132,7 +131,6 @@ class Key(unittest.TestCase):
                 with open(os.path.join(self.folder, n), encoding="utf-8") as f:
                     self.assertNotIn(self.key, f.read(), n)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_1_each_start_makes_a_new_key_and_the_old_one_gets_nothing(self):
         first, port = self.key, self.port
         self.assertRegex(get(port, f"/{first}/snapshot.json")[:12], rb"^HTTP/1\.[01] 200")
@@ -213,8 +211,12 @@ class Key(unittest.TestCase):
         self.assertEqual(self.server.address[0], "127.0.0.1")
         self.assertTrue(self.server.url.startswith(f"http://127.0.0.1:{self.port}/{self.key}/"))
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_4_asking_for_the_snapshot_asks_the_collector_for_a_run(self):
+        """The root handed to the page is a planted Linux machine, named as one (G15.1): on Windows the collector
+        would read Windows itself, which no test may (seen 2026-12-11 on Windows' own Python, the guard caught it)."""
+        real = d.collect
+        d.collect = lambda *a, **k: real(*a, **dict(k, platform="linux", uid=getattr(os, "getuid", lambda: 1000)()))
+        self.addCleanup(setattr, d, "collect", real)
         os.makedirs(os.path.join(self.root, "proc"))
         with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("7200.0 1.0\n")
@@ -233,23 +235,42 @@ class Key(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["machine"]["uptime"]["value"], 7200.0)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
-    def test_G9_2_page_prints_its_link_once_at_once_even_into_a_file(self):
-        import select
+    def start_page(self):
+        """The page's command in a process of its own, its output a pipe, as nohup's file: not a terminal, so not
+        line-buffered. Its first line, read by a thread (Windows' select takes sockets only), within 5 s."""
         import subprocess
+        import threading
         script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "dashboard.py")
-        p = subprocess.Popen([sys.executable, "-I", "-c", CHILD_PAGE, os.path.dirname(script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             stdin=subprocess.DEVNULL)  # a pipe, as nohup's file: not a terminal, so not line-buffered
+        p = subprocess.Popen([sys.executable, "-I", "-c", CHILD_PAGE, os.path.dirname(script)], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+        got = []
+        reader = threading.Thread(target=lambda: got.append(p.stdout.readline()), daemon=True)
+        reader.start()
+        reader.join(5.0)
+        return p, (got[0].decode() if got else None)
+
+    def end_page(self, p):
+        p.terminate()
+        p.wait(timeout=10)
+        p.stdout.close()
+        p.stderr.close()
+
+    def test_G9_2_page_prints_its_link_once_at_once_even_into_a_file(self):
+        p, first = self.start_page()
         try:
-            ready, _, _ = select.select([p.stdout], [], [], 5.0)
-            self.assertTrue(ready, "no link within 5 s")
-            first = p.stdout.readline().decode()
+            self.assertIsNotNone(first, "no link within 5 s")
             self.assertRegex(first, r"^The page: http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]{43,}/ ")
         finally:
-            p.terminate()
-            p.wait(timeout=10)
-            p.stdout.close()
-            p.stderr.close()
+            self.end_page(p)
+
+    @marks.unix_only("no signal is set on a path that runs on Windows (G15.4); there Ctrl-C ends the page, and a "
+                     "process ended from outside keeps no handler", "a page ended by a signal")
+    def test_G9_2_a_page_ended_by_a_signal_keeps_no_key_that_works(self):
+        p, first = self.start_page()
+        try:
+            self.assertIsNotNone(first, "no link within 5 s")
+        finally:
+            self.end_page(p)
         with open(os.path.join(d.state_folder(), "page.json"), encoding="utf-8") as f:
             self.assertNotIn("key", json.load(f))  # ended by a signal, it keeps no key that works
 
@@ -447,7 +468,6 @@ class OlderPage(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
             json.dump({"tool": d.NAME, "version": "0.2.0", "format": fmt, "at": time.time(), "panels": {}}, f)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G2_12_an_older_page_serves_a_known_format_and_its_own_answer_for_an_unknown_one(self):
         self.put(d.FORMAT)
         served = json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
@@ -464,9 +484,6 @@ class OlderPageStart(unittest.TestCase):
     """G2.12: beside a newer version at work an older page's program starts nothing: nothing listens, page.json is
     untouched; it prints the block, exit 6."""
 
-    @marks.not_on_windows_yet("D75",
-                              'a command\'s test; on Windows it is held until it is seen passing on '
-                              'Windows\' own Python (the stop of 0.1.x, exit 8, is lifted)')
     def test_G2_12_an_older_page_beside_a_newer_at_work_starts_nothing_and_says_why(self):
         folder = os.path.join(tempfile.mkdtemp(), "state")
         os.mkdir(folder, 0o700)
@@ -549,7 +566,6 @@ class PanelsFourAndFive(unittest.TestCase):
             self.assertIn(word, said)
         self.assertNotIn("sid-", said)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_7_the_served_snapshot_carries_no_session_id_and_no_value_of_panels_4_and_5(self):
         body = get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1].decode()
         self.assertNotIn("SECRET", body)
