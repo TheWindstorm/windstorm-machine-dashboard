@@ -1,10 +1,10 @@
-"""G13.4: on Windows outside WSL this version reads nothing and makes nothing. Every command but --version says so in
-the tool's own words before anything is read or made, and ends; --version still answers.
+"""Windows' own Python (outside WSL). In 0.1.x every command but --version stopped there with the tool's own words and
+exit 8 (G13.4, D73); 0.2.0 lifts that stop (D75): the commands run, and no road says the old words any more.
 
 The stand-in here is this machine's Python told it is Windows: os.name is "nt", the calls Windows' Python does not
 have are taken away (the person's user number, the system's counters, the lock call), and the lock module does not
-import. It is not Windows' own Python: the tool is seen on a real Windows before its release (the maintainer's ruling
-of 2026-12-03)."""
+import. It is not Windows' own Python: what Windows itself does is seen by tests/windows_real.py in CI's Windows leg
+and on a real Windows before the release (the maintainer's ruling of 2026-12-03)."""
 import os
 import shutil
 import sys
@@ -23,38 +23,54 @@ WINDOWS = ("sys.modules['fcntl'] = None\n"
            "for _n in ('getuid', 'geteuid', 'getgid', 'sysconf', 'statvfs', 'uname', 'O_NOFOLLOW'):\n"
            "    if hasattr(os, _n):\n"
            "        delattr(os, _n)\n")
+# the words of 0.1.x's stop on Windows (G13.4, D73), said nowhere from 0.2.0 (D75)
+OLD_WORDS = ("does not read a Windows machine yet", "not on Windows yet", "not yet on Windows",
+             "On Windows only --version answers", "reading Windows comes in v0.2.0",
+             "what does the machine dashboard do on Windows?")
 COMMANDS = (["collect"], ["collect", "--now"], ["collect", "--if-made"], ["show"], ["show", "--full"], ["page"],
             ["uninstall"], [], ["no-such-command"])
 
 
-def run(args, home, tool=TOOL):
-    env = dict(os.environ, HOME=home, USERPROFILE=home, LOCALAPPDATA=os.path.join(home, "AppData", "Local"),
+def run(args, home, tool=TOOL, local=None):
+    """The command under Windows' stand-in; LOCALAPPDATA names the home's AppData\\Local, which is made only where
+    local is "made"; local "" leaves LOCALAPPDATA unset."""
+    there = os.path.join(home, "AppData", "Local")
+    if local == "made":
+        os.makedirs(there)
+    env = dict(os.environ, HOME=home, USERPROFILE=home, LOCALAPPDATA=there,
                XDG_STATE_HOME=os.path.join(home, "state"), XDG_DATA_HOME=os.path.join(home, "data"),
                XDG_CONFIG_HOME=os.path.join(home, "config"), XDG_CACHE_HOME=os.path.join(home, "cache"))
+    if local == "":
+        env.pop("LOCALAPPDATA")
     line = [sys.executable, "-I", "-c", GUARD + WINDOWS + RUN, tool] + args
     return subprocess.run(line, capture_output=True, text=True, encoding="utf-8", env=env, timeout=60,
                           stdin=subprocess.DEVNULL)
 
 
 class Windows(unittest.TestCase):
-    def test_G13_4_on_windows_every_command_says_so_in_our_words_and_makes_nothing(self):
+    def test_G15_1_at_0_2_0_neither_the_collector_nor_the_mod_says_the_old_not_on_windows_words(self):
+        """The maintainer's ruling of 2026-12-11: with 0.1.x's stop lifted, no road keeps a stale stop. Read in the
+        collector, the mod and the skill's text, and run: no command under the stand-in prints those words or ends 8."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        for rel in (os.path.join("scripts", "dashboard.py"), os.path.join("hooks", "register.tsx"),
+                    os.path.join("skills", "windstorm-machine-dashboard", "SKILL.md")):
+            with open(os.path.join(root, rel), encoding="utf-8") as f:
+                text = f.read()
+            for old in OLD_WORDS:
+                self.assertNotIn(old, text, (rel, old))
         for args in COMMANDS:
+            if args == ["page"]:
+                continue  # it would serve until ended; the page's own tests hold it
             home = tempfile.mkdtemp()
             try:
-                out = run(args, home)
-                said = out.stdout.strip().splitlines()
-                self.assertEqual(out.returncode, 8, (args, out.stdout, out.stderr))
-                self.assertEqual(out.stderr, "", args)  # no traceback: the words are the tool's own
-                self.assertRegex(said[0], r"^Windstorm Machine Dashboard [0-9.]+ does not read a Windows machine yet\.$")
-                self.assertIn("On Windows only --version answers; under WSL the dashboard runs as on Linux.", said, args)
-                self.assertIn("Nothing was read, made or changed.", said, args)
-                self.assertTrue(said[-1].startswith("Next: "), args)  # the one next step, last
-                self.assertEqual("Next: nothing to do now; reading Windows comes in v0.2.0.", said[-1], args)
-                self.assertEqual(made(home), [], args)  # no state folder, no log, nothing at all
+                out = run(args, home, local="made")
+                self.assertNotEqual(out.returncode, 8, args)
+                for old in OLD_WORDS:
+                    self.assertNotIn(old, out.stdout + out.stderr, (args, old))
             finally:
                 shutil.rmtree(home)
 
-    def test_G13_4_on_windows_the_version_still_answers(self):
+    def test_G15_1_on_windows_the_version_answers_and_makes_nothing(self):
         home = tempfile.mkdtemp()
         try:
             out = run(["--version"], home)
@@ -65,16 +81,74 @@ class Windows(unittest.TestCase):
         finally:
             shutil.rmtree(home)
 
-    def test_G13_4_the_readme_says_what_works_on_windows_feature_by_feature(self):
+    def test_G15_8_the_readme_says_what_reads_on_windows_feature_by_feature_and_that_wsl_is_linux(self):
         root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
         with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
             text = f.read()
-        self.assertIn("- **On Windows", text)
+        self.assertEqual(text.count("- **On Windows"), 1)
         part = text[text.index("- **On Windows"):]
         part = part[:part.index("\n- **", 1)]
-        for feature in ("--version", "band", "pane", "/machine-dashboard", "collect", "show", "page", "uninstall", "WSL"):
-            self.assertIn(feature, part, feature)
+        flat = " ".join(part.split())
+        for feature in ("--version", "`collect`", "`show`", "`page`", "`uninstall`", "band", "pane", "/machine-dashboard",
+                        "Machine", "Heat", "Burning now", "Agents and Fuel", "`python`", "`py -3`", "one command to a line",
+                        "Microsoft Store's stand-in", "waiting for Python", "Under WSL the dashboard is on Linux"):
+            self.assertIn(feature, flat, feature)
+        for said in ("Not read on Windows, and said so in words, never a zero: fans, drive temperatures",
+                     "need a person at the keyboard", "exit 8; that code is never given again", "Not seen yet:"):
+            self.assertIn(said, flat, said)
+        for old in OLD_WORDS:
+            self.assertNotIn(old, flat, old)
 
+    def test_G15_2_with_no_folder_of_its_own_every_command_stops_with_words_and_exit_3_never_a_traceback(self):
+        """LOCALAPPDATA not set, or naming no folder: every command that needs the state folder says the tool's own
+        words with the cause and the way back, ends with exit 3 (refused, as a refused folder), writes nothing to
+        stderr and makes nothing; --version still answers. Found at the lift of 0.1.x's stop (2026-12-11): the words
+        were raised and never caught, so each command ended in Python's own traceback."""
+        for local in ("", None):  # unset; set to a path that is no folder
+            for args in (["collect"], ["collect", "--if-made"], ["show"], ["show", "--line"], ["page"], ["uninstall"]):
+                home = tempfile.mkdtemp()
+                try:
+                    out = run(args, home, local=local)
+                    said = out.stdout.strip()
+                    self.assertEqual((out.returncode, out.stderr), (3, ""), (local, args, out.stdout, out.stderr[-300:]))
+                    self.assertIn("nothing was read or made", said, (local, args))
+                    self.assertIn("LOCALAPPDATA", said, (local, args))
+                    self.assertIn("Next: ", said, (local, args))
+                    self.assertEqual(made(home), [], (local, args))
+                finally:
+                    shutil.rmtree(home)
+
+    def test_G15_6_the_tools_own_lines_on_windows_name_python_never_python3_and_its_floor_names_windows(self):
+        """D80: what the tool itself hands a person on Windows names python, never python3 (the Store's stand-in
+        there): the uninstall's line to run it again, its path in double quotes where it holds a space (cmd and
+        PowerShell both read them); and the floor's next step. Elsewhere both stay python3, the path in the shell's
+        own quotes. The floor's first line names Windows among the systems it runs on. The stand-in here cannot collect
+        (Windows' own calls are not in it), so the uninstall's lines on Windows are seen by tests/windows_real.py."""
+        import importlib
+        sys.path.insert(0, os.path.dirname(TOOL))
+        d = importlib.import_module("dashboard")
+        spaced = "C:\\Users\\Jane Doe\\plugins\\dashboard.py"
+        self.assertEqual(d.again_line(spaced, windows=True), f'python -I "{spaced}" uninstall')
+        self.assertEqual(d.again_line("C:\\x\\dashboard.py", windows=True), "python -I C:\\x\\dashboard.py uninstall")
+        self.assertEqual(d.again_line("/a b/dashboard.py", windows=False), "python3 -I '/a b/dashboard.py' uninstall")
+        with open(TOOL, encoding="utf-8") as f:
+            code = f.read()
+        self.assertEqual(code.count("python3 -I "), 1)  # in again_line alone; on Windows its runs are seen by windows_real
+        self.assertIn("    again = again_line(script or os.path.abspath(__file__))\n", code)
+        home = tempfile.mkdtemp()
+        try:
+            line = [sys.executable, "-I", "-c", GUARD + WINDOWS + OLD + RUN, TOOL, "show"]
+            out = subprocess.run(line, capture_output=True, text=True, encoding="utf-8", timeout=60,
+                                 stdin=subprocess.DEVNULL, env=dict(os.environ, HOME=home))
+            said = out.stdout.strip().splitlines()
+            self.assertEqual((out.returncode, out.stderr), (7, ""), out.stdout)
+            self.assertEqual(said[0], "Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux, macOS and "
+                                      "Windows.")
+            self.assertEqual(said[-1], "Next: nothing to do now; the dashboard stays off here until python on this "
+                                       "machine is 3.9 or newer.")
+            self.assertEqual(made(home), [])
+        finally:
+            shutil.rmtree(home)
 
     def test_G15_3_on_windows_what_the_tool_prints_is_utf_8_whatever_the_code_page(self):
         """Windows' Python writes a pipe in the code page (cp1252 on the hosted runner, utf8_mode 0), which has no

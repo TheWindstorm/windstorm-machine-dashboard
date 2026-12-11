@@ -37,11 +37,12 @@ if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
     if os.name == "nt" and hasattr(sys.stdout, "reconfigure"):  # G15.3: the floor's words name a path, in UTF-8
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
     try:
-        sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).\n"
+        sys.stdout.write("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux, macOS and Windows.\n"
                          "The Python running it is %s (%s).\nNothing was made or changed.\n"
-                         "Next: nothing to do now; the dashboard stays off here until python3 on this machine is 3.9 or "
-                         "newer. The system's own python3 is never to be replaced for it.\n"
-                         % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read"))
+                         "Next: nothing to do now; the dashboard stays off here until %s\n"
+                         % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read",
+                            "python on this machine is 3.9 or newer." if os.name == "nt" else  # G15.6: python3 is the Store's there
+                            "python3 on this machine is 3.9 or newer. The system's own python3 is never to be replaced for it."))
         sys.stdout.flush()
     except OSError as e:  # G13.5: a reader that has stopped (reader_gone, below): the floor's code still ends the run
         if not (isinstance(e, BrokenPipeError) or getattr(e, "errno", None) in (errno.EPIPE, errno.EINVAL)):
@@ -3837,17 +3838,7 @@ REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the m
 OFF_EXIT = 5                 # G13.2: collect --if-made found no state folder: taken off here; nothing made
 NEWER_EXIT = 6               # G2.12: a newer version of this tool is at work in the folder; this run wrote nothing
 FLOOR_EXIT = 7               # G13.1: the Python running the tool is below its floor (said at the file's top)
-WINDOWS_EXIT = 8             # G13.4: Windows outside WSL: this version reads nothing there and makes nothing
-# G13.4: the tool's own words on Windows outside WSL, said by every command but --version before anything is read or made
-WINDOWS_SAID = ("Windstorm Machine Dashboard {v} does not read a Windows machine yet.\n"
-                "On Windows only --version answers; under WSL the dashboard runs as on Linux.\n"
-                "Nothing was read, made or changed.\n"
-                "Next: nothing to do now; reading Windows comes in v0.2.0.")
-
-
-def on_windows():
-    """G13.4: Windows' own Python (outside WSL, where Python is Linux's)."""
-    return os.name == "nt"
+# exit 8 is never given again: in 0.1.x it was the stop on Windows (G13.4), lifted in 0.2.0 by D75
 STALE_S = 120.0              # G2.12: a newer version's snapshot younger than this keeps the folder; older is taken over
 
 
@@ -6267,14 +6258,23 @@ def _names(names):
     return ", ".join(shown) + (f" and {more} more" if more > 0 else "")
 
 
+def again_line(script, windows=None):
+    """The uninstall's line to run it again. G15.6: on Windows python, never python3 (the Store's stand-in there), the
+    path in double quotes where it needs any (cmd and PowerShell both read them); elsewhere python3 and the shell's own
+    quotes."""
+    if os.name == "nt" if windows is None else windows:
+        return f"python -I {subprocess.list2cmdline([script])} uninstall"
+    import shlex
+    return f"python3 -I {shlex.quote(script)} uninstall"
+
+
 def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
     """G13.3: takes away the tool's own files from the state folder, and the folder once it is empty; keeps and names
     anything else; touches nothing outside it and nothing of Claude Code's. (exit code, lines); the last lines are
     one numbered block, each command last on its line."""
-    import shlex
     import stat as st_
     folder = folder or state_folder()
-    again = f"python3 -I {shlex.quote(script or os.path.abspath(__file__))} uninstall"
+    again = again_line(script or os.path.abspath(__file__))
     now = time.time() if now is None else now
     gone = [f"uninstall: nothing of the dashboard is here: the state folder {folder} is not there; nothing was taken "
             "away.",
@@ -6579,7 +6579,11 @@ def main(argv):
     before = sys.stdout
     sys.stdout = Out(before)
     try:
-        code = run_command(argv)
+        try:
+            code = run_command(argv)
+        except NoPlace as no_place:  # G15.2: no folder of its own here: the words, with the cause and the way back
+            print(str(no_place))
+            code = REFUSED_EXIT
         sys.stdout.flush()
         return code
     finally:
@@ -6590,9 +6594,6 @@ def run_command(argv):
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
         return 0
-    if on_windows():  # G13.4: before anything is read or made; --version alone answers above
-        print(WINDOWS_SAID.format(v=VERSION))
-        return WINDOWS_EXIT
     if argv[1:2] == ["collect"]:
         word = collect(force="--now" in argv[2:], if_made="--if-made" in argv[2:])
         print(collect_said(word, state_folder()))

@@ -929,7 +929,7 @@ class NewerLine(unittest.TestCase):
         start = text.index("function newerForms(")
         block = text[start:text.index("\nfunction lines(", start)]
         block = re.sub(r":\s*(string\[\]\s*\|\s*null|string\[\]|string)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS|WINDOWS_SAID|WINDOWS_FORMS) = .*$", text, re.M))
+        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "newer.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\n" + block + """
@@ -1018,24 +1018,6 @@ def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 
 
-
-WINDOWS_RUN = """
-const out = {}
-async function main() {
-  for (const platform of ['windows', 'wsl', 'linux', 'macos', 'unknown', undefined]) {
-    winKept = undefined
-    let asked = 0
-    const $ = { session: { info: async () => { asked += 1; return platform === undefined ? {} : { platform } } } }
-    const first = await onWindows($)
-    const again = await onWindows($)
-    out[String(platform)] = [first, again, asked]
-  }
-  out.shown = WINDOWS_SHOWN
-  process.stdout.write(JSON.stringify(out))
-}
-main()
-"""
-
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Windows start")
 class WinPython(unittest.TestCase):
     """G15.5: on Windows, which Python the start names: python, then py -3, each started once with a fixed line that
@@ -1104,78 +1086,62 @@ class WinPython(unittest.TestCase):
 
 
 class WindowsMod(unittest.TestCase):
-    """G13.4: on Windows outside WSL the mod reads nothing, writes nothing and starts nothing; the band and the pane
-    draw the one line, and the skill's text answers its question. The engine's answers are planted."""
+    """On Windows from 0.2.0 (D75) the mod reads and starts as anywhere: its Python found by G15.5, its folder by
+    G15.2. 0.1.x's one line on Windows (G13.4, D73) is gone; tests/test_windows.py holds that no road says it."""
 
     @classmethod
     def setUpClass(cls):
-        text = source()
-        block = text[text.index("// windows:start"):text.index("// windows:end")]
-        block = block.replace("let winKept: boolean | undefined", "let winKept")
-        block = block.replace("($: EngineInterface): Promise<boolean>", "($)")
-        block = block.replace("const WINDOWS_SHOWN: Shown =", "const WINDOWS_SHOWN =")
-        said = re.search(r"^const WINDOWS_SAID = .*$", text, re.M).group(0)
-        js = os.path.join(tempfile.mkdtemp(), "windows.js")
-        with open(js, "w", encoding="utf-8") as f:
-            f.write(said + "\n" + block + WINDOWS_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
-                             stdin=subprocess.DEVNULL)
-        assert run.returncode == 0, run.stderr
-        cls.out = json.loads(run.stdout)
-        cls.code = code_of(text)
+        cls.code = code_of(source())
 
-    def test_G13_4_only_windows_is_windows_wsl_is_linux_and_the_platform_is_read_once(self):
-        self.assertEqual(self.out["windows"], [True, True, 1])
-        for other in ("wsl", "linux", "macos", "unknown", "undefined"):
-            self.assertEqual(self.out[other], [False, False, 1], other)
+    def test_G15_5_only_windows_is_windows_and_wsl_is_linux(self):
+        """'windows' is the only platform word that takes Windows' roads; 'wsl' is Linux to the mod, as to the tool."""
+        self.assertEqual(re.findall(r"platform === '(\w+)'", self.code).count("windows"), 2)  # its folder, its Python
+        self.assertIn("if (platform === 'windows') return winFolder(", self.code)
+        self.assertIn("if (pyWin === undefined) pyWin = (await $.session.info()).platform === 'windows'", self.code)
+        self.assertNotIn("wsl", self.code.lower())
+        self.assertIsNone(re.search(r"\bonWindows\b", self.code))
 
-    def test_G13_4_on_windows_the_look_reads_writes_and_starts_nothing_and_draws_the_one_line(self):
+    def test_G15_2_a_windows_session_with_no_local_app_data_reads_and_starts_nothing_and_says_not_updating(self):
         tick = self.code[self.code.index("async function tick("):]
         tick = tick[:tick.index("\n}\n")]
-        guard = tick[:tick.index("\n  }\n") + 4]
-        self.assertTrue(guard.split("{", 1)[1].lstrip().startswith("if (await onWindows($)) {"))  # the look's first act
-        self.assertIn("return draw($, WINDOWS_SHOWN,", guard)
-        for call in ("$.fs.", "$.process.", "$.env.", "stateFolder(", "readJson(", "start(", "pythonHere(", "usage("):
+        guard = tick[tick.index("if (folder === '') {"):]
+        guard = guard[:guard.index("\n  }\n") + 4]
+        self.assertTrue(tick.index("const folder = folderKept ?? (folderKept = await stateFolder($))")
+                        < tick.index("if (folder === '') {") < tick.index("readJson("))  # before anything is read
+        self.assertIn("return draw($, NO_FOLDER_SHOWN,", guard)
+        for call in ("$.fs.", "$.process.", "readJson(", "start(", "pythonHere(", "usage("):
             self.assertNotIn(call, guard, call)
-        self.assertEqual(self.out["shown"], {"rows": None, "said": re.search(r"const WINDOWS_SAID = '([^']+)'",
-                                                                               self.code).group(1), "old": "", "link": ""})
+        self.assertIn("const NO_FOLDER_SHOWN: Shown = { rows: null, said: STUCK_SAID, old: STUCK_SAID, link: '' }",
+                      self.code)  # whose question the skill's text answers (G10.15)
 
-    def test_G13_4_the_question_the_band_names_is_the_one_the_skills_text_answers(self):
-        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
-        question = re.search(r'"([^"]+)"', said).group(1)
-        with open(SKILL, encoding="utf-8") as f:
-            skill = f.read()
-        self.assertIn(f"## {question[0].upper()}{question[1:]}", skill)
-        self.assertIn('when the band says "not on Windows yet"', skill.split("---")[1])
-        self.assertIn(said, skill)  # the band's words, quoted
-        part = skill[skill.index(f"## {question[0].upper()}{question[1:]}"):]
-        part = part[:part.index("\n## ", 1)]
-        self.assertIn("run nothing", part)
-        self.assertNotRegex(part, r"(?m)^\s*(python3|pip|winget|choco|curl)\b")  # no command to run
-
-    def test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words(self):
-        """On Windows the first python3 is the Store's alias: its words send a person to the Store. So the skill's
-        text fences Windows off before its first python3 line, names the Windows answer, and says never to hand those
-        words on (the maintainer's ruling of 2026-12-03)."""
+    def test_G15_6_on_windows_the_skills_text_finds_python_then_py_3_never_bare_one_command_to_a_line(self):
+        """D80: on Windows python3 is the Store's stand-in. The skill's text finds a Windows Python before its first
+        python3 line, python then py -3, each by the line that prints its file; never a bare start; one command to a
+        line; and never hands on the Store's words."""
         with open(SKILL, encoding="utf-8") as f:
             body = f.read().split("---", 2)[2]
-        fence = "On Windows itself (not WSL), run no python3 line of this text"
-        self.assertIn(fence, body)
-        at = body.index(fence)
+        head = "## On Windows, before any python3 line here"
+        self.assertIn(head, body)
+        at = body.index(head)
         self.assertNotIn("python3", body[:at])  # before the first python3 line, the Mac's own included
-        para = body[at:body.index("\n\n", at)]
-        self.assertIn("answer as under \"What does the machine dashboard do on Windows?\"", para)
-        self.assertIn("never hand on the Store's words", para)
-        self.assertIn("## What does the machine dashboard do on Windows?", body)
-
-    def test_G13_4_the_words_are_whole_or_a_shorter_whole_form(self):
-        forms = re.search(r"const WINDOWS_FORMS = \[WINDOWS_SAID, (.*)\]$", self.code, re.M).group(1)
-        rest = re.findall(r"'([^']+)'", forms)
-        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
-        self.assertEqual(rest, ['not on Windows yet: ask "what does the machine dashboard do on Windows?"',
-                                "not on Windows yet"])
-        self.assertTrue(len(said) > len(rest[0]) > len(rest[1]))
-        self.assertIn("if (said === WINDOWS_SAID) return WINDOWS_FORMS", self.code)
+        part = body[at:body.index("\n## ", at + 1)]
+        flat = " ".join(part.split())
+        lines = re.findall(r"^`([^`]+)`$", part, re.M)
+        self.assertEqual(lines, ['python -I -c "import sys; print(sys.executable)"',
+                                 'py -3 -I -c "import sys; print(sys.executable)"'])
+        self.assertTrue(flat.index("use `python` for `python3`") < flat.index("use `py -3` for `python3`"))
+        self.assertIn("Never start `python`, `python3` or `py` with nothing after it", flat)
+        self.assertIn("never hand on the Store's words", flat)
+        self.assertIn("no `&&` or `||` between commands and no `NAME=value` before one", flat)
+        for line in lines + re.findall(r"`((?:python|py -3) [^`]*)`", body):  # every Windows command it hands on
+            self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", line), line)
+        why = body[body.index("## Why is the machine dashboard waiting for Python?"):body.index("## Taking")]
+        win = " ".join(why[why.index("On Windows the band says the same words"):].split())
+        for words in ("Run the two lines of \"On Windows, before any python3 line here\"", "python.org's installer",
+                      "its first choice puts Python in for their own account, with no administrator",
+                      "Python from the Microsoft Store", "Run nothing for either",
+                      "the band comes back by itself within five minutes", "a fault of the dashboard to report"):
+            self.assertIn(words, win, words)
 
 
 if __name__ == "__main__":

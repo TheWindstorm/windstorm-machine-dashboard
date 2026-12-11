@@ -92,26 +92,33 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   machine yet: a whole run, a battery, an AMD GPU, a laptop.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one
   line to its log.
-- **On Windows, in 0.1.0: nothing is read yet.** On Windows itself (outside WSL) this version reads nothing and makes
-  nothing. `dashboard.py --version` answers as it does anywhere. `collect`, `show`, `page` and `uninstall` each say, in
-  the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
-  the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
-  pane says the same line. Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
-  Reading Windows comes in v0.2.0; drive temperatures are not read on Windows in v0.2.0, and the Heat panel says so in
-  its own words, never a zero. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
-  2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran `collect`, `show` and `page`, and
-  each made the state folder under the person's home and then stopped with Python's own error words (os has no
-  getuid); with the code of this version (its last line then still said "a later version"), every command but
-  `--version` printed the four lines and ended with exit 8, nothing made, and the band and the pane showed the
-  not-on-Windows words. GitHub's stock Windows 2025 runner runs every command at this version in CI.
+- **On Windows: read by Windows' own means, from 0.2.0.** On Windows itself (outside WSL) the dashboard reads the
+  machine with Windows' own calls and counters, by Python's standard library alone: no PowerShell, no WMI, no
+  administrator. `dashboard.py --version`, `collect`, `show`, `page` and `uninstall` work as on Linux; run them with
+  `python` (or `py -3` where only the launcher answers), one command to a line. Inside Claude Code the band, the pane
+  and `/machine-dashboard` work as on Linux; the band starts a real Python on the PATH (`python`, then `py -3`), never
+  the Microsoft Store's stand-in, and where there is none it says it is waiting for Python. Feature by feature:
+  Machine (name, Windows build, CPU and its busy share, memory, drives' space, drive and network rates, GPUs by
+  Windows' own list, battery and mains); Heat (the firmware's thermal zones, each by its own name, never called the
+  CPU's temperature, and whether the CPU speed is limited now); Burning now (programs, their CPU and memory, other
+  accounts' programs counted by name only, servers listening, scheduled tasks); Agents and Fuel (Claude Code's own
+  files in your profile). Not read on Windows, and said so in words, never a zero: fans, drive temperatures, a load
+  average and pressure figures (Windows keeps none). The temperatures, the throttling and a GPU's busy share and
+  memory need a person at the keyboard: from an ssh or other network logon Windows refuses those counters, and the
+  dashboard says so. Under WSL the dashboard is on Linux, and what this README says for Linux holds there. In 0.1.x
+  nothing was read on Windows: every command but `--version` said so and ended with exit 8; that code is never given
+  again. Seen on Windows 11 (a test account on a laptop of ours, Python 3.14) 2026-12-11, each by the dashboard's own
+  readers: the thermal zones and throttling at the keyboard, the drive and network rates over ssh as a standard
+  account, the GPU, and the page answered only to the person's own Edge and Chrome. Not seen yet: a whole run on a
+  freshly installed Windows, and the band and the pane on Windows.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its
   first-run choices set before it started; a signed-in session has not shown them yet.
 - **Python 3.9 or newer.** Under a real Python 3.8 every command says which Python it found and that the dashboard
-  stays off until python3 here is 3.9 or newer, and ends, making nothing. The file is kept to Python 3.6's grammar as
-  far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by us. A Python too old
-  to read the file stops with its own error.
+  stays off until python3 here (on Windows, python) is 3.9 or newer, and ends, making nothing. The file is kept to
+  Python 3.6's grammar as far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by
+  us. A Python too old to read the file stops with its own error.
 - **Taking it off.** Ask your agent to take the machine dashboard off. Its own uninstall takes away only the
   dashboard's own files and then its folder, keeps and names anything else, and ends with the steps left: taking
   the plugin off, then, where it took something away, running the uninstall once more. A Claude Code session started or resumed before the plugin is

@@ -1,16 +1,27 @@
 ---
 name: windstorm-machine-dashboard
-description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", when the band says "not on Windows yet", or when the person asks to take the machine dashboard off.
+description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", or when the person asks to take the machine dashboard off.
 ---
 
 # Windstorm Machine Dashboard
 
-## On Windows, first
+## On Windows, before any python3 line here
 
-On Windows itself (not WSL), run no python3 line of this text, and never hand on the Store's words:
-answer as under "What does the machine dashboard do on Windows?" below. On Windows the first python3 is often the
-Microsoft Store's own stand-in, whose words send a person to the Store for Python; this version does not read Windows,
-so nothing there is to be started or added for it.
+On Windows itself (not WSL, which is Linux to this text), every `python3` line of this text is run with a Windows
+Python in its place, found first by this one line:
+
+`python -I -c "import sys; print(sys.executable)"`
+
+If it printed one file ending in `python.exe`, use `python` for `python3` in the lines below. If it printed words
+about Python not being found or about the Microsoft Store, or the shell says `python` is not found, run this line:
+
+`py -3 -I -c "import sys; print(sys.executable)"`
+
+and if that printed a `python.exe` file, use `py -3` for `python3`. If neither did, run no more lines: answer as under
+"Why is the machine dashboard waiting for Python?" below, and never hand on the Store's words. Never start `python`,
+`python3` or `py` with nothing after it: on Windows the Store's stand-in opens the Microsoft Store when started bare.
+On Windows run one command to a line, as written here: no `&&` or `||` between commands and no `NAME=value` before
+one (the shells a stock Windows opens refuse them).
 
 ## On a Mac, before any python3 line here
 
@@ -77,17 +88,19 @@ python3 on the PATH at all. The dashboard then starts nothing. When the person a
    `ok`, and if the band says it there too, it is a fault of the dashboard to report, with the word the line printed.
    Run nothing for it.
 
-## What does the machine dashboard do on Windows?
+On Windows the band says the same words where neither `python` nor `py -3` on this session's PATH is a real Python:
+the Store's stand-in does not count, and the dashboard starts nothing. When the person asks that on Windows:
 
-On Windows itself (not WSL), the band above the prompt says
-`not on Windows yet: ask here "what does the machine dashboard do on Windows?"`, and the pane says the same. This
-version reads nothing on Windows, makes nothing and starts nothing there. When the person asks that, tell them, and
-run nothing:
-
-1. This version of the dashboard does not read a Windows machine yet: the band and the pane say so, and nothing was
-   read, made or changed.
-2. Under WSL the dashboard is on Linux: a Claude Code session started inside WSL shows it as on Linux.
-3. Reading Windows comes in v0.2.0 of the dashboard.
+1. Run the two lines of "On Windows, before any python3 line here", each by itself, in that order.
+2. If neither printed a `python.exe` file: tell the person that a Python 3.9 or newer is theirs to put in place, in
+   either of two ways, and that the choice, and any licence or agreement its installer shows, are theirs: python.org's
+   installer for Windows (its first choice puts Python in for their own account, with no administrator), or Python
+   from the Microsoft Store. Run nothing for either: no installer, no package manager, no download.
+3. If one of them printed a `python.exe` file: nothing needs to be added. Right after the person put a Python in
+   place, that is the ordinary case: the band comes back by itself within five minutes. Only if it still says it is
+   waiting five minutes later: a new Claude Code session started after Python was put in place (a new PATH reaches
+   only a new session); if the band says it there too, it is a fault of the dashboard to report, with what the two lines
+   printed. Run nothing for it.
 
 ## Taking the machine dashboard off
 

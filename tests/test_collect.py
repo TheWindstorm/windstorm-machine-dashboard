@@ -452,8 +452,8 @@ class TwoVersions(unittest.TestCase):
             self.assertEqual(f.read(), lock_before)  # no process number written
 
     @marks.not_on_windows_yet("D75",
-                              'on Windows every command stops at its first act (exit 8) until the version that reads '
-                              'Windows')
+                              'a command\'s test; on Windows it is held until it is seen passing on '
+                              'Windows\' own Python (the stop of 0.1.x, exit 8, is lifted)')
     def test_G2_12_the_newer_word_is_a_numbered_block_and_its_exit_is_6(self):
         said = d.collect_said(d.Word("newer", ("0.2.0", 42.0)), self.folder)
         lines = said.split("\n")
@@ -740,8 +740,8 @@ class IfMade(unittest.TestCase):
         self.assertEqual(self.files(), self.at_gone)  # no write after the name became a file
 
     @marks.not_on_windows_yet("D75",
-                              'on Windows every command stops at its first act (exit 8) until the version that reads '
-                              'Windows')
+                              'a command\'s test; on Windows it is held until it is seen passing on '
+                              'Windows\' own Python (the stop of 0.1.x, exit 8, is lifted)')
     def test_G13_2_the_off_word_and_its_exit_is_5(self):
         said = d.collect_said("off", self.folder)
         self.assertTrue(said.startswith(f"off: the state folder {self.folder} is not there (taken off here, or never "

@@ -86,7 +86,7 @@ class Key(unittest.TestCase):
                     f"GET /{self.key}/ HTTP/1.0\r\n\r\n".encode()):  # no Host at all: not one that names the loopback
             self.assertEqual(ask(self.port, raw), b"", raw)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
+    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_1_with_the_key_the_page_and_the_snapshot_and_nothing_else(self):
         page = get(self.port, f"/{self.key}/")
         self.assertTrue(page.startswith(b"HTTP/1.0 200") or page.startswith(b"HTTP/1.1 200"), page[:40])
@@ -132,7 +132,7 @@ class Key(unittest.TestCase):
                 with open(os.path.join(self.folder, n), encoding="utf-8") as f:
                     self.assertNotIn(self.key, f.read(), n)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
+    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_1_each_start_makes_a_new_key_and_the_old_one_gets_nothing(self):
         first, port = self.key, self.port
         self.assertRegex(get(port, f"/{first}/snapshot.json")[:12], rb"^HTTP/1\.[01] 200")
@@ -213,7 +213,7 @@ class Key(unittest.TestCase):
         self.assertEqual(self.server.address[0], "127.0.0.1")
         self.assertTrue(self.server.url.startswith(f"http://127.0.0.1:{self.port}/{self.key}/"))
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
+    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_4_asking_for_the_snapshot_asks_the_collector_for_a_run(self):
         os.makedirs(os.path.join(self.root, "proc"))
         with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
@@ -233,7 +233,7 @@ class Key(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["machine"]["uptime"]["value"], 7200.0)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
+    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_2_page_prints_its_link_once_at_once_even_into_a_file(self):
         import select
         import subprocess
@@ -447,7 +447,7 @@ class OlderPage(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
             json.dump({"tool": d.NAME, "version": "0.2.0", "format": fmt, "at": time.time(), "panels": {}}, f)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
+    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G2_12_an_older_page_serves_a_known_format_and_its_own_answer_for_an_unknown_one(self):
         self.put(d.FORMAT)
         served = json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
@@ -465,8 +465,8 @@ class OlderPageStart(unittest.TestCase):
     untouched; it prints the block, exit 6."""
 
     @marks.not_on_windows_yet("D75",
-                              'on Windows every command stops at its first act (exit 8) until the version that reads '
-                              'Windows')
+                              'a command\'s test; on Windows it is held until it is seen passing on '
+                              'Windows\' own Python (the stop of 0.1.x, exit 8, is lifted)')
     def test_G2_12_an_older_page_beside_a_newer_at_work_starts_nothing_and_says_why(self):
         folder = os.path.join(tempfile.mkdtemp(), "state")
         os.mkdir(folder, 0o700)
@@ -549,7 +549,7 @@ class PanelsFourAndFive(unittest.TestCase):
             self.assertIn(word, said)
         self.assertNotIn("sid-", said)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
+    @marks.not_on_windows_yet("D75", "the page's test starts the tool; on Windows it is held until it is seen passing on Windows' own Python")
     def test_G9_7_the_served_snapshot_carries_no_session_id_and_no_value_of_panels_4_and_5(self):
         body = get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1].decode()
         self.assertNotIn("SECRET", body)

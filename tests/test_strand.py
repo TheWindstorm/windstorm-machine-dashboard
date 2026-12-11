@@ -1424,23 +1424,33 @@ class Strand(unittest.TestCase):
             self.assertIn(f'"{k}"', guard)
         self.assertIn("tempfile.tempdir = _TEMP", guard)
 
-    def test_G14_12_the_windows_check_names_every_fault_and_passes_only_the_words(self):
+    def test_G14_12_the_windows_check_names_every_fault_of_each_step(self):
         import subprocess as sp
         sys.path.insert(0, TESTS)
         import windows_real as w
-        good = "\n".join(["Windstorm Machine Dashboard 0.0.0 does not read a Windows machine yet.", *w.LINES,
-                          "Next: nothing to do now."]) + "\n"
+        ok = lambda code, text="": sp.CompletedProcess([], code, text, "")
+        folder = os.path.join("AppData", "Local", "windstorm-machine-dashboard")
         with tempfile.TemporaryDirectory() as home:
-            self.assertEqual(w.check(["collect"], sp.CompletedProcess([], 8, good, ""), home), [])
-            self.assertEqual(w.check(["--version"], sp.CompletedProcess([], 0, "windstorm-machine-dashboard 0.0.0\n", ""),
-                                     home), [])
-            bad = w.check(["collect"], sp.CompletedProcess([], 1, "", "Traceback\nAttributeError: no getuid\n"), home)
-            self.assertEqual(len(bad), 6, bad)  # exit, stderr, first line, each of the two lines, the next step
-            self.assertTrue(any("exit 1" in f for f in bad) and any("stderr" in f for f in bad))
-            os.makedirs(os.path.join(home, "data", "windstorm-machine-dashboard"))
-            self.assertIn("made", " ".join(w.check(["show"], sp.CompletedProcess([], 8, good, ""), home)))
-            self.assertTrue(w.check(["--version"], sp.CompletedProcess([], 0, "windstorm-machine-dashboard 0.0.0\n", ""),
-                                    home))  # a home with something made is a fault for --version too
+            os.makedirs(os.path.join(home, "AppData", "Local"))
+            self.assertEqual(w.check(["--version"], 0, "none", ok(0, "windstorm-machine-dashboard 0.2.0\n"), home), [])
+            self.assertEqual(w.check(["collect", "--if-made"], 5, "none", ok(5, "taken off here\n"), home), [])
+            self.assertTrue(w.check(["collect"], 0, "folder", ok(0, "written\n"), home))  # no folder after it
+            os.makedirs(os.path.join(home, folder))
+            self.assertEqual(w.check(["collect"], 0, "folder", ok(0, "written\n"), home), [])
+            old = w.check(["show"], 0, "folder", ok(8, "Windstorm Machine Dashboard 0.1.0 does not read a Windows "
+                                                     "machine yet.\n"), home)
+            self.assertEqual(len(old), 2, old)  # its exit, and the old words
+            self.assertTrue(any("exit 8, not 0" in f for f in old) and any("old words" in f for f in old))
+            bad = w.check(["show"], 0, "folder", sp.CompletedProcess([], 1, "", "Traceback\nNoPlace: x\n"), home)
+            self.assertEqual(len(bad), 2, bad)  # exit, stderr
+            self.assertIn("not taken away", " ".join(w.check(["uninstall"], 0, "gone", ok(0), home)))
+            self.assertEqual(w.check(["uninstall"], 0, "folder", ok(0, "2. Then run: python3 -I x uninstall\n"), home),
+                             ["a line says python3"])
+            os.makedirs(os.path.join(home, "data"))
+            self.assertIn("made outside its folder", " ".join(w.check(["show"], 0, "folder", ok(0, "x\n"), home)))
+            self.assertIn("--version's first line", " ".join(w.check(["--version"], 0, "folder", ok(0, "x\n"), home)))
+        self.assertEqual([s[1] for s in w.STEPS if s[0] == ["collect", "--if-made"]], [5])  # taken off: nothing made
+        self.assertEqual(w.STEPS[-1], (["uninstall"], 0, "gone"))
         if os.name != "nt":  # off Windows it checks nothing and says so
             with open(os.devnull, "w", encoding="utf-8") as dn:
                 old, sys.stdout = sys.stdout, dn

@@ -33,7 +33,8 @@ WINDOWS = os.name == "nt"
 def env_of(home):
     return dict(os.environ, HOME=home, USERPROFILE=home, XDG_STATE_HOME=os.path.join(home, "state"),
                 XDG_DATA_HOME=os.path.join(home, "data"), XDG_CONFIG_HOME=os.path.join(home, "config"),
-                XDG_CACHE_HOME=os.path.join(home, "cache"))
+                XDG_CACHE_HOME=os.path.join(home, "cache"),
+                LOCALAPPDATA=os.path.join(home, "AppData", "Local"))  # Windows' place, never the runner's own
 
 
 def closed_run(args, home, old=False):
@@ -105,7 +106,10 @@ PROBE = ("import sys; out, err = sys.stdout is None, sys.stderr is None; "
 
 
 def folder_of(home):
-    """The state folder the command uses under this home (Linux's place; the suite's Mac runs are mac_real.py)."""
+    """The state folder the command uses under this home: Linux's place, or Windows' under LOCALAPPDATA (G15.2); the
+    suite's Mac runs are mac_real.py."""
+    if WINDOWS:
+        return os.path.join(home, "AppData", "Local", d.NAME)
     return os.path.join(home, "data", d.NAME)
 
 
@@ -132,11 +136,11 @@ class ClosedReader(unittest.TestCase):
         """show --line through the command, from a planted snapshot this version wrote a moment ago: the collector
         finds it fresh and reads nothing; the panel line goes to a reader that has stopped, and the code is 0."""
         plant(self.home)
-        self.said(["show", "--line"], d.WINDOWS_EXIT if WINDOWS else 0)
+        self.said(["show", "--line"], 0)
 
     def test_G13_5_a_stop_line_into_a_closed_reader_ends_with_its_code(self):
-        self.said(["no-such-command"], d.WINDOWS_EXIT if WINDOWS else 2)
-        self.said(["show", "--width", "x"], d.WINDOWS_EXIT if WINDOWS else 2)
+        self.said(["no-such-command"], 2)
+        self.said(["show", "--width", "x"], 2)
 
     def test_G13_5_a_line_that_needs_the_person_into_a_closed_reader_ends_with_its_code(self):
         """collect beside a newer version at work: its numbered block asks the person to start a new session; the
@@ -144,7 +148,7 @@ class ClosedReader(unittest.TestCase):
         folder = plant(self.home, version="9.9.9")
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             before = f.read()
-        self.said(["collect"], d.WINDOWS_EXIT if WINDOWS else d.NEWER_EXIT)
+        self.said(["collect"], d.NEWER_EXIT)
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(f.read(), before)
 
@@ -168,10 +172,9 @@ class ClosedReader(unittest.TestCase):
         finally:
             os.close(w)
         self.assertEqual((p.returncode, p.stderr.decode("utf-8", "backslashreplace")),
-                         (d.WINDOWS_EXIT if WINDOWS else 0, ""))
-        if not WINDOWS:
-            with open(os.path.join(folder_of(self.home), "page.json"), encoding="utf-8") as f:
-                self.assertNotIn("key", json.loads(f.read()))
+                         (0, ""))
+        with open(os.path.join(folder_of(self.home), "page.json"), encoding="utf-8") as f:
+            self.assertNotIn("key", json.loads(f.read()))
 
     def test_G13_5_a_write_that_fails_for_another_cause_is_raised_never_swallowed(self):
         """Only a reader that has stopped is let go (BrokenPipeError, errno EPIPE or EINVAL); a write that fails for
@@ -219,14 +222,13 @@ class ClosedReader(unittest.TestCase):
         page = (GUARD, "sys.path.insert(0, os.path.dirname(sys.argv[1]))\nimport dashboard as d\n"
                        "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN)\n"
                        "sys.exit(d.main(['dashboard.py', 'page']))\n")
-        win = d.WINDOWS_EXIT if WINDOWS else None
-        cases = (("stop", main, ["no-such-command"], None, win or 2),
-                 ("stop, a wrong width", main, ["show", "--width", "x"], None, win or 2),
-                 ("needs the person", main, ["collect"], {"version": "9.9.9"}, win or d.NEWER_EXIT),
+        cases = (("stop", main, ["no-such-command"], None, 2),
+                 ("stop, a wrong width", main, ["show", "--width", "x"], None, 2),
+                 ("needs the person", main, ["collect"], {"version": "9.9.9"}, d.NEWER_EXIT),
                  ("success", main, ["--version"], None, 0),
                  ("floor", (GUARD, OLD + RUN), ["collect"], None, 7),
-                 ("terminal panel line", main, ["show", "--line"], {}, win or 0),
-                 ("page's link", page, [], None, win or 0))
+                 ("terminal panel line", main, ["show", "--line"], {}, 0),
+                 ("page's link", page, [], None, 0))
         for name, code, args, planted, want in cases:
             for fds in ((1,), (1, 2)):
                 home = tempfile.mkdtemp()
@@ -241,7 +243,7 @@ class ClosedReader(unittest.TestCase):
                 if before is not None:
                     with open(os.path.join(folder_of(home), "snapshot.json"), encoding="utf-8") as f:
                         self.assertEqual(f.read(), before, (name, fds))
-                if name == "page's link" and not WINDOWS:
+                if name == "page's link":
                     with open(os.path.join(folder_of(home), "page.json"), encoding="utf-8") as f:
                         self.assertNotIn("key", json.loads(f.read()), fds)
 
@@ -270,10 +272,9 @@ class ClosedReader(unittest.TestCase):
             extra = [folder_of(home)] + ([os.path.join(home, "held-before")] if held_before else [])
             first = "_mine = os.open(sys.argv[3], os.O_WRONLY | os.O_CREAT, 0o600)\n" if held_before else ""
             got = closed_before_run(check, [], home, fds, extra=extra, first=first)
-            self.assertEqual(got, (d.WINDOWS_EXIT if WINDOWS else 0, None if 2 in fds else ""), (fds, held_before))
-            if not WINDOWS:
-                with open(os.path.join(folder_of(home), "page.json"), encoding="utf-8") as f:
-                    self.assertNotIn("key", json.loads(f.read()), (fds, held_before))
+            self.assertEqual(got, (0, None if 2 in fds else ""), (fds, held_before))
+            with open(os.path.join(folder_of(home), "page.json"), encoding="utf-8") as f:
+                self.assertNotIn("key", json.loads(f.read()), (fds, held_before))
 
     @marks.unix_only("a full disk is planted by /dev/full, which only Unix has",
                      "a full disk planted by /dev/full",

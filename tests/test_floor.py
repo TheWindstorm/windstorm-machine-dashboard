@@ -56,12 +56,13 @@ class Floor(unittest.TestCase):
             out = run(args, home)
             self.assertEqual(out.returncode, 7, (args, out.stdout, out.stderr))
             said = out.stdout
-            self.assertIn("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux and macOS (not yet on Windows).", said, args)
+            self.assertIn("Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux, macOS and Windows.", said, args)
             self.assertIn("The Python running it is 3.8.10 (" + sys.executable + ").", said, args)
             self.assertIn("Nothing was made or changed.", said, args)
             self.assertEqual(said.strip().splitlines()[-1], "Next: nothing to do now; the dashboard stays off here until "
-                             "python3 on this machine is 3.9 or newer. The system's own python3 is never to be replaced "
-                             "for it.", args)  # the one next step, last
+                             + ("python on this machine is 3.9 or newer." if os.name == "nt" else  # G15.6
+                                "python3 on this machine is 3.9 or newer. The system's own python3 is never to be "
+                                "replaced for it."), args)  # the one next step, last
             self.assertEqual(out.stderr, "", args)
             self.assertEqual(made(home), [], args)  # no state folder, no log, nothing at all
             shutil.rmtree(home)
