@@ -1384,7 +1384,12 @@ def win_gpus(adapters, read, busy, smi):
         named = {m.group(1).lower() for p in (WIN_GPU_RUN, WIN_GPU_DED) for inst, _ in read.value.get(p) or []
                  for m in [_GPU_LUID.search(inst or "")] if m}
 
-    def twin(a):  # seen at a Remote Desktop logon: the one GPU listed again under the remote display's own LUID
+    def twin(a):
+        # Seen at a Remote Desktop logon (2026-12-11, one laptop): the one GPU listed again under the remote display's
+        # own LUID, which no counter names. The key is the LUID, never the name. That every real adapter is named by
+        # the memory counter even when idle was seen ONCE, on that one laptop with one Intel GPU; were it ever false,
+        # a real twin the counters skip would be dropped here. To be read again at a second sighting (a pool seat, a
+        # machine with two GPUs).
         same = [b for b in adapters.value if b is not a and not b.get("software")
                 and (b.get("name"), b.get("vendor_id"), b.get("dedicated")) == (a.get("name"), a.get("vendor_id"),
                                                                                 a.get("dedicated"))]

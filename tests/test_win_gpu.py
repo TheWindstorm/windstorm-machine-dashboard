@@ -140,7 +140,9 @@ class Adapters(unittest.TestCase):
         not name is left out when its twin (same name, maker and memory) is named. The key is the LUID, Windows' own
         id of each adapter, never the name: two GPUs alike are two LUIDs, each named by the memory counter even when
         idle (no engine at work), so they stay two; where the counters are not read, every listing stays (none is
-        hidden on a guess)."""
+        hidden on a guess). That an idle adapter is named by the memory counter was seen ONCE, on one laptop with one
+        Intel GPU; were it ever false, a real twin the counters skip would be dropped. Held here as seen, to be read
+        again at a second sighting (a pool seat, a machine with two GPUs)."""
         rdp = LAPTOP[:1] + [adapter("Intel(R) Graphics", 0x8086, 128 * MiB, "0x00000001_0x3635253C")] + LAPTOP[1:]
         rows, _, _ = run(World(adapters=rdp), None, T0)
         self.assertEqual([x["name"] for x in rows["gpus"].value], ["Intel(R) Graphics"])
