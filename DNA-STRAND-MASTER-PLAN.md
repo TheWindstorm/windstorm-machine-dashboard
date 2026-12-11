@@ -27,7 +27,7 @@ version" where its test would stand.
 - Part 5. The genes: G1 Look at this machine · G2 The collector and its snapshot · G3 Machine · G4 Heat ·
   G5 Burning now · G6 Agents · G7 Fuel and money · G8 The terminal view · G9 The page · G10 Under the terminal ·
   G11 Layout by talking · G12 Words to the person · G13 Uninstall (setup and self-update: a later version) · G14 Tests, CI and the
-  promise gate
+  promise gate · G15 Windows (0.2.0) · G16 The session's own figures (0.3.0)
 - Part 6. Repository layout
 - Part 7. Platform contracts to check before coding
 - Part 8. Milestones and acceptance
@@ -466,6 +466,23 @@ Windows yet names one of these rows in its mark, and the gate holds the mark to 
 | G15.6 | Commands for Windows name python (or py -3), one to a line, no && or ||, no VAR=value prefix, and say what to do when only the Store's stand-in answers; a test reads every such command. | none yet |
 | G15.7 | The rows below the prompt on Windows, seen in Windows Terminal first. | none yet |
 | G15.8 | The README feature by feature for native Windows, and WSL as Linux. | none yet |
+
+### G16 The session's own figures (0.3.0)
+
+What a status grid beside the prompt shows that the dashboard did not (the maintainer's ruling of 2026-12-11): the
+session's model, its Claude Code version, its context used and left, its own cost, its effort and its account, and
+the limit windows outside Claude Code. Each comes from what Claude Code hands the mod; nothing is fetched and no login
+is read. Nothing here is built before 0.2.0 is tagged.
+
+| Codon | Claim | Test |
+|---|---|---|
+| G16.1 | Inside Claude Code the band and the pane name this session's model as Claude Code names it, from `$.session.model()`; a model not said is not drawn, never guessed from a transcript (row D102). | none yet |
+| G16.2 | Inside Claude Code the band and the pane name the Claude Code version the session runs, as `claude --version` prints it, from `$.session.version()`; no answer is "not given", never an old value (row D103). | none yet |
+| G16.3 | Inside Claude Code the context row says the share of this session's context window used and left, from `$.session.usage().context`; no figure yet is said, never 0 (row D104). | none yet |
+| G16.4 | Inside Claude Code the money part says this session's cost so far as Claude Code totals it (`$.session.usage().cost`), named an estimate and never a bill, beside the day's figure at list prices; a session that gives none says so, never $0 (row D105). | none yet |
+| G16.5 | The terminal command and the page show the limit windows Claude Code last handed the mod (name, part used, reset moment), which the mod writes with the moment it was handed them, and nothing else, into the state folder: "as Claude Code said at 3:12 PM"; where the file cannot tell whose account the session used, "the last session's limits", never "yours"; no session since is said. The login's usage address is never called (row D106). | none yet |
+| G16.6 | Inside Claude Code the band and the pane say the effort the session's last main request carried, from `turn.step`'s `effort` with no `agentId`, read only (the hook returns `next(e)` unchanged); a model without effort, or a level unset or automatic with no cap, is "no effort level", never a guess (row D107). | none yet |
+| G16.7 | Inside Claude Code, in the person's own session only, the band and the pane may show the account the session runs on, from what Claude Code hands the mod at that moment, never written down; the plan's name is preferred where it tells accounts apart; none handed is "not given". Never on the page or in the terminal command's output; a test holds that no file the dashboard writes contains it (G7.1 stands; row D108). | none yet |
 
 ## Part 6. Repository layout
 
