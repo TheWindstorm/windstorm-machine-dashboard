@@ -78,7 +78,7 @@ FORBIDDEN = frozenset({
 # a folder never touches a read of the machine. WINDOWS_TABLES names, for the words, the libraries the tool's layer
 # reads the machine by; each is refused as any library off the allow list is.
 WINDOWS_TABLES = frozenset({"userenv", "ntdll", "iphlpapi", "ole32", "oleaut32", "pdh", "psapi", "powrprof",
-                            "wtsapi32", "netapi32", "taskschd", "setupapi", "wbemuuid", "secur32"})
+                            "wtsapi32", "netapi32", "taskschd", "setupapi", "wbemuuid", "secur32", "dxgi"})
 WINDOWS_OWN_LIBRARIES = frozenset({"kernel32", "advapi32"})
 WINDOWS_OWN_WORK = frozenset({"GetCurrentProcess", "CloseHandle", "LocalFree", "OpenProcessToken",
                               "GetTokenInformation", "ConvertSidToStringSidW", "GetNamedSecurityInfoW",

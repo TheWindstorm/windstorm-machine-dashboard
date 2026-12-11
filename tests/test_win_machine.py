@@ -175,12 +175,6 @@ class Rows(unittest.TestCase):
         self.assertEqual(r["memory"].kind, d.UNREADABLE)
         self.assertEqual(r["uptime"].kind, d.VALUE)
 
-    def test_G15_1_the_parts_not_read_on_windows_yet_say_so_never_zero(self):
-        r = self.rows(Machine())
-        for k in ("gpus",):  # the drives and the links are read since the rates slice (test_win_rates.py)
-            self.assertEqual(r[k].kind, d.NOT_PRESENT, k)
-            self.assertIn("Windows", r[k].why, k)
-
 
 if __name__ == "__main__":
     import finish

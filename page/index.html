@@ -94,8 +94,9 @@ function machine(m, sec) {
   answer(m, "power", "Power", v => { for (const b of v.batteries || []) row(sec, b.name || "Battery", b.percent + "%" + (b.charging ? " · charging" : ""));
     if (v.mains !== undefined && v.mains !== null) row(sec, "Mains", v.mains ? "on" : "off"); }, sec);
   answer(m, "gpus", "GPUs", (v, r) => { for (const g of v) { const parts = [];
-    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy");
-    if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
+    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy")
+    else if (g.busy_next) parts.push("busy at the next read");
+    if (g.vram_total) parts.push(g.vram_used === null || g.vram_used === undefined ? bytes(g.vram_total) : `${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
     if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
     if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");
     if (g.fan !== null && g.fan !== undefined) parts.push("fan " + fix0(g.fan) + "%");

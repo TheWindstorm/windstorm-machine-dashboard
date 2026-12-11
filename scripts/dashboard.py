@@ -8,6 +8,7 @@ import errno
 import hashlib
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -1141,7 +1142,6 @@ def win_machine_rows(now):
             "load": Answer(NOT_PRESENT, why="Windows keeps no load average"),
             "pressure": Answer(NOT_PRESENT, why="Windows keeps no pressure figures like Linux's"),
             "filesystems": fenced(win_filesystems), "power": fenced(win_power)}
-    rows["gpus"] = Answer(NOT_PRESENT, why="GPUs are not read on Windows by this build yet")
     return rows
 
 
@@ -1318,14 +1318,107 @@ def win_disk_rates(before, now, seconds, drives):
     return a
 
 
-def collect_win_machine(root, saved, now):
+def win_adapters():
+    return Answer(VALUE, _win().adapters())
+
+
+def win_gpu_read():
+    """Windows' GPU counters, once a run, no wait: the engines' running time and the adapters' memory in use."""
+    try:
+        return Answer(VALUE, _win().counters([WIN_GPU_RUN, WIN_GPU_DED]))
+    except PermissionError:
+        return Answer(UNREADABLE, why=WIN_COUNTERS_REFUSED)
+
+
+_GPU_ENGINE = re.compile(r"pid_(\d+)_luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)_phys_(\d+)_eng_(\d+)")
+_GPU_LUID = re.compile(r"luid_(0x[0-9a-fA-F]+_0x[0-9a-fA-F]+)")
+
+
+def win_gpu_counters(read):
+    """Each process's running time on each engine, to keep for the next run: {"pid:luid:phys:eng": (100 ns,)}."""
+    if read.kind != VALUE:
+        return read
+    out = {}
+    for inst, v in read.value.get(WIN_GPU_RUN) or []:
+        m = _GPU_ENGINE.search(inst or "")
+        if m and v is not None:
+            out[f"{m.group(1)}:{m.group(2).lower()}:{m.group(3)}:{m.group(4)}"] = (int(v),)
+    return Answer(VALUE, out)
+
+
+def win_gpu_busy(before, now, seconds):
+    """G15.1: each adapter's busy share between two runs, as Task Manager's: the running time each engine gained over
+    the window (100 ns units; seen on a laptop to equal Windows' own utilization), the busiest engine being the
+    adapter's figure, never above 100. A process new or gone between the readings is never this window's figure.
+    None where there is no window yet."""
+    if now.kind != VALUE or before is None or before.kind != VALUE or seconds is None or seconds < MIN_WINDOW:
+        return None
+    engines = {}
+    for k, (t,) in now.value.items():
+        b = before.value.get(k)
+        if b is None or t < b[0]:
+            continue
+        _, luid, phys, e = k.split(":")
+        engines[(luid, phys, e)] = engines.get((luid, phys, e), 0) + t - b[0]
+    busy = {}
+    for (luid, _, _), grew in engines.items():
+        busy[luid] = max(busy.get(luid, 0.0), min(100.0, round(100.0 * grew / (seconds * 1e7), 1)))
+    return busy
+
+
+def win_gpus(adapters, read, busy, smi):
+    """G15.1, G3.9 on Windows: each GPU Windows lists (never its software renderer), by name and maker, with its
+    dedicated memory, the memory of it in use and how busy it is, from Windows' own counters; NVIDIA's from nvidia-smi
+    where it answers, as on Linux. A part not read says why beside the GPUs; a busy share not yet read says it is at
+    the next read."""
+    if adapters.kind != VALUE:
+        return adapters
+    why = [x.why for x in (smi, read) if x.kind == UNREADABLE]
+    nvidia = list(smi.value) if smi.kind == VALUE else []
+    used, named = {}, set()
+    if read.kind == VALUE:
+        for inst, v in read.value.get(WIN_GPU_DED) or []:
+            m = _GPU_LUID.search(inst or "")
+            if m and v is not None:
+                used[m.group(1).lower()] = used.get(m.group(1).lower(), 0) + int(v)
+        named = {m.group(1).lower() for p in (WIN_GPU_RUN, WIN_GPU_DED) for inst, _ in read.value.get(p) or []
+                 for m in [_GPU_LUID.search(inst or "")] if m}
+
+    def twin(a):  # seen at a Remote Desktop logon: the one GPU listed again under the remote display's own LUID
+        same = [b for b in adapters.value if b is not a and not b.get("software")
+                and (b.get("name"), b.get("vendor_id"), b.get("dedicated")) == (a.get("name"), a.get("vendor_id"),
+                                                                                a.get("dedicated"))]
+        return named and (a.get("luid") or "").lower() not in named \
+            and any((b.get("luid") or "").lower() in named for b in same)
+    out = []
+    for a in adapters.value:
+        vendor = _VENDORS.get(f"0x{a.get('vendor_id', 0):04x}")
+        if a.get("software") or (vendor == "NVIDIA" and nvidia) or twin(a):
+            continue
+        luid = (a.get("luid") or "").lower()
+        g = {"source": "windows", "vendor": vendor, "name": clean(a.get("name") or "") or None,
+             "busy": busy.get(luid) if busy else None, "vram_used": used.get(luid, 0) if read.kind == VALUE else None,
+             "vram_total": a.get("dedicated") or None}
+        if g["busy"] is None and read.kind == VALUE and busy is None:
+            g["busy_next"] = True
+        out.append(g)
+    out = nvidia + out
+    if out:
+        return Answer(VALUE, out, why="; ".join(dict.fromkeys(why)))
+    if why:
+        return Answer(UNREADABLE, why="; ".join(why))
+    return Answer(NOT_PRESENT, why="Windows lists no GPU of this machine's own")
+
+
+def collect_win_machine(root, saved, now, state=None, path=None):
     """G15.1 on Windows: the same rows as on Linux, from the Windows layer; busy and the drive and network rates from
     two readings kept between runs as on Linux (never a wait inside a run); what is not read on Windows says so."""
     rows = win_machine_rows(now)
     ifs, disks = fenced(win_interfaces), fenced(win_disks)  # each read once a run, for its row and its counters
     rows["links"], rows["drives"] = fenced(win_links, ifs), fenced(win_drives, disks)
+    gpu = fenced(win_gpu_read)
     counters = {"cpu": fenced(win_cpu_counters), "disk": fenced(win_disk_counters, disks),
-                "net": fenced(win_net_counters, ifs)}
+                "net": fenced(win_net_counters, ifs), "gpu": fenced(win_gpu_counters, gpu)}
     then = (saved or {}).get("at")
     window = (now - then) if isinstance(then, (int, float)) else None
     old = window is not None and window > MAX_WINDOW
@@ -1340,6 +1433,12 @@ def collect_win_machine(root, saved, now):
     rows["cpu_busy"] = held(cpu_busy, "cpu")
     rows["disk_rates"] = held(win_disk_rates, "disk", win, rows["drives"])
     rows["net_rates"] = held(net_rates, "net", win, rows["links"])
+    busy = None if close else fenced(win_gpu_busy, before["gpu"], counters["gpu"], win)
+    adapters = fenced(win_adapters)
+    nvidia = adapters.kind == VALUE and any(a.get("vendor_id") == 0x10DE and not a.get("software") for a in adapters.value)
+    smi = fenced(read_gpus, root, state, now, path) if nvidia else Answer(NOT_PRESENT, why="Windows lists no NVIDIA GPU")
+    rows["gpus"] = fenced(win_gpus, adapters, gpu, busy if isinstance(busy, dict) else None, smi)  # nvidia-smi: only
+    # where Windows lists NVIDIA's GPU, so nothing is started on a machine without one
     rows["throttling"] = fenced(win_throttling)
     if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
         keep = saved
@@ -2287,6 +2386,8 @@ PDH_CSTATUS_NO_OBJECT, PDH_CSTATUS_NO_COUNTER = 0xC0000BB8, 0xC0000BB9
 PDH_CANNOT_READ_NAME_STRINGS = 0xC0000BC8
 WIN_ZONES_HP = r"\Thermal Zone Information(*)\High Precision Temperature"  # tenths of a kelvin
 WIN_ZONES_K = r"\Thermal Zone Information(*)\Temperature"                 # whole kelvins
+WIN_GPU_RUN = r"\GPU Engine(*)\Running Time"            # 100 ns of work per process and engine, since it started
+WIN_GPU_DED = r"\GPU Adapter Memory(*)\Dedicated Usage"  # bytes of the adapter's own memory in use now
 WIN_PERF_LIMIT = r"\Processor Information(_Total)\% Performance Limit"     # 100 = the CPU's speed is not limited now
 WIN_COUNTERS_REFUSED = ("Windows gives its performance counters to this account at the keyboard, not to a network "
                         "logon such as ssh or a service")
@@ -3354,6 +3455,52 @@ class _Win:
                         "written": int.from_bytes(perf[8:16], "little") if ok else None})
         return out
 
+    def adapters(self):
+        """G15.1: Windows' own list of graphics adapters (DXGI, as Task Manager's; any logon reads it, a standard
+        account over ssh too, seen 2026-12-11): [{name, vendor_id, dedicated, luid, software}], the LUID spelt as
+        Windows' counters spell it ("0x00000000_0x00014680"). Nothing is drawn and no device is made."""
+        c = self.c
+
+        class Guid(c.Structure):
+            _fields_ = [("a", c.c_uint32), ("b", c.c_uint16), ("c", c.c_uint16), ("d", c.c_ubyte * 8)]
+
+        class Desc(c.Structure):  # DXGI_ADAPTER_DESC1
+            _fields_ = [("name", c.c_wchar * 128), ("vendor", c.c_uint32), ("device", c.c_uint32),
+                        ("subsys", c.c_uint32), ("rev", c.c_uint32), ("dedicated", c.c_size_t),
+                        ("dedicated_system", c.c_size_t), ("shared", c.c_size_t), ("luid_low", c.c_uint32),
+                        ("luid_high", c.c_int32), ("flags", c.c_uint32)]
+
+        def method(obj, index, *argtypes):
+            table = c.cast(obj, c.POINTER(c.POINTER(c.c_void_p))).contents
+            return c.WINFUNCTYPE(c.c_long, c.c_void_p, *argtypes)(table[index])
+        iid = Guid(0x770AAE78, 0xF26F, 0x4DBA, (c.c_ubyte * 8)(0xA8, 0x29, 0x25, 0x3C, 0x83, 0xD1, 0xB3, 0x87))
+        factory = c.c_void_p()
+        hr = c.WinDLL("dxgi").CreateDXGIFactory1(c.byref(iid), c.byref(factory))  # IDXGIFactory1
+        if hr:
+            raise OSError(errno.EIO, f"CreateDXGIFactory1: {hr & 0xFFFFFFFF:#x}")
+        out = []
+        try:
+            for i in range(64):
+                a = c.c_void_p()
+                hr = method(factory, 12, c.c_uint, c.POINTER(c.c_void_p))(factory, i, c.byref(a))  # EnumAdapters1
+                if hr & 0xFFFFFFFF == 0x887A0002:  # DXGI_ERROR_NOT_FOUND: no more
+                    break
+                if hr:
+                    raise OSError(errno.EIO, f"EnumAdapters1: {hr & 0xFFFFFFFF:#x}")
+                try:
+                    dsc = Desc()
+                    hr = method(a, 10, c.POINTER(Desc))(a, c.byref(dsc))  # GetDesc1
+                    if hr:
+                        raise OSError(errno.EIO, f"GetDesc1: {hr & 0xFFFFFFFF:#x}")
+                    out.append({"name": dsc.name, "vendor_id": dsc.vendor, "dedicated": dsc.dedicated,
+                                "luid": f"0x{dsc.luid_high & 0xFFFFFFFF:08X}_0x{dsc.luid_low:08X}",
+                                "software": bool(dsc.flags & 2)})  # DXGI_ADAPTER_FLAG_SOFTWARE
+                finally:
+                    method(a, 2)(a)  # Release
+        finally:
+            method(factory, 2)(factory)
+        return out
+
 
 def _win():
     global WIN
@@ -3616,7 +3763,7 @@ def collect_machine(root, saved, now, state=None, path=None, platform=None):
     if (platform or sys.platform) == "darwin":
         return collect_mac_machine(root, saved, now)
     if IS_WINDOWS and platform is None:  # G15.1
-        return collect_win_machine(root, saved, now)
+        return collect_win_machine(root, saved, now, state, path)
     rows = {k: fenced(fn, root) for k, fn in (
         ("identity", read_identity), ("uptime", read_uptime), ("cpu", read_cpu), ("load", read_load),
         ("memory", read_memory), ("pressure", read_pressure), ("filesystems", read_filesystems),
@@ -5104,7 +5251,11 @@ def _machine(m, dr, size):
             t = clean(g.get("name") or g.get("vendor") or "GPU")
             if g.get("busy") is not None:
                 t += f" {_num(g['busy'])}%"
-            if g.get("vram_total"):
+            elif g.get("busy_next"):
+                t += " busy at the next read"
+            if g.get("vram_total") and g.get("vram_used") is None:  # in use not read (said beside): its size alone
+                t += f" {human_bytes(g['vram_total'])}"
+            elif g.get("vram_total"):
                 t += f" {human_bytes(g.get('vram_used'))} of {human_bytes(g['vram_total'])}"
             if g.get("temp_c") is not None:
                 band, whose = gpu_band(g)
