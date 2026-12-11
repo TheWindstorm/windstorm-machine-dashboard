@@ -318,6 +318,9 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 const WIN_NAMES: readonly (readonly string[])[] = [['python'], ['py', '-3']]
 const WIN_PROBE: readonly string[] = ['-I', '-c', 'import sys; print(sys.executable)']
 const WIN_PROBE_LIMIT_MS = 15000
+// Python's install manager (its python, py and python3) installs a runtime by itself when a launch finds none; "0" is
+// false to it. Set for the probe alone, over the session's environment: the dashboard never starts an install.
+const WIN_PROBE_ENV: Readonly<Record<string, string>> = { PYTHON_MANAGER_AUTOMATIC_INSTALL: '0' }
 type ProbeAnswer = { exitCode: number; stdout: string }
 
 function winExe(r: ProbeAnswer | null): string | null {
@@ -330,7 +333,8 @@ function winExe(r: ProbeAnswer | null): string | null {
 
 async function winPython($: EngineInterface): Promise<string | null> {
   for (const name of WIN_NAMES) {
-    const r = await $.process.run([...name, ...WIN_PROBE], { cwd: $.plugin.root, timeoutMs: WIN_PROBE_LIMIT_MS })
+    const r = await $.process.run([...name, ...WIN_PROBE], { cwd: $.plugin.root, timeoutMs: WIN_PROBE_LIMIT_MS,
+                                                          env: { ...WIN_PROBE_ENV } })
       .catch(() => null) // it could not be started (not on the PATH), or it did not answer in time
     const exe = winExe(r)
     if (exe !== null) return exe

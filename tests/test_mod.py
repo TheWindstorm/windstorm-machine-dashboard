@@ -107,7 +107,10 @@ class Mod(unittest.TestCase):
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
         # the collector's line, and on Windows alone the fixed line that asks which Python a name runs (G15.5)
         self.assertEqual(self.code.count("$.process."), 2)
-        self.assertEqual(self.code.count("$.process.run([...name, ...WIN_PROBE], { cwd: $.plugin.root, timeoutMs: WIN_PROBE_LIMIT_MS })"), 1)
+        self.assertEqual(len(re.findall(r"\$\.process\.run\(\[\.\.\.name, \.\.\.WIN_PROBE\], \{ cwd: \$\.plugin\.root, "
+                                        r"timeoutMs: WIN_PROBE_LIMIT_MS,\s+env: \{ \.\.\.WIN_PROBE_ENV \} \}\)", self.code)), 1)
+        self.assertIn("const WIN_PROBE_ENV: Readonly<Record<string, string>> = { PYTHON_MANAGER_AUTOMATIC_INSTALL: '0' }",
+                      self.code)  # the probe's own environment: nothing of the snapshot, the layout or the session
         self.assertIn("const WIN_NAMES: readonly (readonly string[])[] = [['python'], ['py', '-3']]", self.code)
         self.assertIn("const WIN_PROBE: readonly string[] = ['-I', '-c', 'import sys; print(sys.executable)']", self.code)
         # G13.2: two fixed forms, the first look's and every later look's, each one fixed list
@@ -568,12 +571,12 @@ const STANDIN = { exitCode: 9009, stdout: "", stderr: "Python was not found; run
 const ok = file => ({ exitCode: 0, stdout: file + "\r\n", stderr: "" })
 const STORE = "C:\\Users\\a\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\python.exe"
 function engine(answers, platform) {
-  const lines = []
-  return { lines, $: {
+  const lines = [], envs = []
+  return { lines, envs, $: {
     plugin: { root: "C:\\Users\\a\\.claude\\plugins\\x" },
     session: { info: async () => ({ platform }) },
     env: { get: async k => (k === "LOCALAPPDATA" ? "C:\\Users\\a\\AppData\\Local" : null) },
-    process: { run: async (argv, init) => { lines.push([argv, init.timeoutMs]); const a = answers[argv[0]];
+    process: { run: async (argv, init) => { lines.push([argv, init.timeoutMs]); envs.push(init.env ?? null); const a = answers[argv[0]];
       if (a === undefined) throw new Error(`spawn ${argv[0]} ENOENT`); return a } },
   } }
 }
@@ -585,6 +588,11 @@ function engine(answers, platform) {
              winExe(null)]
   let e = engine({ python: STANDIN, py: ok("C:\\Python314\\python.exe") }, "windows")
   out.standin = [await winPython(e.$), e.lines]
+  out.envs = e.envs
+  // the install manager with no runtime and its automatic install off: its words and its own exit code
+  const OFF = { exitCode: 2684354566, stdout: "", stderr: 'No runtimes are installed. Try running "py install default" first.\r\nAutomatic installation has been disabled. Please run "py install" directly.\r\n' }
+  e = engine({ python: OFF, py: OFF }, "windows")
+  out.manager = [await winPython(e.$), e.lines.length, e.envs]
   e = engine({ python: ok("C:\\Python314\\python.exe"), py: ok("C:\\Other\\python.exe") }, "windows")
   out.first = [await winPython(e.$), e.lines.length]
   e = engine({ python: ok(STORE) }, "windows")
@@ -1028,7 +1036,7 @@ class WinPython(unittest.TestCase):
         text = source()
         block = text[text.index("// winpython:start"):text.index("// winpython:end")]
         block = re.sub(r"^type .*$", "", block, flags=re.M)
-        block = re.sub(r":\s*(readonly \(readonly string\[\]\)\[\]|readonly string\[\]|ProbeAnswer \| null|EngineInterface|"
+        block = re.sub(r":\s*(Readonly<Record<string, string>>|readonly \(readonly string\[\]\)\[\]|readonly string\[\]|ProbeAnswer \| null|EngineInterface|"
                        r"Promise<string \| null>|string \| null|string|number)(?=[\s,)=;{]|$)", "", block, flags=re.M)
         js = os.path.join(tempfile.mkdtemp(), "winpython.js")
         with open(js, "w", encoding="utf-8") as f:
@@ -1044,6 +1052,15 @@ class WinPython(unittest.TestCase):
         self.assertEqual(exe, "C:\\Python314\\python.exe")  # the file the launcher's Python printed, by its full path
         probe = ["-I", "-c", "import sys; print(sys.executable)"]
         self.assertEqual([l[0] for l in lines], [["python"] + probe, ["py", "-3"] + probe])
+
+    def test_G15_5_the_install_managers_automatic_install_is_off_for_every_probe(self):
+        """Python's install manager (python.org's way from 3.14; its python, py and python3) installs a runtime by
+        itself when a launch finds none, unless PYTHON_MANAGER_AUTOMATIC_INSTALL is false ("0" is, by its own
+        config_bool). The probe must never start an install: each one is started with it at "0", in its own
+        environment only. Its answer then, words and its own code, is passed over as any other."""
+        off = {"PYTHON_MANAGER_AUTOMATIC_INSTALL": "0"}
+        self.assertEqual(self.out["envs"], [off, off])
+        self.assertEqual(self.out["manager"], [None, 2, [off, off]])
 
     def test_G15_5_no_name_is_ever_started_bare_so_the_store_never_opens(self):
         """The stand-in opens the Store only when started with no arguments; every start here has the fixed probe."""

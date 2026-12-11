@@ -215,7 +215,7 @@
       "id": "D12",
       "seen": "The mod stays thin: it runs nothing of anyone else's and holds no logic; a band drawing a snapshot nobody renews would show stale figures (the maintainer's rulings of 2026-11-28 on the mod trial's log, ruling 2 as amended that day).",
       "promise": "The mod starts no process but the skill's own collector, by one fixed line (fixed path, fixed arguments, nothing from the snapshot, the layout or the session, but that on a Mac its first element is the python3 file G10.17's reads judged, a file named python3 in an absolute entry of the session's PATH), only when the snapshot is older than the interval, and never waits for it.",
-      "promise_changed": "Its first words (the mod starts no process but the skill's own collector) changed on 2026-12-11 by the maintainer's ruling of that day lifting 0.1.x's stop on Windows (D73, lifted in 0.2.0 by D75): from 0.2.0, on Windows, the mod also starts the probe of a real Python (G15.5, D79) before the collector: python, then py -3, each by one fixed line that prints the file of the Python it runs, with nothing of the snapshot, the layout or the session in it, never a name started bare, awaited at most 15 seconds, asked once and again only while no Python is found, at most every 5 minutes; there the collector's first element is the absolute .exe file that probe printed. Elsewhere it is as it was.",
+      "promise_changed": "Its first words (the mod starts no process but the skill's own collector) changed on 2026-12-11 by the maintainer's ruling of that day lifting 0.1.x's stop on Windows (D73, lifted in 0.2.0 by D75): from 0.2.0, on Windows, the mod also starts the probe of a real Python (G15.5, D79) before the collector: python, then py -3, each by one fixed line that prints the file of the Python it runs and PYTHON_MANAGER_AUTOMATIC_INSTALL=0 in its own environment (so Python's install manager starts no install), with nothing of the snapshot, the layout or the session in either, never a name started bare, awaited at most 15 seconds, asked once and again only while no Python is found, at most every 5 minutes; there the collector's first element is the absolute .exe file that probe printed. Elsewhere it is as it was.",
       "codon": "G10.2",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1584,7 +1584,8 @@
         "test_G15_5_an_answer_is_one_absolute_exe_line_or_nothing",
         "test_G15_5_no_python_is_held_and_names_the_question",
         "test_G15_5_the_module_asks_once_and_again_only_while_held_at_most_every_5_minutes",
-        "test_G15_5_only_windows_is_windows_and_wsl_is_linux"
+        "test_G15_5_only_windows_is_windows_and_wsl_is_linux",
+        "test_G15_5_the_install_managers_automatic_install_is_off_for_every_probe"
       ],
       "proven": "",
       "issue": null,
