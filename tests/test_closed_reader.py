@@ -31,10 +31,12 @@ WINDOWS = os.name == "nt"
 
 
 def env_of(home):
+    local = os.path.join(home, "AppData", "Local")  # Windows' place, never the runner's own
+    if WINDOWS:  # a profile always has it; with none, every command rightly stops at "names no folder" (G15.2)
+        os.makedirs(local, exist_ok=True)
     return dict(os.environ, HOME=home, USERPROFILE=home, XDG_STATE_HOME=os.path.join(home, "state"),
                 XDG_DATA_HOME=os.path.join(home, "data"), XDG_CONFIG_HOME=os.path.join(home, "config"),
-                XDG_CACHE_HOME=os.path.join(home, "cache"),
-                LOCALAPPDATA=os.path.join(home, "AppData", "Local"))  # Windows' place, never the runner's own
+                XDG_CACHE_HOME=os.path.join(home, "cache"), LOCALAPPDATA=local)
 
 
 def closed_run(args, home, old=False):
@@ -113,6 +115,13 @@ def folder_of(home):
     return os.path.join(home, "data", d.NAME)
 
 
+def made_by_the_run(home):
+    """Everything under the home but the profile's own AppData\\Local, laid by env_of on Windows (what is in it counts)."""
+    laid = {"AppData", os.path.join("AppData", "Local")} if WINDOWS else set()
+    return sorted(p for p in (os.path.relpath(os.path.join(w, n), home) for w, ds, fs in os.walk(home) for n in ds + fs)
+                  if p not in laid)
+
+
 def plant(home, **over):
     folder = folder_of(home)
     os.makedirs(folder, mode=0o700)
@@ -154,7 +163,7 @@ class ClosedReader(unittest.TestCase):
 
     def test_G13_5_the_floor_line_into_a_closed_reader_ends_7_and_makes_nothing(self):
         self.said(["collect"], 7, old=True)
-        self.assertEqual(os.listdir(self.home), [])
+        self.assertEqual(made_by_the_run(self.home), [])
 
     def test_G13_5_the_pages_link_into_a_closed_reader_stops_the_page_and_clears_its_key(self):
         """The page's link goes to a reader that has stopped: nobody can open the page, so it stops at once, as a
@@ -239,7 +248,7 @@ class ClosedReader(unittest.TestCase):
                 got = closed_before_run(code, args, home, fds)
                 self.assertEqual(got, (want, None if 2 in fds else ""), (name, fds))
                 if name == "floor":
-                    self.assertEqual(os.listdir(home), [], (name, fds))
+                    self.assertEqual(made_by_the_run(home), [], (name, fds))
                 if before is not None:
                     with open(os.path.join(folder_of(home), "snapshot.json"), encoding="utf-8") as f:
                         self.assertEqual(f.read(), before, (name, fds))
