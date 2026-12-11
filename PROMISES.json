@@ -1814,6 +1814,23 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D110",
+      "seen": "2026-12-11 (a FALSE, seen in this tool's code with a stand-in machine root): a machine with an NVIDIA card whose driver did not load, nvidia-smi exiting 9 with its own line and the kernel naming no NVIDIA card. The GPU row could not be read, with that line as its reason; the compact size said \"GPUs could not be read\", and the full size at 80 and at 120 columns drew \"GPUs +1 more on the page\", the words \"could not be read\" on no line (the run's log 2176e055f024b0d3); at 200 columns the words and the reason. The full size kept the words and their reason as one item, and an item too wide for its line is dropped whole (G8.3). The same was then seen on Windows 11, an account refused the performance counters over ssh: \"Heat +1 more on the page\" twice at 80 columns. Issue #19.",
+      "promise": "In the full view at any width, a reading that could not be read says so on a line of its own; its reason goes under it, or to the page where it does not fit. A section's label heads one line.",
+      "codon": "G8.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read"
+      ],
+      "proven": "",
+      "issue": 19,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

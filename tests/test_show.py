@@ -205,6 +205,45 @@ class Show(unittest.TestCase):
             self.assertIn("/mnt/locked could not be read", text)
             self.assertIn("/mnt/nas network share, not measured", text)
 
+    def test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read(self):
+        """Seen with a stand-in root (2026-12-11): nvidia-smi failing with its own long line, and the full size at 80
+        and at 120 columns drew "GPUs +1 more on the page", the words "could not be read" on no line, while the
+        compact size said them. In the full size at any width a reading that could not be read says so on a line of
+        its own, its reason under it (or on the page where it does not fit), and a section's label heads one line."""
+        smi = ("nvidia-smi exit 9: NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. "
+               "Make sure that the latest NVIDIA driver is installed and running.")
+        hot = "/sys/class/hwmon/hwmon3/temp1_input: permission refused; /sys/class/hwmon/hwmon5/temp2_input: empty"
+        snap = planted(machine__gpus=row(None, "could not be read", smi),
+                       heat__temperatures=row(None, "could not be read", hot),
+                       heat__drives=row(None, "could not be read", hot))
+        for width in (80, 120, 400):
+            lines = draw(snap, "full", width)
+            text = "\n".join(lines)
+            for words in ("GPUs could not be read", "temperatures could not be read", "drives could not be read"):
+                at = [i for i, ln in enumerate(lines) if ln.rstrip().endswith(words)]
+                self.assertEqual(len(at), 1, (width, words, lines))  # a line of its own
+                under = lines[at[0] + 1]
+                self.assertTrue(under.startswith(" " * 10), (width, lines))
+                self.assertTrue(under.strip() == "+1 more on the page" or under.strip().startswith("("), (width, under))
+            self.assertEqual(sum(ln.startswith("Heat ") for ln in lines), 1, (width, lines))
+            self.assertEqual(sum(ln.startswith("GPUs ") for ln in lines), 1, (width, lines))
+            self.assertTrue(all(cells(ln) <= width for ln in lines), width)
+            if width == 400:  # where it fits, the reason is drawn whole under its words
+                self.assertIn(f"({smi})", text)
+                self.assertIn(f"({hot})", text)
+        self.assertIn("GPUs could not be read", "\n".join(draw(snap, "compact", 80)))
+        plist = "/Library/LaunchDaemons/com.vendor.updater.helper.plist"  # a Mac's job file refused (G5.10)
+        jobs = planted(burning__jobs=row({"mine": [], "others": 0, "system": [
+            {"schedule": None, "program": None, "label": None, "from": "launch daemons",
+             "why": f"com.vendor.updater.helper.plist could not be read ({plist}: permission refused)"}]}))
+        for width in (80, 400):
+            lines = draw(jobs, "full", width)
+            at = [i for i, ln in enumerate(lines)
+                  if ln.rstrip().endswith("a job file of launch daemons could not be read (the system's)")]
+            self.assertEqual(len(at), 1, (width, lines))
+            self.assertTrue(all(cells(ln) <= width for ln in lines), width)
+            self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({plist}: permission refused)"))
+
     def test_G8_8_a_rate_left_out_is_drawn_as_its_name_alone_and_never_fails_the_drawing(self):
         """Seen on a fresh desktop while its links were set up: a link (or a drive) new since the last reading, or
         whose counters went backwards, has no rate, and the drawing failed on it, so the band and the pane lost their

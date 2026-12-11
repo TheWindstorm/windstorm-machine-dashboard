@@ -610,7 +610,7 @@ class Views(Planted):
         none = {"answer": d.NOT_PRESENT, "value": None, "why": "no Claude Code transcripts here", "at": T0}
         self.assertNotIn("Fuel", "\n".join(d.draw(self.snap(none), "full", 200, T0 + 62)))
         bad = {"answer": d.UNREADABLE, "value": None, "why": "the read failed (OSError)", "at": T0}
-        self.assertIn("fuel could not be read (the read failed (OSError))",
+        self.assertIn("fuel could not be read\n          (the read failed (OSError))",  # D110: the reason under
                       "\n".join(d.draw(self.snap(bad), "full", 200, T0 + 62)))
 
     def hundred(self):

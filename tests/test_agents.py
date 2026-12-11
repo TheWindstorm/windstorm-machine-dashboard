@@ -335,7 +335,7 @@ class Views(Planted):
         self.assertIn("lane 20", full)
         unread = "\n".join(d.draw(self.snap(answer=d.UNREADABLE, why="the process table could not be listed"),
                                   "full", 160, T0 + 5))
-        self.assertIn("agents could not be read (the process table could not be listed)", unread)
+        self.assertIn("agents could not be read\n          (the process table could not be listed)", unread)  # D110
 
 
 class HiddenWorlds(Planted):
