@@ -1,6 +1,7 @@
 """G9: the page. G9.1 first: without the key, the server answers nothing."""
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -22,7 +23,9 @@ import dashboard as d  # noqa: E402
 PLANTED = {"platform": "linux", "uid": 4242}
 T0 = 1_800_000_000.0
 CHILD_PAGE = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
-              "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); sys.exit(d.main(['dashboard.py', 'page']))")
+              "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); "
+              "d.win_owner = lambda: (lambda peer, local: d.PEER_OWN); sys.exit(d.main(['dashboard.py', 'page']))")
+# (no test reads this machine's own table of connections: Linux's or Windows'; G9.5's tests hold the check itself)
 
 
 def OWN(peer, local):
@@ -260,6 +263,27 @@ class Key(unittest.TestCase):
         try:
             self.assertIsNotNone(first, "no link within 5 s")
             self.assertRegex(first, r"^The page: http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]{43,}/ ")
+        finally:
+            self.end_page(p)
+
+    def test_G9_2_a_page_ended_from_outside_leaves_a_key_that_the_next_start_refuses(self):
+        """Ended from outside (TerminateProcess on Windows, where no signal is set, G15.4; SIGTERM on Unix), then
+        started again: the old key gets nothing from the new server, whatever page.json kept; the new one is
+        answered (the maintainer's word of 2026-12-11)."""
+        p, first = self.start_page()
+        try:
+            self.assertIsNotNone(first, "no link within 5 s")
+        finally:
+            self.end_page(p)
+        old_port, old_key = re.match(r"^The page: http://127\.0\.0\.1:([0-9]+)/([A-Za-z0-9_-]+)/ ", first).groups()
+        p, second = self.start_page()
+        try:
+            self.assertIsNotNone(second, "no link within 5 s")
+            port, key = re.match(r"^The page: http://127\.0\.0\.1:([0-9]+)/([A-Za-z0-9_-]+)/ ", second).groups()
+            self.assertNotEqual(key, old_key)
+            for path in (f"/{old_key}/", f"/{old_key}/snapshot.json"):
+                self.assertEqual(get(int(port), path), b"", path)  # a tab left open from the first start
+            self.assertRegex(get(int(port), f"/{key}/")[:12], rb"^HTTP/1\.[01] 200")
         finally:
             self.end_page(p)
 
