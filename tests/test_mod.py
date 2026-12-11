@@ -393,6 +393,33 @@ class Fit(unittest.TestCase):
         bad = [(c[0], [i[0] for i in c[1]], c[2], c[3], g, w) for c, g, w in zip(cases, got, want) if g != w]
         self.assertEqual(bad[:5], [], f"{len(bad)} of {len(want)} lines differ")
 
+    def test_G8_3_the_mods_lines_dropped_next_to_each_other_are_one_line_as_the_terminal_commands(self):
+        """D109: the band and the pane merge lines dropped next to each other as the terminal command does, and every
+        line comes from fit; lines() hands its fitted lines to that merge."""
+        text = source()
+        block = text[text.index("// fit:start"):text.index("// fit:end")]
+        js = os.path.join(tempfile.mkdtemp(), "merge.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(_plain_js(block) + "\nconst cases = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
+                    "process.stdout.write(JSON.stringify(cases.map(c => mergeDropped(c[0], c[1]))));\n")
+        P, B = "Jobs      ", " " * 10
+        runs = [[], [P + "+1 more on the page"], [P + "+1 more on the page", B + "+1 more on the page", B + "+3 more on the page"],
+                [P + "a · +1 more on the page", B + "+1 more on the page", B + "+1 more on the page", B + "words", B + "+2 more on the page"],
+                ["Disks     +2 more on the page", "Drives    +1 more on the page", B + "+4 more on the page"],
+                [P + "+9 more", B + "+1 more"], [P + "+99 more on the page", B + "+1 more on the page"]]
+        cases = [[r, w] for r in runs for w in range(10, 90)]
+        want = [d.merge_dropped(r, w) for r, w in cases]
+        data = os.path.join(os.path.dirname(js), "cases.json")
+        with open(data, "w", encoding="utf-8") as f:
+            json.dump(cases, f)
+        out = subprocess.run(["node", js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                             encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        got = json.loads(out.stdout)
+        bad = [(c, g, w) for c, g, w in zip(cases, got, want) if g != w]
+        self.assertEqual(bad[:3], [], f"{len(bad)} of {len(want)} differ")
+        self.assertRegex(text, r"const out = mergeDropped\(fitted, width\)")
+
     def test_G10_6_the_snapshot_carries_the_rows_the_terminal_command_draws(self):
         snap = {"tool": d.NAME, "format": d.FORMAT, "at": 1_800_000_000.0, "panels": {
             "machine": {"uptime": {"answer": d.VALUE, "value": 7200.0},

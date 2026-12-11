@@ -1868,6 +1868,24 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D109",
+      "seen": "2026-12-11, Windows 11 (a laptop, Python 3.14.2), the full view at 80 columns over ssh: under Jobs, 122 lines each only \"+1 more on the page\" for the account with administrator rights, 83 for a standard account, one for each scheduled task whose line was too long for the width. G8.3 held: no line was too wide and each said what went; together they could not be read. Windows' scheduled tasks make it the ordinary case there; long cron or timer lines can do the same on Linux. Issue #20.",
+      "promise": "In the full size, lines dropped next to each other become one line saying how many and where they are.",
+      "codon": "G8.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G8_3_lines_dropped_next_to_each_other_become_one_line_saying_how_many_and_where",
+        "test_G8_3_the_mods_lines_dropped_next_to_each_other_are_one_line_as_the_terminal_commands"
+      ],
+      "proven": "",
+      "issue": 20,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

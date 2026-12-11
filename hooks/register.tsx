@@ -107,6 +107,42 @@ function fit(head: string, items: Item[], width: number, tail: string, more: num
   return wordsFit(head.trim(), width)
 }
 
+// G8.3 (D109): lines dropped whole next to each other are one line, saying how many and where they are, as the
+// terminal command's merge_dropped: a line that is only its head and "+N more on the page", and the unlabelled lines
+// after it that are only that, become the first one's head and the sum, in the longest form that fits.
+const PURE = /^(.{10})\+(\d+) more on the page$/
+
+function mergeDropped(lines: string[], width: number): string[] {
+  const out: string[] = []
+  let head = ''
+  let n = 0
+  let run: string[] = []
+  const close = () => {
+    if (run.length === 1) out.push(run[0])
+    else if (run.length > 1) {
+      const said = MORE.map(m => head + m.replace('{n}', String(n)))
+      out.push(said.find(x => x.length <= width) ?? head.trimEnd())
+    }
+    run = []
+  }
+  for (const ln of lines) {
+    const m = PURE.exec(ln)
+    if (m && run.length && m[1] === ' '.repeat(10)) {
+      n += Number(m[2])
+      run.push(ln)
+      continue
+    }
+    close()
+    if (m) {
+      head = m[1]
+      n = Number(m[2])
+      run = [ln]
+    } else out.push(ln)
+  }
+  close()
+  return out
+}
+
 // G10.15: words that must arrive whole (the not-updating question): the longest form that fits whole, the items
 // giving way to it; never a cut form. With none whole, the row without them.
 function fitWhole(head: string, items: Item[], width: number, forms: string[], more: number): string {
@@ -190,8 +226,9 @@ function forms(said: string): string[] {
 
 function lines(v: Shown, width: number): string[] {
   if (v.rows === null) return [fitNamed(['Machine Dashboard', 17], width, forms(v.said))]
-  const out = v.rows.map(r => fitWhole(r.head, r.items, width, r.age ? forms(v.old) : [''], r.more ?? 0))
+  const fitted = v.rows.map(r => fitWhole(r.head, r.items, width, r.age ? forms(v.old) : [''], r.more ?? 0))
     .filter(l => l.trim() !== '')
+  const out = mergeDropped(fitted, width)
   if (v.link && v.link.length <= width) out.push(v.link) // a link is shown whole or not at all
   return out
 }

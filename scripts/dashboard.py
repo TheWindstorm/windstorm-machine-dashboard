@@ -5042,6 +5042,33 @@ def cells(text):
     return n
 
 
+def merge_dropped(lines, width):
+    """G8.3 (D109): lines dropped whole next to each other are one line, saying how many and where they are. A line
+    that is only its head and "+N more on the page", and the lines after it with no label that are only that, become
+    the first one's head and the sum, in the longest form of the count that fits; a line with words in it, a line
+    with a label of its own, and "+N more" (items not on the page) are never merged."""
+    pure = re.compile(r"(.{10})\+(\d+) more on the page")
+    out, run = [], None  # run: [head, count, the lines it stands for]
+    for ln in lines + [None]:
+        m = pure.fullmatch(ln) if ln is not None else None
+        if m and run and m.group(1) == " " * 10:
+            run[1] += int(m.group(2))
+            run[2].append(ln)
+            continue
+        if run:
+            if len(run[2]) == 1:
+                out.append(run[2][0])
+            else:
+                said = [run[0] + f.format(n=run[1]) for f in _MORE]
+                out.append(next((x for x in said if cells(x) <= width), run[0].rstrip()))
+            run = None
+        if m:
+            run = [m.group(1), int(m.group(2)), [ln]]
+        elif ln is not None:
+            out.append(ln)
+    return out
+
+
 def _words_fit(text, width):
     """Whole words from the start of text that fit in width; a word that does not fit is dropped, never cut."""
     out = ""
@@ -5169,7 +5196,7 @@ class _Drawing:
     def lines(self, snap, now, interval):
         age = _age(snap, now, interval)
         out = [fit(r["head"], r["items"], self.width, age if r["age"] else "", r.get("more", 0)) for r in self.rows]
-        return [ln for ln in out if ln.strip()]
+        return merge_dropped([ln for ln in out if ln.strip()], self.width)
 
     def each(self, label, items, none=""):
         """Full size: one item per line under its label; with no item, the label and `none`, so what follows it is

@@ -1,5 +1,6 @@
 """G8: the terminal view, drawn from a planted snapshot only."""
 import json
+import re
 import os
 import sys
 import tempfile
@@ -164,6 +165,30 @@ class Show(unittest.TestCase):
         self.assertNotIn("prog11", c)
         for name in ("prog11", "/data", "Core 0", "fan 2", "logrotate", "8080", "9000", "nvme0n1"):
             self.assertIn(name, f)
+
+    def test_G8_3_lines_dropped_next_to_each_other_become_one_line_saying_how_many_and_where(self):
+        """Seen on Windows 11 (2026-12-11) at 80 columns: the full size drew 122 lines "+1 more on the page" under Jobs,
+        one for each scheduled task too long for its line. Lines dropped whole next to each other are one line: the
+        count of them and where they are; the first line's label stays; a line with words in it is never merged."""
+        long = "UpdateOrchestratorMaintenanceWorkScheduler"  # a task's program, too long for an 80-column line
+        system = [{"schedule": "on a trigger", "program": f"{long}{i}.exe", "from": "scheduled tasks"} for i in range(20)]
+        system.insert(5, {"schedule": "daily", "program": "short.exe", "from": "scheduled tasks"})
+        snap = planted(burning__jobs=row({"mine": [], "system": system, "others": 0}))
+        lines = draw(snap, "full", 80)
+        dropped = [i for i, ln in enumerate(lines) if re.fullmatch(r".{10}\+\d+ more on the page", ln)]
+        for i in dropped:  # never two such lines one after the other where the second has no label
+            self.assertFalse(i + 1 in dropped and lines[i + 1].startswith(" " * 10), (i, lines))
+        jobs = lines[[i for i, ln in enumerate(lines) if ln.startswith("Jobs ")][0]:]
+        self.assertEqual(jobs[0], "Jobs      +5 more on the page", lines)
+        self.assertIn("daily short.exe (scheduled tasks, the system's)", jobs[1], lines)
+        self.assertEqual(jobs[2], "          +15 more on the page", lines)
+        self.assertTrue(all(d.cells(ln) <= 80 for ln in lines))
+        self.assertEqual(d.merge_dropped(["Disks     +2 more on the page", "Drives    +1 more on the page"], 80),
+                         ["Disks     +2 more on the page", "Drives    +1 more on the page"])  # a label: its own line
+        self.assertEqual(d.merge_dropped(["Jobs      +9 more on the page", "          +1 more on the page"], 24),
+                         ["Jobs      +10 more"])  # the shorter form where the long one does not fit
+        self.assertEqual(d.merge_dropped(["Jobs      +9 more", "          +1 more"], 80),
+                         ["Jobs      +9 more", "          +1 more"])  # "+N more" (not on the page) is never merged
 
     def test_G8_3_no_line_is_wider_than_the_width_and_no_word_is_cut(self):
         snap = planted()
