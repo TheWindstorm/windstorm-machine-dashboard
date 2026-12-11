@@ -28,15 +28,15 @@ def stuck_said(code):
 # Every use of the engine the mod may make, and why. Anything else on `$` is refused by the test below.
 ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
-    "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on a Mac, PATH: which python3 the start names (G10.17)",
+    "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on Windows LOCALAPPDATA (G15.2); on a Mac, PATH: which python3 the start names (G10.17)",
     "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
-    "session.info": "the platform: the state folder's place on a Mac, whether the Mac's fence applies (G10.17), and whether this is Windows (G13.4)",
+    "session.info": "the platform: the state folder's place on a Mac and on Windows, whether the Mac's fence applies (G10.17), whether this is Windows (G13.4) and which Python it starts there (G15.5)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
     "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
     "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2)",
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
-    "process.run": "the collector, by one fixed line (G10.2)",
+    "process.run": "the collector, by one fixed line (G10.2); on Windows first python, then py -3, by one fixed line that prints its Python's file (G15.5)",
     "clock.every": "the mod's own timer",
     "ui.open": "the pane, only when the person asks by the command (D)",
     "ui.close": "the pane, when the person types the command again (D)",
@@ -105,7 +105,11 @@ class Mod(unittest.TestCase):
         self.assertEqual(self.code.count("await stateFolder($)"), 1)
 
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
-        self.assertEqual(self.code.count("$.process."), 1)
+        # the collector's line, and on Windows alone the fixed line that asks which Python a name runs (G15.5)
+        self.assertEqual(self.code.count("$.process."), 2)
+        self.assertEqual(self.code.count("$.process.run([...name, ...WIN_PROBE], { cwd: $.plugin.root, timeoutMs: WIN_PROBE_LIMIT_MS })"), 1)
+        self.assertIn("const WIN_NAMES: readonly (readonly string[])[] = [['python'], ['py', '-3']]", self.code)
+        self.assertIn("const WIN_PROBE: readonly string[] = ['-I', '-c', 'import sys; print(sys.executable)']", self.code)
         # G13.2: two fixed forms, the first look's and every later look's, each one fixed list
         line = re.search(r"function collectorLine\(\$: EngineInterface, first: boolean, exe: string\): readonly string\[\] \{\s*"
                          r"return first \? (\[[^\]]*\]) : (\[[^\]]*\])\s*\}", self.code)
@@ -115,7 +119,7 @@ class Mod(unittest.TestCase):
         # its first element: python3 by name on Linux, as before; on a Mac the file the fence judged (G10.17)
         self.assertIn("if (pyMac === undefined) pyMac = (await $.session.info()).platform === 'macos'", self.code)
         self.assertIn("if (!pyMac) return (pyKept = 'python3')", self.code)  # Linux: python3 by name, as it was
-        self.assertEqual(re.findall(r"pyKept = ([^)\n]+)\)", self.code), ["'python3'", "macStart(pyFound, tools"])
+        self.assertEqual(re.findall(r"pyKept = ([^)\n]+)\)", self.code), ["await winPython($", "'python3'", "macStart(pyFound, tools"])
         self.assertRegex(self.code, r"function collectorFile\(\$: EngineInterface\): string \{\s*"
                                     r"return `\$\{\$\.plugin\.root\}/scripts/dashboard\.py`\s*\}")
         self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))  # the command it names exists
@@ -191,9 +195,10 @@ class Mod(unittest.TestCase):
             self.assertNotIn(bad, self.code, bad)
         self.assertIn("`${home}/Library/Application Support/${NAME}`", self.code)
         self.assertIn("home + '/.local/share'", self.code)
-        self.assertEqual(self.code.count("$.env.get("), 3)
-        self.assertEqual(self.code.count("await $.env.get("), 3)  # it answers a promise: a folder made of one is wrong
+        self.assertEqual(self.code.count("$.env.get("), 4)
+        self.assertEqual(self.code.count("await $.env.get("), 4)  # it answers a promise: a folder made of one is wrong
         self.assertIn("pathEntries((await $.env.get('PATH')) ?? null)", self.code)  # G10.17, on a Mac only
+        self.assertIn("winFolder((await $.env.get('LOCALAPPDATA')) ?? null)", self.code)  # G15.2, on Windows only
         self.assertIn("$.env.get('XDG_DATA_HOME')", self.code)
         self.assertIn('NAME = "windstorm-machine-dashboard"', d.__loader__.get_source("dashboard"))
         self.assertIn("const NAME = 'windstorm-machine-dashboard'", self.code)
@@ -556,6 +561,42 @@ files[CLT] = { kind: "file", realPath: CLT }
 })()
 """
 
+
+WINPYTHON_RUN = r"""
+const out = {}
+const STANDIN = { exitCode: 9009, stdout: "", stderr: "Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.\r\n" }
+const ok = file => ({ exitCode: 0, stdout: file + "\r\n", stderr: "" })
+const STORE = "C:\\Users\\a\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\python.exe"
+function engine(answers, platform) {
+  const lines = []
+  return { lines, $: {
+    plugin: { root: "C:\\Users\\a\\.claude\\plugins\\x" },
+    session: { info: async () => ({ platform }) },
+    env: { get: async k => (k === "LOCALAPPDATA" ? "C:\\Users\\a\\AppData\\Local" : null) },
+    process: { run: async (argv, init) => { lines.push([argv, init.timeoutMs]); const a = answers[argv[0]];
+      if (a === undefined) throw new Error(`spawn ${argv[0]} ENOENT`); return a } },
+  } }
+}
+;(async () => {
+  out.exe = [winExe(ok("C:\\Python314\\python.exe")), winExe(ok(STORE)), winExe(STANDIN),
+             winExe({ exitCode: 0, stdout: "python.exe\r\n", stderr: "" }),
+             winExe({ exitCode: 0, stdout: "C:\\a\\python.exe\r\nC:\\b\\python.exe\r\n", stderr: "" }),
+             winExe({ exitCode: 0, stdout: "", stderr: "" }), winExe({ exitCode: 0, stdout: "\\\\host\\share\\python.exe", stderr: "" }),
+             winExe(null)]
+  let e = engine({ python: STANDIN, py: ok("C:\\Python314\\python.exe") }, "windows")
+  out.standin = [await winPython(e.$), e.lines]
+  e = engine({ python: ok("C:\\Python314\\python.exe"), py: ok("C:\\Other\\python.exe") }, "windows")
+  out.first = [await winPython(e.$), e.lines.length]
+  e = engine({ python: ok(STORE) }, "windows")
+  out.store = await winPython(e.$)
+  e = engine({}, "windows")
+  out.none = [await winPython(e.$), e.lines.length]
+  e = engine({ python: { exitCode: 1, stdout: "", stderr: "boom" }, py: STANDIN }, "windows")
+  out.neither = await winPython(e.$)
+  out.folders = [winFolder("C:\\Users\\a\\AppData\\Local"), winFolder("C:\\Users\\a\\AppData\\Local\\"), winFolder(""), winFolder(null)]
+  console.log(JSON.stringify(out))
+})()
+"""
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's limits")
 class Limits(unittest.TestCase):
@@ -994,6 +1035,72 @@ async function main() {
 }
 main()
 """
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Windows start")
+class WinPython(unittest.TestCase):
+    """G15.5: on Windows, which Python the start names: python, then py -3, each started once with a fixed line that
+    prints its own file; the Store's stand-in and anything else is passed over; the engine's answers planted."""
+
+    @classmethod
+    def setUpClass(cls):
+        text = source()
+        block = text[text.index("// winpython:start"):text.index("// winpython:end")]
+        block = re.sub(r"^type .*$", "", block, flags=re.M)
+        block = re.sub(r":\s*(readonly \(readonly string\[\]\)\[\]|readonly string\[\]|ProbeAnswer \| null|EngineInterface|"
+                       r"Promise<string \| null>|string \| null|string|number)(?=[\s,)=;{]|$)", "", block, flags=re.M)
+        js = os.path.join(tempfile.mkdtemp(), "winpython.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(f"const NAME = {json.dumps(d.NAME)}\n" + block + WINPYTHON_RUN)
+        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        cls.out = json.loads(run.stdout)
+        cls.code = code_of(text)
+
+    def test_G15_5_the_stores_stand_in_is_passed_over_and_py_3_is_asked_next(self):
+        exe, lines = self.out["standin"]
+        self.assertEqual(exe, "C:\\Python314\\python.exe")  # the file the launcher's Python printed, by its full path
+        probe = ["-I", "-c", "import sys; print(sys.executable)"]
+        self.assertEqual([l[0] for l in lines], [["python"] + probe, ["py", "-3"] + probe])
+
+    def test_G15_5_no_name_is_ever_started_bare_so_the_store_never_opens(self):
+        """The stand-in opens the Store only when started with no arguments; every start here has the fixed probe."""
+        for argv, limit in self.out["standin"][1]:
+            self.assertGreater(len(argv), 3, argv)
+            self.assertEqual(argv[-3:], ["-I", "-c", "import sys; print(sys.executable)"])
+            self.assertLessEqual(limit, 15000)
+        self.assertEqual(self.out["first"], ["C:\\Python314\\python.exe", 1])  # the first that answers ends the asking
+
+    def test_G15_5_a_python_installed_from_the_store_is_kept(self):
+        self.assertEqual(self.out["store"], "C:\\Users\\a\\AppData\\Local\\Microsoft\\WindowsApps\\"
+                                            "PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\python.exe")
+
+    def test_G15_5_an_answer_is_one_absolute_exe_line_or_nothing(self):
+        self.assertEqual(self.out["exe"], ["C:\\Python314\\python.exe", self.out["store"], None, None, None, None,
+                                           "\\\\host\\share\\python.exe", None])
+
+    def test_G15_5_no_python_is_held_and_names_the_question(self):
+        self.assertEqual(self.out["none"], [None, 2])  # both names asked, neither could be started
+        self.assertIsNone(self.out["neither"])  # one ended with an error, the other is the stand-in
+        tick = self.code[self.code.index("async function tick("):]
+        self.assertIn("const heldNow = want && pyKept === null", tick)
+        self.assertIn("said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID", tick)
+
+    def test_G15_5_the_module_asks_once_and_again_only_while_held_at_most_every_5_minutes(self):
+        here = self.code[self.code.index("async function pythonHere("):]
+        here = here[:here.index("\n}\n")]
+        self.assertIn("if (pyWin === undefined) pyWin = (await $.session.info()).platform === 'windows'", here)
+        self.assertIn("if (pyKept === undefined || pyKept === null) { pyReadAt = now; pyKept = await winPython($) }", here)
+        self.assertTrue(here.index("if (pyWin) {") < here.index("if (!pyMac)"))
+        self.assertIn("if (pyKept === null && !readAgain(pyReadAt, now)) return null", here)  # held: 5 minutes
+
+    def test_G15_2_the_mods_state_folder_on_windows_is_the_collectors(self):
+        import ntpath
+        base = "C:\\Users\\a\\AppData\\Local"
+        self.assertEqual(self.out["folders"][:2], [ntpath.join(base, d.NAME)] * 2)
+        self.assertEqual(self.out["folders"][2:], ["", ""])  # not set: no folder, so nothing is read or started
+        self.assertIn("if (platform === 'windows') return winFolder((await $.env.get('LOCALAPPDATA')) ?? null)",
+                      self.code)
 
 
 class WindowsMod(unittest.TestCase):

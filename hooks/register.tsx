@@ -61,6 +61,7 @@ function collectorFile($: EngineInterface): string {
 async function stateFolder($: EngineInterface): Promise<string> {
   const home = (await $.env.get('HOME')) ?? ''
   const { platform } = await $.session.info()
+  if (platform === 'windows') return winFolder((await $.env.get('LOCALAPPDATA')) ?? null)
   if (platform === 'macos') return `${home}/Library/Application Support/${NAME}`
   const data = await $.env.get('XDG_DATA_HOME')
   const base = data ? data : home + '/.local/share'
@@ -311,6 +312,42 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 }
 // decide:end
 
+// winpython:start  G15.5: on Windows, which Python the start names. Each name in turn, python then py -3, is
+// started once by a fixed line that prints the file of the Python it runs; the first that ends 0 with one absolute
+// .exe line is the one started, by that full path. No name is ever started bare: the Microsoft Store's stand-in opens
+// the Store only when started with no arguments; with arguments it says Python was not found and ends 9009 (seen
+// 2026-12-03), so it is passed over, as is any other answer. A Python installed from the Store prints its own file
+// and is kept. None: the band waits for Python and names its question, as on a Mac; asked again only while held, at
+// most every 5 minutes. G15.2: the state folder is the collector's, LOCALAPPDATA's own; not set: '' (no folder, so
+// nothing is read or started there).
+const WIN_NAMES: readonly (readonly string[])[] = [['python'], ['py', '-3']]
+const WIN_PROBE: readonly string[] = ['-I', '-c', 'import sys; print(sys.executable)']
+const WIN_PROBE_LIMIT_MS = 15000
+type ProbeAnswer = { exitCode: number; stdout: string }
+
+function winExe(r: ProbeAnswer | null): string | null {
+  if (r === null || r.exitCode !== 0) return null
+  const lines = r.stdout.split(/\r?\n/).filter(l => l.trim() !== '')
+  if (lines.length !== 1) return null
+  const file = (lines[0] ?? '').trim()
+  return /^([A-Za-z]:\\|\\\\)/.test(file) && /\.exe$/i.test(file) ? file : null
+}
+
+async function winPython($: EngineInterface): Promise<string | null> {
+  for (const name of WIN_NAMES) {
+    const r = await $.process.run([...name, ...WIN_PROBE], { cwd: $.plugin.root, timeoutMs: WIN_PROBE_LIMIT_MS })
+      .catch(() => null) // it could not be started (not on the PATH), or it did not answer in time
+    const exe = winExe(r)
+    if (exe !== null) return exe
+  }
+  return null
+}
+
+function winFolder(local: string | null): string {
+  return local ? `${local.replace(/\\+$/, '')}\\${NAME}` : ''
+}
+// winpython:end
+
 // macfence:start  G10.17: on a Mac, which python3 the start names, found by file reads alone (nothing is started for
 // it). Each read is the engine's $.fs.stat(path, { resolve: true }), and what it answers is the engine's claim (the
 // types of 2.1.332): a stat with realPath is there; a rejection ending " failed: ENOENT" is absent; any other
@@ -369,6 +406,7 @@ let pyKept: string | null | undefined // the start's first element; undefined: n
 let pyReadAt = -Infinity
 let pyFound: Found | null | undefined // the walk's answer, kept while a start is named; walked again only while held
 let pyMac: boolean | undefined
+let pyWin: boolean | undefined
 function look($: EngineInterface, path: string): Promise<Look> {
   return $.fs.stat(path, { resolve: true }).then(
     st => ({ kind: st.kind, realPath: st.realPath ?? null, error: null }),
@@ -377,6 +415,11 @@ function look($: EngineInterface, path: string): Promise<Look> {
 
 async function pythonHere($: EngineInterface, now: number): Promise<string | null> {
   if (pyKept === null && !readAgain(pyReadAt, now)) return null
+  if (pyWin === undefined) pyWin = (await $.session.info()).platform === 'windows'
+  if (pyWin) { // G15.5: asked once a session, and again only while held
+    if (pyKept === undefined || pyKept === null) { pyReadAt = now; pyKept = await winPython($) }
+    return pyKept
+  }
   if (pyMac === undefined) pyMac = (await $.session.info()).platform === 'macos'
   if (!pyMac) return (pyKept = 'python3') // Linux: the line as it is
   if (pyFound === undefined || pyKept === null) { // the walk: at the first start, and again only while held

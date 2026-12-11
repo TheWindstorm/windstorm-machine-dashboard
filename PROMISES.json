@@ -1531,7 +1531,8 @@
         "test_G15_2_the_lock_is_removed_after_it_is_let_go_and_a_run_that_takes_it_between_is_named",
         "test_G15_2_a_holder_this_account_cannot_name_is_said_so",
         "test_G15_2_paths_reach_the_windows_layer_whole_as_text",
-        "test_G15_2_the_windows_layer_is_ctypes_and_msvcrt_of_the_standard_library_alone"
+        "test_G15_2_the_windows_layer_is_ctypes_and_msvcrt_of_the_standard_library_alone",
+        "test_G15_2_the_mods_state_folder_on_windows_is_the_collectors"
       ],
       "proven": "",
       "issue": null,
@@ -1577,7 +1578,14 @@
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
+      "test": [
+        "test_G15_5_the_stores_stand_in_is_passed_over_and_py_3_is_asked_next",
+        "test_G15_5_no_name_is_ever_started_bare_so_the_store_never_opens",
+        "test_G15_5_a_python_installed_from_the_store_is_kept",
+        "test_G15_5_an_answer_is_one_absolute_exe_line_or_nothing",
+        "test_G15_5_no_python_is_held_and_names_the_question",
+        "test_G15_5_the_module_asks_once_and_again_only_while_held_at_most_every_5_minutes"
+      ],
       "proven": "",
       "issue": null,
       "moved_why": "",
