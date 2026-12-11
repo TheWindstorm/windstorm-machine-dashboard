@@ -3083,6 +3083,36 @@ class _Win:
                 out.append((str(addr), port, r.pid))
         return out
 
+    def tcp_connections(self):
+        """G9.5: every IPv4 TCP connection as (local address, local port, remote address, remote port, state, owning
+        process number), from GetExtendedTcpTable (its owner-pid connections table, 4): Windows' own list; no process
+        is opened."""
+        c = self.c
+        ip = c.WinDLL("iphlpapi")
+
+        class Row(c.Structure):
+            _fields_ = [(k, c.c_uint32) for k in ("state", "local", "port", "remote", "rport", "pid")]
+
+        def port(v):  # the port in network order in the low two bytes
+            v &= 0xFFFF
+            return ((v & 0xFF) << 8) | (v >> 8)
+
+        def addr(v):
+            return ".".join(str(b) for b in v.to_bytes(4, "little"))
+        size = c.c_uint32(0)
+        err = ip.GetExtendedTcpTable(None, c.byref(size), False, 2, 4, 0)  # AF_INET, TCP_TABLE_OWNER_PID_CONNECTIONS
+        for _ in range(8):  # the table grows between the asking and the answer: ask again with room to spare
+            buf = c.create_string_buffer(size.value + 4096)
+            size = c.c_uint32(len(buf))
+            err = ip.GetExtendedTcpTable(buf, c.byref(size), False, 2, 4, 0)
+            if err != 122:  # ERROR_INSUFFICIENT_BUFFER
+                break
+        if err:
+            raise self._error(err)
+        n = c.c_uint32.from_buffer(buf).value
+        return [(addr(r.local), port(r.port), addr(r.remote), port(r.rport), r.state, r.pid)
+                for r in (Row * n).from_buffer(buf, 4)]
+
     # G15.1 (slice two): the scheduled tasks, from the Task Scheduler's own interface
     def _variant(self, number=None):
         """A VARIANT, empty or a number (VT_I4); its type made once, so every call's argument is of the one type."""
@@ -5854,6 +5884,9 @@ SAID_OTHER = ("The page answered nothing to a connection from another account on
               "forward), it gets nothing here; the terminal view shows the same: dashboard.py show.")
 SAID_UNREAD = ("The page answered nothing to a connection whose account could not be read from the system's table of "
                "connections. The terminal view shows the same: dashboard.py show.")
+SAID_UNREAD_WINDOWS = ("The page answered nothing to a connection whose program's account could not be read (this "
+                       "account may not look into another account's programs). The terminal view shows the same: "
+                       "dashboard.py show.")
 SAID_COUNTS = ("Answered nothing this run: {other} connection(s) from another account, {unread} whose account could "
                "not be read.")
 SAID_NOT_STARTED = ("The page did not start: the page's program could not read its own connection as yours, so the "
@@ -5923,6 +5956,28 @@ def table_owner(root, me):
     return owner
 
 
+def win_owner():
+    """The page's check on Windows (G9.5): each connection found, at the moment it is accepted, in Windows' own table
+    of connections: the one row whose local end is the other end's and whose remote end is the page's names the
+    program's process, whose account (from its token) is compared with the page's own. No row, more than one, process
+    0, a process this account may not look into or one gone, and any read that fails: could not be read. The page's
+    own account is read at the first connection, so making the server reads nothing."""
+    me = []
+
+    def owner(peer, local):
+        try:
+            if not me:
+                me.append(_win().token()[0])
+            rows = [r for r in _win().tcp_connections()
+                    if (r[0], r[1]) == tuple(peer[:2]) and (r[2], r[3]) == tuple(local[:2])]
+            if len(rows) != 1 or not rows[0][5]:
+                return PEER_UNREAD
+            return PEER_OWN if _win().account(rows[0][5]) == me[0] else PEER_OTHER
+        except Exception:  # noqa: BLE001  a check that cannot read answers nothing, never lets a connection through
+            return PEER_UNREAD
+    return owner
+
+
 class PageServer:
     """G9: serves the page and the snapshot on 127.0.0.1 under the key's path, and nothing else to anyone. A request
     without the key, for another path, with another method, or whose Host is not the loopback is answered with
@@ -5936,7 +5991,8 @@ class PageServer:
         self.key = self.server = self.thread = self.beat = self.ending = None
         self.platform = sys.platform if platform is None else platform
         linux = self.platform.startswith("linux")
-        self.owner_of = owner_of if owner_of is not None else table_owner(TABLE_ROOT, os.getuid()) if linux else None
+        self.owner_of = owner_of if owner_of is not None else table_owner(TABLE_ROOT, os.getuid()) if linux \
+            else win_owner() if self.platform == "win32" else None
         self.say = say or (lambda line: None)
         self.refused = {PEER_OTHER: 0, PEER_UNREAD: 0}
         self.counting = threading.Lock()
@@ -5949,7 +6005,8 @@ class PageServer:
             self.refused[kind] += 1
             first = self.refused[kind] == 1
         if first:
-            self.say(SAID_OTHER if kind == PEER_OTHER else SAID_UNREAD)
+            unread = SAID_UNREAD_WINDOWS if self.platform == "win32" else SAID_UNREAD
+            self.say(SAID_OTHER if kind == PEER_OTHER else unread)
 
     def handle(self, conn):
         import hmac

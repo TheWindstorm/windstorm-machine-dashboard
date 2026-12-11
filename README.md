@@ -56,6 +56,10 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   without it; this computer's administrators can still act as you and see it. What that costs you: your own browser
   reaching the page through another account's program (a proxy, a forward) gets nothing too, and the terminal view
   (`dashboard.py show`) shows the same.
+- **The page is for you on Windows too.** There it answers only a connection whose program runs as the person's own
+  account, read from Windows' own table of connections and that program's account; another account's program gets nothing, and so does
+  one whose account this account may not read, with the key or without it. This computer's administrators can still
+  act as you and see it, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
