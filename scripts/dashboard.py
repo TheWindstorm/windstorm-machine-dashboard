@@ -4817,10 +4817,12 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             page = read_json(os.path.join(folder, "page.json"))
             alive = page.get("alive_at") if isinstance(page, dict) and isinstance(page.get("key"), str) else None
             if isinstance(alive, (int, float)) and not isinstance(alive, bool) and 0 <= now - alive <= 3 * PAGE_BEAT_S:
-                return 1, [f"stopped: the page's program is running (it renewed its link {human_time(now - alive)} "
-                           "ago), so nothing was taken away and nothing was ended.",
-                           "1. End the page's program: Ctrl-C where it runs.",
-                           f"2. Then ask for the uninstall again: {again}"]
+                # D111: only what is known: a page ended from outside (its terminal closed, a crash) keeps its key,
+                # so a link renewed within the window may be a program that has ended
+                return 1, [f"stopped: the page renewed its link {human_time(now - alive)} ago, so its program may still "
+                           "be running. Nothing was taken away and nothing was ended.",
+                           "1. If the page's program is still running, end it: Ctrl-C where it runs.",
+                           f"2. Ask for the uninstall again in {human_time(3 * PAGE_BEAT_S)}: {again}"]
             try:
                 entries = sorted(os.listdir(folder))
             except OSError as e:

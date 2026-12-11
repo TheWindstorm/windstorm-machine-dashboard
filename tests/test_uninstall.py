@@ -36,6 +36,14 @@ def listing(top):
     return out
 
 
+def PAGE_STOP(n):
+    """D111: the stop's words beside a page whose link was renewed n s ago; the wait is the code's own window."""
+    return [f"stopped: the page renewed its link {n} s ago, so its program may still be running. Nothing was taken away "
+            "and nothing was ended.",
+            "1. If the page's program is still running, end it: Ctrl-C where it runs.",
+            f"2. Ask for the uninstall again in {d.human_time(3 * d.PAGE_BEAT_S)}: {AGAIN}"]
+
+
 class Uninstall(unittest.TestCase):
     def setUp(self):
         self.top = tempfile.mkdtemp()
@@ -327,10 +335,61 @@ class Uninstall(unittest.TestCase):
         before = listing(self.folder)
         code, lines = self.run_it(now=now)
         self.assertEqual((code, listing(self.folder)), (1, before))
-        self.assertTrue(lines[0].startswith("stopped: the page's program is running"), lines)
-        self.assertIn("nothing was ended", lines[0])
-        self.assertEqual(lines[-1], f"2. Then ask for the uninstall again: {AGAIN}")
+        self.assertEqual(lines, PAGE_STOP(2))  # D111: what is known, never "running" as a fact
         self.put("page.json", json.dumps({"key": "k", "port": 1, "alive_at": now - 60}))  # an old stamp: not running
+        self.assertEqual(self.run_it(now=now)[0], 0)
+
+    def test_G13_3_a_page_ended_by_a_hang_up_is_said_may_still_be_running_and_the_next_ask_after_the_window_works(self):
+        """Seen 2026-12-11: closing the terminal a page runs in (a hang-up) ended the page's program without clearing its
+        key, and the uninstall asked at once said as fact "the page's program is running", sending the person to a
+        Ctrl-C in a window that was gone. A REAL page's program, ended by SIGHUP: the uninstall says only what it knows
+        (the link's renewal and its age), takes nothing away, exits 1; asked again after the window, it takes the
+        files away and exits 0."""
+        import select
+        import signal
+        import subprocess
+        child = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
+                 "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); "
+                 "sys.exit(d.main(['dashboard.py', 'page']))")
+        scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+        env = dict(os.environ, XDG_DATA_HOME=self.parent)
+        p = subprocess.Popen([sys.executable, "-I", "-c", child, scripts], env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            ready, _, _ = select.select([p.stdout], [], [], 10.0)
+            self.assertTrue(ready, "the page printed no link within 10 s")
+            self.assertTrue(p.stdout.readline().decode().startswith("The page: http://127.0.0.1:"))
+            p.send_signal(signal.SIGHUP)  # what closing its terminal sends
+            p.wait(timeout=10)
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait(timeout=10)
+            p.stdout.close()
+            p.stderr.close()
+        with open(os.path.join(self.folder, "page.json"), encoding="utf-8") as f:
+            page = json.load(f)
+        self.assertIsInstance(page.get("key"), str)  # its key kept: the case the words are for
+        before = listing(self.folder)
+        now = time.time()
+        code, lines = self.run_it(now=now)
+        after = listing(self.folder)
+        self.assertEqual((code, {k: after.get(k) for k in before}), (1, before))  # exit 1, nothing taken away (its lock
+        self.assertEqual(set(after) - set(before), {d.LOCK_NAME})  # file made to take the lock is the only new name)
+        self.assertEqual(lines, PAGE_STOP(int(d.human_time(now - page["alive_at"]).split()[0])))
+        code, lines = self.run_it(now=page["alive_at"] + 3 * d.PAGE_BEAT_S + 1)  # after the window
+        self.assertEqual(code, 0, lines)
+        self.assertFalse(os.path.exists(self.folder), lines)
+
+    def test_G13_3_the_wait_the_page_stop_names_is_the_codes_own_window(self):
+        self.every_own_name()
+        real = d.PAGE_BEAT_S
+        self.addCleanup(setattr, d, "PAGE_BEAT_S", real)
+        d.PAGE_BEAT_S = 4.0
+        now = time.time()
+        self.put("page.json", json.dumps({"key": "k", "port": 1, "alive_at": now - 2}))
+        self.assertEqual(self.run_it(now=now)[1][-1], f"2. Ask for the uninstall again in 12 s: {AGAIN}")
+        self.put("page.json", json.dumps({"key": "k", "port": 1, "alive_at": now - 13}))  # past 3 beats of 4 s
         self.assertEqual(self.run_it(now=now)[0], 0)
 
     def test_G13_3_a_run_holding_the_lock_is_waited_for_then_it_says_busy_and_takes_nothing(self):
