@@ -88,7 +88,7 @@ function machine(m, sec) {
       c.append(meter(pct(used, f.size))); } } }, sec);
   answer(m, "disk_rates", "Drives", v => { for (const [n, r] of Object.entries(v)) row(sec, n, r ? `read ${bytes(r[0])}/s · write ${bytes(r[1])}/s` : ""); }, sec);
   answer(m, "links", "Network", v => { const nr = m.net_rates || {}, rates = (nr.answer === "value" && nr.value) || {};
-    for (const l of v) { const t = [l.wifi ? "Wi-Fi" : "", l.state, l.speed_mbps ? l.speed_mbps + " Mb/s" : ""].filter(Boolean).join(" · ");
+    for (const l of v) { const t = [l.wifi && !/wi-fi/i.test(l.name) ? "Wi-Fi" : "", l.state, l.speed_mbps ? l.speed_mbps + " Mb/s" : ""].filter(Boolean).join(" · ");
       const r = rates[l.name]; row(sec, l.name, t, r ? `in ${bytes(r[0])}/s · out ${bytes(r[1])}/s` : ""); }
     if (nr.answer === "at the next read") row(sec, "Rates", "at the next read", nr.why || "", "next"); }, sec);
   answer(m, "power", "Power", v => { for (const b of v.batteries || []) row(sec, b.name || "Battery", b.percent + "%" + (b.charging ? " · charging" : ""));

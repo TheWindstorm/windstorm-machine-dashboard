@@ -1141,8 +1141,7 @@ def win_machine_rows(now):
             "load": Answer(NOT_PRESENT, why="Windows keeps no load average"),
             "pressure": Answer(NOT_PRESENT, why="Windows keeps no pressure figures like Linux's"),
             "filesystems": fenced(win_filesystems), "power": fenced(win_power)}
-    for k, what in (("drives", "drives"), ("links", "network links"), ("gpus", "GPUs")):
-        rows[k] = Answer(NOT_PRESENT, why=f"{what} are not read on Windows by this build yet")
+    rows["gpus"] = Answer(NOT_PRESENT, why="GPUs are not read on Windows by this build yet")
     return rows
 
 
@@ -1242,28 +1241,111 @@ def win_cpu_counters():
     return Answer(VALUE, out)
 
 
+WIN_OPER = {1: "up", 2: "down", 3: "testing", 4: "unknown", 5: "dormant", 6: "notpresent", 7: "lowerlayerdown"}
+WIN_WIFI = 71                # IF_TYPE_IEEE80211
+WIN_VIRTUAL_BUS = (14, 15)   # STORAGE_BUS_TYPE: virtual, file-backed virtual
+_VM_MAKERS = ("QEMU", "VBOX", "VMWARE", "VIRTUAL", "MSFT")
+
+
+def win_interfaces():
+    return Answer(VALUE, _win().interfaces())
+
+
+def win_disks():
+    return Answer(VALUE, _win().physical_disks())
+
+
+def _win_own(ifs):
+    """The links a person would call theirs: the machine's own network hardware, never a filter Windows lays on it
+    (its counters repeat the adapter's), a tunnel, the loopback or a miniport, nor an adapter Windows says is not
+    present."""
+    return [x for x in ifs if x.get("hardware") and not x.get("filter") and x.get("oper") != 6]
+
+
+def win_links(ifs):
+    """G15.1, G3.7 on Windows: each network adapter of the machine's own, by Windows' own name for it ("Wi-Fi",
+    "Ethernet"), up or down in the words Linux uses (both are RFC 2863's), its receive speed in Mb/s where Windows
+    knows it, and whether it is Wi-Fi. The Wi-Fi network's name is never read."""
+    if ifs.kind != VALUE:
+        return ifs
+    out = []
+    for x in _win_own(ifs.value):
+        speed = x.get("rx_speed") or 0
+        out.append({"name": x["alias"], "state": WIN_OPER.get(x.get("oper")),
+                    "speed_mbps": speed // 1_000_000 if 0 < speed < (1 << 63) else None,
+                    "wifi": x.get("type") == WIN_WIFI})
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="Windows lists no network adapter of this machine's own")
+
+
+def win_net_counters(ifs):
+    """Bytes received and sent by each link the links row lists, since Windows started."""
+    if ifs.kind != VALUE:
+        return ifs
+    return Answer(VALUE, {x["alias"]: (int(x["in"]), int(x["out"])) for x in _win_own(ifs.value)})
+
+
+def win_drives(disks):
+    """G15.1, G3.6 on Windows: each physical drive by Windows' own name ("disk 0", as Disk Management names it), its
+    maker's product name, whether it is a virtual machine's (by its bus, or a maker naming one), and whether it spins
+    (a seek penalty). Its serial number is never read."""
+    if disks.kind != VALUE:
+        return disks
+    out = []
+    for x in disks.value:
+        vendor, product = (x.get("vendor") or "").strip(), (x.get("product") or "").strip()
+        virtual = x.get("bus") in WIN_VIRTUAL_BUS or any(v.upper().startswith(_VM_MAKERS) for v in (vendor, product) if v)
+        seek = x.get("seek_penalty")
+        out.append({"name": f"disk {x['number']}", "model": clean(product) or None, "virtual": virtual,
+                    "spins": None if virtual or seek is None else bool(seek)})
+    return Answer(VALUE, out) if out else Answer(NOT_PRESENT, why="Windows lists no physical drive")
+
+
+def win_disk_counters(disks):
+    """Bytes read and written by each drive whose own counters answered, since Windows started."""
+    if disks.kind != VALUE:
+        return disks
+    return Answer(VALUE, {f"disk {x['number']}": (int(x["read"]), int(x["written"])) for x in disks.value
+                          if x.get("read") is not None and x.get("written") is not None})
+
+
+def win_disk_rates(before, now, seconds, drives):
+    """G3.6 on Windows: as disk_rates; a listed drive whose counters did not answer is its name alone (no rate),
+    never left out and never zero."""
+    a = disk_rates(before, now, seconds, drives)
+    if a.kind == VALUE and drives.kind == VALUE:
+        for x in drives.value:
+            a.value.setdefault(x["name"], None)
+    return a
+
+
 def collect_win_machine(root, saved, now):
-    """G15.1 on Windows: the same rows as on Linux, from the Windows layer; busy from two readings kept between runs
-    as on Linux; what is not read on Windows says so."""
+    """G15.1 on Windows: the same rows as on Linux, from the Windows layer; busy and the drive and network rates from
+    two readings kept between runs as on Linux (never a wait inside a run); what is not read on Windows says so."""
     rows = win_machine_rows(now)
-    counters = fenced(win_cpu_counters)
+    ifs, disks = fenced(win_interfaces), fenced(win_disks)  # each read once a run, for its row and its counters
+    rows["links"], rows["drives"] = fenced(win_links, ifs), fenced(win_drives, disks)
+    counters = {"cpu": fenced(win_cpu_counters), "disk": fenced(win_disk_counters, disks),
+                "net": fenced(win_net_counters, ifs)}
     then = (saved or {}).get("at")
     window = (now - then) if isinstance(then, (int, float)) else None
     old = window is not None and window > MAX_WINDOW
-    before = None if old else fenced(_kept, saved, "cpu")
+    before = {k: (None if old else fenced(_kept, saved, k)) for k in counters}
     win = None if old else window
-    close = win is not None and win < MIN_WINDOW and counters.kind == VALUE and before is not None \
-        and before.kind == VALUE  # G3.4: two readings under the window are at the next read, as on Linux
-    rows["cpu_busy"] = Answer(NEXT_READ, why=close_why(win)) if close else fenced(cpu_busy, before, counters)
-    for k, what in (("disk_rates", "drive rates"), ("net_rates", "network rates")):
-        rows[k] = Answer(NOT_PRESENT, why=f"{what} are not read on Windows by this build yet")
+    close = win is not None and win < MIN_WINDOW  # G3.4: two readings under the window are at the next read
+
+    def held(fn, k, *more):
+        if close and counters[k].kind == VALUE and before[k] is not None and before[k].kind == VALUE:
+            return Answer(NEXT_READ, why=close_why(win))
+        return fenced(fn, before[k], counters[k], *more)
+    rows["cpu_busy"] = held(cpu_busy, "cpu")
+    rows["disk_rates"] = held(win_disk_rates, "disk", win, rows["drives"])
+    rows["net_rates"] = held(net_rates, "net", win, rows["links"])
     rows["throttling"] = fenced(win_throttling)
     if saved and not old and window is not None and 0 <= window < MIN_WINDOW:
         keep = saved
     else:
         keep = {"at": now}
-        if counters.kind == VALUE:
-            keep["cpu"] = {n: list(p) for n, p in counters.value.items()}
+        keep.update({k: {n: list(p) for n, p in a.value.items()} for k, a in counters.items() if a.kind == VALUE})
     return rows, keep, win
 
 
@@ -3191,6 +3273,87 @@ class _Win:
         finally:
             pdh.PdhCloseQuery(q)
 
+    def interfaces(self):
+        """G15.1: every row of Windows' interface table (GetIfTable2), no performance counter asked, so any logon reads
+        it (a standard account over ssh too, seen 2026-12-11): [{alias, type, hardware, filter, oper, rx_speed, in,
+        out}], the bytes received and sent since Windows started. The network's name (SSID) is not in it."""
+        c = self.c
+
+        class Row(c.Structure):  # MIB_IF_ROW2, 1352 bytes
+            _fields_ = [("luid", c.c_uint64), ("index", c.c_uint32), ("guid", c.c_uint32 * 4),
+                        ("alias", c.c_wchar * 257), ("desc", c.c_wchar * 257), ("phys_len", c.c_uint32),
+                        ("phys", c.c_ubyte * 32), ("perm_phys", c.c_ubyte * 32), ("mtu", c.c_uint32),
+                        ("type", c.c_uint32), ("tunnel", c.c_int), ("media", c.c_int), ("phys_medium", c.c_int),
+                        ("access", c.c_int), ("direction", c.c_int), ("flags", c.c_ubyte), ("oper", c.c_int),
+                        ("admin", c.c_int), ("connect", c.c_int), ("net_guid", c.c_uint32 * 4), ("conn", c.c_int),
+                        ("tx_speed", c.c_uint64), ("rx_speed", c.c_uint64), ("in_octets", c.c_uint64),
+                        ("in_rest", c.c_uint64 * 8), ("out_octets", c.c_uint64), ("out_rest", c.c_uint64 * 8)]
+        if c.sizeof(Row) != 1352:
+            raise OSError(errno.EIO, f"MIB_IF_ROW2 laid out as {c.sizeof(Row)} bytes, not 1352")
+        ip = c.WinDLL("iphlpapi")
+        ip.GetIfTable2.argtypes = [c.POINTER(c.c_void_p)]
+        ip.GetIfTable2.restype = c.c_uint32
+        ip.FreeMibTable.argtypes = [c.c_void_p]
+        table = c.c_void_p()
+        r = ip.GetIfTable2(c.byref(table))
+        if r:
+            raise self._error(r)
+        try:
+            n = c.c_uint32.from_address(table.value).value
+            rows = (Row * n).from_address(table.value + 8)  # the rows start 8-aligned after the count
+            return [{"alias": x.alias, "type": x.type, "hardware": bool(x.flags & 1), "filter": bool(x.flags & 2),
+                     "oper": x.oper, "rx_speed": x.rx_speed, "in": x.in_octets, "out": x.out_octets} for x in rows]
+        finally:
+            ip.FreeMibTable(table)
+
+    def physical_disks(self):
+        """G15.1: each physical drive \\\\.\\PhysicalDriveN, opened with NO access rights (any logon may; seen 2026-12-11
+        as a standard account over ssh): [{number, vendor, product, bus, seek_penalty, read, written}], bytes read and
+        written since Windows started (IOCTL_DISK_PERFORMANCE), the maker's names and bus (the serial number is never
+        read), and whether it incurs a seek penalty (spins). A part a drive does not answer is None."""
+        c, w, k = self.c, self.w, self.k32
+        k.CreateFileW.restype = w.HANDLE
+        k.CreateFileW.argtypes = [w.LPCWSTR, w.DWORD, w.DWORD, c.c_void_p, w.DWORD, w.DWORD, w.HANDLE]
+        k.DeviceIoControl.argtypes = [w.HANDLE, w.DWORD, c.c_void_p, w.DWORD, c.c_void_p, w.DWORD,
+                                      c.POINTER(w.DWORD), c.c_void_p]
+        invalid = c.c_void_p(-1).value
+
+        def ask(h, code, query, size):
+            buf, got = c.create_string_buffer(size), w.DWORD()
+            q = c.create_string_buffer(query, len(query)) if query else None
+            ok = k.DeviceIoControl(h, code, q, len(query) if query else 0, buf, size, c.byref(got), None)
+            return buf.raw[:got.value] if ok else None
+
+        def text(b, at):
+            off = int.from_bytes(b[at:at + 4], "little")
+            if not off or off >= len(b):
+                return None
+            end = b.find(b"\0", off)
+            return b[off:end if end >= 0 else len(b)].decode("ascii", "replace").strip() or None
+        out = []
+        for n in range(64):
+            h = k.CreateFileW(f"\\\\.\\PhysicalDrive{n}", 0, 3, None, 3, 0, None)  # share read+write, open existing
+            if h in (None, invalid):
+                if c.get_last_error() in (2, 3):  # no drive by that number
+                    continue
+                out.append({"number": n, "vendor": None, "product": None, "bus": None, "seek_penalty": None,
+                            "read": None, "written": None})
+                continue
+            try:
+                perf = ask(h, 0x70020, None, 256)  # IOCTL_DISK_PERFORMANCE
+                dev = ask(h, 0x2D1400, bytes(12), 1024)  # IOCTL_STORAGE_QUERY_PROPERTY: the device, standard query
+                seek = ask(h, 0x2D1400, (7).to_bytes(4, "little") + bytes(8), 64)  # its seek penalty
+            finally:
+                k.CloseHandle(h)
+            ok = perf is not None and len(perf) >= 16
+            out.append({"number": n, "vendor": text(dev, 12) if dev and len(dev) >= 32 else None,
+                        "product": text(dev, 16) if dev and len(dev) >= 32 else None,
+                        "bus": int.from_bytes(dev[28:32], "little") if dev and len(dev) >= 32 else None,
+                        "seek_penalty": bool(seek[8]) if seek and len(seek) > 8 else None,
+                        "read": int.from_bytes(perf[0:8], "little") if ok else None,
+                        "written": int.from_bytes(perf[8:16], "little") if ok else None})
+        return out
+
 
 def _win():
     global WIN
@@ -4911,7 +5074,8 @@ def _machine(m, dr, size):
             if not full and ln.get("state") not in ("up", None):  # None: a Mac link with no state word (G3.15)
                 continue
             state = ln.get("state")
-            t = f"{clean(ln['name'])}{' Wi-Fi' if ln.get('wifi') else ''}" + (f" {clean(state)}" if state else "")
+            wifi = ln.get("wifi") and "wi-fi" not in str(ln["name"]).lower()  # Windows names its Wi-Fi so already
+            t = f"{clean(ln['name'])}{' Wi-Fi' if wifi else ''}" + (f" {clean(state)}" if state else "")
             if ln.get("speed_mbps"):
                 t += f" {ln['speed_mbps']} Mb/s"
             if nr.get(ln["name"]):  # G8.8: a link new since the last reading, or gone backwards, has no rate

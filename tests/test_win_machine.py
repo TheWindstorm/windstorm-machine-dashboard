@@ -135,8 +135,7 @@ class Rows(unittest.TestCase):
     def test_G3_4_on_windows_busy_is_at_the_next_read_until_it_has_two_readings_far_enough_apart(self):
         """Row D94 on Windows: the collector's busy row is at the next read on a first run, two readings under 3 s
         apart, or kept readings too old; never could not be read, never a zero. Two readings 4 s apart give the value.
-        The rates are not read on Windows by this build: not present, as before (throttling is read since the heat
-        slice: test_win_heat.py)."""
+        The drive and network rates are held the same way in test_win_rates.py; throttling in test_win_heat.py."""
         later = Machine(core_times=[(1600, 2000, 400), (1800, 2000, 200), (1000, 2000, 1000), (2000, 2000, 0)])
 
         def run(machine, saved, now):
@@ -151,8 +150,6 @@ class Rows(unittest.TestCase):
         self.assertIs(kept, keep)  # too close: the older readings stay for the next run
         self.assertEqual(run(later, keep, T0 + 4)[0]["cpu_busy"].kind, d.VALUE)
         self.assertEqual(run(later, keep, T0 + d.MAX_WINDOW + 10)[0]["cpu_busy"].kind, d.NEXT_READ)
-        for k in ("disk_rates", "net_rates"):
-            self.assertEqual(rows[k].kind, d.NOT_PRESENT, k)
 
     def test_G15_1_fixed_drives_are_measured_a_network_drive_is_listed_never_measured(self):
         fs = self.rows(Machine())["filesystems"]
@@ -180,7 +177,7 @@ class Rows(unittest.TestCase):
 
     def test_G15_1_the_parts_not_read_on_windows_yet_say_so_never_zero(self):
         r = self.rows(Machine())
-        for k in ("drives", "links", "gpus"):
+        for k in ("gpus",):  # the drives and the links are read since the rates slice (test_win_rates.py)
             self.assertEqual(r[k].kind, d.NOT_PRESENT, k)
             self.assertIn("Windows", r[k].why, k)
 

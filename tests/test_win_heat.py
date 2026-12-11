@@ -149,7 +149,7 @@ class Throttling(unittest.TestCase):
         self.assertEqual(self.row({}).kind, d.NOT_PRESENT)
         self.assertEqual(self.row({LIMIT: [("_Total", None)]}).kind, d.UNREADABLE)
 
-    def test_G15_1_the_collector_reads_throttling_on_windows_and_the_rates_are_not_yet(self):
+    def test_G15_1_the_collector_reads_throttling_on_windows(self):
         from test_win_machine import Machine
 
         class Both(Machine):
@@ -158,8 +158,7 @@ class Throttling(unittest.TestCase):
         with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", Both()):
             rows, _, _ = d.collect_win_machine("/", None, T0)
         self.assertEqual(rows["throttling"].kind, d.VALUE)
-        for k in ("disk_rates", "net_rates"):
-            self.assertIn("not read on Windows by this build yet", rows[k].why, k)
+        self.assertEqual(rows["throttling"].value, {"limit_now": 100, "throttled": False})
 
     def test_G15_1_the_page_says_the_windows_reading_is_of_now(self):
         with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html"),
