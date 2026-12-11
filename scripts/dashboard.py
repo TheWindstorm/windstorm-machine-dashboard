@@ -1057,12 +1057,12 @@ def collect_heat(root, folder, now, rows, platform=None, path=None):
             heat[k] = Answer(NOT_PRESENT, why="not read on a Mac in 0.1.0")
         rows.pop("throttling", None)
         return heat
-    if IS_WINDOWS and platform is None:  # G15.1: heat is not read on Windows yet, and no read of Linux's runs there
-        heat = {k: Answer(NOT_PRESENT, why=f"{what} are {WIN_NOT_YET}") for k, what in (
-            ("temperatures", "temperatures"), ("drives", "drive temperatures"), ("zones", "thermal zones"),
-            ("fans", "fans"))}
-        heat["throttling"] = rows.pop("throttling")
-        return heat
+    if IS_WINDOWS and platform is None:  # G15.1: Windows' own reads only; no read of Linux's runs there
+        return {"temperatures": fenced(win_heat),
+                "zones": Answer(NOT_PRESENT, why="on Windows the thermal zones are the temperatures"),
+                "drives": Answer(NOT_PRESENT, why="drive temperatures are not read on Windows"),
+                "fans": Answer(NOT_PRESENT, why="fans are not read on Windows"),
+                "throttling": rows.pop("throttling")}
     return {"temperatures": fenced(read_temperatures, root), "drives": fenced(read_drive_temperatures, root, folder, now),
             "zones": fenced(read_zones, root), "fans": fenced(read_fans, root), "throttling": rows.pop("throttling")}
 
@@ -1187,6 +1187,30 @@ def win_power():
     status = "Charging" if flag & 8 else "Discharging" if ac == 0 else "Full" if ac == 1 and pct == 100 else None
     return Answer(VALUE, {"batteries": [{"name": "battery", "percent": pct, "status": status, "health": None,
                                          "cycles": None}], "mains": {0: False, 1: True}.get(ac)})
+
+
+def win_heat():
+    """G15.1: heat on Windows: the firmware's thermal zones (ACPI), from Windows' own counters, each by its zone's
+    name and never called the CPU's temperature; tenths of a kelvin where Windows keeps them, else whole kelvins. A
+    zone that reads no temperature (0 K, or a reading Windows marks bad) could not be read, never a temperature. No
+    zone: not present, in its own words. A logon Windows refuses the counters to: could not be read, saying why."""
+    try:
+        got = _win().counters([WIN_ZONES_HP, WIN_ZONES_K])
+    except PermissionError:
+        return Answer(UNREADABLE, why=WIN_COUNTERS_REFUSED)
+    hp, k = dict(got.get(WIN_ZONES_HP) or []), dict(got.get(WIN_ZONES_K) or [])
+    names = sorted(set(hp) | set(k))
+    if not names:
+        return Answer(NOT_PRESENT, why="this machine reports no thermal zone to Windows")
+    out = []
+    for n in names:
+        tenths, whole = hp.get(n), k.get(n)
+        kelvin = tenths / 10.0 if tenths else whole if whole else None
+        short = n[5:] if n.upper().startswith("\\_TZ.") else n
+        row = {"name": f"thermal zone {clean(short)}", "answer": VALUE if kelvin else UNREADABLE,
+               "c": round(kelvin - 273.15, 1) if kelvin else None}
+        out.append(row)
+    return Answer(VALUE, out)
 
 
 def win_cpu_counters():
@@ -2155,6 +2179,15 @@ def mac_processes(root, uid, now, before=None, seconds=None, said=None):
 
 FILETIME_EPOCH = 11644473600  # seconds from 1601, Windows' FILETIME start, to 1970
 WIN_NOT_YET = "not read on Windows by this build yet"
+# G15.1: Windows' performance counters (pdh.dll), by their English paths
+PDH_FMT_DOUBLE, PDH_FMT_NOCAP100 = 0x00000200, 0x00008000
+PDH_MORE_DATA, PDH_NO_DATA = 0x800007D2, 0x800007D5
+PDH_CSTATUS_NO_OBJECT, PDH_CSTATUS_NO_COUNTER = 0xC0000BB8, 0xC0000BB9
+PDH_CANNOT_READ_NAME_STRINGS = 0xC0000BC8
+WIN_ZONES_HP = r"\Thermal Zone Information(*)\High Precision Temperature"  # tenths of a kelvin
+WIN_ZONES_K = r"\Thermal Zone Information(*)\Temperature"                 # whole kelvins
+WIN_COUNTERS_REFUSED = ("Windows gives its performance counters to this account at the keyboard, not to a network "
+                        "logon such as ssh or a service")
 
 
 def win_processes(now, before=None, seconds=None):
@@ -3063,6 +3096,80 @@ class _Win:
         if not self.k32.GetSystemPowerStatus(c.byref(st)):
             raise self._error()
         return st.ac, st.flag, st.percent
+
+    def counters(self, paths, wait_s=0.0):
+        """G15.1: Windows' performance counters, each asked by its ENGLISH path (PdhAddEnglishCounterW), so a Windows in
+        any language answers alike: {path: [(instance, value)]}, a value None where Windows marks that instance's
+        reading bad. A counter this Windows does not keep: its path is missing from the answer. Collected once, or
+        twice wait_s apart for a rate. PermissionError where the logon may not read the counters at all: Windows
+        refuses their names to a standard account's network logon (ssh, a service) and gives no data (seen
+        2026-12-11 on a laptop's standard account; the same account at the keyboard read every one)."""
+        c, w = self.c, self.w
+        pdh = c.WinDLL("pdh")
+        pdh.PdhOpenQueryW.argtypes = [w.LPCWSTR, c.c_size_t, c.POINTER(w.HANDLE)]
+        pdh.PdhAddEnglishCounterW.argtypes = [w.HANDLE, w.LPCWSTR, c.c_size_t, c.POINTER(w.HANDLE)]
+        pdh.PdhCollectQueryData.argtypes = [w.HANDLE]
+        pdh.PdhGetFormattedCounterArrayW.argtypes = [w.HANDLE, w.DWORD, c.POINTER(w.DWORD), c.POINTER(w.DWORD),
+                                                     c.c_void_p]
+        pdh.PdhCloseQuery.argtypes = [w.HANDLE]
+        for f in (pdh.PdhOpenQueryW, pdh.PdhAddEnglishCounterW, pdh.PdhCollectQueryData,
+                  pdh.PdhGetFormattedCounterArrayW, pdh.PdhCloseQuery):
+            f.restype = w.DWORD
+
+        class Value(c.Structure):
+            _fields_ = [("status", w.DWORD), ("value", c.c_double)]  # the union's double, after its padding
+
+        class Item(c.Structure):
+            _fields_ = [("name", w.LPWSTR), ("v", Value)]
+
+        def refused(code, what):
+            e = PermissionError(errno.EACCES, f"{what}: {code:#x}")
+            e.winerror = code
+            return e
+        q = w.HANDLE()
+        r = pdh.PdhOpenQueryW(None, 0, c.byref(q))
+        if r:
+            raise OSError(errno.EIO, f"PdhOpenQueryW: {r:#x}")
+        try:
+            added = {}
+            for path in paths:
+                h = w.HANDLE()
+                r = pdh.PdhAddEnglishCounterW(q, path, 0, c.byref(h))
+                if r == PDH_CANNOT_READ_NAME_STRINGS:
+                    raise refused(r, "PdhAddEnglishCounterW")
+                if r in (PDH_CSTATUS_NO_OBJECT, PDH_CSTATUS_NO_COUNTER):
+                    continue  # this Windows keeps no such counter
+                if r:
+                    raise OSError(errno.EIO, f"PdhAddEnglishCounterW: {r:#x}")
+                added[path] = h
+            if not added:
+                return {}
+            r = pdh.PdhCollectQueryData(q)
+            if wait_s:
+                time.sleep(wait_s)
+                r = pdh.PdhCollectQueryData(q)
+            if r == PDH_NO_DATA:
+                raise refused(r, "PdhCollectQueryData")
+            if r:
+                raise OSError(errno.EIO, f"PdhCollectQueryData: {r:#x}")
+            out = {}
+            for path, h in added.items():
+                size, count = w.DWORD(0), w.DWORD(0)
+                fmt = PDH_FMT_DOUBLE | PDH_FMT_NOCAP100
+                r = pdh.PdhGetFormattedCounterArrayW(h, fmt, c.byref(size), c.byref(count), None)
+                if r != PDH_MORE_DATA:
+                    out[path] = []  # no instance now (the object is kept, nothing of it is there)
+                    continue
+                buf = c.create_string_buffer(size.value)
+                r = pdh.PdhGetFormattedCounterArrayW(h, fmt, c.byref(size), c.byref(count), buf)
+                if r:
+                    raise OSError(errno.EIO, f"PdhGetFormattedCounterArrayW: {r:#x}")
+                items = c.cast(buf, c.POINTER(Item))
+                out[path] = [(items[i].name, items[i].v.value if items[i].v.status in (0, 1) else None)
+                             for i in range(count.value)]
+            return out
+        finally:
+            pdh.PdhCloseQuery(q)
 
 
 def _win():

@@ -69,6 +69,9 @@ class World(Machine):
     def token(self):
         return ME, ME
 
+    def counters(self, paths, wait_s=0.0):
+        return {}  # a machine whose Windows keeps no thermal zone (the Heat panel's own tests are test_win_heat.py)
+
     def owner(self, path):
         return ME
 
@@ -201,7 +204,8 @@ class Collect(unittest.TestCase):
         for k in ("temperatures", "drives", "zones", "fans"):  # no Linux read of heat runs on Windows
             row = snap["panels"]["heat"][k]
             self.assertEqual(row["answer"], d.NOT_PRESENT, k)
-            self.assertIn("not read on Windows by this build yet", row["why"], k)
+            self.assertNotIn("not read on Windows by this build yet", row["why"], k)  # read since the heat slice
+        self.assertIn("no thermal zone", snap["panels"]["heat"]["temperatures"]["why"])
         self.assertNotIn(MARK, json.dumps(snap))
 
 
