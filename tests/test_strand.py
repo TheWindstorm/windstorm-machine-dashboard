@@ -658,6 +658,22 @@ class AnotherKind(unittest.TestCase):
             self.assertIn(self.SENTENCE, before)
 
 
+class WindowsGit(unittest.TestCase):
+    """G13.6 (row D112): before the install's two lines, the README says that on Windows the first one needs Git, and
+    the one next step where Git is not there: Git for Windows from its own site, installed by the person."""
+    SENTENCE = ("**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where Git "
+                "is not installed. Install Git for Windows yourself from https://git-scm.com first, then type the two "
+                "lines.")
+
+    def test_G13_6_the_readme_says_before_the_two_lines_that_windows_needs_git_and_where_to_get_it(self):
+        readme = fread(os.path.join(ROOT, "README.md"))
+        self.assertEqual(" ".join(readme.split()).count(self.SENTENCE), 1)
+        part = readme.split("\n## Install\n", 1)[1]
+        before = " ".join(part.split("```", 1)[0].split())
+        self.assertIn(self.SENTENCE, before)  # read before the lines it is about, never after them
+        self.assertLess(before.index(AnotherKind.SENTENCE), before.index(self.SENTENCE))  # after G14.8's step 0
+
+
 class OpeningLines(unittest.TestCase):
     """G14.14: within the README's first 20 lines, to any reader (a session installing for someone else included):
     built for a person's own Claude Code, not tried inside a chat-gateway agent, nothing to be installed into one."""
@@ -835,7 +851,12 @@ class Strand(unittest.TestCase):
         self.assertNotIn("wsl", steps.lower())  # Windows' own Python, never WSL
         self.assertIn("actions/setup-python", job.group(1))
         runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
-        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py"])
+        self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py", "|",
+                                "python -I tests/typed_lines.py"])  # "|": the diagnosis below, a block of one line
+        diag = re.search(r"(?m)^\s*run: \|\n\s*(powershell\.exe -NoProfile -NonInteractive -Command .+)$", job.group(1))
+        self.assertTrue(diag, "the runner's own powershell.exe, not through Python (G14.15, a diagnosis)")
+        self.assertRegex(job.group(1), r"(?m)^\s*shell: cmd\s*$")  # started by the runner's shell, never by Python
+        self.assertNotRegex(diag.group(1), r"\+\s*\$env:")  # yes or no about the module path, never its value
         self.assertRegex(job.group(1), r"(?m)^\s*if: \$\{\{ always\(\) \}\}\s*$")  # the suite is read either way
         self.assertRegex(wf, r"(?m)^permissions:\n  contents: read\s*$")
 
@@ -1065,6 +1086,95 @@ class Strand(unittest.TestCase):
         for k in ("TEMP", "TMP", "TMPDIR"):
             self.assertIn(f'"{k}"', guard)
         self.assertIn("tempfile.tempdir = _TEMP", guard)
+
+    def test_G14_15_the_typed_lines_are_the_readmes_and_reach_both_windows_shells_from_a_spaced_home(self):
+        sys.path.insert(0, TESTS)
+        import typed_lines as t
+        lines = t.typed_lines(fread(os.path.join(ROOT, "README.md")))
+        # The catalog's pin says which tree this is: the release (the tag) adds the catalog by the bare address; the
+        # walk branch (its own name) adds it by that branch, in the documented #ref form, and differs in those two
+        # lines alone.
+        refs = [p["source"]["ref"] for p in json.loads(fread(os.path.join(ROOT, ".claude-plugin", "marketplace.json")))["plugins"]]
+        self.assertIn(refs, [[t.TAG], [t.WALK]])
+        add = f"claude plugin marketplace add {t.REPO}" + (f"#{t.WALK}" if refs == [t.WALK] else "")
+        self.assertEqual(lines, [add, "claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard"])
+        self.assertEqual(t.WALK_ADD, f"claude plugin marketplace add {t.REPO}#{t.WALK}")
+        self.assertEqual(t.typed_lines("x\n```bash\nclaude plugin a\n```\nclaude plugin b\n```text\nclaude plugin c\n```\n"),
+                         ["claude plugin a"])  # bash blocks only, never a line outside one
+        self.assertEqual([sh for _, sh in t.SHELLS], ["powershell.exe", "pwsh.exe"])  # 5.1 and 7, never cmd
+        self.assertEqual(t.shell_line("pwsh.exe", lines[0])[-2:], ["-Command", lines[0]])  # the line whole, as typed
+        src = fread(os.path.join(TESTS, "typed_lines.py"))
+        self.assertIn('prefix="home two "', src)  # every home of the check holds a space
+        self.assertNotRegex(src, r"cmd(\.exe)?\s*/[ck]")  # no line, no path, through cmd /c or /k
+        self.assertEqual(t.asks_login(["Added marketplace", "Please run /login to sign in"]), "Please run /login to sign in")
+        self.assertEqual(t.asks_login(["Successfully installed plugin"]), "")
+        self.assertEqual(src.count("subprocess.run("), src.count("env=installer_env()") + src.count("env=env"))  # no
+        # shell of the check is started with the environment it was handed
+        self.assertIn("THE INSTALL FAILED, not the README's lines", src)  # an install that fails is never the lines'
+        # PowerShell 7 hands its module path to what it starts, by whatever spelling (Windows' Python keeps keys in upper
+        # case); none reaches a child, and never two spellings of one key. Plain dicts: os.environ is never set here, and
+        # every check is a yes or no, so a failure never prints an environment.
+        for base in ({"PSModulePath": "C:\\ps7\\Modules", "PATH": "p"}, {"PSMODULEPATH": "C:\\ps7\\Modules", "PATH": "p"},
+                     {"PSModulePath": "C:\\ps7\\Modules", "PSMODULEPATH": "C:\\ps7\\Modules", "Path": "q", "PATH": "p"}):
+            self.assertTrue(t.has_module_path(base), "the look misses a spelling")
+            for name, env in (("the installer", t.installer_env(base)), ("a shell", t.home_env("h", "b", base))):
+                self.assertFalse(t.has_module_path(env), f"a module path handed on to {name}")
+                upper = [k.upper() for k in env]
+                self.assertTrue(len(upper) == len(set(upper)), f"two spellings of one key handed on to {name}")
+            path = [v for k, v in t.home_env("h", "b", base).items() if k.upper() == "PATH"]
+            self.assertTrue(path == ["b" + os.pathsep + "p"], "the bin folder first on the one path")
+        for line in t.probe_lines():  # the probes say yes, no, a version, a program's path or why not, never a value
+            self.assertRegex(line, r"(: (yes|no)|: not on this machine|: version ([0-9.]+|not read)|: not read \(\w+\)|: started as \S.*)$")
+        # A child's words, both ways (seen in CI: the installer's check mark stopped the step on cp1252 output): every
+        # line goes out through shown(), and every child's bytes are read by a named encoding that never stops on a stray byte.
+        self.assertEqual(src.count("print("), 1, "a line printed past shown()")
+        self.assertTrue("print(shown(text)" in src, "say() prints past shown()")
+        self.assertEqual(src.count("subprocess.run("), src.count('encoding="utf-8", errors="replace",'),
+                         "a child's words read with no named encoding, or one that stops on a stray byte")
+        said = t.shown("\u2705 installed", "cp1252")
+        self.assertTrue(said.encode("cp1252") == said.encode("ascii") and "\\u2705" in said, "a sign cp1252 cannot hold")
+        r = subprocess.run([sys.executable, "-I", "-c", "import sys; sys.stdout.buffer.write(b'ok \\xff\\xfe\\n')"],
+                           capture_output=True, text=True, encoding="utf-8", errors="replace",
+                           timeout=60, stdin=subprocess.DEVNULL)  # as every child of typed_lines is read
+        self.assertTrue(r.returncode == 0 and r.stdout.startswith("ok ") and "\ufffd" in r.stdout, "a stray byte")
+        self.assertTrue(re.search(r"say\(f\"   the installer's exit: \{code\}\"\)", src),
+                        "the installer's exit code not said alone, before its words")
+        # Which run it is, by name from the run's own environment: the walk form only on our own repository's walk
+        # branch by its exact name, main only on a push to main, and anything else (a fork's same-named branch too) other.
+        own, fork = "TheWindstorm/windstorm-machine-dashboard", "someone/windstorm-machine-dashboard"
+        for env, form in (({"GITHUB_HEAD_REF": "walk-0.1.0", "PR_HEAD_REPO": own}, "walk"),
+                          ({"GITHUB_HEAD_REF": "walk-0.1.0", "PR_HEAD_REPO": fork}, "other"),
+                          ({"GITHUB_HEAD_REF": "walk-0.1.0"}, "other"),
+                          ({"GITHUB_HEAD_REF": "walk-0.1.0x", "PR_HEAD_REPO": own}, "other"),
+                          ({"GITHUB_REF": "refs/heads/main"}, "main"),
+                          ({"GITHUB_HEAD_REF": "main", "GITHUB_REF": "refs/pull/7/merge", "PR_HEAD_REPO": own}, "other"),
+                          ({"GITHUB_HEAD_REF": "band-every-row", "PR_HEAD_REPO": own}, "other"), ({}, "other")):
+            self.assertEqual(t.form_of(env), form, env)
+        wf = fread(os.path.join(ROOT, ".github", "workflows", "tests.yml"))
+        self.assertIn("PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}", wf)
+        self.assertFalse(re.search(r"(?m)^\s*run:.*\$\{\{", wf), "a value of the run put into a shell line")
+        self.assertFalse(re.search(r"GITHUB_HEAD_REF|GITHUB_REF|PR_HEAD_REPO", "".join(re.findall(r'"[^"]*"', "".join(
+            l for l in src.splitlines() if "shell_line(" in l)))), "the run's ref put into a shell line")
+        # Whether the tag is there has three answers; one that could not be read is a fault, never an absence.
+        sha = "a" * 40
+        class R:
+            def __init__(self, code, out):
+                self.returncode, self.stdout = code, out
+        def runner(code, out="", boom=None):
+            def run(*a, **k):
+                if boom:
+                    raise boom
+                return R(code, out)
+            return run
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, sha + "\trefs/tags/v0.1.0\n")), ("yes", sha))
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, "")), ("no", None))
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(128))[0], "unread")
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, "", OSError()))[0], "unread")
+        self.assertEqual(t.remote_ref("refs/tags/v0.1.0", runner(0, "x\trefs/tags/v0.1.0\n"))[0], "unread")
+        self.assertEqual(t.file_sum(sha, "scripts/dashboard.py", runner(1)), None)  # not fetched: no sum, never a guess
+        self.assertNotIn("secrets.", wf)  # no secret read
+        if os.name != "nt":
+            self.assertEqual(t.main(), 2)  # elsewhere it says so and runs nothing
 
     def test_G14_12_the_windows_check_names_every_fault_and_passes_only_the_words(self):
         import subprocess as sp

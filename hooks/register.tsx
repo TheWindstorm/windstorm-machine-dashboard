@@ -9,7 +9,7 @@
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
-import type { Item, Row, Shown } from '../types'
+import type { Cap, CapRows, Context, Item, Limits, Row, Seg, Share, Shown, Token, Win, Windowed } from '../types'
 
 const NAME = 'windstorm-machine-dashboard'
 const band = atom({ plugin: 'windstorm-machine-dashboard', key: 'band' } as const, null)
@@ -127,6 +127,245 @@ function fitNamed(name: Item, width: number, forms: string[]): string {
   return line.includes(name[0]) ? line : fitWhole('', [], width, forms, 0)
 }
 // fit:end
+
+// pack:start  G10.19: under the terminal, every value of the full size, packed across the width: each panel's head with
+// its first item, then its items one after another, a new row only where the width ends; an item wider than the
+// width goes on over more rows by its words. Nothing is dropped for width. A share has a bar of 10 cells; a share or a
+// heat has its colour: ours for a share (green under 70%, yellow from 70%, red from 90%), a heat's by its band.
+const BAR_CELLS = 10
+const PCT_BANDS = [70, 90] // ours, as the collector's OUR_PCT_BANDS (a test holds the two and the plan the same)
+const GAP = '   ' // between two panels on one row
+const LEGEND = 'bars: our bands, yellow from 70%, red from 90%' // G8.7: whose bands, said once in the first row
+
+function cellsOf(text: string): number { // a wide character counts two, as the collector's cells()
+  let n = 0
+  for (const ch of text) {
+    const c = ch.codePointAt(0) ?? 0
+    n += (c >= 0x1100 && c <= 0x115f) || (c >= 0x2e80 && c <= 0xa4cf) || (c >= 0xac00 && c <= 0xd7a3) ||
+      (c >= 0xf900 && c <= 0xfaff) || (c >= 0xfe30 && c <= 0xfe4f) || (c >= 0xff00 && c <= 0xff60) ||
+      (c >= 0xffe0 && c <= 0xffe6) || (c >= 0x1f300 && c <= 0x1faff) || (c >= 0x20000 && c <= 0x3fffd) ? 2 : 1
+  }
+  return n
+}
+
+function pctColour(p: number): string {
+  return p >= (PCT_BANDS[1] ?? 90) ? 'red' : p >= (PCT_BANDS[0] ?? 70) ? 'yellow' : 'green'
+}
+
+function bar(p: number): string {
+  const n = Math.max(0, Math.min(BAR_CELLS, Math.round(p / 10)))
+  return '█'.repeat(n) + '░'.repeat(BAR_CELLS - n)
+}
+
+function seg(text: string, colour: string | null = null, bold = false): Seg {
+  return { text, cells: cellsOf(text), colour, bold }
+}
+
+function itemSegs(item: Item, mark: Share | null | undefined): Seg[] {
+  const colour = mark && typeof mark[1] === 'string' ? mark[1] : null
+  const share = mark && typeof mark[0] === 'number' && Number.isFinite(mark[0]) ? mark[0] : null
+  const out: Seg[] = share === null ? [] : [seg(bar(share) + ' ', colour)]
+  out.push({ text: item[0], cells: item[1], colour, bold: false })
+  return out
+}
+
+const ROW_SEP = ' │ ' // between two rows of one panel on one row
+
+function token(segs: Seg[], sep: string): Token {
+  return { segs, cells: segs.reduce((n, x) => n + x.cells, 0), sep }
+}
+
+// the rows as tokens. A row of the full size is one token where it fits the width, so a program's figures stay
+// together; a row wider than that gives one token an item. A head is never left alone at a row's end: it goes with
+// its panel's first item. `note` (the cut, said) comes second in the first row; the legend and `tail` (the age or
+// the band's own words) last in it.
+function tokens(rows: Row[], width: number, tail: string, note: string): Token[] {
+  const out: Token[] = []
+  const shares = rows.some(x => (x.marks ?? []).some(m => m && typeof m[0] === 'number'))
+  rows.forEach((r, ri) => {
+    const its = r.items.map((it, k) => itemSegs(it, r.marks?.[k])).filter((_, k) => (r.items[k]?.[0] ?? '') !== '')
+    if (ri === 0 && note) its.splice(Math.min(1, its.length), 0, [seg(note)])
+    if (r.more) its.push([seg(`+${r.more} more`)])
+    if (ri === 0 && shares) its.push([seg(LEGEND)])
+    if (r.age && tail) its.push([seg(tail)])
+    const head = r.head.trim()
+    const lead = head ? [seg(head, null, true), seg(' ')] : []
+    const first = ri === 0 || head !== '' ? GAP : ROW_SEP
+    const whole: Seg[] = [...lead]
+    its.forEach((x, k) => { if (k) whole.push(seg(SEP)); whole.push(...x) })
+    const all = token(whole, first)
+    if (ri !== 0 && all.cells <= width) { out.push(all); return }
+    its.forEach((x, k) => out.push(token(k === 0 ? [...lead, ...x] : x, k === 0 ? first : SEP)))
+    if (!its.length && head) out.push(token(lead.slice(0, 1), first))
+  })
+  return out
+}
+
+// a token wider than the width, over rows by its words; a word wider than the width is cut into widths
+function split(t: Token, width: number): Seg[][] {
+  const words: Seg[] = []
+  for (const x of t.segs) {
+    x.text.split(' ').forEach((w, i, all) => {
+      if (w) words.push({ ...x, text: w, cells: cellsOf(w) })
+      if (i < all.length - 1) words.push({ ...x, text: ' ', cells: 1 })
+    })
+  }
+  const rows: Seg[][] = []
+  let row: Seg[] = [], used = 0
+  for (let w of words) {
+    if (w.text === ' ' && used === 0) continue
+    while (w.cells > width) { // a word no row holds: cut into widths, never dropped
+      if (row.length) { rows.push(row); row = []; used = 0 }
+      let cut = '', n = 0
+      for (const ch of w.text) { const c = cellsOf(ch); if (n + c > width) break; cut += ch; n += c }
+      rows.push([{ ...w, text: cut, cells: n }])
+      w = { ...w, text: w.text.slice(cut.length), cells: w.cells - n }
+    }
+    if (used + w.cells > width) { rows.push(row); row = []; used = 0; if (w.text === ' ') continue }
+    row.push(w); used += w.cells
+  }
+  if (row.length) rows.push(row)
+  return rows
+}
+
+function pack(rows: Row[], width: number, tail: string, note: string): Seg[][] {
+  const out: Seg[][] = []
+  let row: Seg[] = [], used = 0
+  for (const t of tokens(rows, width, tail, note)) {
+    if (row.length && used + t.sep.length + t.cells > width) { out.push(row); row = []; used = 0 }
+    if (!row.length && t.cells > width) {
+      const parts = split(t, width)
+      out.push(...parts.slice(0, -1))
+      row = parts[parts.length - 1] ?? []
+      used = row.reduce((n, x) => n + x.cells, 0)
+      continue
+    }
+    if (row.length) { row.push(seg(t.sep)); used += t.sep.length }
+    row.push(...t.segs)
+    used += t.cells
+  }
+  if (row.length) out.push(row)
+  return out.map(r => joined(r))
+}
+
+// pieces of one style joined, so a row is a few runs; the row's end has no space
+function joined(r: Seg[]): Seg[] {
+  const m: Seg[] = []
+  for (const x of r) {
+    const last = m[m.length - 1]
+    if (last && last.colour === x.colour && last.bold === x.bold) m[m.length - 1] = { ...last, text: last.text + x.text, cells: last.cells + x.cells }
+    else m.push({ ...x })
+  }
+  const end = m[m.length - 1]
+  if (end) m[m.length - 1] = { ...end, text: end.text.trimEnd(), cells: cellsOf(end.text.trimEnd()) }
+  return m
+}
+
+// the longest of the whole forms that fits (G10.15's words arrive whole or in a shorter whole form)
+function tailFor(said: string[], width: number): string {
+  return said.find(f => cellsOf(f) <= width) ?? said[said.length - 1] ?? ''
+}
+
+// G10.19, the cut said: where the rows are more than the engine gives (fullscreen's slot), the first row says how many
+// are below and how to read them; the engine's own window and its "n more" row reach every one of them
+function packed(rows: Row[], width: number, tail: string, maxRows: number | null): Seg[][] {
+  let note = ''
+  let out = pack(rows, width, tail, note)
+  for (let k = 0; k < 4 && maxRows !== null && out.length > maxRows; k++) {
+    const next = `${out.length - Math.max(1, maxRows - 1)} more rows below: focus the band to read them (ctrl+x tab)`
+    if (next === note) break
+    note = next
+    out = pack(rows, width, tail, note)
+  }
+  return out
+}
+// G7.7, G10.19: the windows and the context drawn: in the band, as items after the first of its first row; in the pane,
+// a row of their own after its first row, with the words for none where the engine gave no window
+function withLimits(rows: Row[], lim: Limits, pane: boolean): Row[] {
+  const none = lim.items.length === 1 // the context item alone: the engine gave no window
+  if (pane) {
+    const items = none ? [...NO_WINDOWS, ...lim.items] : lim.items
+    const marks = none ? [null, ...lim.marks] : lim.marks
+    return [...rows.slice(0, 1), { head: 'Limits    ', items, age: false, marks }, ...rows.slice(1)]
+  }
+  const first = rows[0]
+  if (!first) return rows
+  const marks = first.marks ?? first.items.map(() => null)
+  return [{ ...first, items: [...first.items.slice(0, 1), ...lim.items, ...first.items.slice(1)],
+    marks: [...marks.slice(0, 1), ...lim.marks, ...marks.slice(1)] }, ...rows.slice(1)]
+}
+// G10.19: each window's share and its colour in our bands, one for each item limitItems makes, in its order
+function limitMarks(raw: unknown): Share[] {
+  const out: Share[] = []
+  for (const w of Array.isArray(raw) ? raw : []) {
+    if (!w || typeof w.kind !== 'string' || typeof w.percentUsed !== 'number' || !Number.isFinite(w.percentUsed)) continue
+    out.push([w.percentUsed, pctColour(w.percentUsed)])
+  }
+  return out
+}
+
+// G10.19: the live context window as the engine hands it, beside the week; where it gave no figure, the words say
+// so, and nothing is drawn as 0
+const CONTEXT_UNREAD = 'context not read yet: Claude Code gave no figure'
+function contextItem(raw: any): Context {
+  const p = raw && typeof raw.percent === 'number' && Number.isFinite(raw.percent) ? Math.round(raw.percent) : null
+  if (p === null) return { item: [CONTEXT_UNREAD, CONTEXT_UNREAD.length], mark: null }
+  const text = `context ${p}% used`
+  return { item: [text, text.length], mark: [p, pctColour(p)] }
+}
+
+// G10.20: the band's height (the maintainer's rulings of 2026-12-05 and 2026-12-06 on D96). By default half the
+// terminal's rows, so the band's first row and the conversation stay on screen (row D98: on the main screen the engine
+// lets the band take the whole height, and with every row the prompt pushed the first rows above the screen's top).
+// Past the cut every row is still drawn, in a window of the band's own: its first row says which rows show, of how
+// many, and holds two Buttons, "n: next rows" and "p: previous rows", whose hotkeys the engine arms while the band
+// holds the focus (ctrl+x tab, or a click). The engine scrolls no tree that fits it, so the band moves its own window
+// (row D97). The person sets "band_rows" in the dashboard's config.json: "half" (the default), a number of rows, or
+// "all" (no cap of ours: the engine's own window, G10.19). Never less than 2 rows, never more than the engine gives.
+const CAP_KEY = 'band_rows'
+const CAP_MOST = 1000
+const CAP_BAD = `"${CAP_KEY}" in config.json not understood: half the terminal used`
+const HALF: Cap = { rows: 'half', bad: false }
+function capOf(text: string | null): Cap { // null: no config.json, so the default
+  if (text === null) return HALF
+  let c: any = null
+  try { c = JSON.parse(text) } catch { return { rows: 'half', bad: true } }
+  if (c === null || typeof c !== 'object' || Array.isArray(c)) return { rows: 'half', bad: true }
+  if (!Object.prototype.hasOwnProperty.call(c, CAP_KEY)) return HALF
+  const v = c[CAP_KEY]
+  if (v === 'half' || v === 'all') return { rows: v, bad: false }
+  if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= CAP_MOST) return { rows: v, bad: false }
+  return { rows: 'half', bad: true }
+}
+function capLimit(cap: CapRows, termRows: number, maxRows: number): number | null { // null: no cap of ours
+  if (cap === 'all') return null
+  const want = cap === 'half' ? Math.floor(termRows / 2) : cap
+  return Math.max(2, Math.min(want, maxRows))
+}
+// the first row under a cut: which rows show, of how many, the keys, and the two Buttons that move the window
+const NEXT_ROWS: Seg = { ...seg('n: next rows'), press: 1 }
+const PREVIOUS_ROWS: Seg = { ...seg('p: previous rows'), press: -1 }
+const KEYS_CELLS = NEXT_ROWS.cells + 1 + PREVIOUS_ROWS.cells
+function cutRow(first: number, last: number, total: number, width: number): Seg[] {
+  const said = tailFor([`rows ${first}-${last} of ${total} · ctrl+x tab, then `, `rows ${first}-${last} of ${total}: `],
+    width - KEYS_CELLS)
+  return [seg(said), NEXT_ROWS, seg(' '), PREVIOUS_ROWS]
+}
+// the rows under the cut: the first row says the cut, the rest a window over every row from where it stands
+function windowed(content: Seg[][], limit: number, offset: number, width: number): Windowed {
+  if (content.length <= limit) return { rows: content, win: { offset: 0, total: content.length, body: 0 } }
+  const body = limit - 1
+  const off = Math.max(0, Math.min(offset, content.length - body))
+  return { rows: [cutRow(off + 1, off + body, content.length, width), ...content.slice(off, off + body)],
+    win: { offset: off, total: content.length, body } }
+}
+// n (1) and p (-1): the window a page on or back, stopped at the ends; null where it does not move
+function bandPage(win: Win, dir: number): Win | null {
+  if (!win.body) return null
+  const to = Math.max(0, Math.min(win.offset + dir * win.body, win.total - win.body))
+  return to === win.offset ? null : { ...win, offset: to }
+}
+// pack:end
 
 // limits:start  G7.7: the limit windows this session reports, as items, with no engine call in it, so a test runs it
 // as it is. Only a window the engine gave, with a number, is an item; one it did not give is never a 0.
@@ -436,6 +675,16 @@ const WINDOWS_SHOWN: Shown = { rows: null, said: WINDOWS_SAID, old: '', link: ''
 // windows:end
 
 let folderKept: string | null = null // the state folder, worked out once a session: three engine calls fewer a tick
+// G10.20: the person's "band_rows", read at every look so a change shows within one; no config.json is the default,
+// and one there that cannot be read is said, never taken for none
+async function readCap($: EngineInterface, folder: string): Promise<Cap> {
+  const path = `${folder}/config.json`
+  try {
+    return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)
+  } catch {
+    return { rows: 'half', bad: true }
+  }
+}
 async function tick($: EngineInterface): Promise<void> {
   if (await onWindows($)) { // G13.4: before the state folder is worked out or anything is read
     return draw($, WINDOWS_SHOWN, (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced), () => WINDOWS_SHOWN)
@@ -469,9 +718,14 @@ async function tick($: EngineInterface): Promise<void> {
     old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
-  const windows = limitItems(await sessionWindows($, now), now)
-  const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.line as Row[], windows, false) : null, ...common }
-  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.compact as Row[], windows, true) : null, ...common }))
+  const usage: any = await sessionWindows($, now)
+  const windows = limitItems(usage?.rateLimits, now)
+  const ctx = contextItem(usage?.contextShare)
+  const cap = await readCap($, folder)
+  const lim = { items: [...windows, ctx.item], marks: [...limitMarks(usage?.rateLimits), ctx.mark] }
+  // G10.19: the band and the pane both draw the full size; the pane never less than the band
+  const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.full as Row[], lim, false) : null, ...common, cap }
+  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.full as Row[], lim, true) : null, ...common }))
 }
 
 // the one place the band and the pane are written: the pane's rows are made only while it is placed (G10.14)
@@ -499,9 +753,10 @@ let usageAt = -Infinity
 let usageKept: Promise<unknown> | null = null
 async function askUsage($: EngineInterface): Promise<unknown> {
   try {
-    return (await $.session.usage()).rateLimits
+    const u = await $.session.usage()
+    return { rateLimits: u.rateLimits, contextShare: u.context }
   } catch {
-    return []
+    return { rateLimits: [], contextShare: null }
   }
 }
 function sessionWindows($: EngineInterface, now: number): Promise<unknown> {
@@ -513,13 +768,6 @@ function sessionWindows($: EngineInterface, now: number): Promise<unknown> {
 }
 // usage:end
 
-// G7.7: the windows drawn: in the band, as items after the first of its row; in the pane, a row of their own after
-// its first row (a short screen cuts the last rows off), with the words for none where the engine gave none
-function withLimits(rows: Row[], windows: Item[], pane: boolean): Row[] {
-  if (pane) return [...rows.slice(0, 1), { head: 'Limits    ', items: windows.length ? windows : NO_WINDOWS, age: false }, ...rows.slice(1)]
-  if (!windows.length || !rows.length) return rows
-  return [{ ...rows[0]!, items: [...rows[0]!.items.slice(0, 1), ...windows, ...rows[0]!.items.slice(1)] }, ...rows.slice(1)]
-}
 
 // D: the pane opens only when the person asks, by this one command; typed again, it closes the pane. The answer is
 // one line marked for display only: no model call, no network, no write, nothing started.
@@ -553,6 +801,44 @@ async function paneCommand($: EngineInterface): Promise<string> {
   }
 }
 
+const COLOURS: Record<string, string> = { green: 'success', yellow: 'warning', red: 'error' } // the colours of the person's own look
+
+// G10.19: the rows packed, each a run of coloured pieces; the words alone where there are no rows (G10.15). G10.20:
+// the band's rows under the person's cap (maxRows given), in a window from `offset`; the pane's (maxRows null) all
+const NO_WIN: Win = { offset: 0, total: 0, body: 0 }
+function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null, offset: number): Windowed {
+  if (v.rows === null) return { rows: lines(v, width).map(l => [seg(l)]), win: NO_WIN }
+  const ageRow = v.rows.find(r => r.age)
+  const tail = ageRow ? tailFor(forms(v.old), width) : ''
+  const cap = v.cap ?? HALF
+  const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
+  const link = v.link && v.link.length <= width ? [[seg(v.link)]] : [] // a link is shown whole or not at all
+  if (limit === null) return { rows: [...packed(v.rows, width, tail, maxRows), ...link], win: NO_WIN }
+  return windowed([...pack(v.rows, width, tail, cap.bad ? CAP_BAD : ''), ...link], limit, offset, width)
+}
+
+let bandWin: Win = NO_WIN // G10.20: where the band's own window stands, kept between draws; moved by n and p
+
+
+function drawn(Box: any, Text: any, Button: any, rows: Seg[][], move: ((dir: number) => void) | null) {
+  const piece = (x: Seg, k: number) => (
+    <Text key={String(k)} color={x.colour ? COLOURS[x.colour] : undefined} bold={x.bold || undefined}>{x.text}</Text>)
+  return (
+    <Box flexDirection="column">
+      {rows.map((row, i) => move && row.some(x => x.press) ? (
+        <Box key={String(i)} flexDirection="row">
+          {row.map((x, k) => x.press ? (
+            <Button key={x.press > 0 ? 'next-rows' : 'previous-rows'} plain hotkey={x.press > 0 ? 'n' : 'p'}
+              label={x.press > 0 ? 'next rows' : 'previous rows'} onPress={() => move(x.press as number)} />
+          ) : piece(x, k))}
+        </Box>
+      ) : (
+        <Text key={String(i)} wrap="truncate-end">{row.map(piece)}</Text>
+      ))}
+    </Box>
+  )
+}
+
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     void tick($).catch(() => undefined)
@@ -568,26 +854,33 @@ export const register: Register = on => {
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
     const v = await read($, band)
     if (v === null) return next(e)
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     // C: the cells the engine gives the band (its column less the five of its [-] mark), less a margin of one
     const width = Math.max(10, typeof e.props?.bodyColumns === 'number' ? e.props.bodyColumns - FIT_MARGIN
       : (e.viewport?.columns ?? 80) - 5 - FIT_MARGIN)
-    return (
-      <Box flexDirection="column">
-        {lines(v, width).map((l, i) => <Text key={String(i)} wrap="truncate-end">{l}</Text>)}
-      </Box>
-    )
+    const maxRows = typeof e.props?.maxRows === 'number' ? e.props.maxRows : null
+    const termRows = typeof e.viewport?.rows === 'number' ? e.viewport.rows : null
+    const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)
+    bandWin = out.win
+    return drawn(Box, Text, Button, out.rows, dir => {
+      const to = bandPage(bandWin, dir)
+      if (to === null) return
+      bandWin = to
+      $.ui.invalidate('ui.render')
+    })
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
     const v = await read($, pane)
-    const { Box, Text } = $.ui.resolve(e)
+    const { Box, Text, Button } = $.ui.resolve(e)
     const width = Math.max(10, (e.props.bodyColumns ?? PANE_WIDTH) - FIT_MARGIN)
-    const shown = v === null ? ['Machine Dashboard', 'reading…'] : lines(v, width)
-    return (
-      <Box flexDirection="column">
-        {shown.map((l, i) => <Text key={String(i)} wrap="truncate-end">{l}</Text>)}
-      </Box>
-    )
+    if (v === null) {
+      return (
+        <Box flexDirection="column">
+          {['Machine Dashboard', 'reading…'].map((l, i) => <Text key={String(i)} wrap="truncate-end">{l}</Text>)}
+        </Box>
+      )
+    }
+    return drawn(Box, Text, Button, rowsOf(v, width, null, null, 0).rows, null) // the pane scrolls as its body is taller: nothing is cut there
   })
 }

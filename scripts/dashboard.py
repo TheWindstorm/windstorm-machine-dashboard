@@ -1166,6 +1166,10 @@ DRIVE_CHIPS = ("nvme", "drivetemp")   # reading these is a command to the drive 
 DRIVE_CACHE_S = 120.0
 # Our own bands, used only where a part reports no limit of its own, and then named as ours (G4.3).
 OUR_BANDS_C = (70.0, 85.0)
+# G10.19: our own bands for a share (CPU, GPU, memory, swap; the mod's week, 5-hour window and context): green under
+# 70%, yellow from 70%, red from 90%. Ours, and said as ours (G8.7); the maintainer's ruling of 2026-12-05.
+OUR_PCT_BANDS = (70.0, 90.0)
+HEAT_COLOUR = {"ok": "green", "warm": "yellow", "hot": "red", "critical": "red"}
 
 
 def _num_file(root, path, scale=1.0):
@@ -2423,16 +2427,43 @@ def view_shape(text):
     return re.sub(r"\d+\.\d+|\d+(?=\s?(?:%|[kMGT]\b|C\b|[dhms]\b|[KMGT]i?B\b|B\b))", "#", text)
 
 
-def _band_shape(items):
-    return [view_shape(i) for i in items]
+class Marked(str):
+    """G10.19: an item of the band and the pane with its share (for a bar of 10 cells) and its colour, green, yellow
+    or red. It is a string everywhere else: the terminal view and the page draw its words alone."""
+
+    def __new__(cls, text, pct=None, colour=None):
+        made = super().__new__(cls, text)
+        made.pct, made.colour = pct, colour
+        return made
+
+
+def pct_colour(pct):
+    """G10.19: a share in our bands: green under 70%, yellow from 70%, red from 90%."""
+    yellow, red = OUR_PCT_BANDS
+    return "red" if pct >= red else "yellow" if pct >= yellow else "green"
+
+
+def marked(text, pct=None, colour=None):
+    """An item with its share and colour; a share with no colour given takes our bands."""
+    if pct is not None and colour is None:
+        colour = pct_colour(pct)
+    return Marked(text, None if pct is None else round(float(pct), 1), colour)
+
+
+def _worse(a, b):
+    order = (None, "green", "yellow", "red")
+    return a if order.index(a) >= order.index(b) else b
 
 
 def settle_rows(folder, name, rows, now):
-    """G10.14: the pane's rows held as the band's items are: the kept rows stand while their shape (heads, words,
-    counts, how many more) is the same and they are younger than BAND_HOLD_S."""
+    """G10.14: the rows the band and the pane draw (G10.19: the full size), held: the kept rows stand while their shape
+    (heads, words, counts, how many more, the colours) is the same and they are younger than BAND_HOLD_S, so a session
+    redraws only when they change: at most every 30 s for numbers, at once for a word, a colour, a count or an item
+    come or gone. Anything else (no kept rows, ones that do not read, a clock moved back) makes them anew."""
     path = os.path.join(folder, f"{name}.json")
     clear_litter(path)
-    shape = [[r["head"], [view_shape(i[0]) for i in r["items"]], r["age"], r.get("more", 0)] for r in rows]
+    shape = [[r["head"], [view_shape(i[0]) for i in r["items"]], r["age"], r.get("more", 0),
+              [m[1] if m else None for m in r.get("marks", [])]] for r in rows]  # a colour come or gone: at once
     kept = read_json(path)
     if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
             and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("rows"), list) \
@@ -2467,22 +2498,6 @@ def _lock_holder(root, text):
     except OSError:
         return "held; its holder could not be read"
     return f"held by process {pid} ({clean(name)})" if name is not None else f"held by process {pid}, not one of yours"
-
-
-def settle_line(folder, items, now):
-    """G10.14: the band's items as drawn. The kept items stand while their shape is the same and they are younger
-    than BAND_HOLD_S, so a session redraws its band only when it changes: at most every 30 s for numbers, at once for
-    a word, a colour class, a count of agents or an item come or gone. Anything else (no kept band, one that does not
-    read, a clock moved back) makes the band anew."""
-    path = os.path.join(folder, "band.json")
-    clear_litter(path)
-    shape, kept = _band_shape(items), read_json(path)
-    if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
-            and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("items"), list) \
-            and len(kept["items"]) == len(items) and all(isinstance(i, str) for i in kept["items"]):
-        return kept["items"]
-    write_whole(path, json.dumps({"made_at": now, "shape": shape, "items": items}, ensure_ascii=False))
-    return items
 
 
 def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False, platform=None):
@@ -2591,32 +2606,28 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             snap["views"] = None
             log(folder, f"the views could not be drawn ({type(e).__name__})")
         try:
+            snap["clock"] = clock_said(snap, now)  # G10.23: the moments' words, for the page
+        except Exception as e:  # noqa: BLE001  the same: the page's moments go unsaid, never the snapshot
+            snap["clock"] = None
+            log(folder, f"the moments' words could not be made ({type(e).__name__})")
+        try:
             snap["page"] = page_rows(snap, now)  # G9.7: panels 4 and 5 for the page, apart from the mod's views
         except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
             snap["page"] = None
             log(folder, f"the page's rows could not be drawn ({type(e).__name__})")
-        line = (snap["views"] or {}).get("line")
-        if line:
+        full = (snap["views"] or {}).get("full")
+        if full:  # G10.19: the band and the pane both draw the full size, held once (G10.14)
             try:
-                texts = [i[0] for i in line[0]["items"]]
-                held = settle_line(folder, texts, now)
-                if held != texts:
-                    line[0]["items"] = [[i, cells(i)] for i in held]
+                snap["views"]["full"] = settle_rows(folder, "band", full, now)
             except Exception as e:  # noqa: BLE001  a hold that fails costs the band its hold, never the run (G2.9)
                 log(folder, f"the band could not be held ({type(e).__name__}); it is drawn as read")
-        compact = (snap["views"] or {}).get("compact")
-        if compact:
-            try:
-                snap["views"]["compact"] = settle_rows(folder, "pane", compact, now)
-            except Exception as e:  # noqa: BLE001  as the band's
-                log(folder, f"the pane could not be held ({type(e).__name__}); it is drawn as read")
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
         # G10.13: the rows alone, small, for the mod: a session reads this file, never the whole snapshot
         views_path = os.path.join(folder, "views.json")
         clear_litter(views_path)
-        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {k: v for k, v in (snap["views"] or {}).items() if k != "full"} if snap["views"] else None},
+        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {"full": snap["views"]["full"]} if snap["views"] else None},
                                            ensure_ascii=False, separators=(",", ":")))
         try:
             os.unlink(os.path.join(folder, STARTS_FILE))  # G10.15: a good run clears the mark of failed starts
@@ -3520,8 +3531,64 @@ def human_time(s):
     return f"{s} s"
 
 
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def clock_words(t, now):
+    """G10.23: a moment as this machine's clock shows it, hours and minutes, formatted by hand (no locale, no %-I, which
+    Windows refuses): "3:17 PM" today; "Tue 3:17 PM" within the last six days, so the weekday is never today's and stays
+    the latest one of that name for days; "Dec 2" before that, with ", 2025" in another year. Words that stay true
+    however long after they are drawn, where an age ("4m 39s ago") is true only at the moment it is measured."""
+    lt, ln = time.localtime(t), time.localtime(now)
+    hm = f"{lt.tm_hour % 12 or 12}:{lt.tm_min:02d} {'AM' if lt.tm_hour < 12 else 'PM'}"
+    if (lt.tm_year, lt.tm_yday) == (ln.tm_year, ln.tm_yday):
+        return hm
+    if 0 < now - t < 6 * 86400:
+        return f"{WEEKDAYS[lt.tm_wday]} {hm}"
+    day = f"{MONTHS[lt.tm_mon - 1]} {lt.tm_mday}"
+    return day if lt.tm_year == ln.tm_year else f"{day}, {lt.tm_year}"
+
+
+def _read_at(words):
+    """G10.23: "at 3:17 PM" for a time of today, "Tue 3:17 PM" or "Dec 2" as they are."""
+    return f"at {words}" if words[:1].isdigit() else words
+
+
+def _moments(snap):
+    """G10.23: the moments the band and the page show as clock times, each a whole second: the machine's start, each
+    program's oldest process (yours), and the crontab's read. Read from the rows the snapshot carries, each from its
+    own read's time, never from the drawing's."""
+    panels = snap.get("panels", {})
+    out = []
+    up = _row(panels.get("machine", {}), "uptime")
+    if up and up["answer"] == VALUE:
+        out.append(up["at"] - up["value"])
+    burning = panels.get("burning", {})
+    procs = _row(burning, "processes")
+    if procs and procs["answer"] == VALUE:
+        out += [procs["at"] - g.get("oldest_s", 0) for g in procs["value"].get("mine", [])]
+    jobs = _row(burning, "jobs")
+    if jobs and jobs["answer"] == VALUE and isinstance(jobs["value"].get("crontab_at"), (int, float)):
+        out.append(jobs["value"]["crontab_at"])
+    return out
+
+
+def clock_said(snap, now):
+    """G10.23: for the page, each moment's words as the band draws them, keyed by the whole second (the page's script
+    floors the same sum: a moment is a positive count of seconds, so int() is the floor), so the page says the same
+    words in this machine's time, not the browser's."""
+    return {str(int(t)): clock_words(t, now) for t in _moments(snap)}
+
+
 def _num(v, digits=0):
     return _fixed(v, digits) if isinstance(v, (int, float)) else "?"
+
+
+def _shown(v):
+    """G10.19: a share as the words say it (13% for 12.5), so its bar and colour agree with its number; None where
+    it is no number."""
+    return float(_num(v)) if isinstance(v, (int, float)) and v == v and v not in (float("inf"), float("-inf")) else None
 
 
 def _row(panel, name):
@@ -3529,9 +3596,21 @@ def _row(panel, name):
     return r if isinstance(r, dict) and r.get("answer") in KINDS else None
 
 
+class Said(str):
+    """G8.4: the words "X could not be read" in the full size, carrying their reason. The drawing puts them on a line
+    of their own and the reason, in brackets, on the line under them, so a reason too long for the width is dropped
+    alone ("+1 more on the page") and never takes the words with it (D110)."""
+    why = ""
+
+
 def _said(r, full, label):
     """G8.4: a row that could not be read, in words, with its reason in the full size."""
-    return f"{label} could not be read" + (f" ({clean(r.get('why') or 'no reason given')})" if full and r.get("why") else "")
+    words = f"{label} could not be read".strip()
+    if not (full and r.get("why")):
+        return words
+    said = Said(words)
+    said.why = f"({clean(r.get('why') or 'no reason given')})"
+    return said
 
 
 def _next(r, full, label):
@@ -3548,11 +3627,19 @@ class _Drawing:
         self.width, self.full, self.rows = width, full, []
 
     def add(self, label, items, tail="", more=0):
+        said = [i for i in items if isinstance(i, Said) and i.why]
+        items = [i for i in items if i and not any(i is x for x in said)]
         head = f"{label:<10}" if label else " " * 10
-        row = {"head": head, "items": [i for i in items if i], "age": False}
-        if more:
-            row["more"] = more  # items the row does not carry, counted in its "+N more"
-        self.rows.append(row)
+        if items or not said:
+            row = {"head": head, "items": items, "age": False}
+            if more:
+                row["more"] = more  # items the row does not carry, counted in its "+N more"
+            self.rows.append(row)
+            head = " " * 10
+        for s in said:  # D110: the words on a line of their own, the reason under them
+            self.rows += [{"head": head, "items": [str(s)], "age": False},
+                          {"head": " " * 10, "items": [s.why], "age": False}]
+            head = " " * 10
 
     def lines(self, snap, now, interval):
         age = _age(snap, now, interval)
@@ -3568,7 +3655,7 @@ class _Drawing:
             self.add(label if i == 0 else "", [item])
 
 
-def _machine(m, dr, size):
+def _machine(m, dr, size, now):
     full = size == "full"
     ident = _row(m, "identity")
     up = _row(m, "uptime")
@@ -3580,8 +3667,8 @@ def _machine(m, dr, size):
                   " ".join(x for x in (clean(v.get("kind") or ""), "(virtual)" if v.get("virtual") else "") if x)]
     elif ident and ident["answer"] == UNREADABLE:
         items.append(_said(ident, full, "identity"))
-    if up and up["answer"] == VALUE:
-        items.insert(0, f"up {human_time(up['value'])}")
+    if up and up["answer"] == VALUE:  # G10.23: since a clock time, true until the next drawing
+        items.insert(0, f"up since {clock_words(up['at'] - up['value'], now)}")
     items = [x for x in items if x]
     if items:  # G1.3: a row with nothing to say is not laid out, not even its head
         dr.add("Machine", items)
@@ -3594,7 +3681,7 @@ def _machine(m, dr, size):
         if isinstance(sp, dict) and sp.get("performance") and sp.get("efficiency"):
             items.append(f"{sp['performance']} performance, {sp['efficiency']} efficiency")
     if busy and busy["answer"] == VALUE:
-        items.insert(0, f"{_num(busy['value']['total'])}% busy")
+        items.insert(0, marked(f"{_num(busy['value']['total'])}% busy", _shown(busy["value"]["total"])))
     elif busy and busy["answer"] == UNREADABLE:
         items.insert(0, _said(busy, full, "CPU busy"))
     elif busy and busy["answer"] == NEXT_READ:
@@ -3611,15 +3698,16 @@ def _machine(m, dr, size):
     mem = _row(m, "memory")
     if mem and mem["answer"] == VALUE:
         v = mem["value"]
-        items = [f"{human_bytes(v['used'])} of {human_bytes(v['total'])} ({_num(100 * v['used'] / v['total'])}%)"
-                 if v.get("total") else "?"]
+        items = [marked(f"{human_bytes(v['used'])} of {human_bytes(v['total'])} ({_num(100 * v['used'] / v['total'])}%)",
+                        _shown(100 * v['used'] / v['total'])) if v.get("total") else "?"]
         if v.get("swap_total"):
-            items.append(f"swap {human_bytes(v['swap_used'])} of {human_bytes(v['swap_total'])}")
+            items.append(marked(f"swap {human_bytes(v['swap_used'])} of {human_bytes(v['swap_total'])}",
+                                100 * (v['swap_used'] or 0) / v['swap_total']))
         if pres and pres["answer"] == VALUE and pres["value"].get("level"):  # G3.13: a Mac's own pressure word
             items.append(f"pressure {clean(pres['value']['level'])}")
         dr.add("Memory", items)
     elif mem and mem["answer"] == UNREADABLE:
-        dr.add("Memory", [_said(mem, full, "").strip()])
+        dr.add("Memory", [_said(mem, full, "")])
 
     fs = _row(m, "filesystems")
     if fs and fs["answer"] == VALUE:
@@ -3697,7 +3785,9 @@ def _machine(m, dr, size):
                 t += f" fan {_num(g['fan'])}%"
             if g.get("source") == "kernel" and g.get("nothing"):
                 t += " (no figure from the kernel)"  # a card the kernel names and gives no figure of: said, never blank
-            items.append(t)
+            pct = _shown(g.get("busy"))  # G10.19: the share as said; the colour the worse of it and its heat
+            heat = HEAT_COLOUR.get(gpu_band(g)[0]) if g.get("temp_c") is not None else None
+            items.append(marked(t, pct, _worse(pct_colour(pct) if pct is not None else None, heat)))
         parts = [x for x in (gpus.get("why") or "").split("; ") if x]
         if parts and not full:
             items.append("part could not be read")
@@ -3709,20 +3799,35 @@ def _machine(m, dr, size):
         dr.add("GPUs", [_said(gpus, full, "GPUs")])
 
 
+def _job_item(j, whose):
+    """One job in the full size. A job whose file could not be read (a Mac's, G5.10) says so on a line of its own in
+    words of a fixed length, and the file's name with the reason under it (D110): "a job file of launch daemons could
+    not be read (the system's)", then "(x.plist: the reason)"; a reason that names the file already is not doubled."""
+    why, src = clean(j.get("why", "")), clean(j.get("from", ""))
+    head, sep, reason = why.partition(" could not be read (")
+    if not j.get("program") and sep and reason.endswith(")"):
+        said = Said(f"a job file of {src} could not be read ({whose})")
+        said.why = f"({reason}" if head in reason else f"({head}: {reason}"
+        return said
+    return f"{clean(j.get('schedule') or 'schedule not read')} {clean(j.get('program') or why)} ({src}, {whose})"
+
+
 def _heat(h, dr, size):
     full = size == "full"
-    temps = []
+    temps, headed = [], False
     for k in ("temperatures", "drives"):
         r = _row(h, k)
         if r and r["answer"] == VALUE:
             temps += [t for t in r["value"] if t.get("answer") == VALUE and t.get("c") is not None]
         elif r and r["answer"] == UNREADABLE:
-            dr.add("Heat", [_said(r, full, k)])
+            dr.add("" if headed else "Heat", [_said(r, full, k)])  # D110: the label heads one line
+            headed = True
     temps.sort(key=lambda t: -t["c"])
     items = []
     for t in temps if full else temps[:3]:
         band, whose = heat_band(t["c"], t.get("max"), t.get("crit"))
-        items.append(f"{clean(t.get('name') or t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C {band} ({_BAND_WHOSE[whose]})")
+        items.append(marked(f"{clean(t.get('name') or t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C {band} "
+                            f"({_BAND_WHOSE[whose]})", None, HEAT_COLOUR.get(band)))
     thr = _row(h, "throttling")
     tail = []
     th = _row(h, "thermal")  # G4.5: a Mac's own thermal state
@@ -3744,7 +3849,7 @@ def _heat(h, dr, size):
         spin = [f for f in fans["value"] if f.get("rpm")]
         tail.append(f"{len(spin)} of {len(fans['value'])} fans turning")
     if full:
-        dr.each("Heat", items)
+        dr.each("" if headed else "Heat", items)
         if fans and fans["answer"] == VALUE:
             dr.each("Fans", [f"{clean(f.get('label', '?'))} {_num(f.get('rpm'))} rpm"
                              + (f" ({_num(f['share'])}% of its range)" if f.get("share") is not None else "")
@@ -3755,12 +3860,12 @@ def _heat(h, dr, size):
                 f" {clean(t.get('type', '?'))} at {_num(t.get('c'))} C" for t in z.get("trips", []))
                 for z in zones["value"] if z.get("answer") == VALUE])
         if tail:
-            dr.add("" if items else "Heat", tail)
+            dr.add("" if items or headed else "Heat", tail)
         mm = _row(h, "macmon")
         if mm and mm["answer"] == VALUE and mm["value"].get("here") is False:
             dr.add("", list(MACMON_ITEMS))
     elif items or tail:
-        dr.add("Heat", items + tail)
+        dr.add("" if headed else "Heat", items + tail)
 
 
 def _burning(b, dr, size, now):
@@ -3769,7 +3874,9 @@ def _burning(b, dr, size, now):
     if procs and procs["answer"] == VALUE:
         v = procs["value"]
         oth = v.get("others") or {}
-        items = [f"{v.get('total')} processes"]
+        # G5.14: where other accounts are not seen, the total is only what this account sees, and says so
+        seen = oth.get("view", OPEN) == OPEN
+        items = [f"{v.get('total')} processes" if seen else f"{v.get('total')} you can see"]
         if v.get("zombies"):
             items.append(f"{v['zombies']} defunct")
         items += _others_words(oth, "processes",
@@ -3779,7 +3886,8 @@ def _burning(b, dr, size, now):
         for g in groups if full else groups[:5]:
             facts = [f"{clean(g['program'])} ×{g['count']}",
                      f"{_num(g['cpu_now'])}% CPU" if g.get("cpu_now") is not None else "CPU now not yet read",
-                     human_bytes(g.get("memory")), f"oldest {human_time(g.get('oldest_s', 0))}"]
+                     human_bytes(g.get("memory")),  # G10.23: the oldest one's start, as a clock time
+                     ("since " if g["count"] == 1 else "oldest since ") + clock_words(procs["at"] - g.get("oldest_s", 0), now)]
             if g.get("long_with_no_terminal"):
                 facts.append(f"{g['long_with_no_terminal']} running a day or more with no terminal")
             if g.get("left_by_starter"):
@@ -3815,12 +3923,8 @@ def _burning(b, dr, size, now):
         failed = said.startswith("your crontab could not be read")
         part = bool(v.get("unread") or v.get("lines_not_read"))  # G5.11: a part of the count could not be read
         if full:
-            dr.each("Jobs", [f"{clean(j.get('schedule') or 'schedule not read')} "
-                             f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, yours)"
-                             for j in v.get("mine", [])] +
-                    [f"{clean(j.get('schedule') or 'schedule not read')} "
-                     f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, the system's)"
-                     for j in v.get("system", [])],
+            dr.each("Jobs", [_job_item(j, "yours") for j in v.get("mine", [])] +
+                    [_job_item(j, "the system's") for j in v.get("system", [])],
                     none="none that could be read" if failed or part else "none of yours or the system's")
             if v.get("others"):
                 dr.add("", [f"{v['others']} of other accounts"])
@@ -3830,7 +3934,7 @@ def _burning(b, dr, size, now):
                 n = v["lines_not_read"]
                 dr.add("", [f"{n} cron line{'' if n == 1 else 's'} could not be read"])
             if isinstance(v.get("crontab_at"), (int, float)):
-                dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
+                dr.add("", [f"your crontab read {_read_at(clock_words(v['crontab_at'], now))}"])  # G10.23
             if said:
                 dr.add("", [clean(said)])
             if "crontab" in v and v["crontab"] is None:  # G5.10: a Mac's
@@ -3843,7 +3947,7 @@ def _burning(b, dr, size, now):
             if part:
                 items.append("part could not be read")
             if isinstance(v.get("crontab_at"), (int, float)):
-                items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
+                items.append(f"your crontab read {_read_at(clock_words(v['crontab_at'], now))}")  # G10.23
             dr.add("Jobs", items)
     elif jobs and jobs["answer"] == UNREADABLE:
         dr.add("Jobs", [_said(jobs, full, "jobs")])
@@ -3896,7 +4000,7 @@ def _agents(a, dr, size, now):
         if sn.get("window") is False:
             facts.append("no window")
         if isinstance(sn.get("started_at"), (int, float)):
-            facts.append(f"up {human_time(now - sn['started_at'])}")
+            facts.append(f"up since {clock_words(sn['started_at'], now)}")  # G10.23
         if full and sn.get("folder"):
             facts.append(clean(sn["folder"]))
         dr.add("", facts)
@@ -4089,8 +4193,8 @@ def _one_line(snap, width, now, interval):
     m, h, b = (snap.get("panels", {}).get(k, {}) for k in ("machine", "heat", "burning"))
     items = []
     up, busy, load, mem, fs = (_row(m, k) for k in ("uptime", "cpu_busy", "load", "memory", "filesystems"))
-    if up and up["answer"] == VALUE:
-        items.append(f"up {human_time(up['value'])}")
+    if up and up["answer"] == VALUE:  # G10.23
+        items.append(f"up since {clock_words(up['at'] - up['value'], now)}")
     if busy and busy["answer"] == VALUE:
         items.append(f"CPU {_num(busy['value']['total'])}%")
     elif busy and busy["answer"] == UNREADABLE:
@@ -4136,7 +4240,7 @@ def _rows(snap, size, now):
     dr = _Drawing(80, size == "full")
     panels = snap.get("panels", {})
     dr.rows.append({"head": "", "items": ["Machine Dashboard"], "age": True})
-    _machine(panels.get("machine", {}), dr, size)
+    _machine(panels.get("machine", {}), dr, size, now)
     _heat(panels.get("heat", {}), dr, size)
     _burning(panels.get("burning", {}), dr, size, now)
     _agents(panels.get("agents", {}), dr, size, now)
@@ -4159,7 +4263,9 @@ def views(snap, now):
     out = {"line": None, "compact": None, "full": None}
     for size in out:
         out[size] = [dict({"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]},
-                          **({"more": r["more"]} if r.get("more") else {}))
+                          **({"more": r["more"]} if r.get("more") else {}),
+                          **({"marks": [[i.pct, i.colour] if isinstance(i, Marked) else None for i in r["items"]]}
+                             if any(isinstance(i, Marked) for i in r["items"]) else {}))
                      for r in _rows(snap, size, now) if r["head"].strip() or r["items"]]
     return out
 
@@ -4596,6 +4702,8 @@ OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
     "listening-names.json", "jobs-mac.json", "listening-mac.json", "macmon.json"))
+# G10.20: config.json (the person's band_rows) is not on it: nothing of the tool writes it, so it is the person's, and
+# the uninstall keeps it and names it (the family's rule: a foreign file does not stop a leave)
 LOCK_NAME = "collector.lock"
 UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
 UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded
@@ -4709,10 +4817,12 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             page = read_json(os.path.join(folder, "page.json"))
             alive = page.get("alive_at") if isinstance(page, dict) and isinstance(page.get("key"), str) else None
             if isinstance(alive, (int, float)) and not isinstance(alive, bool) and 0 <= now - alive <= 3 * PAGE_BEAT_S:
-                return 1, [f"stopped: the page's program is running (it renewed its link {human_time(now - alive)} "
-                           "ago), so nothing was taken away and nothing was ended.",
-                           "1. End the page's program: Ctrl-C where it runs.",
-                           f"2. Then ask for the uninstall again: {again}"]
+                # D111: only what is known: a page ended from outside (its terminal closed, a crash) keeps its key,
+                # so a link renewed within the window may be a program that has ended
+                return 1, [f"stopped: the page renewed its link {human_time(now - alive)} ago, so its program may still "
+                           "be running. Nothing was taken away and nothing was ended.",
+                           "1. If the page's program is still running, end it: Ctrl-C where it runs.",
+                           f"2. Ask for the uninstall again in {human_time(3 * PAGE_BEAT_S)}: {again}"]
             try:
                 entries = sorted(os.listdir(folder))
             except OSError as e:

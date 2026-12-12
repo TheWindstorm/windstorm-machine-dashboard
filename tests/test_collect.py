@@ -120,7 +120,7 @@ class Collector(unittest.TestCase):
         d.collect(self.root, self.folder, path="", now=T0)
         self.assertEqual(sorted(os.listdir(self.folder)),
                          ["band.json", "collector.lock", "collector.log", "counters.json", "drive-temperatures.json",
-                          "jobs.json", "pane.json", "snapshot.json", "views.json"])
+                          "jobs.json", "snapshot.json", "views.json"])
         self.assertEqual(stat.S_IMODE(os.stat(self.folder).st_mode), 0o700)
         for name in sorted(os.listdir(self.folder)):
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, name)).st_mode), 0o600, name)

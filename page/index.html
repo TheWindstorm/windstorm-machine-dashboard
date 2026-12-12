@@ -49,6 +49,11 @@ const bytes = n => { if (typeof n !== "number") return "?"; const u = [["TiB", 2
   return n.toFixed(0) + " B"; };
 const ago = s => { s = Math.max(0, Math.floor(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
   m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s} s`; };
+// G10.23: a moment in this machine's own words, made with the snapshot (its clock map, keyed by the whole second);
+// a moment the map does not hold is said so, never drawn as an age
+let CLOCK = {};
+const clockSaid = t => (CLOCK || {})[String(Math.floor(t))] || "time not said";
+const readAt = w => /^[0-9]/.test(w) ? `at ${w}` : w;
 const pct = (a, b) => b ? Math.round(100 * a / b) : null;
 const fix0 = x => Number(x).toFixed(0);  // G9.9: as the tool draws it, a tie away from zero
 const pctText = (a, b) => b ? fix0(100 * a / b) : null;
@@ -75,7 +80,7 @@ function answer(panel, name, key, fn, sec) {
 function machine(m, sec) {
   answer(m, "identity", "Machine", v => row(sec, "Machine", [v.system, v.kernel].filter(Boolean).join(" · "),
     [v.maker, v.model, v.kind, v.virtual ? "virtual" : ""].filter(Boolean).join(" · ")), sec);
-  answer(m, "uptime", "Up", v => row(sec, "Up", ago(v)), sec);
+  answer(m, "uptime", "Up", (v, r) => row(sec, "Up", `since ${clockSaid(r.at - v)}`), sec);  // G10.23
   answer(m, "cpu_busy", "CPU busy", v => { const c = row(sec, "CPU busy", fix0(v.total) + "%"); c.append(meter(v.total)); }, sec);
   answer(m, "cpu", "CPU", v => row(sec, "CPU", (v.models || []).join(", "), v.logical + " logical"), sec);
   answer(m, "load", "Load", v => row(sec, "Load", v.map(x => x.toFixed(2)).join("  ")), sec);
@@ -117,14 +122,16 @@ function heat(h, sec) {
 }
 
 function burning(b, sec, at) {
-  answer(b, "processes", "Processes", v => { const o = v.others || {};
+  answer(b, "processes", "Processes", (v, r) => { const o = v.others || {};
     // W1: hidden and not read are said in words, never a 0 or none; a snapshot with no view reads open
     const said = o.view === "hidden" ? ["other accounts' processes are hidden on this computer"]
       : o.view && o.view !== "open" ? ["other accounts' processes could not be read"]
       : o.accounts ? [`${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0)} of ${o.accounts} other accounts`] : [];
     if (Number.isInteger(o.unread) && o.unread > 0) said.push(`${o.unread} process${o.unread === 1 ? "" : "es"} could not be read`);
-    row(sec, "Processes", `${v.total} running` + (v.zombies ? ` · ${v.zombies} defunct` : ""), said.join(" · "));
-    const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["oldest", 1]])
+    // G5.14: where other accounts are not seen, the total is only what this account sees, and says so
+    const seen = !o.view || o.view === "open";
+    row(sec, "Processes", (seen ? `${v.total} running` : `${v.total} you can see`) + (v.zombies ? ` · ${v.zombies} defunct` : ""), said.join(" · "));
+    const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["since", 1]])
       hr.append($("th", n ? "n" : "", h)); t.append(hr);
     for (const g of v.mine || []) { const tr = $("tr");
       const name = $("td", "", g.program); const facts = [];
@@ -132,7 +139,7 @@ function burning(b, sec, at) {
       if (g.left_by_starter) facts.push(`${g.left_by_starter} left running by what started them`);
       if (facts.length) name.append($("div", "sub", facts.join(" · ")));
       tr.append(name, $("td", "n", g.count), $("td", "n", g.cpu_now === null ? "not yet" : fix0(g.cpu_now) + "%"),
-        $("td", "n", bytes(g.memory)), $("td", "n", ago(g.oldest_s || 0))); t.append(tr); }
+        $("td", "n", bytes(g.memory)), $("td", "n", clockSaid(r.at - (g.oldest_s || 0)))); t.append(tr); }  // G10.23: the oldest's start
     sec.append(t); if (v.mine_more) sec.append($("div", "sub", `${v.mine_more} more not listed`)); }, sec);
   answer(b, "listening", "Listening", v => { for (const r of v.mine || []) row(sec, String(r.port), r.scope,
       r.program || r.why || ""); if (v.others) row(sec, "Others", `${v.others} of other accounts`); }, sec);
@@ -141,7 +148,7 @@ function burning(b, sec, at) {
     if (v.others) row(sec, "Others", `${v.others} of other accounts`);
     for (const f of v.unread || []) row(sec, "Not read", `${f} could not be read`);
     if (v.lines_not_read) row(sec, "Not read", `${v.lines_not_read} cron line${v.lines_not_read === 1 ? "" : "s"} could not be read`);
-    if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${ago(at - v.crontab_at)} before this snapshot`);
+    if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${readAt(clockSaid(v.crontab_at))}`);  // G10.23
     if (typeof v.crontab_said === "string") row(sec, "Crontab", v.crontab_said); }, sec);
 }
 
@@ -154,7 +161,7 @@ function drawn(rows, sec) {
 
 function draw(snap) {
   const main = document.getElementById("panels"); main.replaceChildren();
-  const p = snap.panels || {}, rows = snap.page || {};
+  const p = snap.panels || {}, rows = snap.page || {}; CLOCK = snap.clock || {};
   for (const [title, fn, panel] of [["Machine", machine, p.machine], ["Heat", heat, p.heat], ["Burning now", burning, p.burning],
                                     ["Agents", drawn, rows.agents], ["Fuel", drawn, rows.fuel]]) {
     if (!panel) continue; const sec = $("section"); sec.append($("h2", "", title)); fn(panel, sec, snap.at);

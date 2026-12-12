@@ -282,7 +282,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G10_6_the_mod_reads_only_its_three_files_of_the_state_folder",
+        "test_G10_6_the_mod_reads_only_its_four_files_of_the_state_folder",
         "test_G10_6_the_mods_fit_draws_what_the_terminal_command_draws",
         "test_G10_6_the_snapshot_carries_the_rows_the_terminal_command_draws"
       ],
@@ -336,7 +336,7 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command; and, in the same sighting, today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides this sighting, no sitting of its own)",
+      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command; and, in the same sighting, today's cost figure beside the engine's own cost figure for the day's only session, on a stock guest with no other record of any session (the cost is read from the guest's own session records alone, so the account need not be new: the maintainer's ruling of 2026-12-06) (the maintainer's to order; it rides this sighting, no sitting of its own)",
       "proof_due": "0.1.0"
     },
     {
@@ -687,7 +687,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_its_age",
+        "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_the_time_it_was_read",
         "test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one",
         "test_G1_7_any_other_list_starts_nothing",
         "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed",
@@ -874,20 +874,22 @@
     {
       "id": "D47",
       "seen": "2026-11-28: with ten sessions and the band on, reading the whole snapshot at each tick and redrawing at each tick were most of a session's cost (about 2.6 and 2.2 points of one core over the ten; a sitting on a stock guest with the mod taken apart).",
-      "promise": "The collector writes the rows the band and the pane draw alone, in a small file that carries no full size, and a session reads that file, never the whole snapshot.",
+      "promise": "The collector writes the rows the band and the pane draw alone, in a small file that carries no panel and no other size, and a session reads that file, never the whole snapshot.",
       "codon": "G10.13",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file",
-        "test_G10_13_the_small_file_carries_no_full_size"
+        "test_G10_13_the_small_file_carries_the_rows_alone_and_no_panel"
       ],
-      "proven": "Seen once, 2026-11-29, the sitting of D48 (head f4cd867, sitting log sha256 a53549670940dbc6): with ten sessions at 120 columns, the whole mod cost 0.162 point of one core a session above the no-mod control (3.21% against 1.59%), where reading the whole snapshot at each tick had alone been about 2.6 points over ten (2026-11-28).",
+      "proven": "Seen at ten sessions, 90 s, 2026-12-06 (D96's function sitting on a stock guest, unsigned, head 9c2c91d, sitting log sha256 39d860493743ff30): the small file carried the full size's rows alone and no panel (6978 bytes against the snapshot's 21926); traced across every process where the kernel opens a file, the ten sessions opened views.json, page.json and starts.json in the state folder, 199 opens, and snapshot.json never, while the collector's own 214 opens there showed the trace sees. Seen at forty sessions, 90 s, 2026-12-06 (a stock guest, unsigned, Claude Code 2.1.337, head 8c08953, sessions at 120x45 with the band at half, sitting log sha256 58695e1fda0d6505): the small file carried the full size's rows alone and no panel (10029 bytes against the snapshot's 32330); traced across every process where the kernel opens a file, the forty sessions opened views.json 371 times, page.json 371 (tries: no pane was placed, and the file was not there), starts.json 47, and snapshot.json never, while the collector's own 288 opens there showed the trace sees; views.json's age at each session's open, 359 opens: median 3.5 s, at most 6.7 s, none over 60 s; in the 90 s the collector started 38 times and wrote views.json 18 times; the host's load1 24.04 at the start and 27.77 at the end, the guest's steal 8.09% of its CPU time. Proven for the earlier wording (the small file carries the line and compact sizes, no full size) at f4cd867: Seen once, 2026-11-29, the sitting of D48 (head f4cd867, sitting log sha256 a53549670940dbc6): with ten sessions at 120 columns, the whole mod cost 0.162 point of one core a session above the no-mod control (3.21% against 1.59%), where reading the whole snapshot at each tick had alone been about 2.6 points over ten (2026-11-28).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": null
     },
     {
       "id": "D48",
@@ -993,7 +995,7 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "a real sighting, in the signed-in sighting of row D19: today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides D19, no sitting of its own)",
+      "proof_owed": "a real sighting, in the signed-in sighting of row D19: today's cost figure beside the engine's own cost figure for the day's only session, on a stock guest with no other record of any session (the cost is read from the guest's own session records alone, so the account need not be new: the maintainer's ruling of 2026-12-06) (the maintainer's to order; it rides D19, no sitting of its own)",
       "proof_due": "0.1.0"
     },
     {
@@ -1685,6 +1687,73 @@
       "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read"
     },
     {
+      "id": "D96",
+      "seen": "2026-12-05 (a FALSE against the plan's own words, seen on a fresh Linux machine of the maintainer's, a pre-release copy installed from a local catalog): under the terminal the band was one line (uptime, the week's use, CPU, load, memory, the root disk, the hottest part, agents, tokens today), where the plan's want says everything that can be measured is listed and the person, not the tool, decides what matters. The one-to-three-line band was our own choice of what the person may want to see.",
+      "promise": "Under the terminal, by default, the dashboard shows every value this machine has: every panel's rows, in rows sized to the terminal, with the colours and bars of the plan, at most half the terminal's rows by default, every row past that reached from the band itself by the keys its first row names (ctrl+x tab, then n and p), and the person's own setting (band_rows: half, a number of rows, or all) decides the height; the pane and the page add detail, never replace it.",
+      "codon": "G10.19",
+      "owner": "person",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_19_the_bands_default_shows_every_panels_rows",
+        "test_G10_19_every_item_is_drawn_at_every_width_over_more_rows_and_none_is_dropped",
+        "test_G10_19_the_cut_is_said_in_the_first_row_and_no_row_is_left_out",
+        "test_G10_19_our_bands_are_the_plans_numbers_in_the_collector_and_the_mod",
+        "test_G10_19_a_share_has_its_bar_and_colour_and_an_unread_one_has_neither",
+        "test_G10_19_the_context_stands_beside_the_week_and_is_said_in_words_where_unread",
+        "test_G10_19_the_pane_never_shows_less_than_the_band_and_says_why_a_row_could_not_be_read",
+        "test_G10_19_the_plan_promises_every_value_under_the_terminal_and_no_band_of_a_few_lines",
+        "test_G10_20_half_by_default_and_the_first_row_says_the_cut_and_the_keys",
+        "test_G10_20_band_rows_takes_half_a_number_or_all_and_says_what_it_did_not_understand",
+        "test_G10_20_n_and_p_move_the_bands_own_window_and_stop_at_its_ends",
+        "test_G10_20_the_readme_names_the_setting_the_keys_and_the_limit_of_all",
+        "test_G10_20_the_persons_band_rows_setting_is_kept_at_uninstall_and_named_and_the_rest_goes"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D97",
+      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with band_rows half, Claude Code 2.1.337): the rows past a cut of the person's could not be reached from the band. After ctrl+x tab, arrows, PageDown, End, Home and the wheel, on the main screen and in fullscreen, the band showed its first rows every time: on the main screen the engine scrolls only a tree taller than the terminal, and the cut fits. Nothing is lost: the person chose the cut, the first row says how many rows are not shown and that \"band_rows\": \"all\" shows them, and the pane and the page show every row.",
+      "promise": "Under a cut (band_rows half, the default, or a number of rows), every row past the cut is reached from the band itself: its first row names the keys, ctrl+x tab then n for the next rows and p for the previous ones, and holds them as two Buttons, seen to work on the main screen and in fullscreen.",
+      "codon": "G10.21",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_21_every_row_past_a_cut_is_reached_from_the_band"
+      ],
+      "proven": "Seen once, 2026-12-06 (a stock guest, unsigned, Claude Code 2.1.337, head c8213bb, sitting log sha256 7d1ca8e4ca09f610), at 80x24 with band_rows unset (half) on the guest's own 50 rows: on the main screen, after ctrl+x tab, n showed rows 1-11, 12-22, 23-33 and, pressed ten more times, stopped at 40-50 with the last row on screen; p went back to 29-39 and, twenty more times, stopped at 1-11; in fullscreen the window of 6 went 1-6, 7-12, 13-18, stopped at 45-50 with the last row on screen, and p came back to 1-6. Without ctrl+x tab, n went into the prompt; Escape gave the keys back to the prompt in both. No plugin installed in that account claimed n or p. A click, seen once 2026-12-06 at the head 8517c16 (sitting log sha256 de1fb4da43a9a21a), at 80x24: in fullscreen one click on \"n: next rows\" moved the window to 7-12, a second to 13-18, and one on \"p: previous rows\" back to 7-12; on the main screen, seen once, when three clicks at 80x24 landed on the same words (row 5, columns 38 and 51), the window did not move; one drive, not a fact about Claude Code, so the README names the click for fullscreen alone.",
+      "issue": null,
+      "moved_why": "Moved from 0.1.1 to 0.1.0 by the maintainer's ruling of 2026-12-06: with every row the band hid its own first rows and the conversation on the main screen (row D98), and with half it hid the rows past the cut, so the window of the band's own is built for 0.1.0.",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": ""
+    },
+    {
+      "id": "D98",
+      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with every row drawn, Claude Code 2.1.337): on the main screen the engine let the band take the terminal's whole height, and the prompt below it pushed the band's first six rows (the title, the cut's words, the context, the bars, the system and the machine) above the top of the screen in every shot, at the top of the engine's window and after every key; the conversation above was covered. Nothing is lost: the pane and the page show every row.",
+      "promise": "By default the band's first row is on screen on the main screen and in fullscreen, and the conversation keeps rows above the band: the band draws at most half the terminal's rows.",
+      "codon": "G10.22",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_22_by_default_the_bands_first_row_is_on_screen_and_the_conversation_keeps_rows"
+      ],
+      "proven": "Seen once, 2026-12-06 (a stock guest, unsigned, Claude Code 2.1.337, head c8213bb, sitting log sha256 7d1ca8e4ca09f610), at 80x24 with band_rows unset (half) on the guest's own 50 rows: the band's first row, which rows show and the keys, was on screen in every shot on the main screen (12 rows, a notice of the conversation above it) and in fullscreen (7 rows under the welcome), from before any key to the end of the window and back.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": ""
+    },
+    {
       "id": "D99",
       "seen": "2026-12-07: a test machine's /proc was switched to hidepid=invisible, where each account sees only its own processes and the others are absent with no error. Read against this tool's code: Burning now and Agents would have said nothing of other accounts, as if there were none; and under hidepid=noaccess a status file refused was passed over as a process that had ended (the maintainer's read of the code).",
       "promise": "On Linux the options of /proc's mount are read (hidepid and gid, the last /proc line deciding). Where other accounts' processes are hidden from this account, Burning now and Agents say \"other accounts' processes are hidden on this computer\" and \"other accounts' agents are hidden on this computer\" in place of a count, and take no count of Tardigrade's either; where the options cannot be read, \"could not be read\". Neither ever says 0 or none. A process is taken as ended only where its status is not there or the system says no such process; any other failure is counted as could not be read and said. Root and members of the gid group see every process. A process holding CAP_SYS_PTRACE without being root is a world not read.",
@@ -1706,6 +1775,93 @@
       ],
       "proven": "",
       "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D100",
+      "seen": "2026-12-09: read in this tool's code before the release, for a machine about to mount /proc with hidepid=invisible: where other accounts' processes are hidden, or could not be read, Burning now printed its process total as \"312 processes\" in the terminal and \"312 running\" on the page. That figure counts only the processes this account sees; read alone, it says the machine runs that many, which is false (the maintainer's read of the code). Issue #10. Where the others block or its view is absent, the total reads as seen, and that happens only where nothing was hidden from the read: a Mac, whose ps -A lists every account's processes (scripts/dashboard.py:599, 2029-2030), or a snapshot written by a build from before world W1, never released. Every Linux read writes a view, and no failure is an absence: proc_view answers open, hidden or could not be read, never nothing (1463-1496; a mount table not read, one with no /proc line, and a hidepid not known are could not be read: 1472, 1482, 1492); read_processes puts that view in every answer (1578-1583); and a read that raises is the whole row's could not be read, with no total printed (2574-2575, 3808-3809).",
+      "promise": "On Linux, where other accounts' processes are hidden from this account or could not be read (G5.13), Burning now's process total says \"N you can see\" in every size under the terminal and on the page, never a bare \"N processes\" or \"N running\" that reads as the machine's count. Where /proc shows every process, the total stays as it was.",
+      "codon": "G5.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_14_where_other_accounts_are_not_seen_the_total_says_you_can_see"
+      ],
+      "proven": "",
+      "issue": 10,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D101",
+      "seen": "2026-12-09 (a FALSE, seen on a stock Ubuntu 24.04 guest with Claude Code 2.1.340, the run's log d8cebbfa660f6414): the page and the band, read within 3 ms of each other in three rounds 6 s apart: round 1 the same, \"4m 39s\"; round 2 the page \"read 4m 45s before this snapshot\", the band still \"your crontab read 4m 39s ago\"; round 3 the page 4m 51s, the band 4m 45s. At a moment when the crontab had been read 4m 45s before, the band said \"4m 39s ago\". Two earlier runs at 2.1.340 missed the match in all three rounds; the six earlier runs at 2.1.337 matched in every round. Read in the code, not compared in a run: the band draws three more ages the same way (the machine's uptime, a program's oldest process, a session's time up). Issue #11.",
+      "promise": "Every time figure the band draws stays true until the band is next drawn: a moment is shown as a clock time, never as an age measured at drawing (G10.23): \"up since 11:15 AM\" for the machine, \"since 3:17 PM\" or \"oldest since 3:17 PM\" for a program, \"up since 3:17 PM\" for a session, \"your crontab read at 3:17 PM\", in every size under the terminal and on the page. Not part of it, by name: \"the census answered T ago\" and the band's \"last read T ago\" for an old reading, because each states its own staleness.",
+      "codon": "G10.23",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn",
+        "test_G10_23_a_time_drawn_before_midnight_stays_true_after_it",
+        "test_G10_23_a_weekday_drawn_at_the_six_day_edge_stays_true_after_it"
+      ],
+      "proven": "",
+      "issue": 11,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D110",
+      "seen": "2026-12-11 (a FALSE, seen in this tool's code with a stand-in machine root): a machine with an NVIDIA card whose driver did not load, nvidia-smi exiting 9 with its own line and the kernel naming no NVIDIA card. The GPU row could not be read, with that line as its reason; the compact size said \"GPUs could not be read\", and the full size at 80 and at 120 columns drew \"GPUs +1 more on the page\", the words \"could not be read\" on no line (the run's log 2176e055f024b0d3); at 200 columns the words and the reason. The full size kept the words and their reason as one item, and an item too wide for its line is dropped whole (G8.3). The same was then seen on Windows 11, an account refused the performance counters over ssh: \"Heat +1 more on the page\" twice at 80 columns. Issue #19.",
+      "promise": "In the full view at any width, a reading that could not be read says so on a line of its own; its reason goes under it, or to the page where it does not fit. A section's label heads one line.",
+      "codon": "G8.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read"
+      ],
+      "proven": "",
+      "issue": 19,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D111",
+      "seen": "2026-12-11 (a FALSE, reached by an ordinary act): on Linux, this tool's own code in a folder of its own, a page started and then its terminal closed (a hang-up): the page's program ended without clearing its key, only a termination signal being handled. An uninstall asked at once said \"stopped: the page's program is running (it renewed its link 1 s ago) ... 1. End the page's program: Ctrl-C where it runs.\", exit 1; the program was not running and its window was gone; asked again 16 s later it took the files away, exit 0 (the run's log 9cf4a67fc5e7a508). The same on Windows 11, a page ended from outside its window (Stop-Process). The uninstall knows only when the page last renewed its link; within three of its 5 s beats it said running as a fact. Issue #21.",
+      "promise": "The uninstall says only what it knows of a page: \"stopped: the page renewed its link N s ago, so its program may still be running. Nothing was taken away and nothing was ended.\", then \"1. If the page's program is still running, end it: Ctrl-C where it runs.\" and \"2. Ask for the uninstall again in 15 s:\" with the command as the tool prints it; the 15 s is the code's own window (three of the page's beats), and the uninstall asked again after it takes the files away.",
+      "codon": "G13.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_3_a_page_ended_by_a_hang_up_is_said_may_still_be_running_and_the_next_ask_after_the_window_works",
+        "test_G13_3_the_wait_the_page_stop_names_is_the_codes_own_window",
+        "test_G13_3_a_running_page_stops_it_before_anything_and_ends_nothing"
+      ],
+      "proven": "",
+      "issue": 21,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D112",
+      "seen": "2026-12-11 (a FALSE, reached by an ordinary act): on a stock Windows 11 test laptop of ours, a standard account with no Git, the README's first install line, claude plugin marketplace add, failed: Claude Code adds the catalog with Git, and Git was not found. The README said nothing of Git, so a person on Windows met the failure with no next step. Issue #22.",
+      "promise": "Before the install's two lines the README says, in one sentence: \"On Windows, the first line needs Git: Claude Code adds the catalog with it, and stops there where Git is not installed. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.\"",
+      "codon": "G13.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G13_6_the_readme_says_before_the_two_lines_that_windows_needs_git_and_where_to_get_it",
+      "proven": "",
+      "issue": 22,
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""

@@ -16,6 +16,9 @@ your person one sentence, as it is: "Windstorm Machine Dashboard is built for Cl
 agent that its person reaches through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was
 changed." This holds the install and the setup only: taking it off, and reading what is there, is never held by it.
 
+**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where Git is not
+installed. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.
+
 In a terminal, with Claude Code installed:
 
 ```bash
@@ -30,21 +33,36 @@ dashboard's page.
 ## What it is
 
 You point Claude Code at this repository (any other agent: not tried). It looks at what your machine has and what is
-running on it, and builds you a dashboard of exactly that: a few lines under your terminal, and a page in a browser
-tab you can keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In
+running on it, and builds you a dashboard of exactly that: every value of it under your terminal, packed across the terminal's width,
+and a page in a browser tab you can keep open on another screen. Only what your machine answers is shown, so there are no empty boxes. In
 Claude Code, a pane shows more of it; the pane opens only when you type `/machine-dashboard`, and the same command
 closes it. Seen with Claude Code 2.1.332, in terminals 120 and 160 columns wide: the pane stood under the chat across
 the terminal's width, was given 6 lines in a 24-line terminal and 13 in a 45-line one, and showed its rows from the
 top; Agents and Fuel and money were not among them in either. The page shows every panel:
 
-- **Machine**: CPU with a map of every core, GPU, memory, swap, disks, network, battery, uptime.
+- **Machine**: CPU with a map of every core, GPU, memory, swap, disks, network, battery, and since when it has been up ("up since 11:15 AM").
 - **Heat**: every temperature your machine reports, coloured against that part's own limit; fans; throttling.
-- **Burning now**: what is using your CPU, GPU and memory, by program; and what runs where you cannot see it:
+- **Burning now**: what is using your CPU, GPU and memory, by program, with when each program's oldest process started; and what runs where you cannot see it:
   programs with no window, terminals nobody is looking at, servers listening, jobs on a timer.
-- **Agents**: every agent session on the machine, what it is doing, and whether you can see it.
+- **Agents**: every agent session on the machine, since when it has run, what it is doing, and whether you can see it.
 - **Fuel and money**: your plan, and what your use would cost at API rates; inside Claude Code, also the limits and
   resets your session reports (seen so far only in a session that reported none, and the pane said so; the page and
   the terminal command show none).
+
+Under the terminal, CPU, GPU, memory, swap, your session's limit windows and its context each have a bar of 10 cells
+and a colour in our bands: green under 70%, yellow from 70%, red from 90%. These bands are ours, not your machine's
+or Claude Code's, and the band says so. A temperature is coloured against that part's own limit, and a value that
+could not be read has neither a bar nor a colour. Where the rows are more than the space Claude Code gives the band,
+its first row says how many are below and how to read them.
+
+Every row is under the terminal; a small window shows them a page at a time (n and p). The band takes at most half
+your terminal's rows, so the conversation keeps the other half. When there are more rows, its first row says which
+ones show, of how many, and names the keys: press ctrl+x tab, then n for the next rows and p for the previous ones
+(Escape gives the keys back to your prompt); in fullscreen, a click on "n: next rows" or "p: previous rows" does the
+same. To change the height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the
+dashboard's own `config.json`, for example `{"band_rows": "all"}`, in `~/.local/share/windstorm-machine-dashboard/` on
+Linux or `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. With `"all"`, the band can take your
+whole terminal, and on a small one its first rows can be above the top of the screen. It is not a Claude Code setting.
 
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.
@@ -87,11 +105,15 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   with an NVIDIA GPU, by the dashboard's own readers called on their own, not by a whole run. Not seen on a real
   machine yet: a whole run, a battery, an AMD GPU, a laptop.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one
-  line to its log.
+  line to its log. The band says when it was read ("your crontab read at 3:17 PM").
+- **Times are clock times.** When the machine, a program or a session started and when your crontab was read are shown
+  in your machine's own time, hours and minutes (with the weekday or the date when it is not today), never as an age
+  such as "4m 39s ago": the band is redrawn only every so often, and an age is true only at the moment it is drawn.
 - **On Linux, where /proc hides other accounts' processes** (it is mounted with hidepid, as on some shared or
   hardened machines), Burning now and Agents say "other accounts' processes are hidden on this computer" and "other
   accounts' agents are hidden on this computer" in place of a count, never 0 or none; your own processes and
-  sessions are shown as always. Root, and members of the group /proc's mount names, see every process and get the
+  sessions are shown as always, and the count of processes then says how many you can see ("312 you can see"),
+  not the machine's. Root, and members of the group /proc's mount names, see every process and get the
   count. Where /proc's mount options cannot be read, the count of other accounts says it could not be read. A process
   the system refuses to show is counted as could not be read, never as one that ended. Built and tested on made mount
   tables; not yet seen on a real machine.
