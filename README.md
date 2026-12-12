@@ -118,7 +118,13 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   the system refuses to show is counted as could not be read, never as one that ended. Built and tested on made mount
   tables; not yet seen on a real machine.
 - **On Windows, in 0.1.0: nothing is read yet.** On Windows itself (outside WSL) this version reads nothing and makes
-  nothing. `dashboard.py --version` answers as it does anywhere. `collect`, `show`, `page` and `uninstall` each say, in
+  nothing. Only its version answers there, and it needs a Python on the machine. Type one line: in PowerShell
+  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "FULL PATH\scripts\dashboard.py" --version`
+  or in cmd
+  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "FULL PATH\scripts\dashboard.py" --version`
+  with the full path of the dashboard's folder in place of FULL PATH. The line's first part keeps Python's own manager
+  for Windows from putting a Python in by itself: with no Python there, the line ends in words that are not the
+  dashboard's, and nothing is installed. `collect`, `show`, `page` and `uninstall` each say, in
   the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
   the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
   pane says the same line. Run no `python3` line of this README there: where Python's own manager for Windows has no
@@ -182,7 +188,8 @@ lesson as a gate: a version is refused while a promise due in it is not built an
 Open an issue on [the repository's issues page](https://github.com/TheWindstorm/windstorm-machine-dashboard/issues).
 Put in it what was run, what it printed and its exit code, the system and its version, the Python
 (`python3 --version`, on Linux and on a Mac only), the Claude Code version (`claude --version`) and the dashboard's
-version (`dashboard.py --version`). An issue is public: leave out keys, paths to keys and private names.
+version (`dashboard.py --version` on Linux and on a Mac; on Windows, the line for your shell under "On Windows, in
+0.1.0" above). An issue is public: leave out keys, paths to keys and private names.
 
 ## License
 

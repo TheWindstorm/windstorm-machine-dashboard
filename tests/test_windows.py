@@ -6,6 +6,7 @@ have are taken away (the person's user number, the system's counters, the lock c
 import. It is not Windows' own Python: the tool is seen on a real Windows before its release (the maintainer's ruling
 of 2026-12-03)."""
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -74,6 +75,40 @@ class Windows(unittest.TestCase):
         part = part[:part.index("\n- **", 1)]
         for feature in ("--version", "band", "pane", "/machine-dashboard", "collect", "show", "page", "uninstall", "WSL"):
             self.assertIn(feature, part, feature)
+
+    def test_G13_4_the_version_line_the_readme_hands_a_windows_reader_answers_as_typed(self):
+        """D123: typed on Windows, the bare `dashboard.py --version` ran nothing (seen on Windows 11, 2026-12-12), so
+        no Windows reader is handed it. The Windows words hand one whole line for each shell, the setting that keeps
+        Python's own manager from putting a Python in first, in the same code span as the command, and the command,
+        its path filled in, is run here."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            text = f.read()
+        bare = "`dashboard.py --version`"
+        rest, part = text.split("- **On Windows, in ", 1)
+        part, after = part.split("\n- **", 1)
+        self.assertNotIn(bare, part)
+        command = 'python -I "FULL PATH\\scripts\\dashboard.py" --version'
+        lines = {"PowerShell": "`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; " + command + "`",
+                 "cmd": '`set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & ' + command + "`"}
+        self.assertEqual(re.findall(r"`[^`]* --version`", part), list(lines.values()))  # these two, each on one line
+        part = " ".join(part.split())
+        for shell, line in lines.items():
+            self.assertIn(f"in {shell} {line}", part)
+        need = "it needs a Python on the machine"  # what the reader needs, said before the lines
+        self.assertIn(need, part)
+        self.assertLess(part.index(need), part.index(command))
+        # anywhere else the bare form says where it is for, and sends a Windows reader to those lines
+        elsewhere = " ".join((rest + "\n- **" + after).split())
+        self.assertEqual(elsewhere.count(bare), 1)
+        self.assertIn(bare + ' on Linux and on a Mac; on Windows, the line for your shell under "On Windows, in 0.1.0" '
+                      'above)', elsewhere)
+        # the command as handed, its path filled in, this Python in python's place: it answers with the version
+        words = re.fullmatch(r'python (-I) "FULL PATH\\scripts\\dashboard\.py" (--version)', command)
+        out = subprocess.run([sys.executable, words.group(1), TOOL, words.group(2)], capture_output=True, text=True,
+                             encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        self.assertRegex(out.stdout, r"^windstorm-machine-dashboard [0-9.]+\s")
 
 
 if __name__ == "__main__":
