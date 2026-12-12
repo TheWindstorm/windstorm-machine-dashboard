@@ -1625,7 +1625,7 @@
     },
     {
       "id": "D79",
-      "seen": "2026-12-03 (on a Windows 11 laptop's test account): the first python3 and python.exe in the Store's alias folder are the Store's stand-in, which says Python was not found and ends with exit 9009; a real Python came first on the PATH as python. The mod would start python3 by name.",
+      "seen": "2026-12-03 (on a Windows 11 laptop's test account): the first python3 and python.exe in the Store's alias folder are the Store's stand-in, which says Python was not found and ends with exit 9009; a real Python came first on the PATH as python. The mod would start python3 by name. 2026-12-12, with this skill, on lab seats read clean first: a fresh lab profile holds no Store stand-in on Windows 10 (a desktop sign-in, WindowsApps empty) or Windows 11; python, python3 and py were not found.",
       "promise": "On Windows the mod starts a real Python found on the PATH, telling the Store's stand-in from a Python installed from the Store without opening the Store; with no usable Python the band says it is waiting for Python and names its question.",
       "codon": "G15.5",
       "owner": "maintainer",
@@ -2032,6 +2032,21 @@
         "test_G15_6_every_windows_launch_without_the_variable_is_the_tools_own_script_whose_first_line_names_python3",
         "test_G13_1_below_pythons_floor_every_command_says_so_and_makes_nothing"
       ],
+      "proven": "",
+      "issue": "",
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D117",
+      "seen": "With this skill, 2026-12-12, in show --full over ssh on four Windows seats read clean first (Windows 11 Pro, Windows 10 Pro, Windows 10 Home, Windows 11 Home): the Jobs panel drew the same row text more than once, for different scheduled tasks with the same program and trigger: \"on a trigger WiFiTask.exe (scheduled tasks, the system's)\" 3 times on all four; \"on a trigger powershell.exe\" and \"at sign-in rgnupdt.exe\" 2 times on the Home seats; 27 to 31 job rows, 1 to 3 texts repeated. Each row is a real task, so no row is false; a person reads them as one job drawn twice.",
+      "promise": "Jobs rows whose drawn text is the same are drawn once, with \"×N\" after the program, as Burning does; N counts the tasks; no task name or command line is shown. A job with the same program and another trigger stays its own row.",
+      "codon": "G15.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.1",
+      "ship_in": "0.2.1",
+      "test": "",
       "proven": "",
       "issue": "",
       "moved_why": "",
