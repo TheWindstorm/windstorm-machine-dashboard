@@ -1249,7 +1249,8 @@ class WindowsMod(unittest.TestCase):
 
     def test_G15_6_the_probe_lines_run_with_the_install_managers_automatic_install_off_in_each_shells_own_form(self):
         """D113: where Python's install manager is there with no runtime, a launch with no script (as the probe lines
-        are) installs one by itself, unasked (seen once, 2026-12-11, in a wiped Windows 11 seat). The skill's text turns
+        are) installs one by itself, unasked (seen once, 2026-12-11, in a Windows 11 seat whose state was not read clean
+        first). The skill's text turns
         that off before its first probe line, on a line of its own in each shell's own form, each shell named, the line
         and the probes in the same call; the manager's "no runtimes" words are not found, and the install it names is
         never run."""
@@ -1277,8 +1278,8 @@ class WindowsMod(unittest.TestCase):
     def test_G15_6_every_windows_launch_without_the_variable_is_the_tools_own_script_whose_first_line_names_python3(self):
         """D113: a launch on Windows with no script installs a Python by itself where the install
         manager has none; started by python, a script whose first line is #!/usr/bin/env python3 stops instead and
-        installs nothing (read in the manager's source, tag 26.5, and seen by another skill of this family in a wiped
-        Windows 11 seat over ssh, 2026-12-12). So every python line the text or the tool hands on for Windows without
+        installs nothing (read in the manager's source, tag 26.5, and seen by another skill of this family in a
+        Windows 11 seat over ssh whose state was not read clean first, 2026-12-12). So every python line the text or the tool hands on for Windows without
         the variable launches the tool's own script, whose first line this test holds. py -3 reads no first line (by
         the same source; seen so the same day by another skill of this family: py -3 -I with such a script installed
         Python 3.14.11 and ran it): every line run with it goes after the variable's line (D115's test); the probe
