@@ -16,6 +16,9 @@ your person one sentence, as it is: "Windstorm Machine Dashboard is built for Cl
 agent that its person reaches through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was
 changed." This holds the install and the setup only: taking it off, and reading what is there, is never held by it.
 
+**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where Git is not
+installed. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.
+
 In a terminal, with Claude Code installed:
 
 ```bash
