@@ -128,8 +128,10 @@ class Windows(unittest.TestCase):
         sys.path.insert(0, os.path.dirname(TOOL))
         d = importlib.import_module("dashboard")
         spaced = "C:\\Users\\Jane Doe\\plugins\\dashboard.py"
-        self.assertEqual(d.again_line(spaced, windows=True), f'python -I "{spaced}" uninstall')
-        self.assertEqual(d.again_line("C:\\x\\dashboard.py", windows=True), "python -I C:\\x\\dashboard.py uninstall")
+        here = "C:\\P\\python.exe"
+        keep = dict(ask=lambda: d.Answer(d.VALUE, here + "\n"))  # python real (D116)
+        self.assertEqual(d.again_line(spaced, windows=True, **keep), f'python -I "{spaced}" uninstall')
+        self.assertEqual(d.again_line("C:\\x\\dashboard.py", windows=True, **keep), "python -I C:\\x\\dashboard.py uninstall")
         self.assertEqual(d.again_line("/a b/dashboard.py", windows=False), "python3 -I '/a b/dashboard.py' uninstall")
         with open(TOOL, encoding="utf-8") as f:
             code = f.read()
@@ -149,6 +151,34 @@ class Windows(unittest.TestCase):
             self.assertEqual(made(home), [])
         finally:
             shutil.rmtree(home)
+
+    def test_G15_6_the_uninstalls_line_on_windows_names_the_python_that_answers_there(self):
+        """D116: seen 2026-12-12 on a Windows 11 seat read clean first, python.org's 3.14.11 Install Now with its
+        defaults: py on the user PATH, no python; the uninstall's line to run it again named python, and that line fails
+        there 'not recognized'. On Windows it names python only where the python on the PATH answers the band's own
+        read (a helper, started by its full path with the band's line and the install manager's setting at 0: held by
+        test_helpers; kept on exit 0, one line, the full path of an .exe file); on anything else it names py -3, in
+        PowerShell's form with the setting first and its shell named, the path in PowerShell's single quotes. ask
+        stands for that helper's answer."""
+        import importlib
+        sys.path.insert(0, os.path.dirname(TOOL))
+        d = importlib.import_module("dashboard")
+        real = "C:\\Users\\a\\AppData\\Local\\Programs\\Python\\Python314\\python.exe"
+        script = "C:\\x\\dashboard.py"
+        pyline = "in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I 'C:\\x\\dashboard.py' uninstall"
+        cases = [("python real", d.Answer(d.VALUE, real + "\r\n"), "python -I C:\\x\\dashboard.py uninstall"),
+                 ("no python, py only (seen)", d.Answer(d.NOT_PRESENT, why="no python on this machine"), pyline),
+                 ("the Store's stand-in", d.Answer(d.UNREADABLE, why="python exit 9009"), pyline),
+                 ("python did not answer in time", d.Answer(d.UNREADABLE, why="python did not answer in 15 s"), pyline),
+                 ("python answers two lines", d.Answer(d.VALUE, real + "\n" + real + "\n"), pyline),
+                 ("python answers no .exe", d.Answer(d.VALUE, "C:\\x\\python\n"), pyline),
+                 ("python answers a relative path", d.Answer(d.VALUE, "python.exe\n"), pyline)]
+        for name, answer, want in cases:
+            self.assertEqual(d.again_line(script, windows=True, ask=lambda a=answer: a), want, name)
+        odd = "C:\\Users\\Jo O'Neil $x\\dashboard.py"
+        self.assertEqual(d.again_line(odd, windows=True, ask=lambda: d.Answer(d.NOT_PRESENT)),
+                         "in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "
+                         "'C:\\Users\\Jo O''Neil $x\\dashboard.py' uninstall")
 
     def test_G15_3_on_windows_what_the_tool_prints_is_utf_8_whatever_the_code_page(self):
         """Windows' Python writes a pipe in the code page (cp1252 on the hosted runner, utf8_mode 0), which has no

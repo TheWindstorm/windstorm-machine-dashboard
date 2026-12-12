@@ -21,6 +21,7 @@ PINNED = {
                     "fan.speed,clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits"),
                    ("-q", "-d", "TEMPERATURE")},
     "tardigrade": {("census", "--json")},  # G6.1: run as python3 -I <its installed copy> census --json
+    "python": {("-I", "-c", "import sys; print(sys.executable)")},  # D116: the band's read, on Windows only
 }
 
 
@@ -42,7 +43,7 @@ class Helpers(unittest.TestCase):
             tree = ast.parse(f.read())
         named = {n.targets[0].id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
         calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "helper"]
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
         for c in calls:
             self.assertIsInstance(c.args[0], ast.Constant, ast.dump(c))
             self.assertIn(c.args[0].value, PINNED)
@@ -57,6 +58,26 @@ class Helpers(unittest.TestCase):
         self.assertTrue(runs)
         for r in runs:
             self.assertIn(id(r), inside, "a program is started only by helper() or mac_ask()")
+
+    def test_G15_6_python_is_read_with_the_bands_line_and_the_install_managers_setting_at_0(self):
+        """D116: the uninstall's read of python on the PATH is a helper: started by the full path found there, with the
+        band's line alone, its input closed, and PYTHON_MANAGER_AUTOMATIC_INSTALL at 0 in its environment, whatever
+        the person's own environment says, so the install manager never installs a runtime for it."""
+        standin.program(self.bin, "python", "import os\nsay(os.environ.get('PYTHON_MANAGER_AUTOMATIC_INSTALL', 'unset') + '\\n')",
+                        self.log)
+        old = os.environ.get("PYTHON_MANAGER_AUTOMATIC_INSTALL")
+        os.environ["PYTHON_MANAGER_AUTOMATIC_INSTALL"] = "1"
+        try:
+            a = d.helper("python", d.PYTHON_ASK, path=self.bin)
+        finally:
+            if old is None:
+                os.environ.pop("PYTHON_MANAGER_AUTOMATIC_INSTALL", None)
+            else:
+                os.environ["PYTHON_MANAGER_AUTOMATIC_INSTALL"] = old
+        self.assertEqual(a.kind, d.VALUE, a.why)  # the helper's own words where it was not read
+        self.assertEqual(a.value.strip(), "0")
+        self.assertEqual(self.calls(), ["python 3 -I -c import sys; print(sys.executable) stdin:closed"])
+        self.assertFalse(d.python_answers(lambda: d.helper("python", d.PYTHON_ASK, path=self.bin)))  # "0": no .exe
 
     def test_G1_7_any_other_list_starts_nothing(self):
         for name, args in (("crontab", []), ("crontab", ["-l", "-u", "x"]), ("crontab", ["-e"]),

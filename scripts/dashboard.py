@@ -565,8 +565,9 @@ NVIDIA_QUERY = ("--query-gpu=index,name,utilization.gpu,memory.used,memory.total
                 "clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits")
 NVIDIA_LIMITS_ASK = ("-q", "-d", "TEMPERATURE")
 CENSUS_ASK = ("census", "--json")  # G6.1: Tardigrade's census, nothing else (never --save, never another command)
+PYTHON_ASK = ("-I", "-c", "import sys; print(sys.executable)")  # D116: the band's own read of a Windows Python
 HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK),
-                "tardigrade": (CENSUS_ASK,)}
+                "tardigrade": (CENSUS_ASK,), "python": (PYTHON_ASK,)}
 
 
 def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None, log_to=None):
@@ -587,6 +588,8 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None, log_to=No
         cmd = [exe]
     env = dict(os.environ, LC_ALL="C.UTF-8")
     env.pop("LANGUAGE", None)
+    if name == "python":  # D116: Python's install manager installs a runtime by itself where it has none; "0" is false
+        env["PYTHON_MANAGER_AUTOMATIC_INSTALL"] = "0"  # to it: the read never starts an install
     try:
         if IS_WINDOWS:  # D88: a launcher's tree is held, ended at the limit and at the tool's own end
             r = _held(subprocess.Popen(cmd + list(args), env=env, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
@@ -6328,12 +6331,28 @@ def _names(names):
     return ", ".join(shown) + (f" and {more} more" if more > 0 else "")
 
 
-def again_line(script, windows=None):
-    """The uninstall's line to run it again. G15.6: on Windows python, never python3 (the Store's stand-in there), the
-    path in double quotes where it needs any (cmd and PowerShell both read them); elsewhere python3 and the shell's own
-    quotes."""
+def python_answers(ask=None):
+    """D116: whether python on this Windows PATH is a real Python, read as the band reads it: the python found on the
+    PATH started by its full path (a helper: helper() never starts a bare name, which Windows would look up first in
+    the folder of the Python running this) with the band's line and the install manager's setting at 0, kept only on
+    exit 0 with one line, the full path of an .exe file. The Store's stand-in ends 9009: not kept."""
+    a = (ask or (lambda: helper("python", PYTHON_ASK)))()
+    lines = [x.strip() for x in (a.value or "").splitlines() if x.strip()] if a.kind == VALUE else []
+    return len(lines) == 1 and re.match(r"^([A-Za-z]:\\|\\\\)", lines[0]) is not None and \
+        lines[0].lower().endswith(".exe")
+
+
+def again_line(script, windows=None, ask=None):
+    """The uninstall's line to run it again. G15.6: on Windows never python3 (the Store's stand-in there); python only
+    where python on the PATH answers as a real Python (D116), the path in double quotes where it needs any (cmd and
+    PowerShell both read them); on anything else py -3, in PowerShell's form (what Windows' own terminal opens) with
+    the install manager's setting first, as every py line carries it, the shell named, the path in PowerShell's single
+    quotes (a $ or a ` in them is read as written). Elsewhere python3 and the shell's own quotes."""
     if os.name == "nt" if windows is None else windows:
-        return f"python -I {subprocess.list2cmdline([script])} uninstall"
+        if python_answers(ask):
+            return f"python -I {subprocess.list2cmdline([script])} uninstall"
+        quoted = "'" + script.replace("'", "''") + "'"
+        return f"in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I {quoted} uninstall"
     import shlex
     return f"python3 -I {shlex.quote(script)} uninstall"
 

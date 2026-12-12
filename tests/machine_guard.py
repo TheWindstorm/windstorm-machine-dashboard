@@ -97,6 +97,8 @@ LEFT_OFF = {
                            "netstat", "date", "awk", "seq", "df", "tail", "tr", "vm_stat",
                            "iostat")},
     **{n: _ON_PURPOSE for n in ("bash", "env", "python3", "git", "node")},
+    "python": "D116: the tool starts it only on Windows, for the uninstall's line, with the band's read; the tests plant "
+              "its answer, or a stand-in in a folder of their own",
 }
 ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir if pwd is not None

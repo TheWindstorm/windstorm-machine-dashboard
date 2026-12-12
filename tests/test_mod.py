@@ -1298,8 +1298,14 @@ class WindowsMod(unittest.TestCase):
             self.assertRegex(line, r"^python -I (?:<this skill's base directory>/\.\./\.\./|\S*)scripts/dashboard\.py ", line)  # the tool's own script
         sys.path.insert(0, os.path.join(ROOT, "scripts"))
         import dashboard as tool
-        self.assertRegex(tool.again_line(r"C:\Users\a b\x\scripts\dashboard.py", windows=True),
-                         r'^python -I "C:\\Users\\a b\\x\\scripts\\dashboard\.py" uninstall$')  # the tool's printed line
+        here = "C:\\P\\python.exe"  # the tool's printed line: python where python answers (D116), its own script
+        self.assertRegex(tool.again_line(r"C:\Users\a b\x\scripts\dashboard.py", windows=True,
+                                         ask=lambda: tool.Answer(tool.VALUE, here + "\n")),
+                         r'^python -I "C:\\Users\\a b\\x\\scripts\\dashboard\.py" uninstall$')
+        self.assertRegex(tool.again_line(r"C:\Users\a b\x\scripts\dashboard.py", windows=True,
+                                         ask=lambda: tool.Answer(tool.NOT_PRESENT)),  # and py -3 only after the variable, PowerShell's form
+                         r"^in PowerShell: \$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "
+                         r"'C:\\Users\\a b\\x\\scripts\\dashboard\.py' uninstall$")
         why = body[body.index("## Why is the machine dashboard waiting for Python?"):body.index("## Taking")]
         win = " ".join(why[why.index("On Windows the band says the same words"):].split())
         self.assertIn("1. Run the lines of \"On Windows, before any python3 line here\" as it says: the line of the "
