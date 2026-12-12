@@ -21,6 +21,9 @@
   skill's text hand on for Windows now begins with the setting that turns this off, in its shell's form, so a line
   copied alone keeps it; each `python3` line says itself that it is for Linux and a Mac. The dashboard's own version is
   asked on Windows by such a line too: the bare `dashboard.py --version` runs nothing there.
+- **On Windows a second page starts beside a live one.** Started while a page was running, the page's program said that
+  nothing was listening and stopped: the port option it used lets two programs share a port on Windows. It now asks for
+  its port alone there, so no other program can take a live page's port, and a second page has a port of its own.
 - **Tests changed.** Three tests of 0.1.0 each lose their POSIX mode's check to a test of its own that runs on Unix
   only, beside its Windows counterpart: the small file of the band's rows (the 600 mode of `views.json`); an error is
   never an absence (a parent folder that cannot be searched); and the account file is read again only when it changed

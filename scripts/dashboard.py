@@ -6133,6 +6133,7 @@ class PageServer:
         the port once this one has ended, never holds a key that still works. page.json keeps the current key (600)
         while the program runs, so the band can show the link."""
         import secrets
+        import socket
         import socketserver
         import threading
         outer = self
@@ -6153,7 +6154,14 @@ class PageServer:
 
         class Server(socketserver.ThreadingTCPServer):
             daemon_threads = True
-            allow_reuse_address = True
+            # On Unix: started again on its kept port at once. On Windows the same option lets a second program, of any
+            # account, take a port that has a live listener (G9.2, row D125): there the port is asked for alone.
+            allow_reuse_address = outer.platform != "win32"
+
+            def server_bind(self):
+                if outer.platform == "win32" and hasattr(socket, "SO_EXCLUSIVEADDRUSE"):
+                    self.socket.setsockopt(socket.SOL_SOCKET, socket.SO_EXCLUSIVEADDRUSE, 1)
+                super().server_bind()
 
             def handle_error(self, request, client_address):
                 pass  # G9.1: nothing about a request is printed or logged
