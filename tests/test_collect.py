@@ -130,7 +130,7 @@ class Collector(unittest.TestCase):
         d.collect(self.root, self.folder, path="", now=T0)
         self.assertEqual(sorted(os.listdir(self.folder)),
                          ["band.json", "collector.lock", "collector.log", "counters.json", "drive-temperatures.json",
-                          "jobs.json", "pane.json", "snapshot.json", "views.json"])
+                          "jobs.json", "snapshot.json", "views.json"])
         self.assertEqual(stat.S_IMODE(os.stat(self.folder).st_mode), 0o700)
         for name in sorted(os.listdir(self.folder)):
             self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, name)).st_mode), 0o600, name)
@@ -678,7 +678,7 @@ class IfMade(unittest.TestCase):
         or a stat result) and every whole write raises write_error: the world of a folder taken away or replaced
         under a running collector, made by INJECTION (Windows refuses the real removal while a run holds the lock)."""
         import errno
-        real_read, real_lstat, real_write = d.collect_machine, os.lstat, d.write_whole
+        real_read, real_lstat, real_write, real_open = d.collect_machine, os.lstat, d.write_whole, d._open_no_link
         on = []
         folder = os.path.normcase(os.path.abspath(self.folder))
 
@@ -699,8 +699,14 @@ class IfMade(unittest.TestCase):
             if on:
                 raise write_error(errno.ENOENT if write_error is FileNotFoundError else errno.ENOTDIR, "injected", path)
             return real_write(path, *a, **k)
+
+        def log_open(path, *a, **k):  # the log's own open, which is no whole write: gone with the folder as well
+            if on:
+                raise write_error(errno.ENOENT if write_error is FileNotFoundError else errno.ENOTDIR, "injected", path)
+            return real_open(path, *a, **k)
         patches = [unittest.mock.patch.object(d, "collect_machine", read), unittest.mock.patch("os.lstat", lstat),
-                   unittest.mock.patch.object(d, "write_whole", write)]
+                   unittest.mock.patch.object(d, "write_whole", write),
+                   unittest.mock.patch.object(d, "_open_no_link", log_open)]
         for p in patches:
             p.start()
             self.addCleanup(p.stop)

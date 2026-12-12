@@ -116,7 +116,7 @@ class Processes(unittest.TestCase):
             for k in ("with_terminal", "long_with_no_terminal", "started_by", "left_by_starter"):
                 self.assertIsNone(g[k], (g["program"], k))
             self.assertIsNone(g["cpu_now"])
-        self.assertEqual(v["others"], {"accounts": 2, "by_program": {"svchost.exe": 2, "System": 1}, "unread": 1})
+        self.assertEqual(v["others"], {"accounts": 2, "by_program": {"svchost.exe": 2, "System": 1}, "account_unread": 1})
         self.assertEqual(sorted(ticks), [f"100:{ft(T0 - 3600)}", f"101:{ft(T0 - 100)}", f"200:{ft(T0 - 90000)}"])
         self.assertIn("two readings", a.why)
 

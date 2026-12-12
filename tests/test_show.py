@@ -5,6 +5,7 @@ import os
 import sys
 import tempfile
 import unicodedata
+import shutil
 import unittest
 import unittest.mock
 
@@ -148,9 +149,13 @@ class Show(unittest.TestCase):
         os.makedirs(os.path.join(root, "proc"))
         with open(os.path.join(root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("7200.0 1.0\n")
-        code, lines = planted_show(root, os.path.join(tempfile.mkdtemp(), "state"), now=T0, path="")
+        state = os.path.join(tempfile.mkdtemp(), "state")
+        code, lines = planted_show(root, state, now=T0, path="")
         self.assertEqual(code, 0)
-        self.assertIn("up 2h 0m", "\n".join(lines))
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
+            up = json.load(f)["panels"]["machine"]["uptime"]
+        self.assertEqual(up["value"], 7200.0)  # the root's own uptime was read; drawn as the start it gives (G10.23)
+        self.assertIn(f"up since {d.clock_words(up['at'] - 7200.0, T0)}", "\n".join(lines))
 
     def test_G8_2_three_sizes_from_one_snapshot(self):
         snap = planted()
@@ -430,6 +435,197 @@ class Show(unittest.TestCase):
         for word in ("safe", "clean", "protected", "no issues", "zombie", "rogue", "malware", "suspicious", "orphan",
                      "stuck", "leak", "healthy"):
             self.assertNotIn(word, text.lower())
+
+    def test_G5_13_other_accounts_hidden_or_not_read_carry_no_zero_and_no_none(self):
+        """W1: where /proc hides other accounts, or their processes could not be read, the words say so, in the
+        terminal and on the page, with no 0 and no "none"; the person's own rows stand."""
+        import re
+        for view, words in (("hidden", "other accounts' processes are hidden on this computer"),
+                            ("could not be read", "other accounts' processes could not be read")):
+            others = {"accounts": None, "by_program": None, "view": view, "why": "/proc hidepid=invisible", "unread": 0}
+            snap = planted(burning__processes=row({"total": 12, "zombies": 0, "mine": [], "mine_more": 0,
+                                                   "others": others}))
+            texts = {size: "\n".join(draw(snap, size, 200)) for size in ("compact", "full")}
+            if shutil.which("node"):
+                texts["page"] = "\n".join(page_texts(snap))
+            for where, text in texts.items():
+                with self.subTest(view=view, where=where):
+                    self.assertIn(words, text)
+                    for ln in text.split("\n"):
+                        if words in ln:
+                            self.assertIsNone(re.search(r"\b0\b|\bnone\b|of 0|None", ln), ln)
+        others = {"accounts": 1, "by_program": {"sshd": 1}, "view": "open", "why": "", "unread": 2}
+        text = "\n".join(draw(planted(burning__processes=row({"total": 12, "zombies": 0, "mine": [], "mine_more": 0,
+                                                                "others": others})), "compact", 200))
+        self.assertIn("2 processes could not be read", text)
+
+    def test_G5_14_where_other_accounts_are_not_seen_the_total_says_you_can_see(self):
+        """G5.14: where /proc hides other accounts, or they could not be read, the process total counts only what this
+        account sees: every place it is printed says "N you can see", never a bare "N processes" or "N running" that
+        reads as the machine's count. Where /proc shows every process, it stays as it was."""
+        import re
+        total = 4321
+        for view, why in (("open", ""), ("hidden", "/proc hidepid=invisible"),
+                          ("could not be read", "/proc's mount options: a hidepid this tool does not know")):
+            seen = view == "open"
+            others = {"accounts": 1 if seen else None, "by_program": {"sshd": 2} if seen else None, "view": view,
+                      "why": why, "unread": 0}
+            snap = planted(burning__processes=row({"total": total, "zombies": 0, "mine": [], "mine_more": 0,
+                                                   "others": others}))
+            texts = {size: "\n".join(draw(snap, size, 200)) for size in ("line", "compact", "full")}
+            if shutil.which("node"):
+                texts["page"] = "\n".join(page_texts(snap))
+            printed = 0
+            for where, text in texts.items():
+                for ln in text.split("\n"):
+                    for m in re.finditer(rf"\b{total}\b(.{{0,13}})", ln):
+                        printed += 1
+                        with self.subTest(view=view, where=where, line=ln):
+                            if seen:
+                                self.assertNotIn("you can see", m.group(1))
+                                self.assertRegex(m.group(1), r"^ (processes|running)\b")
+                            else:
+                                self.assertTrue(m.group(1).startswith(" you can see"), ln)
+            with self.subTest(view=view):
+                self.assertGreaterEqual(printed, 3 if "page" in texts else 2)  # compact, full and the page at least
+
+    def test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn(self):
+        """G10.23: a moment is shown as a clock time, never as an age measured at drawing, so what was drawn stays true
+        while it stands: the machine's uptime, a program's oldest process, a session's time up and the crontab's read,
+        in the band's own rows, every size under the terminal and on the page; drawn once, read later."""
+        import re
+        import time
+
+        def clock(t, now):  # the words a person reads: hours and minutes, the day when it is not today
+            lt, ln = time.localtime(t), time.localtime(now)
+            hm = f"{lt.tm_hour % 12 or 12}:{lt.tm_min:02d} {'AM' if lt.tm_hour < 12 else 'PM'}"
+            if (lt.tm_year, lt.tm_yday) == (ln.tm_year, ln.tm_yday):
+                return hm
+            return f"{('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[lt.tm_wday]} {hm}"
+
+        drawn_at = T0 + 2
+        boot, cron, sess = T0 - (4 * 3600 + 2 * 60 + 7), T0 - 279.0, T0 - 250.0
+        snap = planted(burning__jobs=row({"mine": [], "system": [], "others": 0, "crontab_at": cron}))
+        groups = snap["panels"]["burning"]["processes"]["value"]["mine"]
+        groups[0].update(count=1, oldest_s=190.5)
+        groups[1].update(count=2, oldest_s=3 * 86400.0)
+        machine = snap["panels"]["machine"]
+        machine["uptime"]["value"] = T0 - boot
+        snap["panels"]["agents"] = {"claude_code": row({"sessions": [{"name": "s1", "status": "idle", "started_at": sess}],
+                                                        "counts": {"running": 1}, "answered_by": "the dashboard's own read"})}
+        one, two = T0 - 190.5, T0 - 3 * 86400.0
+
+        def texts_at(now):
+            out = {"band": "\n".join(" · ".join(i[0] for i in r["items"]) for r in d.views(snap, now)["full"])}
+            out.update({size: "\n".join(draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")})
+            if shutil.which("node"):
+                said = getattr(d, "clock_said", lambda s_, n_: {})  # a build with no moment words: the page as it was
+                served = dict(snap, clock=said(snap, now), page=d.page_rows(snap, now))
+                out["page"] = "\n".join(page_texts(served))
+            return out
+
+        drawn = texts_at(drawn_at)
+        for read_at in (drawn_at + 6, drawn_at + 59, drawn_at + 600):  # the clock moved between drawing and reading
+            w = {k: clock(t, read_at) for k, t in (("boot", boot), ("cron", cron), ("sess", sess), ("one", one),
+                                                     ("two", two))}
+            want = {"band": [f"up since {w['boot']}", f"prog0 ×1", f"since {w['one']}", f"oldest since {w['two']}",
+                             f"up since {w['sess']}", f"your crontab read at {w['cron']}"],
+                    "line": [f"up since {w['boot']}"],
+                    "page": [f"since {w['boot']}", w["one"], w["two"], f"up since {w['sess']}", f"read at {w['cron']}"]}
+            want["compact"] = want["full"] = want["band"]
+            for where, text in drawn.items():
+                with self.subTest(where=where, read_at=read_at - drawn_at):
+                    for words in want[where]:
+                        self.assertIn(words, text)
+                    self.assertNotRegex(text, r"\b(?:up|oldest|crontab read) \d+ ?[dhms]\b|before this snapshot")  # no age
+        later = texts_at(drawn_at + 59)  # drawn again later, the moments' words are the same words
+        for where in drawn:
+            with self.subTest(where=where, drawn_again=59):
+                for words in re.findall(r"(?:up since|oldest since|since|read at) [A-Z]?[a-z]{0,2} ?\d{1,2}:\d\d [AP]M",
+                                        drawn[where]):
+                    self.assertIn(words, later[where])
+
+    def _clock_world(self, moment, drawn_at):
+        """G10.23: a snapshot whose four moments are one moment, read 2 s before the draw: the band's own rows."""
+        at = drawn_at - 2
+        snap = planted(burning__jobs=row({"mine": [], "system": [], "others": 0, "crontab_at": moment}))
+        snap["panels"]["machine"]["uptime"] = dict(row(at - moment), at=at)
+        procs = snap["panels"]["burning"]["processes"]
+        procs["at"] = at
+        del procs["value"]["mine"][1:]
+        procs["value"]["mine"][0].update(count=1, oldest_s=at - moment)
+        snap["panels"]["agents"] = {"claude_code": row({"sessions": [{"name": "s1", "status": "idle", "started_at": moment}],
+                                                        "counts": {"running": 1}, "answered_by": "the dashboard's own read"})}
+        return snap
+
+    @staticmethod
+    def _band_moments(snap, now):
+        """The four figures' clock words in the band's own rows drawn at now: {figure: words}."""
+        import re
+        text = "\n".join(" · ".join(i[0] for i in r["items"]) for r in d.views(snap, now)["full"])
+        pat = r"((?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M|[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?)"
+        out = {}
+        for name, lead in (("machine", r"(?m)^up since "), ("program", r"prog0 ×1 · .*? · since "),
+                           ("session", r"s1 · idle · up since "), ("crontab", r"your crontab read (?:at )?")):
+            m = re.search(lead + pat, text)
+            out[name] = m.group(1) if m else None
+        return out
+
+    @staticmethod
+    def _names(words, moment, read_at):
+        """Whether clock words read at read_at name moment's minute: a time alone is the latest such time, a weekday
+        and a time the latest such day and time, a date that date (this year's, or the one it names)."""
+        import datetime as dt
+        import re
+        r, m = dt.datetime.fromtimestamp(read_at), dt.datetime.fromtimestamp(moment).replace(second=0, microsecond=0)
+        hm = re.fullmatch(r"(?:([A-Z][a-z]{2}) )?(\d{1,2}):(\d\d) ([AP]M)", words)
+        if hm:
+            day, h, mi, ap = hm.groups()
+            h = int(h) % 12 + (12 if ap == "PM" else 0)
+            c = r.replace(hour=h, minute=int(mi), second=0, microsecond=0)
+            if day:
+                c -= dt.timedelta(days=(c.weekday() - ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").index(day)) % 7)
+            while c > r:
+                c -= dt.timedelta(days=7 if day else 1)
+            return c == m
+        md = re.fullmatch(r"([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?", words)
+        if md:
+            mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").index(md.group(1)) + 1
+            c = dt.date(int(md.group(3) or r.year), mon, int(md.group(2)))
+            if not md.group(3) and c > r.date():
+                c = c.replace(year=c.year - 1)
+            return c == m.date()
+        return False
+
+    def test_G10_23_a_time_drawn_before_midnight_stays_true_after_it(self):
+        """G10.23, the window tried past its end: drawn at 11:59:30 PM for a moment at 3:17 PM that day, read at
+        12:00:30 AM: the drawn "3:17 PM" still names the latest 3:17 PM, and drawn again then it is "<weekday> 3:17 PM"."""
+        import time
+        moment = time.mktime((2027, 1, 14, 15, 17, 0, 0, 0, -1))
+        drawn_at = time.mktime((2027, 1, 14, 23, 59, 30, 0, 0, -1))
+        read_at = drawn_at + 60
+        snap = self._clock_world(moment, drawn_at)
+        drawn, again = self._band_moments(snap, drawn_at), self._band_moments(snap, read_at)
+        for figure in drawn:
+            with self.subTest(figure=figure):
+                self.assertEqual(drawn[figure], "3:17 PM")
+                self.assertTrue(self._names(drawn[figure], moment, read_at), drawn[figure])  # read after midnight
+                self.assertEqual(again[figure], "Thu 3:17 PM")  # drawn again: no longer today
+                self.assertTrue(self._names(again[figure], moment, read_at), again[figure])
+
+    def test_G10_23_a_weekday_drawn_at_the_six_day_edge_stays_true_after_it(self):
+        """G10.23, the six-day edge: a moment 5 days 23 h 59 m before the draw is drawn with its weekday, and read
+        2 minutes later those words still name it, unchanged."""
+        import time
+        drawn_at = time.mktime((2027, 1, 14, 15, 17, 0, 0, 0, -1))
+        moment = drawn_at - (5 * 86400 + 23 * 3600 + 59 * 60)
+        read_at = drawn_at + 120
+        snap = self._clock_world(moment, drawn_at)
+        drawn = self._band_moments(snap, drawn_at)
+        for figure in drawn:
+            with self.subTest(figure=figure):
+                self.assertEqual(drawn[figure], "Fri 3:18 PM")
+                self.assertTrue(self._names(drawn[figure], moment, read_at), drawn[figure])
 
 
 
