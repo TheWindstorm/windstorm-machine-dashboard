@@ -1971,8 +1971,8 @@
     },
     {
       "id": "D113",
-      "seen": "2026-12-11, seen once (a RUNS, reached by ordinary use): in a wiped Windows 11 test seat of ours over ssh, with python.org's install manager 26.5 put in and no Python runtime, python3 -I -c pass with no variable installed Python 3.14.11 by itself in about 9 s and asked nothing; with PYTHON_MANAGER_AUTOMATIC_INSTALL=0 the same launches installed nothing and answered that no runtimes are installed. The manager's own source sends python and python3 with no runtime to an automatic install; a launch with a script whose first line names python3 stops with an error instead (read, not seen here). The skill's text for this version finds a Windows Python by two launches with no script (python -I -c ..., py -3 -I -c ...) and no variable. The released 0.1.0 runs no Python on Windows. Issue #23.",
-      "promise": "Before its first probe line, the skill's text turns the install manager's automatic install off on a line of its own in each shell's own form, each shell named: Git Bash (Claude Code's Bash tool on Windows) export PYTHON_MANAGER_AUTOMATIC_INSTALL=0, PowerShell $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0', cmd set PYTHON_MANAGER_AUTOMATIC_INSTALL=0; it says to run that line and the probe lines in the same call, one to a line; the manager's answer that no runtimes are installed is taken as not found, and the install it names is never run. Every other python or py -3 line the text or the tool hands on for Windows launches the tool's own script, whose first line is #!/usr/bin/env python3, which the install manager stops on and installs nothing for (read in its source, tag 26.5); the person's steps run the probe lines the same way.",
+      "seen": "2026-12-11, seen once (a RUNS, reached by ordinary use): in a wiped Windows 11 test seat of ours over ssh, with python.org's install manager 26.5 put in and no Python runtime, python3 -I -c pass with no variable installed Python 3.14.11 by itself in about 9 s and asked nothing; with PYTHON_MANAGER_AUTOMATIC_INSTALL=0 the same launches installed nothing and answered that no runtimes are installed. The manager's own source sends python and python3 with no runtime to an automatic install; a launch with a script whose first line names python3 stops with an error instead. Seen by another skill of this family, 2026-12-12, in two wiped Windows 11 seats over ssh with the manager 26.5 and no runtime, no variable: python -I with a script whose first line is #!/usr/bin/env python3 ended 1 with the manager's no-runtimes error and installed nothing; the same script with no first line installed Python 3.14.11 and ran; python3 -I -c pass on a fresh seat installed 3.14.11. Not seen with this skill. By the same source, not seen: py -3 reads no first line and installs for its tag by itself. The skill's text for this version finds a Windows Python by two launches with no script (python -I -c ..., py -3 -I -c ...) and no variable. The released 0.1.0 runs no Python on Windows. Issue #23.",
+      "promise": "Before its first probe line, the skill's text turns the install manager's automatic install off on a line of its own in each shell's own form, each shell named: Git Bash (Claude Code's Bash tool on Windows) export PYTHON_MANAGER_AUTOMATIC_INSTALL=0, PowerShell $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0', cmd set PYTHON_MANAGER_AUTOMATIC_INSTALL=0; it says to run that line and the probe lines in the same call, one to a line; the manager's answer that no runtimes are installed is taken as not found, and the install it names is never run. Every other python line the text or the tool hands on for Windows launches the tool's own script, whose first line is #!/usr/bin/env python3, which the install manager, started as python, stops on and installs nothing for; every line run with py -3, which reads no first line by the same source, goes after the variable's line, in the same call (D115); the person's steps run the probe lines the same way.",
       "codon": "G15.6",
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
@@ -1998,6 +1998,21 @@
       "test": "test_G15_1_a_refused_counters_reason_is_drawn_whole_at_80_columns_with_no_terminal",
       "proven": "",
       "issue": 24,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D115",
+      "seen": "Seen by another skill of this family, in a Windows 11 Pro desktop logon, 2026-12-12: python.org 3.14.11's Install Now with its defaults left python.exe off PATH and put py on the user PATH; python ended in the Store's stand-in, exit 9009. Not seen with this skill. With this skill, 2026-12-03: the Store's stand-in, started with arguments, said Python was not found and ended 9009. Read in this version, 2026-12-12: the band passes over every answer but one (no error, one line, the full path of an .exe file) and asks py -3 next, and a planted test holds the stand-in then py; the skill's text went on to py -3 only on three named answers, had no step for any other, and no test read those words; and it let a line run with py -3 go without the variable, where by the install manager's 26.5 source py -3 reads no first line and installs by itself. The released 0.1.0 runs no Python on Windows. Issue #25.",
+      "promise": "On Windows the skill's text keeps python's answer on the one answer the band keeps (it ended with no error and printed one line, the full path of a file ending in .exe) and runs py -3's probe on anything else: the Store's or Python's words, the install manager's no-runtimes answer (its install never run), an error code with no words, or python not found. py -3 is kept on the same one answer; every line run with py -3 goes after the shell's variable line, in the same call. The person's steps say the same. A test reads the text's words, holds the band's own rule to them on every planted answer, and reads that with the manager behind both names only the two probe lines start, each with the variable.",
+      "codon": "G15.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "test_G15_6_the_text_keeps_a_python_on_the_one_answer_the_band_keeps_and_goes_on_to_py_3_on_any_other",
+      "proven": "",
+      "issue": 25,
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""

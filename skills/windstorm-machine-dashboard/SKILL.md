@@ -20,18 +20,20 @@ Run that line and each line below in the same call, one to a line, so the shell 
 
 `python -I -c "import sys; print(sys.executable)"`
 
-If it printed one file ending in `python.exe`, use `python` for `python3` in the lines below. If it printed that no
-runtimes are installed, that is Python's install manager with no Python in it: take it as not found, and never run the
-install it names. If it printed words about Python not being found or about the Microsoft Store, or the shell says
-`python` is not found, run this line:
+If it ended with no error and printed one line, the full path of a file ending in `.exe`, use `python` for `python3`
+in the lines below. If it printed anything else, run the line below: words about Python not being found or about the
+Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python in it: never run the
+install it names), an error code with no words, or the shell saying `python` is not found.
 
 `py -3 -I -c "import sys; print(sys.executable)"`
 
-and if that printed a `python.exe` file, use `py -3` for `python3`. If neither did, run no more lines: answer as under
-"Why is the machine dashboard waiting for Python?" below, and never hand on the Store's words. Never start `python`,
-`python3` or `py` with nothing after it: on Windows the Store's stand-in opens the Microsoft Store when started bare.
-On Windows run one command to a line, as written here: no `&&` or `||` between commands and no `NAME=value` before
-one (the shells a stock Windows opens refuse them).
+and if that ended with no error and printed one line, the full path of a file ending in `.exe`, use `py -3` for
+`python3`, and run each line you run with it after the shell's line above, in the same call: by the install manager's
+own source, `py -3` installs a Python by itself where it has none, whatever the script's first line says. If it
+printed anything else, run no more lines: answer as under "Why is the machine dashboard waiting for Python?" below,
+and never hand on the Store's words. Never start `python`, `python3` or `py` with nothing after it: on Windows the
+Store's stand-in opens the Microsoft Store when started bare. On Windows run one command to a line, as written here:
+no `&&` or `||` between commands and no `NAME=value` before one (the shells a stock Windows opens refuse them).
 
 ## On a Mac, before any python3 line here
 
@@ -103,15 +105,15 @@ the Store's stand-in does not count, and the dashboard starts nothing. When the 
 
 1. Run the lines of "On Windows, before any python3 line here" as it says: the line of the shell first, then the
    two lines, in the same call.
-2. If neither printed a `python.exe` file: tell the person that a Python 3.9 or newer is theirs to put in place, in
-   either of two ways, and that the choice, and any licence or agreement its installer shows, are theirs: python.org's
-   installer for Windows (its first choice puts Python in for their own account, with no administrator), or Python
-   from the Microsoft Store. Run nothing for either: no installer, no package manager, no download.
-3. If one of them printed a `python.exe` file: nothing needs to be added. Right after the person put a Python in
-   place, that is the ordinary case: the band comes back by itself within five minutes. Only if it still says it is
-   waiting five minutes later: a new Claude Code session started after Python was put in place (a new PATH reaches
-   only a new session); if the band says it there too, it is a fault of the dashboard to report, with what the two lines
-   printed. Run nothing for it.
+2. If neither probe line ended with no error and printed one line, the full path of a file ending in `.exe`: tell the
+   person that a Python 3.9 or newer is theirs to put in place, in either of two ways, and that the choice, and any
+   licence or agreement its installer shows, are theirs: python.org's installer for Windows (its first choice puts
+   Python in for their own account, with no administrator), or Python from the Microsoft Store. Run nothing for
+   either: no installer, no package manager, no download.
+3. If one of them did: nothing needs to be added. Right after the person put a Python in place, that is the ordinary
+   case: the band comes back by itself within five minutes. Only if it still says it is waiting five minutes later: a
+   new Claude Code session started after Python was put in place (a new PATH reaches only a new session); if the band
+   says it there too, it is a fault of the dashboard to report, with what the two lines printed. Run nothing for it.
 
 ## Taking the machine dashboard off
 

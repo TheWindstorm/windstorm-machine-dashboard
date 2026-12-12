@@ -267,14 +267,16 @@ class Mod(unittest.TestCase):
             self.assertIn(words, skill)
         # no install line: no command of the text installs anything (the words may name Apple's installer, G10.17)
         self.assertEqual([c for c in re.findall(r"`([^`]*)`", skill.lower()) if re.search(r"\binstall\b", c)], [])
-        # and in the prose: the bare word once only, in the stop sentence for python3's own words, besides D113's two
-        # sentences that name Python's install manager to keep it from installing (a new install sentence in plain
-        # words turns this red)
+        # and in the prose: the bare word once only, in the stop sentence for python3's own words, besides the D113
+        # and D115 sentences that name Python's install manager to keep it from installing (a new install sentence in
+        # plain words turns this red)
         flat = " ".join(skill.split())
         for d113 in ("Before them, so that neither installs a Python by itself (Python's install manager does that for a "
                      "launch when it has none), turn its automatic install off by the line of the shell you run them in:",
-                     "If it printed that no runtimes are installed, that is Python's install manager with no Python in it: "
-                     "take it as not found, and never run the install it names."):
+                     "that no runtimes are installed (that is Python's install manager with no Python in it: never run "
+                     "the install it names)",
+                     "by the install manager's own source, `py -3` installs a Python by itself where it has none, "
+                     "whatever the script's first line says."):  # D115's, the same kind
             self.assertEqual(flat.count(d113), 1, d113)
             flat = flat.replace(d113, "")
         self.assertEqual(len(re.findall(r"\binstall\b", flat.lower())), 1)
@@ -626,8 +628,15 @@ function engine(answers, platform) {
   out.envs = e.envs
   // the install manager with no runtime and its automatic install off: its words and its own exit code
   const OFF = { exitCode: 2684354566, stdout: "", stderr: 'No runtimes are installed. Try running "py install default" first.\r\nAutomatic installation has been disabled. Please run "py install" directly.\r\n' }
+  out.table = [ok("C:\\Python314\\python.exe"), ok(STORE), STANDIN, OFF, { exitCode: 9009, stdout: "", stderr: "" },
+               { exitCode: 1, stdout: "C:\\Python314\\python.exe\r\n", stderr: "" },
+               { exitCode: 0, stdout: "python.exe\r\n", stderr: "" },
+               { exitCode: 0, stdout: "C:\\a\\python.exe\r\nC:\\b\\python.exe\r\n", stderr: "" },
+               { exitCode: 0, stdout: "C:\\a\\python.exe\r\n\r\n", stderr: "" }, { exitCode: 0, stdout: "", stderr: "" },
+               ok("\\\\host\\share\\python.exe"), null].map(a => [a, winExe(a)])
   e = engine({ python: OFF, py: OFF }, "windows")
   out.manager = [await winPython(e.$), e.lines.length, e.envs]
+  out.managerLines = e.lines.map(l => l[0])
   e = engine({ python: ok("C:\\Python314\\python.exe"), py: ok("C:\\Other\\python.exe") }, "windows")
   out.first = [await winPython(e.$), e.lines.length]
   e = engine({ python: ok(STORE) }, "windows")
@@ -1113,6 +1122,49 @@ class WinPython(unittest.TestCase):
         self.assertEqual(self.out["exe"], ["C:\\Python314\\python.exe", self.out["store"], None, None, None, None,
                                            "\\\\host\\share\\python.exe", None])
 
+    def test_G15_6_the_text_keeps_a_python_on_the_one_answer_the_band_keeps_and_goes_on_to_py_3_on_any_other(self):
+        """D115: on Windows the skill's text keeps python's answer on the one answer the band keeps (no error, one
+        line, the full path of an .exe file) and goes on to py -3 on anything else: python.org's installer with its
+        defaults can leave python the Store's stand-in, which ends 9009, with py on the PATH. The no-runtimes answer
+        goes on to py -3 too, with the install it names never run. The text's rule, read as words, and the band's
+        winExe give the same answer on every planted answer."""
+        with open(SKILL, encoding="utf-8") as f:
+            body = f.read().split("---", 2)[2]
+        at = body.index("## On Windows, before any python3 line here")
+        flat = " ".join(body[at:body.index("\n## ", at + 1)].split())
+        keep = "ended with no error and printed one line, the full path of a file ending in `.exe`"
+        self.assertIn(f"If it {keep}, use `python` for `python3` in the lines below.", flat)
+        self.assertIn("If it printed anything else, run the line below: words about Python not being found or about the "
+                      "Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python "
+                      "in it: never run the install it names), an error code with no words, or the shell saying "
+                      "`python` is not found.", flat)
+        self.assertIn(f"and if that {keep}, use `py -3` for `python3`, and run each line you run with it after the shell's "
+                      "line above, in the same call: by the install manager's own source, `py -3` installs a Python by "
+                      "itself where it has none, whatever the script's first line says. If it printed anything else, run "
+                      "no more lines:", flat)
+        self.assertEqual(re.findall(r"\b[Ii]f (?:it|that) (\w+ \w+)", flat),
+                         ["ended with", "printed anything", "ended with", "printed anything"])  # no other branch
+        why = " ".join(body[body.index("## Why is the machine dashboard waiting for Python?"):].split())
+        self.assertIn(f"2. If neither probe line {keep}:", why)
+        self.assertIn("3. If one of them did:", why)
+
+        def text_keeps(a):  # the keep words above, read as a rule
+            if a is None or a["exitCode"] != 0:
+                return None
+            lines = [x for x in a["stdout"].splitlines() if x.strip()]
+            if len(lines) != 1:
+                return None
+            file = lines[0].strip()
+            return file if re.match(r"^([A-Za-z]:\\|\\\\)", file) and file.lower().endswith(".exe") else None
+        for answer, band in self.out["table"]:
+            self.assertEqual(band, text_keeps(answer), answer)
+        # the manager with no runtime behind both names: the two probe lines alone are started, each with the
+        # variable, and nothing is kept (no install line, no other start)
+        probe = ["-I", "-c", "import sys; print(sys.executable)"]
+        self.assertEqual(self.out["managerLines"], [["python"] + probe, ["py", "-3"] + probe])
+        self.assertEqual([band is not None for _, band in self.out["table"]],
+                         [True, True, False, False, False, False, False, False, True, False, True, False])
+
     def test_G15_5_no_python_is_held_and_names_the_question(self):
         self.assertEqual(self.out["none"], [None, 2])  # both names asked, neither could be started
         self.assertIsNone(self.out["neither"])  # one ended with an error, the other is the stand-in
@@ -1217,16 +1269,19 @@ class WindowsMod(unittest.TestCase):
             self.assertLess(part.index(said), first, said)  # before the first probe line
             self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", line), line)  # G15.6 kept
         self.assertIn("Run that line and each line below in the same call, one to a line, so the shell still has it.", flat)
-        self.assertIn("If it printed that no runtimes are installed, that is Python's install manager with no Python in "
-                      "it: take it as not found, and never run the install it names.", flat)
+        self.assertIn("If it printed anything else, run the line below: words about Python not being found or about the "
+                      "Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python "
+                      "in it: never run the install it names)", flat)  # D115: it goes on to py -3, the install never run
         self.assertEqual(body.count("PYTHON_MANAGER_AUTOMATIC_INSTALL"), 3)  # nowhere else, in no other form
 
     def test_G15_6_every_windows_launch_without_the_variable_is_the_tools_own_script_whose_first_line_names_python3(self):
         """D113: a launch on Windows with no script installs a Python by itself where the install
-        manager has none; a script whose first line is #!/usr/bin/env python3 stops instead and installs nothing (read
-        in the manager's source, tag 26.5). So every python or py -3 line the text or the tool hands on for Windows
-        without the variable launches the tool's own script, whose first line this test holds; the probe lines, with
-        no script, run only after the variable's line, in the same call, the person's steps too."""
+        manager has none; started by python, a script whose first line is #!/usr/bin/env python3 stops instead and
+        installs nothing (read in the manager's source, tag 26.5, and seen by another skill of this family in a wiped
+        Windows 11 seat over ssh, 2026-12-12). So every python line the text or the tool hands on for Windows without
+        the variable launches the tool's own script, whose first line this test holds. py -3 reads no first line (by
+        the same source): every line run with it goes after the variable's line (D115's test); the probe lines, with
+        no script, run only after it too, in the same call, the person's steps as well."""
         with open(os.path.join(ROOT, "scripts", "dashboard.py"), encoding="utf-8") as f:
             self.assertEqual(f.readline(), "#!/usr/bin/env python3\n")  # the reason the lines below may go without it
         with open(SKILL, encoding="utf-8") as f:
@@ -1238,7 +1293,7 @@ class WindowsMod(unittest.TestCase):
         for line in launches:
             if re.match(r"(?:python|py -3) -I -c ", line):
                 continue  # the probe lines: held by the test of the variable's line (D113)
-            self.assertRegex(line, r"^(?:python|py -3) -I (?:<this skill's base directory>/\.\./\.\./|\S*)scripts/dashboard\.py ", line)  # the tool's own script
+            self.assertRegex(line, r"^python -I (?:<this skill's base directory>/\.\./\.\./|\S*)scripts/dashboard\.py ", line)  # the tool's own script
         sys.path.insert(0, os.path.join(ROOT, "scripts"))
         import dashboard as tool
         self.assertRegex(tool.again_line(r"C:\Users\a b\x\scripts\dashboard.py", windows=True),
