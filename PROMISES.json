@@ -2069,6 +2069,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D121",
+      "seen": "2026-12-12 (a RUNS, read in this version, not seen with this skill): the lines this version hands a Windows person, read one by one. Only the two probe lines and the lines run with py -3 are told to go after the install manager's setting; a line run with python carries none, and no sentence says what python3 does there: the skill's text for show, page, collect and uninstall, the README's Windows words (run them with python, or py -3) and its report line (py --version, python --version), and the uninstall's own line where python answers. Row D113 let the python lines go without it, because the tool's script has a first line the install manager stops on. Seen by another skill of this family, once, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, with the install manager 26.5, no runtime and no setting: python3 -I on a script path that does not exist installed Python 3.14.11 by itself in about 12 s and then said it could not open the file. So that first line protects only where the file is found. The public text (0.0.0, no tag) has the python3 lines and no Windows words; 0.1.0's text says to run no python3 line on Windows.",
+      "promise": "Every python, python3 and py line this version hands a Windows person, in the skill's text, the README and the tool's own printed lines, either goes after the install manager's setting at 0 in its shell's own form, or says in its own sentence that it is for Linux and a Mac. The Windows words say why: a python3 line whose file is not there installs a Python too. No line leans on the script's first line any more. A test reads every such line and is red on one with neither.",
+      "codon": "G15.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "",
+      "proven": "",
+      "issue": "",
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": [
