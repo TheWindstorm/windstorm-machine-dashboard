@@ -1968,6 +1968,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D113",
+      "seen": "2026-12-11, seen once (a RUNS, reached by ordinary use): in a wiped Windows 11 test seat of ours over ssh, with python.org's install manager 26.5 put in and no Python runtime, python3 -I -c pass with no variable installed Python 3.14.11 by itself in about 9 s and asked nothing; with PYTHON_MANAGER_AUTOMATIC_INSTALL=0 the same launches installed nothing and answered that no runtimes are installed. The manager's own source sends python and python3 with no runtime to an automatic install; a launch with a script whose first line names python3 stops with an error instead (read, not seen here). The skill's text for this version finds a Windows Python by two launches with no script (python -I -c ..., py -3 -I -c ...) and no variable. The released 0.1.0 runs no Python on Windows. Issue #23.",
+      "promise": "Before its first probe line, the skill's text turns the install manager's automatic install off on a line of its own in each shell's own form, each shell named: Git Bash (Claude Code's Bash tool on Windows) export PYTHON_MANAGER_AUTOMATIC_INSTALL=0, PowerShell $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0', cmd set PYTHON_MANAGER_AUTOMATIC_INSTALL=0; it says to run that line and the probe lines in the same call, one to a line; the manager's answer that no runtimes are installed is taken as not found, and the install it names is never run.",
+      "codon": "G15.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "test_G15_6_the_probe_lines_run_with_the_install_managers_automatic_install_off_in_each_shells_own_form",
+      "proven": "",
+      "issue": 23,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

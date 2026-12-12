@@ -8,12 +8,22 @@ description: Help for the Windstorm Machine Dashboard's band and pane in Claude 
 ## On Windows, before any python3 line here
 
 On Windows itself (not WSL, which is Linux to this text), every `python3` line of this text is run with a Windows
-Python in its place, found first by this one line:
+Python in its place, found first by the lines below. Before them, so that neither installs a Python by itself (Python's
+install manager does that for a launch when it has none), turn its automatic install off by the line of the shell you
+run them in:
+
+- Git Bash (Claude Code's Bash tool on Windows): `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0`
+- PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'`
+- cmd: `set PYTHON_MANAGER_AUTOMATIC_INSTALL=0`
+
+Run that line and each line below in the same call, one to a line, so the shell still has it. The first line:
 
 `python -I -c "import sys; print(sys.executable)"`
 
-If it printed one file ending in `python.exe`, use `python` for `python3` in the lines below. If it printed words
-about Python not being found or about the Microsoft Store, or the shell says `python` is not found, run this line:
+If it printed one file ending in `python.exe`, use `python` for `python3` in the lines below. If it printed that no
+runtimes are installed, that is Python's install manager with no Python in it: take it as not found, and never run the
+install it names. If it printed words about Python not being found or about the Microsoft Store, or the shell says
+`python` is not found, run this line:
 
 `py -3 -I -c "import sys; print(sys.executable)"`
 

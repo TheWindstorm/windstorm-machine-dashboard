@@ -267,9 +267,17 @@ class Mod(unittest.TestCase):
             self.assertIn(words, skill)
         # no install line: no command of the text installs anything (the words may name Apple's installer, G10.17)
         self.assertEqual([c for c in re.findall(r"`([^`]*)`", skill.lower()) if re.search(r"\binstall\b", c)], [])
-        # and in the prose: the bare word once only, in the stop sentence for python3's own words (a new install
-        # sentence in plain words turns this red)
-        self.assertEqual(len(re.findall(r"\binstall\b", skill.lower())), 1)
+        # and in the prose: the bare word once only, in the stop sentence for python3's own words, besides D113's two
+        # sentences that name Python's install manager to keep it from installing (a new install sentence in plain
+        # words turns this red)
+        flat = " ".join(skill.split())
+        for d113 in ("Before them, so that neither installs a Python by itself (Python's install manager does that for a "
+                     "launch when it has none), turn its automatic install off by the line of the shell you run them in:",
+                     "If it printed that no runtimes are installed, that is Python's install manager with no Python in it: "
+                     "take it as not found, and never run the install it names."):
+            self.assertEqual(flat.count(d113), 1, d113)
+            flat = flat.replace(d113, "")
+        self.assertEqual(len(re.findall(r"\binstall\b", flat.lower())), 1)
         self.assertIn("words about a licence or an install", skill)
 
     def test_G10_15_the_question_is_shown_whole_or_not_at_all(self):
@@ -1186,6 +1194,32 @@ class WindowsMod(unittest.TestCase):
                       "Python from the Microsoft Store", "Run nothing for either",
                       "the band comes back by itself within five minutes", "a fault of the dashboard to report"):
             self.assertIn(words, win, words)
+
+    def test_G15_6_the_probe_lines_run_with_the_install_managers_automatic_install_off_in_each_shells_own_form(self):
+        """D113: where Python's install manager is there with no runtime, a launch with no script (as the probe lines
+        are) installs one by itself, unasked (seen once, 2026-12-11, in a wiped Windows 11 seat). The skill's text turns
+        that off before its first probe line, on a line of its own in each shell's own form, each shell named, the line
+        and the probes in the same call; the manager's "no runtimes" words are not found, and the install it names is
+        never run."""
+        with open(SKILL, encoding="utf-8") as f:
+            body = f.read().split("---", 2)[2]
+        at = body.index("## On Windows, before any python3 line here")
+        part = body[at:body.index("\n## ", at + 1)]
+        flat = " ".join(part.split())
+        probes = re.findall(r"^`((?:python|py -3) -I -c [^`]+)`$", part, re.M)
+        self.assertEqual(len(probes), 2)
+        first = part.index("`" + probes[0] + "`")
+        for shell, line in (("Git Bash (Claude Code's Bash tool on Windows)", "export PYTHON_MANAGER_AUTOMATIC_INSTALL=0"),
+                            ("PowerShell", "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'"),
+                            ("cmd", "set PYTHON_MANAGER_AUTOMATIC_INSTALL=0")):
+            said = f"- {shell}: `{line}`"
+            self.assertEqual(part.count(said), 1, said)  # its own line, the shell named beside it
+            self.assertLess(part.index(said), first, said)  # before the first probe line
+            self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", line), line)  # G15.6 kept
+        self.assertIn("Run that line and each line below in the same call, one to a line, so the shell still has it.", flat)
+        self.assertIn("If it printed that no runtimes are installed, that is Python's install manager with no Python in "
+                      "it: take it as not found, and never run the install it names.", flat)
+        self.assertEqual(body.count("PYTHON_MANAGER_AUTOMATIC_INSTALL"), 3)  # nowhere else, in no other form
 
 
 if __name__ == "__main__":
