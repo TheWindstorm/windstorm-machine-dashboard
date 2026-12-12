@@ -21,7 +21,8 @@ Run that line and each line below in the same call, one to a line, so the shell 
 `python -I -c "import sys; print(sys.executable)"`
 
 If it ended with no error and printed one line, the full path of a file ending in `.exe`, use `python` for `python3`
-in the lines below. If it printed anything else, run the line below: words about Python not being found or about the
+in the lines below, and run each line you run with it after the shell's line above, in the same call. If it printed
+anything else, run the line below: words about Python not being found or about the
 Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python in it: never run the
 install it names), an error code with no words, or the shell saying `python` is not found.
 
@@ -31,9 +32,13 @@ and if that ended with no error and printed one line, the full path of a file en
 `python3`, and run each line you run with it after the shell's line above, in the same call: by the install manager's
 own source, `py -3` installs a Python by itself where it has none, whatever the script's first line says. If it
 printed anything else, run no more lines: answer as under "Why is the machine dashboard waiting for Python?" below,
-and never hand on the Store's words. Never start `python`, `python3` or `py` with nothing after it: on Windows the
-Store's stand-in opens the Microsoft Store when started bare. On Windows run one command to a line, as written here:
-no `&&` or `||` between commands and no `NAME=value` before one (the shells a stock Windows opens refuse them).
+and never hand on the Store's words.
+
+Run no `python3` line of this text as it stands on Windows: where that manager has no Python yet, a python3 line can
+put one in by itself, even a line whose file is not there. Never start `python`, `python3` or `py` with nothing after
+it: on Windows the Store's stand-in opens the Microsoft Store when started bare. On Windows run one command to a line,
+as written here: no `&&` or `||` between commands and no `NAME=value` before one (the shells a stock Windows opens
+refuse them).
 
 ## On a Mac, before any python3 line here
 
@@ -50,10 +55,14 @@ stop, give the person those words, and run nothing for it.
 The band above the prompt and the pane (`/machine-dashboard`) show only once the mod has drawn in this session.
 Until the mod has drawn, or wherever they do not show, the whole dashboard is in two other places:
 
-1. The terminal view: run `python3 -I <this skill's base directory>/../../scripts/dashboard.py show` and paste
-   what it printed, whole. This skill's base directory is the folder that holds this file.
-2. The page: tell the person to run `python3 -I <this skill's base directory>/../../scripts/dashboard.py page`
-   in a terminal of their own. It prints the page's link and keeps the page up until they press Ctrl-C there. Do
+1. The terminal view: run
+   `python3 -I <this skill's base directory>/../../scripts/dashboard.py show`
+   as it is on Linux and on a Mac; on Windows, as "On Windows, before any python3 line here" says;
+   paste what it printed, whole. This skill's base directory is the folder that holds this file.
+2. The page: tell the person to run, in a terminal of their own,
+   `python3 -I <this skill's base directory>/../../scripts/dashboard.py page`
+   as it is on Linux and on a Mac; on Windows, as "On Windows, before any python3 line here" says,
+   PowerShell's line handed to them first. It prints the page's link and keeps the page up until they press Ctrl-C there. Do
    not start the page yourself.
 
 In a folder the person has not trusted, Claude Code loads no mod, so the band and the pane do not show there;
@@ -65,7 +74,8 @@ in Claude Code's files.
 After three failed starts of its collector in a row, the band above the prompt says
 `not updating: ask here "why is the machine dashboard not updating?"`. When the person asks that:
 
-1. Run this one command, as it is:
+1. Run this one command, as it is on Linux and on a Mac;
+   on Windows, as "On Windows, before any python3 line here" says:
    `python3 -I <this skill's base directory>/../../scripts/dashboard.py collect`
    This skill's base directory is the folder that holds this file. The command reads this machine and writes only
    into the dashboard's own state folder; it ends nothing and changes no setting.
@@ -119,7 +129,8 @@ the Store's stand-in does not count, and the dashboard starts nothing. When the 
 
 Only when the person asks, in their own words, to take the machine dashboard off:
 
-1. Run this one command, as it is:
+1. Run this one command, as it is on Linux and on a Mac;
+   on Windows, as "On Windows, before any python3 line here" says:
    `python3 -I <this skill's base directory>/../../scripts/dashboard.py uninstall`
    It takes away only the dashboard's own files from its state folder, keeps and names anything else, and ends
    nothing.

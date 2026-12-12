@@ -1133,7 +1133,8 @@ class WinPython(unittest.TestCase):
         at = body.index("## On Windows, before any python3 line here")
         flat = " ".join(body[at:body.index("\n## ", at + 1)].split())
         keep = "ended with no error and printed one line, the full path of a file ending in `.exe`"
-        self.assertIn(f"If it {keep}, use `python` for `python3` in the lines below.", flat)
+        self.assertIn(f"If it {keep}, use `python` for `python3` in the lines below, and run each line you run with it after "
+                      "the shell's line above, in the same call.", flat)
         self.assertIn("If it printed anything else, run the line below: words about Python not being found or about the "
                       "Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python "
                       "in it: never run the install it names), an error code with no words, or the shell saying "
@@ -1275,38 +1276,72 @@ class WindowsMod(unittest.TestCase):
                       "in it: never run the install it names)", flat)  # D115: it goes on to py -3, the install never run
         self.assertEqual(body.count("PYTHON_MANAGER_AUTOMATIC_INSTALL"), 3)  # nowhere else, in no other form
 
-    def test_G15_6_every_windows_launch_without_the_variable_is_the_tools_own_script_whose_first_line_names_python3(self):
-        """D113: a launch on Windows with no script installs a Python by itself where the install
-        manager has none; started by python, a script whose first line is #!/usr/bin/env python3 stops instead and
-        installs nothing (read in the manager's source, tag 26.5, and seen by another skill of this family in a
-        Windows 11 seat over ssh whose state was not read clean first, 2026-12-12). So every python line the text or the tool hands on for Windows without
-        the variable launches the tool's own script, whose first line this test holds. py -3 reads no first line (by
-        the same source; seen so the same day by another skill of this family: py -3 -I with such a script installed
-        Python 3.14.11 and ran it): every line run with it goes after the variable's line (D115's test); the probe
-        lines, with no script, run only after it too, in the same call, the person's steps as well."""
-        with open(os.path.join(ROOT, "scripts", "dashboard.py"), encoding="utf-8") as f:
-            self.assertEqual(f.readline(), "#!/usr/bin/env python3\n")  # the reason the lines below may go without it
-        with open(SKILL, encoding="utf-8") as f:
-            body = f.read().split("---", 2)[2]
-        launches = re.findall(r"`((?:python|py -3) [^`]+)`", body)  # a launch has words after the name
-        launches += [re.sub(r"^python3 ", "python ", x) for x in re.findall(r"`(python3 -I [^`]+)`", body)]  # on
-        # Windows every python3 line is run with python in its place
-        self.assertTrue(launches)
-        for line in launches:
-            if re.match(r"(?:python|py -3) -I -c ", line):
-                continue  # the probe lines: held by the test of the variable's line (D113)
-            self.assertRegex(line, r"^python -I (?:<this skill's base directory>/\.\./\.\./|\S*)scripts/dashboard\.py ", line)  # the tool's own script
-        sys.path.insert(0, os.path.join(ROOT, "scripts"))
-        import dashboard as tool
-        here = "C:\\P\\python.exe"  # the tool's printed line: python where python answers (D116), its own script
-        self.assertRegex(tool.again_line(r"C:\Users\a b\x\scripts\dashboard.py", windows=True,
-                                         ask=lambda: tool.Answer(tool.VALUE, here + "\n")),
-                         r'^python -I "C:\\Users\\a b\\x\\scripts\\dashboard\.py" uninstall$')
-        self.assertRegex(tool.again_line(r"C:\Users\a b\x\scripts\dashboard.py", windows=True,
-                                         ask=lambda: tool.Answer(tool.NOT_PRESENT)),  # and py -3 only after the variable, PowerShell's form
-                         r"^in PowerShell: \$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "
-                         r"'C:\\Users\\a b\\x\\scripts\\dashboard\.py' uninstall$")
-        why = body[body.index("## Why is the machine dashboard waiting for Python?"):body.index("## Taking")]
+    def test_G15_6_every_python_line_for_windows_goes_after_the_install_managers_setting(self):
+        """D121: where Python's install manager has no Python yet, a python3 line can install one by itself, even a
+        line whose file is not there (seen once by another skill of this family, 2026-12-12, in a Windows 11 seat
+        over ssh read clean first), so the first line of the tool's script protects only where the file is found, and
+        no line leans on it. Every python, python3 and py line of the README, the changelog and the skill's text
+        either goes after the manager's setting in the same item, or says in its own sentence that it is for Linux and
+        a Mac. A line lifted alone carries its own words. The tool's own printed python line goes without the
+        setting only because python has just answered as a real Python there: the last part holds that."""
+        setting = re.compile(r"(?:export |set |\$env:)PYTHON_MANAGER_AUTOMATIC_INSTALL='?0'?")
+        own = re.compile(r"\bon Linux and on a Mac\b", re.I)
+
+        def bare(text):
+            found = []
+            for block in re.split(r"\n\s*\n|\n(?=\s*(?:\d+\.|-) )", text):
+                flat, at = " ".join(block.split()), 0
+                for said in re.split(r"(?<=[.:])\s+(?=[A-Z])", flat):
+                    at = flat.index(said, at)
+                    for m in re.finditer(r"(?<![\w./-])(?:python3?|py)(?:\.exe)? -[^`]*|run them with `python`", said):
+                        line = m.group(0)
+                        if line == "py -3":
+                            continue  # the name alone, no line
+                        if line.startswith("python3") and own.search(said):
+                            continue
+                        if not line.startswith("python3") and setting.search(flat[:at + len(said)]):
+                            continue
+                        found.append(line)
+            return found
+        texts = {}
+        for name in ("README.md", "CHANGELOG.md", os.path.relpath(SKILL, ROOT)):
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                texts[name] = f.read()
+        skill = texts[os.path.relpath(SKILL, ROOT)]
+        head = "## On Windows, before any python3 line here"
+        at = skill.index(head)
+        windows = skill[at:skill.index("\n## ", at + 1)]
+        one = " ".join(re.sub(r"(?m)^- ", "", windows).split())  # the Windows part is one item: its lines run in one call
+        self.assertEqual(bare(one), [], "the Windows part")
+        self.assertEqual(bare(skill.replace(windows, "")), [], "the skill's text")
+        for name in ("README.md", "CHANGELOG.md"):
+            self.assertEqual(bare(texts[name]), [], name)
+        lines = re.findall(r"`python3 -I [^`]*scripts/dashboard\.py (\w+)`", skill)
+        self.assertEqual(lines, ["show", "page", "collect", "uninstall"])  # all read, none lost
+        flat = " ".join(skill.replace(windows, "").split())
+        self.assertEqual(flat.count("on Windows, as \"On Windows, before any python3 line here\" says"), 4)
+        for name in ("python", "py -3"):  # both names, each line run with them after the shell's line
+            self.assertRegex(one, rf"use `{name}` for `python3`[^.:]* and run each line you run with it after the shell's "
+                                  r"line above, in the same call")
+        does = "a python3 line can put one in by itself, even a line whose file is not there"
+        self.assertIn(does, one)
+        part = texts["README.md"][texts["README.md"].index("- **On Windows"):]
+        self.assertIn(does, " ".join(part[:part.index("\n- **", 1)].split()))
+        # the reading itself, on planted lines
+        self.assertEqual(bare("Run `python -I x.py show`."), ["python -I x.py show"])
+        self.assertEqual(bare("- `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'`\n- Run `py -3 -I x.py`."), ["py -3 -I x.py"])
+        self.assertEqual(bare("First `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'`, then `py -3 -I x.py`."), [])
+        self.assertEqual(bare("On Linux and on a Mac, a. Then `python3 -I x.py`."), ["python3 -I x.py"])
+        # the tool's own printed lines: without the setting only where python has just answered as a real Python
+        script = r"C:\Users\a b\x\scripts\dashboard.py"
+        for answer in (d.Answer(d.NOT_PRESENT), d.Answer(d.UNREADABLE, why="python exit 9009"),
+                       d.Answer(d.VALUE, ""), d.Answer(d.VALUE, "C:\\P\\python\n"),
+                       d.Answer(d.VALUE, "C:\\P\\python.exe\nC:\\P\\python.exe\n")):
+            said = d.again_line(script, windows=True, ask=lambda a=answer: a)
+            self.assertTrue(said.startswith("in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "), said)
+        real = d.again_line(script, windows=True, ask=lambda: d.Answer(d.VALUE, "C:\\P\\python.exe\n"))
+        self.assertEqual(real, f'python -I "{script}" uninstall')
+        why = skill[skill.index("## Why is the machine dashboard waiting for Python?"):skill.index("## Taking")]
         win = " ".join(why[why.index("On Windows the band says the same words"):].split())
         self.assertIn("1. Run the lines of \"On Windows, before any python3 line here\" as it says: the line of the "
                       "shell first, then the two lines, in the same call.", win)

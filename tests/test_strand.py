@@ -715,7 +715,8 @@ class ReportLine(unittest.TestCase):
         self.assertEqual(readme.count("\n## Report a problem\n"), 1)
         section = readme.split("\n## Report a problem\n", 1)[1].split("\n## ", 1)[0]
         flat = " ".join(section.split())
-        self.assertIn("(`python3 --version` on Linux and on a Mac; on Windows `py --version`, or `python --version` "
+        self.assertIn("(`python3 --version` on Linux and on a Mac; on Windows, in PowerShell, the line "
+                      "`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'` first, then `py --version`, or `python --version` "
                       "where there is no `py`, and if the answer speaks of the Microsoft Store, paste those words as "
                       "they are: that is the answer)", flat)
         self.assertEqual(flat.count("python3 --version"), 1, "a python3 line without the Windows words beside it")
