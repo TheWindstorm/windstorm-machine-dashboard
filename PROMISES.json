@@ -1850,6 +1850,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D112",
+      "seen": "2026-12-11 (a FALSE, reached by an ordinary act): on a stock Windows 11 test laptop of ours, a standard account with no Git, the README's first install line, claude plugin marketplace add, failed: Claude Code adds the catalog with Git, and Git was not found. The README said nothing of Git, so a person on Windows met the failure with no next step. Issue #22.",
+      "promise": "Before the install's two lines the README says, in one sentence: \"On Windows, the first line needs Git: Claude Code adds the catalog with it, and stops there where Git is not installed. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.\"",
+      "codon": "G13.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G13_6_the_readme_says_before_the_two_lines_that_windows_needs_git_and_where_to_get_it",
+      "proven": "",
+      "issue": 22,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
