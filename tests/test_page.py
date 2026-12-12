@@ -10,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -286,6 +287,64 @@ class Key(unittest.TestCase):
             self.assertRegex(get(int(port), f"/{key}/")[:12], rb"^HTTP/1\.[01] 200")
         finally:
             self.end_page(p)
+
+    def test_G9_2_a_second_page_beside_a_live_one_has_a_port_of_its_own_and_both_links_answer(self):
+        """Row D125: on Windows the second start took the first one's port as well, met the first one's program in
+        place of its own, and said that nothing was listening. Two real starts, the first still running."""
+        one, first = self.start_page()
+        two = None
+        try:
+            self.assertIsNotNone(first, "no link within 5 s")
+            two, second = self.start_page()
+            self.assertIsNotNone(second, "no link within 5 s")
+            links = [re.match(r"^The page: http://127\.0\.0\.1:([0-9]+)/([A-Za-z0-9_-]+)/ ", said) for said in (first, second)]
+            self.assertTrue(all(links), "a start beside a live page gave no link")
+            (p1, k1), (p2, k2) = [m.groups() for m in links]
+            self.assertNotEqual(p1, p2)
+            for port, key in ((p1, k1), (p2, k2)):
+                self.assertRegex(get(int(port), f"/{key}/")[:12], rb"^HTTP/1\.[01] 200")
+        finally:
+            for p in (one, two):
+                if p is not None:
+                    self.end_page(p)
+
+    def test_G9_2_a_second_program_that_asks_for_a_live_pages_port_the_old_way_is_refused(self):
+        """Row D125: the link carries a key, so no other program may share the page's port. A second socket asks for
+        it the way the page itself did before, with the option that shares a port on Windows; it is refused on every
+        system, and the page still answers."""
+        with socket.socket() as second:
+            second.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with self.assertRaises(OSError):
+                second.bind(("127.0.0.1", self.port))
+                second.listen(1)
+        self.assertRegex(get(self.port, f"/{self.key}/")[:12], rb"^HTTP/1\.[01] 200")
+
+    def test_G9_2_on_windows_the_port_is_taken_for_this_program_alone_before_it_is_bound(self):
+        """Row D125: the option Unix needs to start again on a port at once lets a second program take a live port on
+        Windows; there the port is asked for alone, before the bind, and that option is never set."""
+        real_set, real_bind = socket.socket.setsockopt, socket.socket.bind
+        reuse, alone = socket.SO_REUSEADDR, -5  # Windows' own number for SO_EXCLUSIVEADDRUSE (its ~SO_REUSEADDR)
+        for platform, want in (("win32", [alone, "bind"]), ("linux", [reuse, "bind"]), ("darwin", [reuse, "bind"])):
+            done = []
+
+            def setsockopt(sock, level, option, *rest):
+                if level == socket.SOL_SOCKET and option in (socket.SO_REUSEADDR, alone):
+                    done.append(option)
+                    return None
+                return real_set(sock, level, option, *rest)
+
+            def bind(sock, address):
+                done.append("bind")
+                return real_bind(sock, address)
+            with self.subTest(platform=platform), \
+                    mock.patch.object(socket, "SO_EXCLUSIVEADDRUSE", alone, create=True), \
+                    mock.patch.object(socket.socket, "setsockopt", setsockopt), \
+                    mock.patch.object(socket.socket, "bind", bind):
+                s = d.PageServer(self.folder, port=0, root=self.root, path="", interval=3600, owner_of=OWN,
+                                 platform=platform)
+                s.start()
+                s.stop()
+                self.assertEqual(done, want)
 
     @marks.unix_only("no signal is set on a path that runs on Windows (G15.4); there Ctrl-C ends the page, and a "
                      "process ended from outside keeps no handler", "a page ended by a signal")

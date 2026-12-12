@@ -2278,7 +2278,26 @@
         "test_G15_6_the_readmes_windows_line_answers_as_typed_and_its_version_is_asked_by_it",
         "test_G15_6_on_windows_the_skills_text_finds_python_then_py_3_never_bare_one_command_to_a_line"
       ],
-      "proven": "",
+      "proven": "Every such line typed whole over ssh in a Windows 11 Pro seat read clean first, 2026-12-12, at 6346459, the folder's path filled in with a space in it: the skill's 18 in Git Bash, PowerShell and cmd and the README's 4, with the install manager 26.5. With no runtime each of the 22 answered in the manager's own words and nothing was installed; with one runtime (Python 3.14.11) each did its work: the probes named the Python, show, page, collect and uninstall answered, the versions were given. Not seen at a desktop logon, on Windows 11 Home or on Windows 10.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D125",
+      "seen": "2026-12-12 (a FALSE, this version): on a Windows 11 test machine with Python 3.14.11, with one page running, a second page said \"Nothing is listening\" and stopped while the first listened on the port it had named. The cause, seen the same day on a Windows 11 test machine with a plain listener: the option this version set on its port on every system (SO_REUSEADDR) on Windows lets a second program, also of another account, bind a port with a live listener, so the second start met the first one's program in its own check. In 10 calls the first listener answered each time; no call was seen taken over. With the option left off, or the port asked for alone, Windows refused the second program in both accounts.",
+      "promise": "The page's link carries a key, so its port is the page's alone: on Windows the port is asked for alone (SO_EXCLUSIVEADDRUSE, before the bind) and the option that shares it is never set, so no other program, of any account, can share a page's port. A second page started beside a live one has a port of its own, and both links answer. On Linux and on a Mac nothing changes. One test starts two pages for real, one binds a second socket on a live page's port the old way and sees it refused, and one holds the option on each system.",
+      "codon": "G9.2",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G9_2_a_second_page_beside_a_live_one_has_a_port_of_its_own_and_both_links_answer",
+        "test_G9_2_a_second_program_that_asks_for_a_live_pages_port_the_old_way_is_refused",
+        "test_G9_2_on_windows_the_port_is_taken_for_this_program_alone_before_it_is_bound"
+      ],
+      "proven": "Seen on a Windows 11 Pro test machine with Python 3.14.2, 2026-12-12: with the tool before the cure the three tests fail (the second page gives no link; the second socket takes the live port), with the cure all three pass and the page's 29 tests hold, 6 skipped by name.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
