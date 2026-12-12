@@ -292,7 +292,7 @@ class Show(unittest.TestCase):
 
     def test_G15_1_a_refused_counters_reason_is_drawn_whole_at_80_columns_with_no_terminal(self):
         """D114: over ssh (a network logon) Windows refuses the counters and show has no terminal, so it draws at 80
-        columns; the reason, 121 cells in its long form, was dropped as "+1 more on the page" (seen 2026-12-11 in a
+        columns; the reason, 121 cells in its long form then, was dropped as "+1 more on the page" (seen 2026-12-11 in a
         wiped Windows 11 seat), so a person reading show --full there never saw why. The terminal draws its short form,
         whole, on the line under the words; the long form stays in the snapshot, for the page."""
         import shutil
@@ -303,7 +303,7 @@ class Show(unittest.TestCase):
         win, short = d.WIN_COUNTERS_REFUSED, d.WIN_COUNTERS_REFUSED_SHORT
         self.assertLess(cells(short), cells(win))
         self.assertTrue(10 + cells(f"({short})") <= 80)  # its indent and brackets with it
-        for words in ("network logon", "ssh", "service"):
+        for words in ("network logon", "ssh"):
             self.assertIn(words, short)  # what the long form says, in fewer words
         gpu = {"source": "windows", "vendor": "Intel", "name": "Intel(R) UHD Graphics 620", "busy": None,
                "vram_used": None, "vram_total": 128 * GiB // 1024}

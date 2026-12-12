@@ -1189,7 +1189,7 @@ class WindowsMod(unittest.TestCase):
             self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", line), line)
         why = body[body.index("## Why is the machine dashboard waiting for Python?"):body.index("## Taking")]
         win = " ".join(why[why.index("On Windows the band says the same words"):].split())
-        for words in ("Run the two lines of \"On Windows, before any python3 line here\"", "python.org's installer",
+        for words in ("Run the lines of \"On Windows, before any python3 line here\"", "python.org's installer",
                       "its first choice puts Python in for their own account, with no administrator",
                       "Python from the Microsoft Store", "Run nothing for either",
                       "the band comes back by itself within five minutes", "a fault of the dashboard to report"):
@@ -1220,6 +1220,34 @@ class WindowsMod(unittest.TestCase):
         self.assertIn("If it printed that no runtimes are installed, that is Python's install manager with no Python in "
                       "it: take it as not found, and never run the install it names.", flat)
         self.assertEqual(body.count("PYTHON_MANAGER_AUTOMATIC_INSTALL"), 3)  # nowhere else, in no other form
+
+    def test_G15_6_every_windows_launch_without_the_variable_is_the_tools_own_script_whose_first_line_names_python3(self):
+        """D113: a launch on Windows with no script installs a Python by itself where the install
+        manager has none; a script whose first line is #!/usr/bin/env python3 stops instead and installs nothing (read
+        in the manager's source, tag 26.5). So every python or py -3 line the text or the tool hands on for Windows
+        without the variable launches the tool's own script, whose first line this test holds; the probe lines, with
+        no script, run only after the variable's line, in the same call, the person's steps too."""
+        with open(os.path.join(ROOT, "scripts", "dashboard.py"), encoding="utf-8") as f:
+            self.assertEqual(f.readline(), "#!/usr/bin/env python3\n")  # the reason the lines below may go without it
+        with open(SKILL, encoding="utf-8") as f:
+            body = f.read().split("---", 2)[2]
+        launches = re.findall(r"`((?:python|py -3) [^`]+)`", body)  # a launch has words after the name
+        launches += [re.sub(r"^python3 ", "python ", x) for x in re.findall(r"`(python3 -I [^`]+)`", body)]  # on
+        # Windows every python3 line is run with python in its place
+        self.assertTrue(launches)
+        for line in launches:
+            if re.match(r"(?:python|py -3) -I -c ", line):
+                continue  # the probe lines: held by the test of the variable's line (D113)
+            self.assertRegex(line, r"^(?:python|py -3) -I (?:<this skill's base directory>/\.\./\.\./|\S*)scripts/dashboard\.py ", line)  # the tool's own script
+        sys.path.insert(0, os.path.join(ROOT, "scripts"))
+        import dashboard as tool
+        self.assertRegex(tool.again_line(r"C:\Users\a b\x\scripts\dashboard.py", windows=True),
+                         r'^python -I "C:\\Users\\a b\\x\\scripts\\dashboard\.py" uninstall$')  # the tool's printed line
+        why = body[body.index("## Why is the machine dashboard waiting for Python?"):body.index("## Taking")]
+        win = " ".join(why[why.index("On Windows the band says the same words"):].split())
+        self.assertIn("1. Run the lines of \"On Windows, before any python3 line here\" as it says: the line of the "
+                      "shell first, then the two lines, in the same call.", win)
+        self.assertNotIn("each by itself", win)
 
 
 if __name__ == "__main__":

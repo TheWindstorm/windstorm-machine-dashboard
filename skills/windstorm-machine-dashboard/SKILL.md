@@ -101,7 +101,8 @@ python3 on the PATH at all. The dashboard then starts nothing. When the person a
 On Windows the band says the same words where neither `python` nor `py -3` on this session's PATH is a real Python:
 the Store's stand-in does not count, and the dashboard starts nothing. When the person asks that on Windows:
 
-1. Run the two lines of "On Windows, before any python3 line here", each by itself, in that order.
+1. Run the lines of "On Windows, before any python3 line here" as it says: the line of the shell first, then the
+   two lines, in the same call.
 2. If neither printed a `python.exe` file: tell the person that a Python 3.9 or newer is theirs to put in place, in
    either of two ways, and that the choice, and any licence or agreement its installer shows, are theirs: python.org's
    installer for Windows (its first choice puts Python in for their own account, with no administrator), or Python

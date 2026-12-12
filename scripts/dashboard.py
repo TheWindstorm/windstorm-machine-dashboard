@@ -2398,10 +2398,10 @@ WIN_GPU_RUN = r"\GPU Engine(*)\Running Time"            # 100 ns of work per pro
 WIN_GPU_DED = r"\GPU Adapter Memory(*)\Dedicated Usage"  # bytes of the adapter's own memory in use now
 WIN_PERF_LIMIT = r"\Processor Information(_Total)\% Performance Limit"     # 100 = the CPU's speed is not limited now
 WIN_COUNTERS_REFUSED = ("Windows gives its performance counters to this account at the keyboard, not to a network "
-                        "logon such as ssh or a service")
+                        "logon such as ssh")
 # D114: the same reason in a form that fits 80 columns with its indent and brackets, for the terminal; the snapshot
 # keeps the long form, for the page
-WIN_COUNTERS_REFUSED_SHORT = "Windows refuses counters to a network logon (ssh, a service)"
+WIN_COUNTERS_REFUSED_SHORT = "Windows refuses counters to a network logon (ssh)"
 
 
 def win_processes(now, before=None, seconds=None):
@@ -3346,7 +3346,7 @@ class _Win:
         any language answers alike: {path: [(instance, value)]}, a value None where Windows marks that instance's
         reading bad. A counter this Windows does not keep: its path is missing from the answer. Collected once, or
         twice wait_s apart for a rate. PermissionError where the logon may not read the counters at all: Windows
-        refuses their names to a standard account's network logon (ssh, a service) and gives no data (seen
+        refuses their names to a standard account's network logon (ssh) and gives no data (seen
         2026-12-11 on a laptop's standard account; the same account at the keyboard read every one)."""
         c, w = self.c, self.w
         pdh = c.WinDLL("pdh")
