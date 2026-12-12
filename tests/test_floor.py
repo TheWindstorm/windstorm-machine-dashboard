@@ -60,7 +60,8 @@ class Floor(unittest.TestCase):
             self.assertIn("The Python running it is 3.8.10 (" + sys.executable + ").", said, args)
             self.assertIn("Nothing was made or changed.", said, args)
             self.assertEqual(said.strip().splitlines()[-1], "Next: nothing to do now; the dashboard stays off here until "
-                             + ("python on this machine is 3.9 or newer." if os.name == "nt" else  # G15.6
+                             + ("the Python that ran it (" + sys.executable + ") is 3.9 or newer, or run it with one "
+                                "that is." if os.name == "nt" else  # G15.6, D116: a py-only machine has no python
                                 "python3 on this machine is 3.9 or newer. The system's own python3 is never to be "
                                 "replaced for it."), args)  # the one next step, last
             self.assertEqual(out.stderr, "", args)

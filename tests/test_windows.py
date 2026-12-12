@@ -121,7 +121,8 @@ class Windows(unittest.TestCase):
     def test_G15_6_the_tools_own_lines_on_windows_name_python_never_python3_and_its_floor_names_windows(self):
         """D80: what the tool itself hands a person on Windows names python, never python3 (the Store's stand-in
         there): the uninstall's line to run it again, its path in double quotes where it holds a space (cmd and
-        PowerShell both read them); and the floor's next step. Elsewhere both stay python3, the path in the shell's
+        PowerShell both read them), where python answers (D116); and the floor's next step, which names the Python that
+        ran it by its path, since a machine may have py and no python (D116). Elsewhere both stay python3, the path in the shell's
         own quotes. The floor's first line names Windows among the systems it runs on. The stand-in here cannot collect
         (Windows' own calls are not in it), so the uninstall's lines on Windows are seen by tests/windows_real.py."""
         import importlib
@@ -146,8 +147,9 @@ class Windows(unittest.TestCase):
             self.assertEqual((out.returncode, out.stderr), (7, ""), out.stdout)
             self.assertEqual(said[0], "Windstorm Machine Dashboard runs on Python 3.9 or newer, on Linux, macOS and "
                                       "Windows.")
-            self.assertEqual(said[-1], "Next: nothing to do now; the dashboard stays off here until python on this "
-                                       "machine is 3.9 or newer.")
+            self.assertEqual(said[-1], "Next: nothing to do now; the dashboard stays off here until the Python that "
+                                       "ran it (" + sys.executable + ") is 3.9 or newer, or run it with one that is.")
+            self.assertNotIn("python on this machine", out.stdout)  # D116: a py-only machine has no python to name
             self.assertEqual(made(home), [])
         finally:
             shutil.rmtree(home)

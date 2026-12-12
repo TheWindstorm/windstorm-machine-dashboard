@@ -41,7 +41,9 @@ if __name__ == "__main__" and tuple(sys.version_info[:2]) < (3, 9):
                          "The Python running it is %s (%s).\nNothing was made or changed.\n"
                          "Next: nothing to do now; the dashboard stays off here until %s\n"
                          % (".".join(str(x) for x in sys.version_info[:3]), sys.executable or "where it was started from could not be read",
-                            "python on this machine is 3.9 or newer." if os.name == "nt" else  # G15.6: python3 is the Store's there
+                            # G15.6, D116: on Windows the Python that ran it, by its path (a machine may have py and no python)
+                            "the Python that ran it (%s) is 3.9 or newer, or run it with one that is."
+                            % (sys.executable or "where it was started from could not be read") if os.name == "nt" else
                             "python3 on this machine is 3.9 or newer. The system's own python3 is never to be replaced for it."))
         sys.stdout.flush()
     except OSError as e:  # G13.5: a reader that has stopped (reader_gone, below): the floor's code still ends the run

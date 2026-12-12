@@ -2020,7 +2020,7 @@
     {
       "id": "D116",
       "seen": "With this skill, 2026-12-12, in a Windows 11 Pro desktop logon on a seat read clean first: python.org 3.14.11's Install Now with its defaults put py on the user PATH and no python (python not found, py real); run with py -3 -I, the uninstall's step 2 handed on python -I <path> uninstall, a line that fails there as not recognized. Read in this version: the uninstall's line to run it again named python on Windows always. The released 0.1.0 stops on Windows before any read (exit 8) and prints no such line.",
-      "promise": "On Windows every line the tool prints for a person to run names the Python that answers there: python -I only where the python.exe first on the PATH answers the band's own read (started by its full path with -I -c, the install manager's setting at 0, never bare: exit 0, one line, the full path of an .exe file); on anything else py -3 -I, in PowerShell's form with the setting first and the shell named: in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I '<path>' uninstall, the path in PowerShell's single quotes. The lines: the uninstall's line to run it again, in each of its six places (a place that could not be read; a folder only an administrator can take; a run at work, in a minute; a page still open; a collector at work, when it ends; step 2 after the plugin is off). Read and not lines to run: the floor's words (until python on this machine is 3.9 or newer) and the page's name of the terminal view (dashboard.py show). A test plants each answer.",
+      "promise": "On Windows every line the tool prints for a person to run names the Python that answers there: python -I only where the python.exe first on the PATH answers the band's own read (started by its full path with -I -c, the install manager's setting at 0, never bare: exit 0, one line, the full path of an .exe file); on anything else py -3 -I, in PowerShell's form with the setting first and the shell named: in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I '<path>' uninstall, the path in PowerShell's single quotes. The lines: the uninstall's line to run it again, in each of its six places (a place that could not be read; a folder only an administrator can take; a run at work, in a minute; a page still open; a collector at work, when it ends; step 2 after the plugin is off). The floor's next step names no command a machine may not have: until the Python that ran it (its path) is 3.9 or newer, or run it with one that is. Not a line to run: the page's name of the terminal view (dashboard.py show). A test plants each answer, and one holds the floor's words.",
       "codon": "G15.6",
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
@@ -2029,7 +2029,8 @@
         "test_G15_6_the_uninstalls_line_on_windows_names_the_python_that_answers_there",
         "test_G15_6_python_is_read_with_the_bands_line_and_the_install_managers_setting_at_0",
         "test_G15_6_the_tools_own_lines_on_windows_name_python_never_python3_and_its_floor_names_windows",
-        "test_G15_6_every_windows_launch_without_the_variable_is_the_tools_own_script_whose_first_line_names_python3"
+        "test_G15_6_every_windows_launch_without_the_variable_is_the_tools_own_script_whose_first_line_names_python3",
+        "test_G13_1_below_pythons_floor_every_command_says_so_and_makes_nothing"
       ],
       "proven": "",
       "issue": "",
