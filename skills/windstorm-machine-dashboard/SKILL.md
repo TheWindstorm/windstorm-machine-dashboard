@@ -7,38 +7,32 @@ description: Help for the Windstorm Machine Dashboard's band and pane in Claude 
 
 ## On Windows, before any python3 line here
 
-On Windows itself (not WSL, which is Linux to this text), every `python3` line of this text is run with a Windows
-Python in its place, found first by the lines below. Before them, so that neither installs a Python by itself (Python's
-install manager does that for a launch when it has none), turn its automatic install off by the line of the shell you
-run them in:
+On Windows itself (not WSL, which is Linux to this text), run no `python3` line of this text: run the Windows line
+written under it for your shell, with a Windows Python found first by the lines here. Every Windows line here begins
+with the setting that keeps Python's install manager from putting a Python in by itself, which it does for a launch
+when it has none: run each line whole, never without that first part. First ask for `python`:
 
-- Git Bash (Claude Code's Bash tool on Windows): `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0`
-- PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'`
-- cmd: `set PYTHON_MANAGER_AUTOMATIC_INSTALL=0`
+- Git Bash (Claude Code's Bash tool on Windows): `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; python -I -c "import sys; print(sys.executable)"`
+- PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I -c "import sys; print(sys.executable)"`
+- cmd: `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I -c "import sys; print(sys.executable)"`
 
-Run that line and each line below in the same call, one to a line, so the shell still has it. The first line:
+If it ended with no error and printed one line, the full path of a file ending in `.exe`, run the Windows lines below
+as they are written, with `python`. If it printed anything else, ask for `py -3`: words about Python not being found or
+about the Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python in it: never
+run the install it names), an error code with no words, or the shell saying `python` is not found.
 
-`python -I -c "import sys; print(sys.executable)"`
+- Git Bash: `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; py -3 -I -c "import sys; print(sys.executable)"`
+- PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I -c "import sys; print(sys.executable)"`
+- cmd: `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & py -3 -I -c "import sys; print(sys.executable)"`
 
-If it ended with no error and printed one line, the full path of a file ending in `.exe`, use `python` for `python3`
-in the lines below, and run each line you run with it after the shell's line above, in the same call. If it printed
-anything else, run the line below: words about Python not being found or about the
-Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python in it: never run the
-install it names), an error code with no words, or the shell saying `python` is not found.
+If that ended with no error and printed one line, the full path of a file ending in `.exe`, write `py -3` for `python`
+in the Windows lines below and change nothing else of them. If it printed anything else, run no more lines: answer as
+under "Why is the machine dashboard waiting for Python?" below, and never hand on the Store's words.
 
-`py -3 -I -c "import sys; print(sys.executable)"`
-
-and if that ended with no error and printed one line, the full path of a file ending in `.exe`, use `py -3` for
-`python3`, and run each line you run with it after the shell's line above, in the same call: by the install manager's
-own source, `py -3` installs a Python by itself where it has none, whatever the script's first line says. If it
-printed anything else, run no more lines: answer as under "Why is the machine dashboard waiting for Python?" below,
-and never hand on the Store's words.
-
-Run no `python3` line of this text as it stands on Windows: where that manager has no Python yet, a python3 line can
-put one in by itself, even a line whose file is not there. Never start `python`, `python3` or `py` with nothing after
-it: on Windows the Store's stand-in opens the Microsoft Store when started bare. On Windows run one command to a line,
-as written here: no `&&` or `||` between commands and no `NAME=value` before one (the shells a stock Windows opens
-refuse them).
+Where that manager has no Python yet, a python3 line can put one in by itself, even a line whose file is not there.
+Never start `python`, `python3` or `py` with nothing after it: on Windows the Store's stand-in opens the Microsoft
+Store when started bare. Add nothing to a line: no `&&` or `||` between commands and no `NAME=value` before one (the
+shells a stock Windows opens refuse them).
 
 ## On a Mac, before any python3 line here
 
@@ -55,15 +49,21 @@ stop, give the person those words, and run nothing for it.
 The band above the prompt and the pane (`/machine-dashboard`) show only once the mod has drawn in this session.
 Until the mod has drawn, or wherever they do not show, the whole dashboard is in two other places:
 
-1. The terminal view: run
-   `python3 -I <this skill's base directory>/../../scripts/dashboard.py show`
-   as it is on Linux and on a Mac; on Windows, as "On Windows, before any python3 line here" says;
-   paste what it printed, whole. This skill's base directory is the folder that holds this file.
+1. The terminal view: run `python3 -I <this skill's base directory>/../../scripts/dashboard.py show`
+   as it is on Linux and on a Mac; on Windows, the line for your shell:
+   - Git Bash: `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; python -I "<this skill's base directory>/../../scripts/dashboard.py" show`
+   - PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "<this skill's base directory>/../../scripts/dashboard.py" show`
+   - cmd: `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "<this skill's base directory>/../../scripts/dashboard.py" show`
+
+   Paste what it printed, whole. This skill's base directory is the folder that holds this file.
 2. The page: tell the person to run, in a terminal of their own,
    `python3 -I <this skill's base directory>/../../scripts/dashboard.py page`
-   as it is on Linux and on a Mac; on Windows, as "On Windows, before any python3 line here" says,
-   PowerShell's line handed to them first. It prints the page's link and keeps the page up until they press Ctrl-C there. Do
-   not start the page yourself.
+   as it is on Linux and on a Mac; on Windows, the line for the shell that terminal opens:
+   - Git Bash: `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; python -I "<this skill's base directory>/../../scripts/dashboard.py" page`
+   - PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "<this skill's base directory>/../../scripts/dashboard.py" page`
+   - cmd: `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "<this skill's base directory>/../../scripts/dashboard.py" page`
+
+   It prints the page's link and keeps the page up until they press Ctrl-C there. Do not start the page yourself.
 
 In a folder the person has not trusted, Claude Code loads no mod, so the band and the pane do not show there;
 whether to trust a folder is the person's own choice, so never answer that question for them and never change it
@@ -74,9 +74,12 @@ in Claude Code's files.
 After three failed starts of its collector in a row, the band above the prompt says
 `not updating: ask here "why is the machine dashboard not updating?"`. When the person asks that:
 
-1. Run this one command, as it is on Linux and on a Mac;
-   on Windows, as "On Windows, before any python3 line here" says:
-   `python3 -I <this skill's base directory>/../../scripts/dashboard.py collect`
+1. Run `python3 -I <this skill's base directory>/../../scripts/dashboard.py collect`
+   as it is on Linux and on a Mac; on Windows, the line for your shell:
+   - Git Bash: `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; python -I "<this skill's base directory>/../../scripts/dashboard.py" collect`
+   - PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "<this skill's base directory>/../../scripts/dashboard.py" collect`
+   - cmd: `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "<this skill's base directory>/../../scripts/dashboard.py" collect`
+
    This skill's base directory is the folder that holds this file. The command reads this machine and writes only
    into the dashboard's own state folder; it ends nothing and changes no setting.
 2. Paste what it printed, whole. It is one line: its first word says what happened, and after "next:" comes the one
@@ -113,8 +116,8 @@ python3 on the PATH at all. The dashboard then starts nothing. When the person a
 On Windows the band says the same words where neither `python` nor `py -3` on this session's PATH is a real Python:
 the Store's stand-in does not count, and the dashboard starts nothing. When the person asks that on Windows:
 
-1. Run the lines of "On Windows, before any python3 line here" as it says: the line of the shell first, then the
-   two lines, in the same call.
+1. Run the lines of "On Windows, before any python3 line here" as it says: the `python` line for your shell, whole,
+   then, where that is not answered, the `py -3` line.
 2. If neither probe line ended with no error and printed one line, the full path of a file ending in `.exe`: tell the
    person that a Python 3.9 or newer is theirs to put in place, in either of two ways, and that the choice, and any
    licence or agreement its installer shows, are theirs: python.org's installer for Windows (its first choice puts
@@ -129,9 +132,12 @@ the Store's stand-in does not count, and the dashboard starts nothing. When the 
 
 Only when the person asks, in their own words, to take the machine dashboard off:
 
-1. Run this one command, as it is on Linux and on a Mac;
-   on Windows, as "On Windows, before any python3 line here" says:
-   `python3 -I <this skill's base directory>/../../scripts/dashboard.py uninstall`
+1. Run `python3 -I <this skill's base directory>/../../scripts/dashboard.py uninstall`
+   as it is on Linux and on a Mac; on Windows, the line for your shell:
+   - Git Bash: `export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; python -I "<this skill's base directory>/../../scripts/dashboard.py" uninstall`
+   - PowerShell: `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "<this skill's base directory>/../../scripts/dashboard.py" uninstall`
+   - cmd: `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "<this skill's base directory>/../../scripts/dashboard.py" uninstall`
+
    It takes away only the dashboard's own files from its state folder, keeps and names anything else, and ends
    nothing.
 2. Paste what it printed, whole. It ends on its next step: one line, or numbered steps, each command last on its

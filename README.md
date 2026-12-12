@@ -94,11 +94,15 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   line to its log.
 - **On Windows: read by Windows' own means, from 0.2.0.** On Windows itself (outside WSL) the dashboard reads the
   machine with Windows' own calls and counters, by Python's standard library alone: no PowerShell, no WMI, no
-  administrator. `dashboard.py --version`, `collect`, `show`, `page` and `uninstall` work as on Linux; type this
-  line first in the same window, `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'` in PowerShell or
-  `set PYTHON_MANAGER_AUTOMATIC_INSTALL=0` in cmd, then run them with `python` (or `py -3` where only the launcher
-  answers), one command to a line: where Python's own manager for Windows has no Python yet, a python3 line can put one
-  in by itself, even a line whose file is not there, and that first line stops it. Inside Claude Code the band, the pane
+  administrator. `collect`, `show`, `page`, `uninstall` and `--version` work as on Linux. Type one whole line: in
+  PowerShell
+  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "FULL PATH\scripts\dashboard.py" show`
+  or in cmd
+  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "FULL PATH\scripts\dashboard.py" show`
+  with the full path of the dashboard's folder in place of FULL PATH, another command in place of `show`, and `py -3`
+  in place of `python` where only the launcher answers. The line's first part keeps Python's own manager for Windows
+  from putting a Python in by itself: where it has none yet, a python3 line can put one in by itself, even a line whose
+  file is not there. Inside Claude Code the band, the pane
   and `/machine-dashboard` work as on Linux; the band starts a real Python on the PATH (`python`, then `py -3`), never
   the Microsoft Store's stand-in, and where there is none it says it is waiting for Python. Feature by feature:
   Machine (name, Windows build, CPU and its busy share, memory, drives' space, drive and network rates, GPUs by
@@ -172,11 +176,13 @@ lesson as a gate: a version is refused while a promise due in it is not built an
 
 Open an issue on [the repository's issues page](https://github.com/TheWindstorm/windstorm-machine-dashboard/issues).
 Put in it what was run, what it printed and its exit code, the system and its version, the Python
-(`python3 --version` on Linux and on a Mac; on Windows, in PowerShell, the line
-`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'` first, then `py --version`, or `python --version` where there is
-no `py`, and if the answer speaks of the Microsoft Store, paste those words as they are: that is the answer), the
-Claude Code version (`claude --version`) and the dashboard's version
-(`dashboard.py --version`). An issue is public: leave out keys, paths to keys and private names.
+(`python3 --version` on Linux and on a Mac; on Windows, in PowerShell,
+`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py --version`, or
+`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version` where there is no `py`, and if the answer speaks of the
+Microsoft Store, paste those words as they are: that is the answer), the Claude Code version (`claude --version`) and
+the dashboard's version
+(`dashboard.py --version` on Linux and on a Mac; on Windows, the line for your shell under "On Windows" above, with
+`--version` in place of `show`). An issue is public: leave out keys, paths to keys and private names.
 
 ## License
 

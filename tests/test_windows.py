@@ -6,6 +6,7 @@ have are taken away (the person's user number, the system's counters, the lock c
 import. It is not Windows' own Python: what Windows itself does is seen by tests/windows_real.py in CI's Windows leg
 and on a real Windows before the release (the maintainer's ruling of 2026-12-03)."""
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -90,7 +91,7 @@ class Windows(unittest.TestCase):
         part = part[:part.index("\n- **", 1)]
         flat = " ".join(part.split())
         for feature in ("--version", "`collect`", "`show`", "`page`", "`uninstall`", "band", "pane", "/machine-dashboard",
-                        "Machine", "Heat", "Burning now", "Agents and Fuel", "`python`", "`py -3`", "one command to a line",
+                        "Machine", "Heat", "Burning now", "Agents and Fuel", "`python`", "`py -3`", "Type one whole line",
                         "Microsoft Store's stand-in", "waiting for Python", "Under WSL the dashboard is on Linux"):
             self.assertIn(feature, flat, feature)
         for said in ("Not read on Windows, and said so in words, never a zero: fans, drive temperatures",
@@ -98,6 +99,35 @@ class Windows(unittest.TestCase):
             self.assertIn(said, flat, said)
         for old in OLD_WORDS:
             self.assertNotIn(old, flat, old)
+
+    def test_G15_6_the_readmes_windows_line_answers_as_typed_and_its_version_is_asked_by_it(self):
+        """D124: typed on Windows, the bare `dashboard.py --version` runs nothing (seen on Windows 11, 2026-12-12). The
+        Windows words hand one whole line for each shell, the install manager's setting first, in the same code span as
+        the command; the report line sends a Windows reader to it for the version; and the line, its path filled in and
+        --version in show's place, is run here."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            text = f.read()
+        bare = "`dashboard.py --version`"
+        rest, part = text.split("- **On Windows: ", 1)
+        part, after = part.split("\n- **", 1)
+        self.assertNotIn(bare, part)
+        command = 'python -I "FULL PATH\\scripts\\dashboard.py" show'
+        lines = {"PowerShell": "`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; " + command + "`",
+                 "cmd": '`set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & ' + command + "`"}
+        self.assertEqual(re.findall(r"`[^`\n]*dashboard\.py\"[^`\n]*`", part), list(lines.values()))  # each on one line
+        flat = " ".join(part.split())
+        for shell, line in lines.items():
+            self.assertIn(f"in {shell} {line}", flat)
+        elsewhere = " ".join((rest + "\n- **" + after).split())
+        self.assertEqual(elsewhere.count(bare), 1)
+        self.assertIn(bare + ' on Linux and on a Mac; on Windows, the line for your shell under "On Windows" above, with '
+                      '`--version` in place of `show`)', elsewhere)
+        words = re.fullmatch(r'python (-I) "FULL PATH\\scripts\\dashboard\.py" show', command)
+        out = subprocess.run([sys.executable, words.group(1), TOOL, "--version"], capture_output=True, text=True,
+                             encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        self.assertRegex(out.stdout, r"^windstorm-machine-dashboard [0-9.]+\s")
 
     def test_G15_2_with_no_folder_of_its_own_every_command_stops_with_words_and_exit_3_never_a_traceback(self):
         """LOCALAPPDATA not set, or naming no folder: every command that needs the state folder says the tool's own

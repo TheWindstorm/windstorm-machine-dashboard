@@ -13,13 +13,14 @@
   words were in 0.1.0.
 - **The report line asks Windows for its Python by `py`.** On Windows the name `python3` can reach the Microsoft
   Store's stand-in, whose words a person would paste as their Python's version. The README's "Report a problem" now
-  asks Windows, after the line `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'` in PowerShell, by `py --version`, or
-  `python --version` where there is no `py`, and says to paste the Store's words as they are when they come: that is
+  asks Windows, in PowerShell, by `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py --version`, or
+  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version` where there is no `py`, and says to paste the Store's words as they are when they come: that is
   the answer. It stays `python3 --version` on Linux and on a Mac.
-- **Python lines for Windows turn the manager's own install off first.** Where Python's own manager
-  for Windows has no Python yet, a Python line can put one in by itself. Each such line the README and the skill's
-  text hand on for Windows now goes after the line that turns this off, and each `python3` line says itself that it
-  is for Linux and a Mac.
+- **Every Python line for Windows is one whole line that turns the manager's own install off first.** Where Python's
+  own manager for Windows has no Python yet, a Python line can put one in by itself. Each such line the README and the
+  skill's text hand on for Windows now begins with the setting that turns this off, in its shell's form, so a line
+  copied alone keeps it; each `python3` line says itself that it is for Linux and a Mac. The dashboard's own version is
+  asked on Windows by such a line too: the bare `dashboard.py --version` runs nothing there.
 - **Tests changed.** Three tests of 0.1.0 each lose their POSIX mode's check to a test of its own that runs on Unix
   only, beside its Windows counterpart: the small file of the band's rows (the 600 mode of `views.json`); an error is
   never an absence (a parent folder that cannot be searched); and the account file is read again only when it changed

@@ -271,12 +271,10 @@ class Mod(unittest.TestCase):
         # and D115 sentences that name Python's install manager to keep it from installing (a new install sentence in
         # plain words turns this red)
         flat = " ".join(skill.split())
-        for d113 in ("Before them, so that neither installs a Python by itself (Python's install manager does that for a "
-                     "launch when it has none), turn its automatic install off by the line of the shell you run them in:",
+        for d113 in ("Every Windows line here begins with the setting that keeps Python's install manager from putting a "
+                     "Python in by itself, which it does for a launch when it has none:",
                      "that no runtimes are installed (that is Python's install manager with no Python in it: never run "
-                     "the install it names)",
-                     "by the install manager's own source, `py -3` installs a Python by itself where it has none, "
-                     "whatever the script's first line says."):  # D115's, the same kind
+                     "the install it names)"):
             self.assertEqual(flat.count(d113), 1, d113)
             flat = flat.replace(d113, "")
         self.assertEqual(len(re.findall(r"\binstall\b", flat.lower())), 1)
@@ -1133,16 +1131,13 @@ class WinPython(unittest.TestCase):
         at = body.index("## On Windows, before any python3 line here")
         flat = " ".join(body[at:body.index("\n## ", at + 1)].split())
         keep = "ended with no error and printed one line, the full path of a file ending in `.exe`"
-        self.assertIn(f"If it {keep}, use `python` for `python3` in the lines below, and run each line you run with it after "
-                      "the shell's line above, in the same call.", flat)
-        self.assertIn("If it printed anything else, run the line below: words about Python not being found or about the "
+        self.assertIn(f"If it {keep}, run the Windows lines below as they are written, with `python`.", flat)
+        self.assertIn("If it printed anything else, ask for `py -3`: words about Python not being found or about the "
                       "Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python "
                       "in it: never run the install it names), an error code with no words, or the shell saying "
                       "`python` is not found.", flat)
-        self.assertIn(f"and if that {keep}, use `py -3` for `python3`, and run each line you run with it after the shell's "
-                      "line above, in the same call: by the install manager's own source, `py -3` installs a Python by "
-                      "itself where it has none, whatever the script's first line says. If it printed anything else, run "
-                      "no more lines:", flat)
+        self.assertIn(f"If that {keep}, write `py -3` for `python` in the Windows lines below and change nothing else of "
+                      "them. If it printed anything else, run no more lines:", flat)
         self.assertEqual(re.findall(r"\b[Ii]f (?:it|that) (\w+ \w+)", flat),
                          ["ended with", "printed anything", "ended with", "printed anything"])  # no other branch
         why = " ".join(body[body.index("## Why is the machine dashboard waiting for Python?"):].split())
@@ -1190,6 +1185,13 @@ class WinPython(unittest.TestCase):
                       self.code)
 
 
+# D124: each shell's form of the setting that keeps Python's install manager from putting a Python in, as it begins every
+# Windows line of the texts, in the line's own code span
+WIN_SETS = {"Git Bash": "export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; ",
+            "PowerShell": "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; ",
+            "cmd": 'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & '}
+
+
 class WindowsMod(unittest.TestCase):
     """On Windows from 0.2.0 (D75) the mod reads and starts as anywhere: its Python found by G15.5, its folder by
     G15.2. 0.1.x's one line on Windows (G13.4, D73) is gone; tests/test_windows.py holds that no road says it."""
@@ -1231,14 +1233,14 @@ class WindowsMod(unittest.TestCase):
         self.assertNotIn("python3", body[:at])  # before the first python3 line, the Mac's own included
         part = body[at:body.index("\n## ", at + 1)]
         flat = " ".join(part.split())
-        lines = re.findall(r"^`([^`]+)`$", part, re.M)
-        self.assertEqual(lines, ['python -I -c "import sys; print(sys.executable)"',
-                                 'py -3 -I -c "import sys; print(sys.executable)"'])
-        self.assertTrue(flat.index("use `python` for `python3`") < flat.index("use `py -3` for `python3`"))
+        lines = re.findall(r"`([^`]+ -I -c [^`]+)`", part)
+        self.assertEqual(lines, [first + name + ' -I -c "import sys; print(sys.executable)"'
+                                 for name in ("python", "py -3") for first in WIN_SETS.values()])
+        self.assertTrue(flat.index("First ask for `python`:") < flat.index("ask for `py -3`:"))
         self.assertIn("Never start `python`, `python3` or `py` with nothing after it", flat)
         self.assertIn("never hand on the Store's words", flat)
         self.assertIn("no `&&` or `||` between commands and no `NAME=value` before one", flat)
-        for line in lines + re.findall(r"`((?:python|py -3) [^`]*)`", body):  # every Windows command it hands on
+        for line in re.findall(r"`([^`]*PYTHON_MANAGER_AUTOMATIC_INSTALL[^`]*)`", body):  # every Windows line it hands on
             self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", line), line)
         why = body[body.index("## Why is the machine dashboard waiting for Python?"):body.index("## Taking")]
         win = " ".join(why[why.index("On Windows the band says the same words"):].split())
@@ -1251,55 +1253,48 @@ class WindowsMod(unittest.TestCase):
     def test_G15_6_the_probe_lines_run_with_the_install_managers_automatic_install_off_in_each_shells_own_form(self):
         """D113: where Python's install manager is there with no runtime, a launch with no script (as the probe lines
         are) installs one by itself, unasked (seen once, 2026-12-11, in a Windows 11 seat whose state was not read clean
-        first). The skill's text turns
-        that off before its first probe line, on a line of its own in each shell's own form, each shell named, the line
-        and the probes in the same call; the manager's "no runtimes" words are not found, and the install it names is
-        never run."""
+        first). The skill's text turns that off in each probe line itself, in each shell's own form, each shell named
+        (D124: a setting on a line of its own is lost when one line is lifted); the manager's "no runtimes" words are
+        not found, and the install it names is never run."""
         with open(SKILL, encoding="utf-8") as f:
             body = f.read().split("---", 2)[2]
         at = body.index("## On Windows, before any python3 line here")
         part = body[at:body.index("\n## ", at + 1)]
         flat = " ".join(part.split())
-        probes = re.findall(r"^`((?:python|py -3) -I -c [^`]+)`$", part, re.M)
-        self.assertEqual(len(probes), 2)
-        first = part.index("`" + probes[0] + "`")
-        for shell, line in (("Git Bash (Claude Code's Bash tool on Windows)", "export PYTHON_MANAGER_AUTOMATIC_INSTALL=0"),
-                            ("PowerShell", "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'"),
-                            ("cmd", "set PYTHON_MANAGER_AUTOMATIC_INSTALL=0")):
-            said = f"- {shell}: `{line}`"
-            self.assertEqual(part.count(said), 1, said)  # its own line, the shell named beside it
-            self.assertLess(part.index(said), first, said)  # before the first probe line
-            self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", line), line)  # G15.6 kept
-        self.assertIn("Run that line and each line below in the same call, one to a line, so the shell still has it.", flat)
-        self.assertIn("If it printed anything else, run the line below: words about Python not being found or about the "
+        for name in ("python", "py -3"):
+            for shell, first in WIN_SETS.items():
+                named = "Git Bash (Claude Code's Bash tool on Windows)" if (shell, name) == ("Git Bash", "python") else shell
+                said = f'- {named}: `{first}{name} -I -c "import sys; print(sys.executable)"`\n'
+                self.assertEqual(part.count(said), 1, said)  # one whole line, the shell named beside it
+                self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", first), first)  # G15.6 kept
+        self.assertIn("run each line whole, never without that first part", flat)
+        self.assertIn("If it printed anything else, ask for `py -3`: words about Python not being found or about the "
                       "Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python "
                       "in it: never run the install it names)", flat)  # D115: it goes on to py -3, the install never run
-        self.assertEqual(body.count("PYTHON_MANAGER_AUTOMATIC_INSTALL"), 3)  # nowhere else, in no other form
+        self.assertEqual(body.count("PYTHON_MANAGER_AUTOMATIC_INSTALL"), 18)  # six probe lines, twelve of the commands
 
     def test_G15_6_every_python_line_for_windows_goes_after_the_install_managers_setting(self):
-        """D121: where Python's install manager has no Python yet, a python3 line can install one by itself, even a
-        line whose file is not there (seen once by another skill of this family, 2026-12-12, in a Windows 11 seat
-        over ssh read clean first), so the first line of the tool's script protects only where the file is found, and
-        no line leans on it. Every python, python3 and py line of the README, the changelog and the skill's text
-        either goes after the manager's setting in the same item, or says in its own sentence that it is for Linux and
-        a Mac. A line lifted alone carries its own words. The tool's own printed python line goes without the
-        setting only because python has just answered as a real Python there: the last part holds that."""
-        setting = re.compile(r"(?:export |set |\$env:)PYTHON_MANAGER_AUTOMATIC_INSTALL='?0'?")
+        """D121, D124: where Python's install manager has no Python yet, a python3 line can install one by itself, even
+        a line whose file is not there (seen on Windows 11, 2026-12-12), so the first line of the tool's script protects
+        only where the file is found, and no line leans on it. Every python, python3 and py line of the README, the
+        changelog and the skill's text either begins, in its own code span, with the manager's setting in its shell's
+        form, or says in its own sentence that it is for Linux and a Mac. A setting elsewhere in the sentence or the item
+        does not count: one line may be lifted alone. The tool's own printed python line goes without the setting only
+        because python has just answered as a real Python there: the last part holds that."""
         own = re.compile(r"\bon Linux and on a Mac\b", re.I)
 
         def bare(text):
             found = []
             for block in re.split(r"\n\s*\n|\n(?=\s*(?:\d+\.|-) )", text):
-                flat, at = " ".join(block.split()), 0
-                for said in re.split(r"(?<=[.:])\s+(?=[A-Z])", flat):
-                    at = flat.index(said, at)
+                for said in re.split(r"(?<=[.:])\s+(?=[A-Z])", " ".join(block.split())):
                     for m in re.finditer(r"(?<![\w./-])(?:python3?|py)(?:\.exe)? -[^`]*|run them with `python`", said):
                         line = m.group(0)
                         if line == "py -3":
                             continue  # the name alone, no line
                         if line.startswith("python3") and own.search(said):
                             continue
-                        if not line.startswith("python3") and setting.search(flat[:at + len(said)]):
+                        if not line.startswith("python3") and said[:m.start()].endswith(
+                                tuple("`" + first for first in WIN_SETS.values())):
                             continue
                         found.append(line)
             return found
@@ -1307,30 +1302,32 @@ class WindowsMod(unittest.TestCase):
         for name in ("README.md", "CHANGELOG.md", os.path.relpath(SKILL, ROOT)):
             with open(os.path.join(ROOT, name), encoding="utf-8") as f:
                 texts[name] = f.read()
-        skill = texts[os.path.relpath(SKILL, ROOT)]
-        head = "## On Windows, before any python3 line here"
-        at = skill.index(head)
-        windows = skill[at:skill.index("\n## ", at + 1)]
-        one = " ".join(re.sub(r"(?m)^- ", "", windows).split())  # the Windows part is one item: its lines run in one call
-        self.assertEqual(bare(one), [], "the Windows part")
-        self.assertEqual(bare(skill.replace(windows, "")), [], "the skill's text")
-        for name in ("README.md", "CHANGELOG.md"):
             self.assertEqual(bare(texts[name]), [], name)
-        lines = re.findall(r"`python3 -I [^`]*scripts/dashboard\.py (\w+)`", skill)
-        self.assertEqual(lines, ["show", "page", "collect", "uninstall"])  # all read, none lost
-        flat = " ".join(skill.replace(windows, "").split())
-        self.assertEqual(flat.count("on Windows, as \"On Windows, before any python3 line here\" says"), 4)
-        for name in ("python", "py -3"):  # both names, each line run with them after the shell's line
-            self.assertRegex(one, rf"use `{name}` for `python3`[^.:]* and run each line you run with it after the shell's "
-                                  r"line above, in the same call")
+        skill = texts[os.path.relpath(SKILL, ROOT)]
+        # each of the four commands: its line for Linux and a Mac, then its whole line for each Windows shell
+        tool = "<this skill's base directory>/../../scripts/dashboard.py"
+        self.assertEqual(re.findall(r"`python3 -I [^`]*scripts/dashboard\.py (\w+)`", skill),
+                         ["show", "page", "collect", "uninstall"])  # all read, none lost
+        for command in ("show", "page", "collect", "uninstall"):
+            block = "".join(f'   - {shell}: `{first}python -I "{tool}" {command}`\n' for shell, first in WIN_SETS.items())
+            self.assertEqual(skill.count(block), 1, command)
+            self.assertLess(skill.index(f"`python3 -I {tool} {command}`"), skill.index(block), command)
         does = "a python3 line can put one in by itself, even a line whose file is not there"
-        self.assertIn(does, one)
+        head = "## On Windows, before any python3 line here"
+        windows = skill[skill.index(head):]
+        self.assertIn(does, " ".join(windows[:windows.index("\n## ", 1)].split()))
         part = texts["README.md"][texts["README.md"].index("- **On Windows"):]
         self.assertIn(does, " ".join(part[:part.index("\n- **", 1)].split()))
         # the reading itself, on planted lines
+        line = "py -3 -I x.py"
         self.assertEqual(bare("Run `python -I x.py show`."), ["python -I x.py show"])
-        self.assertEqual(bare("- `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'`\n- Run `py -3 -I x.py`."), ["py -3 -I x.py"])
-        self.assertEqual(bare("First `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'`, then `py -3 -I x.py`."), [])
+        for first in WIN_SETS.values():
+            alone = first.rstrip(" ;&")
+            self.assertEqual(bare(f"Type `{first}{line}`."), [])
+            self.assertEqual(bare(f"- `{alone}`\n- Run `{line}`."), [line])  # in the item before
+            self.assertEqual(bare(f"First `{alone}`, then `{line}`."), [line])  # in the sentence, not in the span
+            self.assertEqual(bare(f"Type `{line}; {alone}`."), [f"{line}; {alone}"])  # in the span, after the command
+        self.assertEqual(bare(f"Type `{WIN_SETS['cmd']}{line}` or `{line}`."), [line])  # one span has it, the other not
         self.assertEqual(bare("On Linux and on a Mac, a. Then `python3 -I x.py`."), ["python3 -I x.py"])
         # the tool's own printed lines: without the setting only where python has just answered as a real Python
         script = r"C:\Users\a b\x\scripts\dashboard.py"
@@ -1343,8 +1340,8 @@ class WindowsMod(unittest.TestCase):
         self.assertEqual(real, f'python -I "{script}" uninstall')
         why = skill[skill.index("## Why is the machine dashboard waiting for Python?"):skill.index("## Taking")]
         win = " ".join(why[why.index("On Windows the band says the same words"):].split())
-        self.assertIn("1. Run the lines of \"On Windows, before any python3 line here\" as it says: the line of the "
-                      "shell first, then the two lines, in the same call.", win)
+        self.assertIn("1. Run the lines of \"On Windows, before any python3 line here\" as it says: the `python` line for "
+                      "your shell, whole, then, where that is not answered, the `py -3` line.", win)
         self.assertNotIn("each by itself", win)
 
 
