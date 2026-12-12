@@ -2101,7 +2101,7 @@
         "test_G15_6_the_readmes_windows_line_answers_as_typed_and_its_version_is_asked_by_it",
         "test_G15_6_on_windows_the_skills_text_finds_python_then_py_3_never_bare_one_command_to_a_line"
       ],
-      "proven": "",
+      "proven": "Every such line typed whole over ssh in a Windows 11 Pro seat read clean first, 2026-12-12, at 6346459, the folder's path filled in with a space in it: the skill's 18 in Git Bash, PowerShell and cmd and the README's 4, with the install manager 26.5. With no runtime each of the 22 answered in the manager's own words and nothing was installed; with one runtime (Python 3.14.11) each did its work: the probes named the Python, show, page, collect and uninstall answered, the versions were given. Not seen at a desktop logon, on Windows 11 Home or on Windows 10.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -2119,7 +2119,7 @@
         "test_G9_2_a_second_page_beside_a_live_one_has_a_port_of_its_own_and_both_links_answer",
         "test_G9_2_on_windows_the_port_is_taken_for_this_program_alone_before_it_is_bound"
       ],
-      "proven": "",
+      "proven": "Seen on a Windows 11 test laptop with Python 3.14.2, 2026-12-12: with the tool before the cure the two tests fail (the second start gives no link), with the cure the page's 28 tests pass, 4 skipped by name.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
