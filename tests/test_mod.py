@@ -1078,15 +1078,18 @@ class WindowsMod(unittest.TestCase):
         itself, unasked, even a line whose file is not there (seen on Windows 11, 2026-12-12: row D122). This
         version reads nothing on Windows, so every python line of the README, the changelog and the skill's text says
         in its own sentence that it is for Linux and a Mac only: an agent or a person may lift that one line without
-        the Windows words above it. The Windows words of both say what such a line does there."""
+        the Windows words above it. The one line for Windows (D123) begins, in its own code span, with the setting
+        that keeps the manager from putting a Python in, in its shell's form: a setting elsewhere in the sentence does
+        not count, since the span alone may be copied. The Windows words of both say what such a line does there."""
         only = re.compile(r"\bon Linux and on a Mac only\b", re.I)
+        sets = ("$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; ", 'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & ')
 
         def bare(text):  # the python lines whose own sentence does not say it
             found = []
             for block in re.split(r"\n\s*\n|\n(?=\s*(?:\d+\.|-) )", text):
                 for said in re.split(r"(?<=[.:])\s+(?=[A-Z])", " ".join(block.split())):
-                    found += [line for line in re.findall(r"(?<![\w./-])(?:python3?|py)(?:\.exe)? -[^`]*", said)
-                              if not only.search(said)]
+                    found += [m.group() for m in re.finditer(r"(?<![\w./-])(?:python3?|py)(?:\.exe)? -[^`]*", said)
+                              if not only.search(said) and not said[:m.start()].endswith(tuple("`" + x for x in sets))]
             return found
         texts = {}
         for name in ("README.md", "CHANGELOG.md", os.path.relpath(SKILL, ROOT)):
@@ -1101,6 +1104,14 @@ class WindowsMod(unittest.TestCase):
                          ["python3 -I x.py show"])
         self.assertEqual(bare("- On Linux and on a Mac only: a.\n- Run `py -3 --version`."), ["py -3 --version"])
         self.assertEqual(bare("1. On Linux and on a Mac only, run this:\n   `python3 -I x.py show`\n   It reads."), [])
+        line = "python -I x.py --version"
+        for first in sets:  # the setting in the span, before the command: the one form that passes on Windows
+            self.assertEqual(bare(f"Type `{first}{line}` there."), [])
+            self.assertEqual(bare(f"Type `{first.rstrip(' ;&')}` first, then `{line}`."), [line])  # in the sentence only
+            self.assertEqual(bare(f"Type `{line}; {first}`."), [f"{line}; {first}"])  # in the span, after the command
+        both = " or ".join(f"`{x.rstrip(' ;&')}`" for x in sets)
+        self.assertEqual(bare(f"Type {both} first, then `{line}`."), [line])  # both forms, and still not in the span
+        self.assertEqual(bare(f"Type `{sets[0]}{line}` or `{line}`."), [line])  # one span has it, the other not
         does = "a python3 line can put one in by itself, even a line whose file is not there"
         windows = skill[skill.index("## On Windows, first"):skill.index("## On a Mac")]
         self.assertIn(does, " ".join(windows.split()))
