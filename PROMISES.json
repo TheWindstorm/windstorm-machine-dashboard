@@ -1865,6 +1865,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D122",
+      "seen": "2026-12-12 (a RUNS, read in this version's text): the README's report line asked for the Python by python3 --version and named no system, so a Windows person could type it; and the skill's text said in its Windows words to run no python3 line there, while the four python3 lines themselves (show, page, collect, uninstall) did not say they are for Linux and a Mac, and an agent that lifts one line does not carry the words above it. Seen by another skill of this family, once, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, with Python's install manager 26.5, no runtime and no setting: python3 -I on a script path that does not exist installed Python 3.14.11 by itself in about 12 s, then said it could not open the file. Seen with this skill's own lines, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, with the install manager 26.5, no runtime before each line and no setting: python3 --version, python --version, py --version, and python3 -I and python -I on the tool's path where the file is not there, each installed Python 3.14.11 by itself in 5 to 12 s; the tool's own script where it is there, started by python3 or python, stopped with the manager's no-runtimes error and installed nothing. With the setting at 0 the same version lines, python3 -I on the missing file, and python -I and py -3 -I on the tool installed nothing. Not seen at a desktop logon, on Windows 11 Home or on Windows 10. The tool's own printed python3 line is not reached on Windows: every command but --version stops first.",
+      "promise": "Every python3 line the README and the skill's text hand on says in its own sentence that it is for Linux and a Mac only, and the Windows words of both say that where Python's own manager for Windows has no Python yet, a python3 line can put one in by itself, even a line whose file is not there. A test reads every such line of the README, the changelog and the skill's text and is red on one without it.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G13_4_every_python_line_handed_on_says_itself_that_it_is_for_linux_and_a_mac_only",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

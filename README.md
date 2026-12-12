@@ -121,7 +121,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   nothing. `dashboard.py --version` answers as it does anywhere. `collect`, `show`, `page` and `uninstall` each say, in
   the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
   the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
-  pane says the same line. Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
+  pane says the same line. Run no `python3` line of this README there: where Python's own manager for Windows has no
+  Python yet, a python3 line can put one in by itself, even a line whose file is not there (seen 2026-12-12 on
+  Windows 11). Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
   Reading Windows comes in v0.2.0. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
   2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran `collect`, `show` and `page`, and
   each made the state folder under the person's home and then stopped with Python's own error words (os has no
@@ -179,8 +181,8 @@ lesson as a gate: a version is refused while a promise due in it is not built an
 
 Open an issue on [the repository's issues page](https://github.com/TheWindstorm/windstorm-machine-dashboard/issues).
 Put in it what was run, what it printed and its exit code, the system and its version, the Python
-(`python3 --version`), the Claude Code version (`claude --version`) and the dashboard's version
-(`dashboard.py --version`). An issue is public: leave out keys, paths to keys and private names.
+(`python3 --version`, on Linux and on a Mac only), the Claude Code version (`claude --version`) and the dashboard's
+version (`dashboard.py --version`). An issue is public: leave out keys, paths to keys and private names.
 
 ## License
 

@@ -1073,6 +1073,40 @@ class WindowsMod(unittest.TestCase):
         self.assertIn("never hand on the Store's words", para)
         self.assertIn("## What does the machine dashboard do on Windows?", body)
 
+    def test_G13_4_every_python_line_handed_on_says_itself_that_it_is_for_linux_and_a_mac_only(self):
+        """D122: on a Windows where Python's install manager has no Python yet, a python3 line can install one by
+        itself, unasked, even a line whose file is not there (seen on Windows 11, 2026-12-12: row D122). This
+        version reads nothing on Windows, so every python line of the README, the changelog and the skill's text says
+        in its own sentence that it is for Linux and a Mac only: an agent or a person may lift that one line without
+        the Windows words above it. The Windows words of both say what such a line does there."""
+        only = re.compile(r"\bon Linux and on a Mac only\b", re.I)
+
+        def bare(text):  # the python lines whose own sentence does not say it
+            found = []
+            for block in re.split(r"\n\s*\n|\n(?=\s*(?:\d+\.|-) )", text):
+                for said in re.split(r"(?<=[.:])\s+(?=[A-Z])", " ".join(block.split())):
+                    found += [line for line in re.findall(r"(?<![\w./-])(?:python3?|py)(?:\.exe)? -[^`]*", said)
+                              if not only.search(said)]
+            return found
+        texts = {}
+        for name in ("README.md", "CHANGELOG.md", os.path.relpath(SKILL, ROOT)):
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                texts[name] = f.read()
+            self.assertEqual(bare(texts[name]), [], name)
+        skill = texts[os.path.relpath(SKILL, ROOT)]
+        self.assertEqual(len(re.findall(r"`python3 -I [^`]*`", skill)), 4)  # show, page, collect, uninstall: all read
+        self.assertEqual(texts["README.md"].count("`python3 --version`"), 1)
+        # the reading itself: a line whose own sentence does not say it is found, whatever the sentence before says
+        self.assertEqual(bare("Run this, on Linux and on a Mac only. Then run `python3 -I x.py show` too."),
+                         ["python3 -I x.py show"])
+        self.assertEqual(bare("- On Linux and on a Mac only: a.\n- Run `py -3 --version`."), ["py -3 --version"])
+        self.assertEqual(bare("1. On Linux and on a Mac only, run this:\n   `python3 -I x.py show`\n   It reads."), [])
+        does = "a python3 line can put one in by itself, even a line whose file is not there"
+        windows = skill[skill.index("## On Windows, first"):skill.index("## On a Mac")]
+        self.assertIn(does, " ".join(windows.split()))
+        part = texts["README.md"][texts["README.md"].index("- **On Windows"):]
+        self.assertIn(does, " ".join(part[:part.index("\n- **", 1)].split()))
+
     def test_G13_4_the_words_are_whole_or_a_shorter_whole_form(self):
         forms = re.search(r"const WINDOWS_FORMS = \[WINDOWS_SAID, (.*)\]$", self.code, re.M).group(1)
         rest = re.findall(r"'([^']+)'", forms)
