@@ -2399,6 +2399,9 @@ WIN_GPU_DED = r"\GPU Adapter Memory(*)\Dedicated Usage"  # bytes of the adapter'
 WIN_PERF_LIMIT = r"\Processor Information(_Total)\% Performance Limit"     # 100 = the CPU's speed is not limited now
 WIN_COUNTERS_REFUSED = ("Windows gives its performance counters to this account at the keyboard, not to a network "
                         "logon such as ssh or a service")
+# D114: the same reason in a form that fits 80 columns with its indent and brackets, for the terminal; the snapshot
+# keeps the long form, for the page
+WIN_COUNTERS_REFUSED_SHORT = "Windows refuses counters to a network logon (ssh, a service)"
 
 
 def win_processes(now, before=None, seconds=None):
@@ -5155,13 +5158,21 @@ class Said(str):
     why = ""
 
 
+_SHORT_WHY = {WIN_COUNTERS_REFUSED: WIN_COUNTERS_REFUSED_SHORT}  # D114: a reason too long for 80 columns, short here
+
+
+def _why(text):
+    """D114: a reason as the terminal draws it: its short form where it has one (the snapshot keeps the long one)."""
+    return f"({clean(_SHORT_WHY.get(text, text))})"
+
+
 def _said(r, full, label):
     """G8.4: a row that could not be read, in words, with its reason in the full size."""
     words = f"{label} could not be read".strip()
     if not (full and r.get("why")):
         return words
     said = Said(words)
-    said.why = f"({clean(r.get('why') or 'no reason given')})"
+    said.why = _why(r.get("why") or "no reason given")
     return said
 
 
@@ -5350,7 +5361,7 @@ def _machine(m, dr, size):
         if full:
             for x in parts:
                 said = Said("part could not be read")  # D110: the words on a line of their own, the reason under
-                said.why = f"({clean(x)})"
+                said.why = _why(x)
                 dr.add("", [said])
     elif gpus and gpus["answer"] == UNREADABLE:
         dr.add("GPUs", [_said(gpus, full, "GPUs")])

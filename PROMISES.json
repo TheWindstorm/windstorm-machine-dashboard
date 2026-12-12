@@ -1983,6 +1983,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D114",
+      "seen": "2026-12-11 (a gap reached by ordinary use): in a wiped Windows 11 test seat of ours over ssh, at this version's local head, Windows refused its performance counters to the network logon and show --full drew \"temperatures could not be read\", \"throttling could not be read\" and the GPU's \"part could not be read\" each with \"+1 more on the page\" under it: with no terminal show draws at 80 columns, and the reason, 121 columns with its brackets, was dropped alone (G8.4, D110). A person reading show over ssh never saw why. Issue #24.",
+      "promise": "The terminal draws the reason Windows refused its counters in a short form that fits 80 columns with its indent, whole, on the line under its words: \"(Windows refuses counters to a network logon (ssh, a service))\"; the snapshot keeps the long form, and the page draws it.",
+      "codon": "G15.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "test_G15_1_a_refused_counters_reason_is_drawn_whole_at_80_columns_with_no_terminal",
+      "proven": "",
+      "issue": 24,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

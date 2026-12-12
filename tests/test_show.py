@@ -276,7 +276,8 @@ class Show(unittest.TestCase):
             lines = draw(planted(machine__gpus=part), "full", width)
             at = [i for i, ln in enumerate(lines) if ln.rstrip().endswith("part could not be read")]
             self.assertEqual(len(at), 1, (width, lines))  # the words on a line of their own, the reason under them
-            self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({win})"), (width, lines))
+            self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({win})", f"({d.WIN_COUNTERS_REFUSED_SHORT})"),
+                          (width, lines))  # D114: the short form where Windows refused the counters
         plist = "/Library/LaunchDaemons/com.vendor.updater.helper.plist"  # a Mac's job file refused (G5.10)
         jobs = planted(burning__jobs=row({"mine": [], "others": 0, "system": [
             {"schedule": None, "program": None, "label": None, "from": "launch daemons",
@@ -288,6 +289,34 @@ class Show(unittest.TestCase):
             self.assertEqual(len(at), 1, (width, lines))
             self.assertTrue(all(cells(ln) <= width for ln in lines), width)
             self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({plist}: permission refused)"))
+
+    def test_G15_1_a_refused_counters_reason_is_drawn_whole_at_80_columns_with_no_terminal(self):
+        """D114: over ssh (a network logon) Windows refuses the counters and show has no terminal, so it draws at 80
+        columns; the reason, 121 cells in its long form, was dropped as "+1 more on the page" (seen 2026-12-11 in a
+        wiped Windows 11 seat), so a person reading show --full there never saw why. The terminal draws its short form,
+        whole, on the line under the words; the long form stays in the snapshot, for the page."""
+        import shutil
+        with unittest.mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k not in ("COLUMNS", "LINES")},
+                                      clear=True), unittest.mock.patch("os.get_terminal_size", side_effect=OSError):
+            self.assertEqual(shutil.get_terminal_size((80, 24)).columns, 80)  # no terminal: the width show takes
+        self.assertIn("width = _sh.get_terminal_size((80, 24)).columns", d.__loader__.get_source("dashboard"))
+        win, short = d.WIN_COUNTERS_REFUSED, d.WIN_COUNTERS_REFUSED_SHORT
+        self.assertLess(cells(short), cells(win))
+        self.assertTrue(10 + cells(f"({short})") <= 80)  # its indent and brackets with it
+        for words in ("network logon", "ssh", "service"):
+            self.assertIn(words, short)  # what the long form says, in fewer words
+        gpu = {"source": "windows", "vendor": "Intel", "name": "Intel(R) UHD Graphics 620", "busy": None,
+               "vram_used": None, "vram_total": 128 * GiB // 1024}
+        snap = planted(heat__temperatures=row(None, "could not be read", win),
+                       heat__throttling=row(None, "could not be read", win), machine__gpus=dict(row([gpu]), why=win))
+        lines = draw(snap, "full", 80)
+        at = [i for i, ln in enumerate(lines) if re.search(r"(temperatures|throttling|part) could not be read$", ln.rstrip())]
+        self.assertEqual(len(at), 3, lines)
+        for i in at:
+            self.assertEqual(lines[i + 1].strip(), f"({short})", (lines[i], lines[i + 1]))  # the reason, whole
+        self.assertTrue(all(cells(ln) <= 80 for ln in lines))
+        self.assertEqual((snap["panels"]["heat"]["temperatures"]["why"], snap["panels"]["machine"]["gpus"]["why"]),
+                         (win, win))  # the snapshot keeps the long form: the page draws it
 
     def test_G8_8_a_rate_left_out_is_drawn_as_its_name_alone_and_never_fails_the_drawing(self):
         """Seen on a fresh desktop while its links were set up: a link (or a drive) new since the last reading, or
