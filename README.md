@@ -61,8 +61,9 @@ ones show, of how many, and names the keys: press ctrl+x tab, then n for the nex
 (Escape gives the keys back to your prompt); in fullscreen, a click on "n: next rows" or "p: previous rows" does the
 same. To change the height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the
 dashboard's own `config.json`, for example `{"band_rows": "all"}`, in `~/.local/share/windstorm-machine-dashboard/` on
-Linux or `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. With `"all"`, the band can take your
-whole terminal, and on a small one its first rows can be above the top of the screen. It is not a Claude Code setting.
+Linux, `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac, or
+`%LOCALAPPDATA%\windstorm-machine-dashboard\` on Windows. With `"all"`, the band can take your whole terminal, and on a
+small one its first rows can be above the top of the screen. It is not a Claude Code setting.
 
 It only looks. It never ends, restarts or changes anything on your machine, it shows programs by name and never by
 their command lines, it never reads your browser's tabs, and nothing it reads leaves your machine.

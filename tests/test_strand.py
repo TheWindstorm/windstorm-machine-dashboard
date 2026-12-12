@@ -1527,8 +1527,21 @@ class Strand(unittest.TestCase):
                 self.assertTrue(len(upper) == len(set(upper)), f"two spellings of one key handed on to {name}")
             path = [v for k, v in t.home_env("h", "b", base).items() if k.upper() == "PATH"]
             self.assertTrue(path == ["b" + os.pathsep + "p"], "the bin folder first on the one path")
-        for line in t.probe_lines():  # the probes say yes, no, a version, a program's path or why not, never a value
-            self.assertRegex(line, r"(: (yes|no)|: not on this machine|: version ([0-9.]+|not read)|: not read \(\w+\)|: started as \S.*)$")
+        # The probes say yes, no, a version, a program's path or why not, never a value. Both shells and their answers are
+        # planted: no test starts a shell of this machine (G14.3); the real start is typed_lines.py's own, on Windows.
+        for code, word in ((0, "yes"), (1, "no")):
+            def child(args, code=code, **kept):
+                return subprocess.CompletedProcess(args, code, stdout="5.1.26100.1\n", stderr="a value never said")
+            with mock.patch.object(t.shutil, "which", lambda sh: "C:\\shells\\" + sh), \
+                    mock.patch.object(t.subprocess, "run", child):
+                said = t.probe_lines()
+            self.assertEqual(sum(line.endswith(f": {word}") for line in said), len(t.SHELLS) * len(t.PROBES) +
+                             (word == "no"), said)  # and the module path's own line, no here
+            for line in said:
+                self.assertRegex(line, r"(: (yes|no)|: not on this machine|: version ([0-9.]+|not read)|: not read \(\w+\)|: started as \S.*)$")
+        with mock.patch.object(t.shutil, "which", lambda sh: None):
+            self.assertEqual([x for x in t.probe_lines() if x.endswith(": not on this machine")],
+                             [f"{label}: not on this machine" for label, _ in t.SHELLS])
         # A child's words, both ways (seen in CI: the installer's check mark stopped the step on cp1252 output): every
         # line goes out through shown(), and every child's bytes are read by a named encoding that never stops on a stray byte.
         self.assertEqual(src.count("print("), 1, "a line printed past shown()")
