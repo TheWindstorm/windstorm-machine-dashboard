@@ -308,6 +308,17 @@ class Key(unittest.TestCase):
                 if p is not None:
                     self.end_page(p)
 
+    def test_G9_2_a_second_program_that_asks_for_a_live_pages_port_the_old_way_is_refused(self):
+        """Row D125: the link carries a key, so no other program may share the page's port. A second socket asks for
+        it the way the page itself did before, with the option that shares a port on Windows; it is refused on every
+        system, and the page still answers."""
+        with socket.socket() as second:
+            second.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with self.assertRaises(OSError):
+                second.bind(("127.0.0.1", self.port))
+                second.listen(1)
+        self.assertRegex(get(self.port, f"/{self.key}/")[:12], rb"^HTTP/1\.[01] 200")
+
     def test_G9_2_on_windows_the_port_is_taken_for_this_program_alone_before_it_is_bound(self):
         """Row D125: the option Unix needs to start again on a port at once lets a second program take a live port on
         Windows; there the port is asked for alone, before the bind, and that option is never set."""
