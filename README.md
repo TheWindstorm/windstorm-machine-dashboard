@@ -111,6 +111,13 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   readers: the thermal zones and throttling at the keyboard, the drive and network rates over ssh as a standard
   account, the GPU, and the page answered only to the person's own Edge and Chrome. Not seen yet: a whole run on a
   freshly installed Windows, and the band and the pane on Windows.
+- **Not checked on Windows by the tests.** The test suite runs on Windows too; what it does not run there is said
+  here, and never counted as passed. 3 files run only on Linux and on a Mac, each with a Windows test of its own in
+  its place: `tests/test_jobs.py` (crontab and systemd timers), `tests/test_mac_machine.py` (the Mac's readers) and
+  `tests/test_uninstall.py` (fcntl's lock). 22 single tests run only there too, each naming the Windows test that
+  holds the same promise. 3 have no Windows form: in `tests/test_floor.py` (/var), a copy of the tool under /var; in
+  `tests/test_heat.py` (a refusal planted by a mode), a refused read made by a file's mode; in `tests/test_page.py`
+  (a page ended by a signal), a page stopped by a signal, which Windows does not send.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its

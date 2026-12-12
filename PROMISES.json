@@ -2052,7 +2052,37 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D119",
+      "seen": "With this skill, 2026-12-12, the whole suite on a real Windows 11 laptop at this line's head, read test by test from its own log: 514 tests ran, 488 passed, 25 were not run there by name and 3 whole files (62 tests) were not run there; the README's Windows words said nothing of what the tests do not check on Windows.",
+      "promise": "The README's Windows words name what the suite does not run on Windows, read from the tests' own marks: each whole file kept from Windows by its file and subject, how many single tests are kept from Windows with their Windows twin named, and each single test with no Windows form by its file and subject. What is not run on Windows is said there and never counted as passed.",
+      "codon": "G14.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G14_12_the_readme_names_every_test_file_and_test_not_run_on_windows"
+      ],
+      "proven": "",
+      "issue": "",
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
-  "declined": []
+  "declined": [
+    {
+      "heard": "2026-12-12, from the Windows leg read test by test: a Windows form of test_G13_1_the_floor_words_hold_for_a_copy_whose_folder_is_under_var (tests/test_floor.py).",
+      "why": "No Windows form exists: the test makes its copy under /var/tmp, a Unix place, and Windows has nothing like /var. The README names it among what the tests do not check on Windows."
+    },
+    {
+      "heard": "2026-12-12, from the Windows leg read test by test: a Windows form of test_G4_4_a_device_command_has_one_reader_and_a_two_minute_cache (tests/test_heat.py).",
+      "why": "No Windows form exists: the refusal is planted by a file's mode (000 or 500), which Windows does not refuse by, and Windows reads no drive temperature by a device command, so the promise has no subject there. The README names it among what the tests do not check on Windows."
+    },
+    {
+      "heard": "2026-12-12, from the Windows leg read test by test: a Windows form of test_G9_2_a_page_ended_by_a_signal_keeps_no_key_that_works (tests/test_page.py).",
+      "why": "No Windows form exists: no signal is set on a path that runs on Windows (G15.4); there Ctrl-C ends the page, and a page ended from outside is held by test_G9_2_a_page_ended_from_outside_leaves_a_key_that_the_next_start_refuses, which runs on Windows. The README names it among what the tests do not check on Windows."
+    }
+  ]
 }

@@ -722,6 +722,51 @@ class ReportLine(unittest.TestCase):
         self.assertNotRegex(flat, r"Python[^,;)]*dashboard\.py --version", "the dashboard's own --version is not the way to the Python")
 
 
+class NotRunOnWindows(unittest.TestCase):
+    """G14.12 (row D119): the README's Windows words name what the suite does not run on Windows, read from the marks
+    themselves, so the words cannot fall behind them: every whole file kept from Windows by its file and subject, the
+    number of single tests kept from Windows that name their Windows twin, and each single test with no Windows form
+    by its file and subject. No file is named there that no mark keeps from Windows."""
+
+    HEAD = "- **Not checked on Windows by the tests.**"
+
+    def bullet(self, readme):
+        self.assertEqual(readme.count("\n" + self.HEAD), 1, "the README has no bullet that says what the tests do not check on Windows")
+        part = readme.split("\n" + self.HEAD, 1)[1]
+        return " ".join((self.HEAD + re.split(r"\n(?:- |\n|#)", part, maxsplit=1)[0]).split())
+
+    def said_of(self, readme, found):
+        b, wrong = self.bullet(readme), []
+        kept = [v for v in found.values() if v["kind"] in ("unix", "yet")]
+        whole = sorted({(v["file"], v.get("subject") or v.get("reason")) for v in kept if v["whole"]})
+        twinned = [v for v in kept if not v["whole"] and v.get("twin")]
+        alone = sorted((v["file"], v.get("subject") or v.get("reason")) for v in kept if not v["whole"] and not v.get("twin"))
+        for f, subject in whole + alone:
+            if f"`tests/{f}` ({subject})" not in b:
+                wrong.append(f"{f} ({subject}) is not named")
+        if f"{len(whole)} files run only on Linux and on a Mac" not in b:
+            wrong.append(f"the number of whole files is not {len(whole)}")
+        if f"{len(twinned)} single tests run only there too" not in b:
+            wrong.append(f"the number of single tests with a Windows twin is not {len(twinned)}")
+        if f"{len(alone)} have no Windows form" not in b:
+            wrong.append(f"the number with no Windows form is not {len(alone)}")
+        marked = {v["file"] for v in kept}
+        wrong += [f"{f} is named but no mark keeps it from Windows" for f in re.findall(r"`tests/(test_\w+\.py)`", b) if f not in marked]
+        return wrong
+
+    def test_G14_12_the_readme_names_every_test_file_and_test_not_run_on_windows(self):
+        found, problems = read_marks()
+        self.assertEqual(problems, [])
+        readme = fread(os.path.join(ROOT, "README.md"))
+        self.assertEqual(self.said_of(readme, found), [])
+        # and the check itself sees a mark the README does not name, and a file named that no mark keeps
+        more = dict(found, test_x={"kind": "unix", "subject": "a planted thing", "twin": None, "file": "test_new.py",
+                                   "whole": False, "reason": "r"})
+        self.assertIn("test_new.py (a planted thing) is not named", self.said_of(readme, more))
+        fewer = {k: v for k, v in found.items() if v["file"] != "test_floor.py"}
+        self.assertIn("test_floor.py is named but no mark keeps it from Windows", self.said_of(readme, fewer))
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()
