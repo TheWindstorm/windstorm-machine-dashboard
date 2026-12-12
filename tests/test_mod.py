@@ -1280,8 +1280,9 @@ class WindowsMod(unittest.TestCase):
         installs nothing (read in the manager's source, tag 26.5, and seen by another skill of this family in a wiped
         Windows 11 seat over ssh, 2026-12-12). So every python line the text or the tool hands on for Windows without
         the variable launches the tool's own script, whose first line this test holds. py -3 reads no first line (by
-        the same source): every line run with it goes after the variable's line (D115's test); the probe lines, with
-        no script, run only after it too, in the same call, the person's steps as well."""
+        the same source; seen so the same day by another skill of this family: py -3 -I with such a script installed
+        Python 3.14.11 and ran it): every line run with it goes after the variable's line (D115's test); the probe
+        lines, with no script, run only after it too, in the same call, the person's steps as well."""
         with open(os.path.join(ROOT, "scripts", "dashboard.py"), encoding="utf-8") as f:
             self.assertEqual(f.readline(), "#!/usr/bin/env python3\n")  # the reason the lines below may go without it
         with open(SKILL, encoding="utf-8") as f:
