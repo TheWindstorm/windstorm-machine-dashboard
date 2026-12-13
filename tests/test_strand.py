@@ -1202,6 +1202,16 @@ class Strand(unittest.TestCase):
                                      home), [])
             bad = w.check(["collect"], sp.CompletedProcess([], 1, "", "Traceback\nAttributeError: no getuid\n"), home)
             self.assertEqual(len(bad), 6, bad)  # exit, stderr, first line, each of the two lines, the next step
+            # G13.7: a word that is no command is named, with exit 2, and help answers with 0; the older answer is a fault
+            word = '"no-such-command" is not a command of this version; nothing was read or changed.\nThe commands:\n'
+            for args, code, text in ((["no-such-command"], 2, word),
+                                     (["--help"], 0, "windstorm-machine-dashboard 0.0.0: see\nThe commands:\n" + good)):
+                self.assertIn(args[0], w.ANSWERED)
+                self.assertEqual(w.check(args, sp.CompletedProcess([], code, text, ""), home), [])
+                for out in ((8, text, ""), (code, good, ""), (code, text, "Traceback\n"), (code, "", "")):
+                    self.assertTrue(w.check(args, sp.CompletedProcess([], *out), home), out)
+            self.assertTrue(w.check(["--help"], sp.CompletedProcess([], 0, "windstorm-machine-dashboard 0.0.0: see\nThe commands:\n",
+                                                                    ""), home))  # help that does not say they do not run there
             self.assertTrue(any("exit 1" in f for f in bad) and any("stderr" in f for f in bad))
             os.makedirs(os.path.join(home, "data", "windstorm-machine-dashboard"))
             self.assertIn("made", " ".join(w.check(["show"], sp.CompletedProcess([], 8, good, ""), home)))
