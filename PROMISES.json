@@ -2581,7 +2581,7 @@
         "test_G9_2_ctrl_c_ends_the_page_on_windows_and_its_key_is_cleared"
       ],
       "proven": "Seen 2026-12-13 on a Windows 11 laptop of ours, a standard account over ssh, a real Ctrl-C sent in a console of the test's own: the code before did not end in 10 s on Python 3.13.17 (log sha256 7ef85f5117e97467) nor on 3.9.13 (be1b452b902364ed); with the cure the page ended with 0 and kept no key on 3.13.17 (b16117ccad3a7081) and on 3.9.13 (fef0f1a2ed36dad7). The first test passes on Linux too. Not seen: the two keys pressed by a person in Windows Terminal with the cure.",
-      "issue": null,
+      "issue": 41,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
@@ -2604,7 +2604,7 @@
         "test_G15_1_memory_counters_kept_with_nothing_there_are_no_figure_never_zero"
       ],
       "proven": "Seen 2026-12-13 on that laptop model, a standard account signed in at a desktop (Remote Desktop), the same reads before and after: before, the false cause stood under Heat (log sha256 ebfa0f15363f1753); with the cure Heat gives the CPU speed limit alone and the snapshot says \"Windows lists no thermal zone to this account\" (cca327c160f62b0c). Not seen: whether an administrator is listed a zone there; a laptop that lists one.",
-      "issue": null,
+      "issue": 42,
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
@@ -2622,7 +2622,7 @@
         "test_G10_12_while_the_page_runs_its_link_stands_under_the_first_row_at_every_height_that_has_room"
       ],
       "proven": "",
-      "issue": null,
+      "issue": 43,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
@@ -2642,7 +2642,7 @@
         "test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width"
       ],
       "proven": "",
-      "issue": null,
+      "issue": 44,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
