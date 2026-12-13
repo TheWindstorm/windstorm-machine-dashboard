@@ -1944,6 +1944,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D134",
+      "seen": "2026-12-12 (a REPORT, reached by an ordinary act), on four Windows test machines (Windows 10 and 11, Pro and Home, Claude Code 2.1.346), and on 2026-12-13 again with another plugin's catalog: the README's first install line ended with \"Command 'git' not found or is in an unsafe location (current directory)\", with Git for Windows installed in C:\\Program Files\\Git and not on the PATH. The README names only a missing Git and says to install it, so a person whose Git is installed but not on the PATH has no next step. Not seen: the line working after a new terminal, or after Git was put on the PATH.",
+      "promise": "After its Git sentence and before the install's two lines the README says: \"The line looks for `git` by name. If Git is installed and the line still says that 'git' was not found, open a new terminal and type it again. If it says so there too, Git is not on your PATH: run Git's own installer again and let it add Git to the PATH.\"",
+      "codon": "G13.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "",
+      "proven": "",
+      "issue": 34,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
