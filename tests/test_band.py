@@ -197,8 +197,8 @@ def _node(src, body, data):
         f.write(_pack_js(src) + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n" + body)
     with open(arg, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
-                         stdin=subprocess.DEVNULL)
+    run = subprocess.run([marks.node("the mod's script"), js, arg], capture_output=True, text=True, encoding="utf-8",
+                         timeout=60, stdin=subprocess.DEVNULL)
     if run.returncode != 0:
         raise AssertionError(run.stderr[-2000:])
     return json.loads(run.stdout)

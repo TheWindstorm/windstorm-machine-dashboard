@@ -434,6 +434,7 @@ class Show(unittest.TestCase):
                      "stuck", "leak", "healthy"):
             self.assertNotIn(word, text.lower())
 
+    @marks.needs_node("the page's script")
     def test_G5_13_other_accounts_hidden_or_not_read_carry_no_zero_and_no_none(self):
         """W1: where /proc hides other accounts, or their processes could not be read, the words say so, in the
         terminal and on the page, with no 0 and no "none"; the person's own rows stand."""
@@ -444,8 +445,7 @@ class Show(unittest.TestCase):
             snap = planted(burning__processes=row({"total": 12, "zombies": 0, "mine": [], "mine_more": 0,
                                                    "others": others}))
             texts = {size: "\n".join(draw(snap, size, 200)) for size in ("compact", "full")}
-            if shutil.which("node"):
-                texts["page"] = "\n".join(page_texts(snap))
+            texts["page"] = "\n".join(page_texts(snap))
             for where, text in texts.items():
                 with self.subTest(view=view, where=where):
                     self.assertIn(words, text)
@@ -457,6 +457,7 @@ class Show(unittest.TestCase):
                                                                 "others": others})), "compact", 200))
         self.assertIn("2 processes could not be read", text)
 
+    @marks.needs_node("the page's script")
     def test_G5_14_where_other_accounts_are_not_seen_the_total_says_you_can_see(self):
         """G5.14: where /proc hides other accounts, or they could not be read, the process total counts only what this
         account sees: every place it is printed says "N you can see", never a bare "N processes" or "N running" that
@@ -471,8 +472,7 @@ class Show(unittest.TestCase):
             snap = planted(burning__processes=row({"total": total, "zombies": 0, "mine": [], "mine_more": 0,
                                                    "others": others}))
             texts = {size: "\n".join(draw(snap, size, 200)) for size in ("line", "compact", "full")}
-            if shutil.which("node"):
-                texts["page"] = "\n".join(page_texts(snap))
+            texts["page"] = "\n".join(page_texts(snap))
             printed = 0
             for where, text in texts.items():
                 for ln in text.split("\n"):
@@ -485,8 +485,9 @@ class Show(unittest.TestCase):
                             else:
                                 self.assertTrue(m.group(1).startswith(" you can see"), ln)
             with self.subTest(view=view):
-                self.assertGreaterEqual(printed, 3 if "page" in texts else 2)  # compact, full and the page at least
+                self.assertGreaterEqual(printed, 3)  # compact, full and the page at least
 
+    @marks.needs_node("the page's script")
     def test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn(self):
         """G10.23: a moment is shown as a clock time, never as an age measured at drawing, so what was drawn stays true
         while it stands: the machine's uptime, a program's oldest process, a session's time up and the crontab's read,
@@ -516,10 +517,9 @@ class Show(unittest.TestCase):
         def texts_at(now):
             out = {"band": "\n".join(" · ".join(i[0] for i in r["items"]) for r in d.views(snap, now)["full"])}
             out.update({size: "\n".join(draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")})
-            if shutil.which("node"):
-                said = getattr(d, "clock_said", lambda s_, n_: {})  # a build with no moment words: the page as it was
-                served = dict(snap, clock=said(snap, now), page=d.page_rows(snap, now))
-                out["page"] = "\n".join(page_texts(served))
+            said = getattr(d, "clock_said", lambda s_, n_: {})  # a build with no moment words: the page as it was
+            served = dict(snap, clock=said(snap, now), page=d.page_rows(snap, now))
+            out["page"] = "\n".join(page_texts(served))
             return out
 
         drawn = texts_at(drawn_at)
