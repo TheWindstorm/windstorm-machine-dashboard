@@ -114,6 +114,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 - **Times are clock times.** When the machine, a program or a session started and when your crontab was read are shown
   in your machine's own time, hours and minutes (with the weekday or the date when it is not today), never as an age
   such as "4m 39s ago": the band is redrawn only every so often, and an age is true only at the moment it is drawn.
+- **The page can be ahead of the band.** The band looks every 30 seconds and the open page every few seconds, so a number
+  can differ between them, and a program that has just started can stand on the page about half a minute before the band.
 - **On Linux, where /proc hides other accounts' processes** (it is mounted with hidepid, as on some shared or
   hardened machines), Burning now and Agents say "other accounts' processes are hidden on this computer" and "other
   accounts' agents are hidden on this computer" in place of a count, never 0 or none; your own processes and
