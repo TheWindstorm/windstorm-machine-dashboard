@@ -521,7 +521,15 @@ class Usage(Planted):
         self.assertEqual(sorted(v["sessions"]), ["sid-1", "sid-2"])
         self.assertEqual(v["sessions"]["sid-2"]["context_tokens"], 10 + 300 + 3000)
 
+    def one_look_reads_them_all(self):
+        """For a test of counts over many files, not of the look's time limit (its own tests hold that): the look
+        may take all the time it needs. Seen 2026-12-11 on a Windows 11 laptop: in a whole-suite run one of 61
+        files waited past the 0.25 s limit, and the counts came out one short; alone the same tests passed 3 of 3."""
+        d.USAGE_SECONDS_PER_LOOK, kept = 60.0, d.USAGE_SECONDS_PER_LOOK
+        self.addCleanup(setattr, d, "USAGE_SECONDS_PER_LOOK", kept)
+
     def test_G7_4_past_fifty_sessions_the_answer_says_how_many_more(self):
+        self.one_look_reads_them_all()
         for i in range(53):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
         v = self.read().value
@@ -529,6 +537,7 @@ class Usage(Planted):
         self.assertNotIn("sid-0", v["sessions"])  # the oldest are the ones left out
 
     def test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer(self):
+        self.one_look_reads_them_all()
         self.transcript("-p", "sid-quiet", [assistant(T0 - 5 * 86400, sid="sid-quiet")])
         for i in range(60):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
