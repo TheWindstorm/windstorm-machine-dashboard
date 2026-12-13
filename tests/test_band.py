@@ -65,12 +65,12 @@ class Views(Planted):
 
 class Newest(Planted):
     def test_G10_14_the_rows_are_the_newest_runs_own_and_no_number_is_held(self):
-        d.collect(self.root, self.folder, path="", now=T0)  # the first run: CPU busy at the next read (words)
+        d.collect(self.root, self.folder, path="", now=T0, **PLANTED)  # the first run: CPU busy at the next read (words)
         for at, idle, load in ((10, 1400, "0.42"), (20, 2100, "0.99"), (30, 2800, "1.07")):  # numbers alone change, run after run
             busy = 100 + at * 10
             self.put("/proc/stat", f"cpu  {busy} 0 {busy} {idle} 100 0 0 0\ncpu0 {busy} 0 {busy} {idle} 100 0 0 0\n")
             self.put("/proc/loadavg", f"{load} 0.30 0.20 1/100 999\n")
-            d.collect(self.root, self.folder, path="", now=T0 + at)
+            d.collect(self.root, self.folder, path="", now=T0 + at, **PLANTED)
             drawn = [i[0] for r in self.load("views.json")["views"]["full"] for i in r["items"]]
             self.assertIn(f"load {load} 0.30 0.20", drawn)
         self.assertNotIn("band.json", os.listdir(self.folder))  # no kept rows to draw from
