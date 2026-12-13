@@ -1929,6 +1929,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D133",
+      "seen": "2026-12-13 (a FALSE, in this version, found by reading the README beside row D33): \"What it costs\" says its figures were measured on the code the README comes with. They were measured on 2026-12-02 at head 88a2440; since then the band has grown to show every value (row D96) and the mod's code changed again: hooks/register.tsx had 568 lines there and has 934 at 2bb508d. A sitting of 2026-12-06 on the grown band, cut before its second control, so a sighting and not a measure: at forty sessions, three tries, 0.653% of one core a session with the mod against 0.174% without it, where the README says about 0.14% more and the line of G10.11 is at most 0.20 (sitting log sha256 e884e3437bdde36d).",
+      "promise": "The mod's cost is measured again on the present code, in the form of row D33, and the README gives those figures with the commit they were measured on. It says they are of the code the README comes with only while the mod's code is the code measured, and a test holds it.",
+      "codon": "G10.11",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "",
+      "proven": "",
+      "issue": 33,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
