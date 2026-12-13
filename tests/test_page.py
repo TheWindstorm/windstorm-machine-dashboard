@@ -717,7 +717,11 @@ class PanelsFourAndFive(unittest.TestCase):
         self.assertEqual(snap["page"], d.page_rows(snap, T0))
         self.assertEqual(sorted(snap["page"]), ["agents", "fuel"])
         with open(os.path.join(folder, "views.json"), encoding="utf-8") as f:
-            self.assertNotIn("page", json.load(f))
+            views = json.load(f)
+        self.assertNotIn("page", views)
+        lt = time.localtime(T0)  # row D130: the reading's moment in words that stay true, for the not-updating line
+        self.assertEqual(views["at_said"], f"{d.MONTHS[lt.tm_mon - 1]} {lt.tm_mday}, {lt.tm_hour % 12 or 12}:{lt.tm_min:02d} "
+                                           f"{'AM' if lt.tm_hour < 12 else 'PM'}")
 
     NOT_DRAWN = "could not be drawn from this reading"
 
@@ -731,6 +735,25 @@ class PanelsFourAndFive(unittest.TestCase):
                 self.assertEqual(page[name], [{"head": "", "items": [self.NOT_DRAWN]}])
                 self.assertEqual(page[other], self.full["page"][other])
                 self.assertEqual(said, [f"the page's rows of {name} could not be drawn (KeyError)"])  # for the log: no value
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G9_3_the_pages_old_reading_names_the_one_next_step(self):
+        """Row D130: the line that turns red says what to do; a young reading's line does not."""
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        folder = tempfile.mkdtemp()
+        script, snap = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+        step = ': ask in a Claude Code session here "why is the machine dashboard not updating?"'
+        for age, told in ((3700, True), (1, False)):
+            with open(snap, "w", encoding="utf-8") as f:
+                json.dump(dict(d.served_snapshot(self.full), at=time.time() - age), f)
+            out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True,
+                                 text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            said = json.loads(out.stdout)["age"]
+            self.assertTrue(said.startswith("last read "), said)
+            self.assertEqual(said.endswith(" ago" + step), told, said)
 
     @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
     def test_G9_7_a_panel_the_pages_script_cannot_draw_says_so_and_the_others_stay(self):

@@ -4220,6 +4220,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             snap["clock"] = None
             log(folder, f"the moments' words could not be made ({type(e).__name__})")
         try:
+            at_said = date_words(now)  # G10.15 (row D130): for the not-updating line
+        except Exception as e:  # noqa: BLE001  the same: the line goes without its moment
+            at_said = None
+            log(folder, f"the reading's moment could not be put in words ({type(e).__name__})")
+        try:
             snap["page"] = page_rows(snap, now, lambda line: log(folder, line))  # G9.7: panels 4 and 5 for the page, apart from the mod's views
         except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
             snap["page"] = None
@@ -4236,7 +4241,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         # G10.13: the rows alone, small, for the mod: a session reads this file, never the whole snapshot
         views_path = os.path.join(folder, "views.json")
         clear_litter(views_path)
-        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {"full": snap["views"]["full"]} if snap["views"] else None},
+        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "at_said": at_said, "views": {"full": snap["views"]["full"]} if snap["views"] else None},
                                            ensure_ascii=False, separators=(",", ":")))
         try:
             os.unlink(os.path.join(folder, STARTS_FILE))  # G10.15: a good run clears the mark of failed starts
@@ -5256,6 +5261,12 @@ def clock_words(t, now):
         return f"{WEEKDAYS[lt.tm_wday]} {hm}"
     day = f"{MONTHS[lt.tm_mon - 1]} {lt.tm_mday}"
     return day if lt.tm_year == ln.tm_year else f"{day}, {lt.tm_year}"
+
+
+def date_words(t):
+    """G10.15 (row D130): a moment in words that stay true however long they stand: "Dec 12, 3:17 PM"."""
+    lt = time.localtime(t)
+    return f"{MONTHS[lt.tm_mon - 1]} {lt.tm_mday}, {lt.tm_hour % 12 or 12}:{lt.tm_min:02d} {'AM' if lt.tm_hour < 12 else 'PM'}"
 
 
 def _read_at(words):

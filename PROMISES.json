@@ -2399,8 +2399,12 @@
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
-      "proven": "",
+      "test": [
+        "test_G10_15_the_not_updating_line_has_the_last_readings_moment_beside_it",
+        "test_G9_3_the_pages_old_reading_names_the_one_next_step",
+        "test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them"
+      ],
+      "proven": "With the mod's own look run in Node on a stand-in for the engine, the page's own script in Node and a planted collector run, 2026-12-13 (UTC): the last reading's date and time stand beside the not-updating line in the band and the pane and go when readings come again; the page's line names the question once its reading is old. Not seen in a Claude Code session.",
       "issue": 30,
       "moved_why": "",
       "moved_by_person": "",

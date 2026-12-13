@@ -1096,7 +1096,7 @@ let newerSince = 0; const BESIDE_S = 86400, newerRows = () => false // row D128 
 let clock = 1000000, rowsAt = clock, value = 12, stuckNow = false, fails = '', placed = true, writes = 0, again = 0
 Date.now = () => clock * 1000
 const readJson = async (_, p) => p.endsWith('views.json')
-  ? { tool: NAME, format: 1, version: '0.1.0', at: rowsAt, views: { full: [{ head: 'Machine', items: [[`CPU ${value}%`, 7]], age: true }] } } : null
+  ? { tool: NAME, format: 1, version: '0.1.0', at: rowsAt, at_said: 'Dec 12, 3:17 PM', views: { full: [{ head: 'Machine', items: [[`CPU ${value}%`, 7]], age: true }] } } : null
 const $ = { ui: { panes: async () => { if (fails === 'panes') throw new Error('gone'); if (fails === 'hang') await new Promise(() => {}); return [{ id: PANE, isPlaced: placed }] },
                   invalidate: () => { again++; render() } } }
 const update = async (_, a, f) => { if (fails === 'update') throw new Error('gone'); a.v = f(a.v); writes++; render() }
@@ -1138,7 +1138,8 @@ const see = () => [said(screen.band), said(screen.pane)]
   await look(); out['reopened back'] = see()
   if (typeof loadedAt !== 'undefined') { bandAt = paneAt = 0; heldBand = heldPane = ''; loadedAt = wholeAt = clock }  // a load
   fails = 'panes'; await every10(30, true); out['loaded 30 s'] = see(); await every10(60, true); out.loaded = see(); fails = ''
-  await look(); stuckNow = true; await look(); out.stuck = see(); clock += 7200; render(); out['stuck late'] = see()
+  await look(); stuckNow = true; await look(); out.stuck = see(); out['stuck since'] = [band, pane].map(a => a.v.rows[0].items); clock += 7200; render(); out['stuck late'] = see()
+  stuckNow = false; rowsAt = clock; await look(); out['stuck over'] = [band, pane].map(a => a.v.rows[0].items)
   process.stdout.write(JSON.stringify(out))
 })()
 """
@@ -1209,6 +1210,12 @@ class Aged(unittest.TestCase):
         self.assertEqual(self.out["stuck late"], self.both(16, stuck))
         for how in ("panes", "update", "hang"):  # while it fails: drawn again only as the words change, never at each look
             self.assertLessEqual(self.out[how][2], 24 * 60 + 2, how)  # of 8640 looks that failed
+
+    def test_G10_15_the_not_updating_line_has_the_last_readings_moment_beside_it(self):
+        """Row D130: an item of its own on the same row, so the question stays whole and both fit a narrow terminal."""
+        self.assertEqual(self.out["stuck since"], [[["CPU 16%", 7], ["last reading Dec 12, 3:17 PM", 28]]] * 2)
+        self.assertEqual(self.out["stuck over"], [[["CPU 16%", 7]]] * 2)
+        self.assertIn("stuckNow || heldNow", self.code)  # the waiting-for-Python line the same
 
     def test_G10_14_from_5_minutes_the_words_say_the_values_are_stale_and_a_narrow_width_keeps_the_age(self):
         self.assertIn("const STALE_AFTER_S = 300", self.code)

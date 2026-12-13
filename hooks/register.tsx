@@ -790,7 +790,8 @@ async function tick($: EngineInterface): Promise<void> {
   const page = await readJson($, `${folder}/page.json`)
   const alive = page !== null && typeof page.key === 'string' && typeof page.port === 'number' &&
     typeof page.alive_at === 'number' && now - page.alive_at <= 3 * PAGE_BEAT_S
-  const views = ours && rows.views ? rows.views : null
+  const views = !ours || !rows.views ? null
+    : stuckNow || heldNow ? { ...rows.views, full: withMoment(rows.views.full, rows.at_said) } : rows.views // D130
   // G2.12: beside rows of a known format, whoever wrote them, they are drawn with the usual age words; the newer line
   // only where the format is unknown and a newer version said it holds the folder, or beside the rows after a day (D128)
   const beside = ours && newerRows(rows.version)
@@ -832,6 +833,14 @@ async function draw($: EngineInterface, nextBand: Shown | null, placed: boolean,
     paneAt = at
   }
   wholeAt = Date.now() / 1000
+}
+
+// G10.15 (row D130): beside the not-updating and the waiting words, which take the age's place, when the last reading was
+// made, in the collector's own words: a date and a time, so they stay true with no redraw
+function withMoment(rows: any, said: any): any {
+  if (typeof said !== 'string' || !/^[A-Z][a-z][a-z] [0-9]{1,2}, [0-9]{1,2}:[0-9][0-9] [AP]M$/.test(said)) return rows
+  const item = [`last reading ${said}`, 13 + said.length]
+  return rows.map((r: any) => r.age ? { ...r, items: [...r.items, item] } : r)
 }
 
 // aged:start  G10.14 (row D127): a look that fails ends before it draws, so what its last whole look drew stays, with

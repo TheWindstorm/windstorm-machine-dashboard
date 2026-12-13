@@ -49,7 +49,7 @@ class Views(Planted):
     def test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         v, snap = self.load("views.json"), self.load("snapshot.json")
-        self.assertEqual(sorted(v), ["at", "format", "tool", "version", "views"])  # version: G2.12
+        self.assertEqual(sorted(v), ["at", "at_said", "format", "tool", "version", "views"])  # version: G2.12; at_said: D130
         self.assertEqual((v["tool"], v["format"], v["at"]), (d.NAME, d.FORMAT, T0))
         self.assertEqual(v["views"], {"full": snap["views"]["full"]})
         self.assertLess(os.path.getsize(os.path.join(self.folder, "views.json")),

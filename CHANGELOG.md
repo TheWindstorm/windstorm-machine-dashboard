@@ -32,6 +32,8 @@
   this machine, and the one next step: restart this session, or end the page's program and ask for the page again.
 - **The page says when a panel could not be drawn.** Where drawing one panel failed, the page left Agents and Fuel out
   without a word, or stopped at that panel. It now says so under the panel's name and draws the others.
+- **"Not updating" says since when.** Beside the not-updating and the waiting-for-Python words the band and the pane
+  now show when the last reading was made, and the page's line names the one next step once its reading is old.
 - **The tests say when Node is not there.** The dashboard never needs Node, but its tests run the page's and the mod's
   own scripts with it. Without Node three tests stopped with an error that named no program, and four left their page
   part out and still read as passed. Each such test is now named as not run, with that reason, and the README says so.
