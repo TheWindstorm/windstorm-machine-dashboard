@@ -356,8 +356,8 @@ class Height(unittest.TestCase):
                     {"full": _full(), "lim": LIM, "link": link, "tail": "last read 2 minutes ago"})
         for g in got:
             self.assertEqual(g["none"], g["plain"], g["w"])  # no page: nothing is moved
-            if g["w"] < len(link):
-                self.assertEqual(g["with"], g["plain"], g["w"])  # whole or not at all
+            if g["w"] < len(link):  # never cut: the row says where the link is (D143)
+                self.assertNotIn("http", " ".join(g["with"]), g["w"])
                 continue
             self.assertEqual(g["with"].count(link), 1, g["w"])  # a row of its own
             at = g["with"].index(link)
@@ -374,6 +374,30 @@ class Height(unittest.TestCase):
         src = _mod()
         body = src[src.index("function rowsOf("):]
         self.assertEqual(body[:body.index("\n}\n")].count("v.link"), 2)  # both roads hand it to the packing
+
+    def test_G10_12_a_link_too_wide_for_its_row_is_said_in_words_with_where_it_is_never_left_out_in_silence(self):
+        """D143: beside the chat, the pane and the band are narrower than the link's 73 cells, and a link left out
+        whole left no word of the page. At every width the link's own row is the link whole, or one whole line that
+        says the page is on and, from 42 cells, where its link is; no part of a link, and no other row changed."""
+        link = "page: http://127.0.0.1:43043/" + "k" * 43 + "/"
+        got = _node(_mod(), _TEXT + "const rows = withLimits(a.full, a.lim, true);\n"
+                    "process.stdout.write(JSON.stringify([...Array(120).keys()].map(i => i + 10).map(w => ({ w,\n"
+                    "  with: packed(rows, w, '', null, a.link).map(text), none: packed(rows, w, '', null, '').map(text) }))));\n",
+                    {"full": _full(), "lim": LIM, "link": link})
+        self.assertEqual(len(link), 73)
+        for g in got:
+            extra = [r for r in g["with"] if r.startswith("page: ")]
+            self.assertEqual(len(extra), 1, g["w"])
+            self.assertLessEqual(len(extra[0]), g["w"])
+            if g["w"] >= 73:
+                self.assertEqual(extra[0], link)
+            else:
+                self.assertNotIn("http", extra[0])
+                self.assertTrue(extra[0].startswith("page: on"), extra[0])
+                if g["w"] >= 42:
+                    self.assertIn("its link is", extra[0], g["w"])
+            words = lambda rows: re.sub(r"[│·\s]+", " ", " ".join(rows))
+            self.assertEqual(words([r for r in g["with"] if r != extra[0]]), words(g["none"]), g["w"])
 
     def test_G10_12_with_no_page_every_row_is_drawn_as_before_the_link_moved(self):
         """D137: with no link the drawing is the one of the code before the link moved (3602c71), cell for cell: the

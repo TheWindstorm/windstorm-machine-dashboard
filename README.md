@@ -37,7 +37,7 @@ claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard
 Then start a new Claude Code session. The band shows above the prompt; type `/machine-dashboard` to open the pane,
 and the same command to close it. For the page in a browser tab, ask your agent for the machine
 dashboard's page. It gives you the line that starts the page; while the page runs, its link stands in that terminal, and
-in the band under the first row (in a terminal of 80 columns or more).
+in the band under the first row; a band or a pane too narrow for it says there that the page is on and where its link is.
 
 ## What it is
 

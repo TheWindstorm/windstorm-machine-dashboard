@@ -210,6 +210,13 @@ function token(segs: Seg[], sep: string): Token {
   return { segs, cells: segs.reduce((n, x) => n + x.cells, 0), sep }
 }
 
+// G10.12 (row D143): the page's link whole, or, where no row holds it (a pane or a band beside the chat), whole words
+// that say where it is; never a part of it, and never nothing while the page is on
+const LINK_ELSEWHERE = ['page: on; its link is in the terminal you started it in', 'page: on; its link is where you started it', 'page: on']
+function linkFor(link: string, width: number): string {
+  return [link, ...LINK_ELSEWHERE].find(f => f.length <= width) ?? 'page: on'
+}
+
 // the rows as tokens. A row of the full size is one token where it fits the width, so a program's figures stay
 // together; a row wider than that gives one token an item. A head is never left alone at a row's end: it goes with
 // its panel's first item. `note` (the cut, said) comes second in the first row; the legend and `tail` (the age or
@@ -232,7 +239,7 @@ function tokens(rows: Row[], width: number, tail: string, note: string, link: st
     if (ri !== 0 && all.cells <= width) { out.push(all); return }
     its.forEach((x, k) => out.push(token(k === 0 ? [...lead, ...x] : x, k === 0 ? first : SEP)))
     if (!its.length && head) out.push(token(lead.slice(0, 1), first))
-    if (ri === 0 && link && link.length <= width) out.push(token([seg(link)], ALONE)) // whole or not at all
+    if (ri === 0 && link) out.push(token([seg(linkFor(link, width))], ALONE))
   })
   return out
 }
@@ -490,7 +497,7 @@ function lines(v: Shown, width: number): string[] {
   const fitted = v.rows.map(r => fitWhole(r.head, r.items, width, r.age ? forms(v.old) : [''], r.more ?? 0))
     .filter(l => l.trim() !== '')
   const out = mergeDropped(fitted, width)
-  if (v.link && v.link.length <= width) out.push(v.link) // a link is shown whole or not at all
+  if (v.link) out.push(linkFor(v.link, width))
   return out
 }
 
