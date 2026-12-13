@@ -38,7 +38,7 @@ async function go(seconds) {                     // the planted clock, timer by 
   }
   clock = end
 }
-let views = null, page = null, mark = null, plan = [], starts = [], reads = 0, draws = [], off = false, columns = 120, last = null, placed = false, opens = true, panes = []
+let views = null, page = null, mark = null, plan = [], starts = [], reads = 0, draws = [], off = false, columns = 120, last = null, placed = false, opens = true, panes = [], shut = false
 const readJson = async (_, p) => { reads++; return p.endsWith('views.json') ? views : p.endsWith('page.json') ? page : mark }
 const written = (value, when) => { views = { tool: NAME, format: 1, version: VERSION, at: when, views: { full: [{ head: '', items: [[String(value), 1]], age: true }] } } }
 const hooks = {}
@@ -53,7 +53,7 @@ const $ = {
   plugin: { root: '/p' },
   clock: { every: (ms, fn) => at(ms / 1000, fn, ms / 1000), after: (ms, fn) => at(ms / 1000, fn) },
   command: { register: async () => undefined },
-  fs: { exists: async () => true, write: async (_, s) => { const m = JSON.parse(s); mark = m } },
+  fs: { exists: async p => { if (shut === 'error') throw new Error('refused'); return p.endsWith('views.json') ? views !== null || shut : true }, write: async (_, s) => { const m = JSON.parse(s); mark = m } },
   ui: { panes: async () => [{ id: PANE, isPlaced: placed }], open: async () => { placed = opens; return { isPlaced: opens } }, close: async () => { placed = false }, resolve: () => ({}), invalidate: () => { void render() } },
   process: { run: (line) => {                    // one planted run: { s: how long, code, wrote: whether it wrote rows }
     const r = plan.length ? plan.shift() : { s: 0.2, code: 0, wrote: true }
@@ -92,6 +92,9 @@ const out = {}, see = () => { const d = draws, s = starts; draws = []; starts = 
 DRIVES = {
     "usual": "await born(400); out.first = see(); await go(29); out.run = see(); await go(91.5); out.looks = see()",
     "none": "await born(null); out.first = see(); await go(5); out.run = see()",
+    "unread": "shut = true; await born(null); out.there = see()",
+    "refused": "shut = 'error'; await born(null); out.there = see()",
+    "foreign": "views = { tool: 'another', format: 1 }; await born(null); out.first = see()",
     "fresh": "await born(2); out.first = see(); await go(29); out.run = see()",
     "fails": "await born(2); see(); plan = [{ s: 0.2, code: 1 }]; await go(40); out.fails = see()",
     "nothing": "await born(2); see(); plan = [{ s: 0.2, code: 0 }]; await go(40); out.nothing = see()",
@@ -176,6 +179,13 @@ class Looks(unittest.TestCase):
         self.assertEqual([[x[0], x[4]] for x in k["back"]["draws"]], [[0, 0]])  # p: back
         self.assertEqual([[x[0], x[3]] for x in k["resize"]["draws"]], [[0, 69]])
         self.assertEqual((k["reads"], k["clock"]), (0, 0))  # from what is held: no file read, no look waited for
+
+    def test_G2_14_rows_that_are_there_and_not_read_are_never_said_as_not_there(self):
+        said = "the snapshot could not be read"
+        self.assertEqual(self.words(self.out["none"]["first"]), [[0, "no snapshot yet"]])  # not there: as before
+        for name in ("unread", "refused"):  # there; and where even that was refused: an error is never an absence
+            self.assertEqual(self.words(self.out[name]["there"]), [[0, said]], name)
+        self.assertEqual(self.words(self.out["foreign"]["first"]), [[0, said]])  # read, and not rows of this tool
 
     def test_G10_16_an_opened_pane_is_drawn_at_once_and_its_look_starts_nothing(self):
         o = self.out["pane"]

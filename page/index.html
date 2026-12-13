@@ -205,6 +205,7 @@ async function tick() {
   document.getElementById("beside").textContent = Array.isArray(snap.beside) ? newer(snap.beside) : "";  // D128: the rows stay
   if (Array.isArray(snap.newer)) { last = null; document.getElementById("age").textContent = newer(snap.newer); }
   else if (snap["no snapshot"]) document.getElementById("age").textContent = "no snapshot yet";
+  else if (snap["not read"]) document.getElementById("age").textContent = "the snapshot could not be read";  // G2.14
   else { if (!last || snap.at !== last.at) draw(snap); last = snap; age(); }
   timer = setTimeout(tick, EVERY_MS);  // the next request only after this one was answered by this server
 }

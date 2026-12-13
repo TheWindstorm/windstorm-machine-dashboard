@@ -134,6 +134,10 @@ class Show(unittest.TestCase):
             self.assertEqual((code, lines), (1, ["no snapshot yet (the collector said: busy)"]))
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+                f.write('{"tool"')  # G2.14: it is there and could not be read: never "no snapshot yet"
+            code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
+            self.assertEqual((code, lines), (1, ["the snapshot could not be read (JSONDecodeError; the collector said: busy)"]))
+            with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(dict(planted(), format=99), f)
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
             self.assertEqual((code, lines), (1, [f"the snapshot is in format 99; this tool reads format {d.FORMAT}"]))

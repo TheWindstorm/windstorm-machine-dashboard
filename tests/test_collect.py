@@ -365,7 +365,7 @@ class Fences(unittest.TestCase):
 
     # The tool's own work on its own folder and files, not a read of the machine: a fault there is the run's.
     OWN = frozenset({"collect", "collect_machine", "fenced", "own_folder", "_owner", "_narrow", "clear_litter",
-                     "read_json", "write_whole", "_replace", "newer_at_work", "version_key",
+                     "read_json", "read_own", "write_whole", "_replace", "newer_at_work", "version_key",
                      "_mine", "_reparse", "_open_lock", "_open_no_link", "_lock_take", "_lock_drop", "_head",
                      "_win", "_msvcrt"})  # G15.2: Windows' own folder and lock work
 
@@ -575,7 +575,7 @@ class FixedForever(unittest.TestCase):
         self.assertEqual((d.REFUSED_EXIT, d.BUSY_EXIT, d.OFF_EXIT, d.NEWER_EXIT, d.FLOOR_EXIT), (3, 4, 5, 6, 7), CHANGED)
         self.assertEqual(d.STALE_S, 120.0, CHANGED)
         # the uninstall beside a newer version's files: the head read before anything is taken, the newer exit
-        self.assertIn("head = read_json(snap_path)  # read before anything is taken", src, CHANGED)
+        self.assertIn("head = read_own(snap_path).value  # read before anything is taken", src, CHANGED)
         self.assertIn("if kept and later:", src, CHANGED)
         self.assertIn("return NEWER_EXIT, out", src, CHANGED)
         self.assertEqual(d.VERSION_MOST, 32, CHANGED)

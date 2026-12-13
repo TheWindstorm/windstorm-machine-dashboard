@@ -3886,6 +3886,26 @@ def read_json(path):
         return None
 
 
+def read_own(path):
+    """G2.14: a file of this tool's own, in three answers: its value, not there, or there and not read, with the error's
+    class alone as its reason. On Windows a read is refused for the moment another run's rename takes (Python's open
+    gives no number for it, only "permission denied"), so there a refusal is asked again for HELD_S. Only for files that
+    another process of this tool renames: read_json, which reads each session's record too, never waits."""
+    end = time.monotonic() + HELD_S
+    while True:
+        try:
+            with open(path, encoding="utf-8") as f:
+                return Answer(VALUE, json.load(f))
+        except FileNotFoundError:
+            return Answer(NOT_PRESENT, why="not there")
+        except PermissionError as e:
+            if not IS_WINDOWS or time.monotonic() >= end:
+                return Answer(UNREADABLE, why=type(e).__name__)
+        except (OSError, ValueError) as e:
+            return Answer(UNREADABLE, why=type(e).__name__)
+        time.sleep(HELD_STEP_S)
+
+
 def _kept(saved, key):
     """Counters a run kept, back as an Answer of tuples; anything else is no reading."""
     v = (saved or {}).get(key)
@@ -4109,7 +4129,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         return word
     snap_path = os.path.join(folder, "snapshot.json")
     now = time.time() if now is None else now
-    old = read_json(snap_path)
+    old = read_own(snap_path).value
     # G2.12: after the folder check (a folder not the person's own is refused first and nothing in it believed),
     # before anything is opened or written, also under --now: a newer version at work keeps the folder
     newer = newer_at_work(old, now)
@@ -4143,7 +4163,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             except OSError:
                 holder = "held; its holder could not be read"
             return Word("busy", holder)
-        newer = newer_at_work(read_json(snap_path), now)  # G2.12 again under the lock: two runs that start together
+        newer = newer_at_work(read_own(snap_path).value, now)  # G2.12 again under the lock: two runs that start together
         if newer:
             return Word("newer", newer)
         last = _head(fd).strip()
@@ -6065,9 +6085,12 @@ def show(root="/", folder=None, size="compact", width=None, now=None, path=None,
     import shutil as _sh
     folder = folder or state_folder()
     word = collect(root, folder, interval=interval, now=now, path=path)
-    snap = read_json(os.path.join(folder, "snapshot.json"))
+    own = read_own(os.path.join(folder, "snapshot.json"))
+    snap = own.value
     if word == "newer" and not (isinstance(snap, dict) and snap.get("format") == FORMAT):
         return NEWER_EXIT, collect_said(word, folder).split("\n")  # G2.12: the block, the last thing printed
+    if own.kind == UNREADABLE:  # G2.14: there and not read is never "no snapshot yet"
+        return 1, [f"the snapshot could not be read ({own.why}; the collector said: {word})"]
     if not isinstance(snap, dict):
         return 1, [f"no snapshot yet (the collector said: {word})"]
     if snap.get("format") != FORMAT:
@@ -6094,7 +6117,7 @@ REQUEST_WAIT_S = 2.0      # one deadline for the whole head: a head not arrived 
 def page_port(folder):
     """G9.2: the port the page's program used last, kept in page.json beside the current key; None when none was kept."""
     own_folder(folder)
-    kept = read_json(os.path.join(folder, "page.json"))
+    kept = read_own(os.path.join(folder, "page.json")).value
     port = kept.get("port") if isinstance(kept, dict) else None
     return port if isinstance(port, int) and 0 < port < 65536 else None
 
@@ -6280,7 +6303,7 @@ class PageServer:
         if 0 <= now - self.look_at < 3600:
             return
         self.look_at = now
-        snap = read_json(os.path.join(self.folder, "snapshot.json"))
+        snap = read_own(os.path.join(self.folder, "snapshot.json")).value
         if isinstance(snap, dict):
             self.beside(snap, now)
 
@@ -6337,7 +6360,8 @@ class PageServer:
             _answer(conn, "200 OK", "text/html; charset=utf-8", body, [f"Content-Security-Policy: {csp}"])
         elif rest == "snapshot.json":
             word = collect(self.root, self.folder, interval=self.interval, path=self.path)  # G9.4: fresh or busy runs nothing
-            snap = read_json(os.path.join(self.folder, "snapshot.json"))
+            own = read_own(os.path.join(self.folder, "snapshot.json"))
+            snap = own.value
             if word == "newer" and not (isinstance(snap, dict) and snap.get("format") == FORMAT):
                 # G2.12: this server's own answer, in a format the page knows: what was read, and it asks again
                 snap = {"tool": NAME, "format": FORMAT, "newer": [clean(word.why[0]), VERSION]}
@@ -6345,8 +6369,8 @@ class PageServer:
                 beside = self.beside(snap, time.time())
                 if beside:
                     snap = dict(snap, beside=beside)
-            if not isinstance(snap, dict):
-                snap = {"tool": NAME, "format": FORMAT, "no snapshot": True}  # this server's own answer: ask again
+            if not isinstance(snap, dict):  # this server's own answer: ask again; G2.14: which of the two it is
+                snap = {"tool": NAME, "format": FORMAT, "not read" if own.kind == UNREADABLE else "no snapshot": True}
             body = json.dumps(served_snapshot(snap), ensure_ascii=False).encode()
             _answer(conn, "200 OK", "application/json", body,
                     ["Content-Security-Policy: default-src 'none'; frame-ancestors 'none'"])
@@ -6642,7 +6666,7 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                 f"1. Ask for the uninstall again in a session started since the update: that session runs version "
                 f"{clean(version)}."]
     snap_path = os.path.join(folder, "snapshot.json")
-    head = read_json(snap_path)  # read before anything is taken: the version that wrote here last
+    head = read_own(snap_path).value  # read before anything is taken: the version that wrote here last
     newer = newer_at_work(head, now)
     if newer:
         return NEWER_EXIT, newer_said(newer)
@@ -6683,10 +6707,10 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                                            "the rest stays as it is.",
                                            f"1. Ask for the uninstall again in a minute: {again}"]
                     time.sleep(0.2)
-            newer = newer_at_work(read_json(snap_path), now)  # again under the lock: a newer run just finished
+            newer = newer_at_work(read_own(snap_path).value, now)  # again under the lock: a newer run just finished
             if newer and not removed:
                 return NEWER_EXIT, newer_said(newer)
-            page = read_json(os.path.join(folder, "page.json"))
+            page = read_own(os.path.join(folder, "page.json")).value
             alive = page.get("alive_at") if isinstance(page, dict) and isinstance(page.get("key"), str) else None
             if isinstance(alive, (int, float)) and not isinstance(alive, bool) and 0 <= now - alive <= 3 * PAGE_BEAT_S:
                 # D111: only what is known: a page ended from outside (its terminal closed, a crash) keeps its key,
@@ -6990,7 +7014,7 @@ def run_command(argv):
             print("refused: the state folder is not yours, or whose it is could not be read; nothing was written")
             return 1
         # G2.12: beside a newer version at work an older page starts nothing: nothing listens, page.json is untouched
-        newer = newer_at_work(read_json(os.path.join(server.folder, "snapshot.json")), time.time())
+        newer = newer_at_work(read_own(os.path.join(server.folder, "snapshot.json")).value, time.time())
         if newer:
             print(collect_said(Word("newer", newer), server.folder))
             return NEWER_EXIT

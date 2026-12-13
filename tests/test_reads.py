@@ -202,6 +202,53 @@ class HeldFile(unittest.TestCase):
         self.assertEqual((self.text(), os.listdir(self.folder)), ("new", ["views.json"]))
 
 
+class OwnFile(unittest.TestCase):
+    """G2.14: a file of the tool's own is read in three answers: an error is never an absence. On Windows a read can
+    be refused for the moment another run renames the file (seen on real Windows 11 and 10 with Python's reader)."""
+
+    def setUp(self):
+        self.path = os.path.join(tempfile.mkdtemp(), "snapshot.json")
+        d.write_whole(self.path, '{"n": 1}')
+
+    def read(self, fn, windows, times, limit=None):
+        """(the answer, how often the file was opened), its open refused `times` times."""
+        real, opened = open, []
+
+        def refuse(path, *a, **k):
+            if path == self.path:
+                opened.append(path)
+                if len(opened) <= times:
+                    raise PermissionError(13, "injected", path)
+            return real(path, *a, **k)
+        with mock.patch.object(d, "IS_WINDOWS", windows), mock.patch("builtins.open", refuse), \
+                mock.patch.object(d, "HELD_STEP_S", 0.001), \
+                mock.patch.object(d, "HELD_S", d.HELD_S if limit is None else limit):
+            return fn(self.path), len(opened)
+
+    def test_G2_14_a_file_of_our_own_reads_in_three_answers(self):
+        self.assertEqual((d.read_own(self.path).kind, d.read_own(self.path).value), (d.VALUE, {"n": 1}))
+        self.assertEqual(d.read_own(self.path + ".none").kind, d.NOT_PRESENT)
+        for text in ('{"n"', ""):
+            d.write_whole(self.path, text)
+            a = d.read_own(self.path)
+            self.assertEqual((a.kind, a.value, a.why), (d.UNREADABLE, None, "JSONDecodeError"), text)
+        with open(self.path, "wb") as f:
+            f.write(b"\xff\xfe{}")
+        self.assertEqual(d.read_own(self.path).kind, d.UNREADABLE)
+
+    def test_G2_14_a_refused_read_waits_a_short_limit_on_windows_alone(self):
+        a, opened = self.read(d.read_own, True, 3)
+        self.assertEqual((a.kind, a.value, opened), (d.VALUE, {"n": 1}, 4))
+        a, opened = self.read(d.read_own, True, 10**9, limit=0.05)
+        self.assertEqual((a.kind, a.why), (d.UNREADABLE, "PermissionError"))
+        self.assertGreater(opened, 1)
+        a, opened = self.read(d.read_own, False, 1)
+        self.assertEqual((a.kind, a.why, opened), (d.UNREADABLE, "PermissionError", 1))
+
+    def test_G2_14_no_other_file_is_waited_for(self):
+        self.assertEqual(self.read(d.read_json, True, 1), (None, 1))  # each session's record is read by this one
+
+
 class Rates(unittest.TestCase):
     def test_G2_3_a_rate_needs_a_window_of_three_seconds(self):
         before = d.Answer(d.VALUE, {"eth0": (0, 0)})

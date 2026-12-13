@@ -799,6 +799,8 @@ async function tick($: EngineInterface, after: boolean = false): Promise<void> {
   const rows = await readJson($, `${folder}/views.json`)
   const now = Date.now() / 1000
   const ours = rows !== null && rows.tool === NAME && rows.format === 1 && typeof rows.at === 'number'
+  // G2.14: there and not read (or not this tool's rows) is never said as not there; a refusal to answer is no absence
+  const there = !ours && (rows !== null || await $.fs.exists(`${folder}/views.json`).catch(() => true))
   const rowsAt = ours ? rows.at : -1
   const age = ours ? now - rows.at : Infinity
   const want = wanted(age, ours ? rows.version : null)
@@ -827,7 +829,7 @@ async function tick($: EngineInterface, after: boolean = false): Promise<void> {
   // G13.2: taken off, and no rows of this tool read: the band passes (no row, no blank row: seen with the engine)
   const offNow = own.off > 0 && !ours
   const common = {
-    said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : !ours && newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
+    said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : !ours && newerNow !== null ? newerNow[0] ?? '' : there ? 'the snapshot could not be read' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
     old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : late && newerNow !== null ? newerNow[0] ?? '' : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }

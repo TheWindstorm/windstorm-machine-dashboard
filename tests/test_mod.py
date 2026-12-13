@@ -98,7 +98,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON",
                                                                                          "XCODE_PYTHON"])  # D84
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
-        self.assertEqual(self.code.count("$.fs.exists("), 2)
+        self.assertEqual(self.code.count("$.fs.exists("), 3)
+        self.assertIn("await $.fs.exists(`${folder}/views.json`).catch(() => true)", self.code)  # G2.14: the rows' own file
         self.assertIn("capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", self.code)  # G10.20: a read alone
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)

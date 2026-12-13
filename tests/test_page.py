@@ -211,6 +211,19 @@ class Key(unittest.TestCase):
         with open(kept, encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"port": first["port"]})
 
+    def test_G2_14_the_page_is_told_a_snapshot_that_is_there_and_not_read_from_one_not_there(self):
+        path = os.path.join(self.folder, "snapshot.json")
+
+        def served():
+            with mock.patch.object(d, "collect", lambda *a, **k: "busy"):  # another run is at work: the file as it is
+                return json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
+        head = {"tool": d.NAME, "format": d.FORMAT}
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"tool"')
+        self.assertEqual(served(), dict(head, **{"not read": True}))
+        os.unlink(path)
+        self.assertEqual(served(), dict(head, **{"no snapshot": True}))
+
     def test_G9_2_the_server_listens_on_the_loopback_address_only(self):
         self.assertEqual(self.server.address[0], "127.0.0.1")
         self.assertTrue(self.server.url.startswith(f"http://127.0.0.1:{self.port}/{self.key}/"))
@@ -373,6 +386,9 @@ class Key(unittest.TestCase):
         good = run(["ok"])
         self.assertGreaterEqual(good["fetches"], 10)  # this server's answers: it keeps asking
         self.assertGreaterEqual(run(["ok", "nosnap"])["fetches"], 10)  # "no snapshot yet" is this server's own answer
+        unread = run(["unread"])  # G2.14: and so is one that is there and could not be read: it asks again, in other words
+        self.assertGreaterEqual(unread["fetches"], 10)
+        self.assertEqual((run(["nosnap"])["age"], unread["age"]), ("no snapshot yet", "the snapshot could not be read"))
         for bad in ("status", "notjson", "other", "format2", "reject"):
             r = run(["ok", "ok", bad])
             self.assertEqual(r["badAt"], 3, bad)
