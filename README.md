@@ -125,6 +125,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   holds the same promise. 3 have no Windows form: in `tests/test_floor.py` (/var), a copy of the tool under /var; in
   `tests/test_heat.py` (a refusal planted by a mode), a refused read made by a file's mode; in `tests/test_page.py`
   (a page ended by a signal), a page stopped by a signal, which Windows does not send.
+- **The tests need Node; the dashboard never does.** The tests run the page's and the mod's own scripts with Node.
+  Where there is none, each test that does so is named as not run here, with that reason, and is never counted as
+  passed.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
   version this was seen with is 2.1.332.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its

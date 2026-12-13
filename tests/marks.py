@@ -13,6 +13,9 @@ Three marks, and a form for a whole file (the maintainer's rulings of 2026-12-03
 - link(target, path): every link a test makes. A Windows account that may not make links (WinError 1314: a standard
   account without Developer Mode) is a condition of the machine: the test is not run here, in words that name the
   refusal, never a pass. Any other failure is the test's own and is raised.
+- node(what) and needs_node(what): Node, which runs the page's and the mod's own scripts in the tests and is never
+  needed by the dashboard itself, is a condition of the machine too: without it the test is not run here, by name,
+  never an error and never a pass with its page part left out (G14.18).
 - whole_file(mark): as a file's first act, for a file that cannot even be imported on Windows. On Windows, run as a
   script, it writes the file's finish line (no test ran, why, and how many tests the file holds, counted by reading
   it) and ends 0; imported by a test loader, it raises SkipTest with the same words. Elsewhere it does nothing. It
@@ -24,6 +27,7 @@ runs every windows_only test on Windows by itself, by its node id. The two act o
 os.name is "nt"; windows_only acts only where it is not.
 """
 import ast
+import functools
 import json
 import os
 import sys
@@ -74,6 +78,31 @@ def link(target, path):
                                     "held, as for a standard account without Developer Mode); the test needs one, "
                                     "so it is not run here") from None
         raise
+
+
+def where_node(path=None):
+    import shutil  # here: a test that plays Windows by os.name imports this file, and shutil then asks for Windows' own
+    return shutil.which("node", path=path)
+
+
+def node(what):
+    """The program name a test starts Node by, the one place that asks whether it is there (G14.18): where it is not,
+    the test is not run here, in words that name Node and what it would have run. A test that asks inside a subTest
+    carries needs_node as well, so that the whole test is named, not a part of it."""
+    if not where_node():
+        raise unittest.SkipTest(f"no node program here to run {what}")
+    return "node"
+
+
+def needs_node(what):
+    """The mark of a test that reaches node() inside a subTest or after other checks: asked before its first line."""
+    def mark(fn):
+        @functools.wraps(fn)
+        def asked(*args, **kw):
+            node(what)
+            return fn(*args, **kw)
+        return asked
+    return mark
 
 
 def tests_in(path):

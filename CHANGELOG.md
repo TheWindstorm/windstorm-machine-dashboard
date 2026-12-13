@@ -24,6 +24,9 @@
 - **On Windows a second page starts beside a live one.** Started while a page was running, the page's program said that
   nothing was listening and stopped: the port option it used lets two programs share a port on Windows. It now asks for
   its port alone there, so no other program can take a live page's port, and a second page has a port of its own.
+- **The tests say when Node is not there.** The dashboard never needs Node, but its tests run the page's and the mod's
+  own scripts with it. Without Node three tests stopped with an error that named no program, and four left their page
+  part out and still read as passed. Each such test is now named as not run, with that reason, and the README says so.
 - **Tests changed.** Three tests of 0.1.0 each lose their POSIX mode's check to a test of its own that runs on Unix
   only, beside its Windows counterpart: the small file of the band's rows (the 600 mode of `views.json`); an error is
   never an absence (a parent folder that cannot be searched); and the account file is read again only when it changed

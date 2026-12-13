@@ -349,10 +349,8 @@ class Show(unittest.TestCase):
             self.assertRegex(text, r"eth1 up 2500 Mb/s(?! in)")
             self.assertRegex(text, r"\bsdb\b(?! read)")
             self.assertNotIn("None", text)
-        import shutil
         import subprocess
-        if not shutil.which("node"):
-            self.skipTest("no node program here to run the page's script (the drawings above passed)")
+        marks.node("the page's script (the drawings above passed)")
         with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
             page = f.read()
         tmp = tempfile.mkdtemp()
@@ -361,7 +359,7 @@ class Show(unittest.TestCase):
             f.write(page.split("<script>", 1)[1].split("</script>", 1)[0])
         with open(planted_snap, "w", encoding="utf-8") as f:
             json.dump(snap, f)
-        out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
+        out = subprocess.run([marks.node("the page's script"), os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
                               planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
                               stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)
@@ -434,6 +432,7 @@ class Show(unittest.TestCase):
 
 
 class NoEmptyPanel(unittest.TestCase):
+    @marks.needs_node("the page's script")
     def test_G9_9_a_stored_figure_is_drawn_in_the_same_digits_in_the_terminal_and_on_the_page(self):
         """G9.9: one stored value, one set of digits: a tie (a half) goes the same way in the terminal and on the page."""
         import re
@@ -452,6 +451,7 @@ class NoEmptyPanel(unittest.TestCase):
                 self.assertEqual(texts[i + 2], tool_cpu + "%", (texts[i:i + 5], line))
                 self.assertEqual(texts[i + 3], tool_mem, (texts[i:i + 5], line))
 
+    @marks.needs_node("the page's script")
     def test_G1_3_a_panel_whose_rows_are_all_not_present_draws_no_line_in_any_size(self):
         """G1.3: no box is ever empty. For every panel, every row of it not present: the drawing in each size is the
         drawing of a snapshot with no panels at all, so nothing of that panel shows, not even its head."""
@@ -484,7 +484,7 @@ def page_texts(snap):
         f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
     with open(path, "w", encoding="utf-8") as f:
         json.dump(d.served_snapshot(snap), f)
-    r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
+    r = subprocess.run([marks.node("the page's script"), os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
                        capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)["texts"]

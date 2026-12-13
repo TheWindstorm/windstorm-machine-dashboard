@@ -13,6 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.18: Node, where a test needs it, is asked for in one place
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -345,7 +346,7 @@ class Whole(unittest.TestCase):
         arg = os.path.join(os.path.dirname(js), "cases.json")
         with open(arg, "w", encoding="utf-8") as f:
             json.dump({"cases": cases, "forms": forms}, f)
-        run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         for (h, its, w), line in zip(cases, json.loads(run.stdout)):
@@ -393,7 +394,7 @@ class Fit(unittest.TestCase):
         data = os.path.join(os.path.dirname(js), "cases.json")
         with open(data, "w", encoding="utf-8") as f:
             json.dump(cases, f, ensure_ascii=False)
-        out = subprocess.run(["node", js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        out = subprocess.run([marks.node("the mod's script"), js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
                              encoding="utf-8")
         self.assertEqual(out.returncode, 0, out.stderr)
         got = json.loads(out.stdout)
@@ -420,7 +421,7 @@ class Fit(unittest.TestCase):
         data = os.path.join(os.path.dirname(js), "cases.json")
         with open(data, "w", encoding="utf-8") as f:
             json.dump(cases, f)
-        out = subprocess.run(["node", js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        out = subprocess.run([marks.node("the mod's script"), js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
                              encoding="utf-8")
         self.assertEqual(out.returncode, 0, out.stderr)
         got = json.loads(out.stdout)
@@ -678,7 +679,7 @@ class Limits(unittest.TestCase):
         }
         with open(arg, "w", encoding="utf-8") as f:
             json.dump(list(cls.cases.values()), f)
-        run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         got, cls.none = json.loads(run.stdout)
@@ -727,7 +728,7 @@ const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw 
   process.stdout.write(JSON.stringify([out, USAGE_EVERY_S]))
 })()
 """)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         out, every = json.loads(run.stdout)
@@ -758,7 +759,7 @@ class MacFence(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "fence.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + MACFENCE_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
@@ -872,7 +873,7 @@ class Decide(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\nconst PAIRS = " + json.dumps(VERSION_PAIRS) + ";\n" + block + DECIDE_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
@@ -989,7 +990,7 @@ newerNow = out.good; out.picked = forms(out.good[0]); out.other = forms('no snap
 newerNow = null; out.after = forms(out.good[0]);
 process.stdout.write(JSON.stringify(out));
 """)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         o = json.loads(run.stdout)
@@ -1083,7 +1084,7 @@ class WinPython(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "winpython.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(f"const NAME = {json.dumps(d.NAME)}\n" + block + WINPYTHON_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)

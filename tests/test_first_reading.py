@@ -10,7 +10,6 @@ failed still says "could not be read" with its why.
 """
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,6 +18,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import finish  # noqa: E402
+import marks  # noqa: E402  G14.18: Node, where a test needs it, is asked for in one place
 import test_show  # noqa: E402  its planted snapshot, every panel filled
 import test_collect  # noqa: E402  its planted Linux machine: the platform and user number named (G15.1)
 
@@ -155,8 +155,7 @@ class FirstReading(unittest.TestCase):
                 self.assertNotIn(shown, text, (size, shown))
             self.assertIn("the next read has it" if size == "full" else NEXT, text, size)  # full: its why
         self.assertEqual(d.Answer(NEXT, why="one reading so far, the next read has it").kind, NEXT)
-        if not shutil.which("node"):
-            self.skipTest("no node program here to run the page's script (the drawings above passed)")
+        marks.node("the page's script (the drawings above passed)")
         with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
             page = f.read()
         tmp = tempfile.mkdtemp()
@@ -165,7 +164,7 @@ class FirstReading(unittest.TestCase):
             f.write(page.split("<script>", 1)[1].split("</script>", 1)[0])
         with open(planted_snap, "w", encoding="utf-8") as f:
             json.dump(snap, f)
-        out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
+        out = subprocess.run([marks.node("the page's script"), os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
                               planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
                               stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)

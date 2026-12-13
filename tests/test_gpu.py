@@ -142,26 +142,25 @@ class Gpus(unittest.TestCase):
     def views(self, a, now):
         """The line, compact and full sizes, and the page as its own script draws it (node, as the page test runs it)."""
         import json
-        import shutil
         import subprocess
         snap = {"tool": d.NAME, "format": d.FORMAT, "at": now, "panels": {"machine": {"gpus": a.as_dict()}}}
         out = {size: "\n".join(d.draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")}
         here = os.path.dirname(os.path.abspath(__file__))
-        if shutil.which("node"):
-            with open(os.path.join(here, "..", "page", "index.html"), encoding="utf-8") as f:
-                html = f.read()
-            folder = tempfile.mkdtemp()
-            script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
-            with open(script, "w", encoding="utf-8") as f:
-                f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(d.served_snapshot(snap), f)
-            r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
-                               capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            out["page"] = "\n".join(json.loads(r.stdout)["texts"])
+        with open(os.path.join(here, "..", "page", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        folder = tempfile.mkdtemp()
+        script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d.served_snapshot(snap), f)
+        r = subprocess.run([marks.node("the page's script"), os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
+                           capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out["page"] = "\n".join(json.loads(r.stdout)["texts"])
         return out
 
+    @marks.needs_node("the page's script")
     def test_G5_11_a_gpu_that_could_not_be_read_is_said_beside_the_ones_that_were(self):
         for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
                      ("mem_info_vram_total", "8589934592")):
@@ -182,11 +181,11 @@ class Gpus(unittest.TestCase):
                 v = self.views(a, T0)
                 self.assertIn("part could not be read", v["compact"])
                 self.assertIn(f"part could not be read\n          ({kind})", v["full"])  # D110: the reason under
-                if "page" in v:
-                    self.assertIn(kind, v["page"])
+                self.assertIn(kind, v["page"])
                 for name, text in v.items():
                     self.assertNotIn("Planted words", text, name)
 
+    @marks.needs_node("the page's script")
     def test_G3_9_every_figure_the_gpu_row_read_is_drawn_and_a_gpu_with_none_says_so(self):
         gpus = [{"source": "nvidia-smi", "vendor": "NVIDIA", "name": "Planted GPU 90", "busy": 82.0,
                  "vram_used": 2.0 * 2**30, "vram_total": 32.0 * 2**30, "temp_c": 50.0, "power_w": 120.0, "fan": 41.0,
@@ -197,9 +196,8 @@ class Gpus(unittest.TestCase):
         self.assertIn("fan 41%", v["full"])
         for size in ("compact", "full"):
             self.assertIn("Intel (no figure from the kernel)", v[size], size)
-        if "page" in v:
-            self.assertIn("fan 41%", v["page"])
-            self.assertIn("no figure from the kernel", v["page"])
+        self.assertIn("fan 41%", v["page"])
+        self.assertIn("no figure from the kernel", v["page"])
         # a figure file that is there and refuses its read is could not be read, never "no figure from the kernel"
         self.put("/sys/class/drm/card1/device/vendor", "0x8086\n")
         os.makedirs(os.path.join(self.root, "sys/class/drm/card1/device/gpu_busy_percent"))  # there; its read fails
