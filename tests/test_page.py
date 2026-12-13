@@ -370,6 +370,63 @@ class Key(unittest.TestCase):
         with open(os.path.join(d.state_folder(), "page.json"), encoding="utf-8") as f:
             self.assertNotIn("key", json.load(f))  # ended by a signal, it keeps no key that works
 
+    def test_G9_2_the_wait_for_the_pages_end_is_never_one_that_ctrl_c_cannot_break(self):
+        """Row D141: on Windows a wait with no limit hears no Ctrl-C (Python's own lock wait there cannot be broken
+        before 3.14), so the page's command waits in short turns for as long as the server runs."""
+        turns = []
+
+        class Runs:
+            def is_alive(self):
+                return len(turns) < 3
+
+            def join(self, timeout=None):
+                turns.append(timeout)
+        server = d.PageServer(self.folder, say=lambda line: None)
+        server.thread = Runs()
+        server.wait()
+        self.assertEqual(len(turns), 3)  # as long as it runs, and no longer
+        for t in turns:
+            self.assertIsNotNone(t)
+            self.assertLessEqual(t, 1.0)
+
+    @marks.windows_only("Ctrl-C in the window the page runs in ends it, as its first line says (row D141): a real "
+                        "Ctrl-C of Windows' console, in a console of the test's own", "a console's Ctrl-C")
+    def test_G9_2_ctrl_c_ends_the_page_on_windows_and_its_key_is_cleared(self):
+        """A driver of the test's own in a new hidden console starts the page there, waits for its link, and has the
+        console send Ctrl-C to what runs in it; the driver itself lets it pass. The page ends 0 within 10 s and
+        page.json keeps no key."""
+        import subprocess
+        scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+        out = os.path.join(tempfile.mkdtemp(), "driver.json")
+        driver = os.path.join(os.path.dirname(out), "driver.py")
+        with open(driver, "w", encoding="utf-8") as f:
+            f.write("import ctypes, json, signal, subprocess, sys, time\n"
+                    "k = ctypes.windll.kernel32\n"
+                    "k.SetConsoleCtrlHandler(None, False)  # a starter may have left Ctrl-C switched off for its children\n"
+                    f"p = subprocess.Popen([sys.executable, '-I', '-c', {CHILD_PAGE!r}, {scripts!r}], "
+                    "stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)\n"
+                    "first = p.stdout.readline().decode()\n"
+                    "signal.signal(signal.SIGINT, lambda *_: None)\n"
+                    "time.sleep(1)\n"
+                    "sent = k.GenerateConsoleCtrlEvent(0, 0)\n"
+                    "end, code = time.monotonic() + 10, None\n"
+                    "while code is None and time.monotonic() < end:\n"
+                    "    time.sleep(0.1)\n"
+                    "    code = p.poll()\n"
+                    "if code is None:\n"
+                    "    p.kill()\n"
+                    "    p.wait(10)\n"
+                    f"json.dump({{'link': first.startswith('The page: http'), 'sent': bool(sent), 'code': code}}, open({out!r}, 'w'))\n")
+        hidden = subprocess.STARTUPINFO()
+        hidden.dwFlags, hidden.wShowWindow = subprocess.STARTF_USESHOWWINDOW, 0
+        ran = subprocess.run([sys.executable, "-I", driver], creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=hidden,
+                             timeout=60)
+        self.assertEqual(ran.returncode, 0)
+        with open(out, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"link": True, "sent": True, "code": 0})  # code null: Ctrl-C did not end it
+        with open(os.path.join(d.state_folder(), "page.json"), encoding="utf-8") as f:
+            self.assertNotIn("key", json.load(f))
+
     @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
     def test_G9_1_after_one_bad_answer_the_pages_script_sends_no_further_request(self):
         body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()

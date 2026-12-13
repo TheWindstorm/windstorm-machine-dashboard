@@ -2577,6 +2577,26 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D141",
+      "seen": "2026-12-13 (a FALSE and a RUNS), on a Windows 11 Pro laptop of ours, Python 3.13.17, the page started from a terminal: its first line says that Ctrl-C there ends it, and Ctrl-C did nothing; the page went on running until Ctrl-Break. The same on Python 3.9.13; on 3.14.2 Ctrl-C ended it. Why: the command waited for the server with no limit, and on Windows such a wait hears no Ctrl-C before Python 3.14. Linux and a Mac were not touched. 0.1.x stops on Windows before it reaches the page.",
+      "promise": "Ctrl-C in the terminal the page was started in ends it, on every system and every Python from 3.9, and page.json then keeps no key.",
+      "codon": "G9.2",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G9_2_the_wait_for_the_pages_end_is_never_one_that_ctrl_c_cannot_break",
+        "test_G9_2_ctrl_c_ends_the_page_on_windows_and_its_key_is_cleared"
+      ],
+      "proven": "Seen 2026-12-13 on a Windows 11 laptop of ours, a standard account over ssh, a real Ctrl-C sent in a console of the test's own: the code before did not end in 10 s on Python 3.13.17 (log sha256 7ef85f5117e97467) nor on 3.9.13 (be1b452b902364ed); with the cure the page ended with 0 and kept no key on 3.13.17 (b16117ccad3a7081) and on 3.9.13 (fef0f1a2ed36dad7). The first test passes on Linux too. Not seen: the two keys pressed by a person in Windows Terminal with the cure.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "Ctrl+C pressed in Windows Terminal, the page ended",
+      "proof_due": "0.2.0"
     }
   ],
   "declined": [

@@ -6553,6 +6553,13 @@ class PageServer:
         self._beat()
         return True
 
+    def wait(self):
+        """Until the server ends, in turns of half a second: on Windows a wait with no limit hears no Ctrl-C before
+        Python 3.14 (seen 2026-12-13 on 3.9 and 3.13: Ctrl-C did nothing), so the page could not be ended as its first
+        line says."""
+        while self.thread.is_alive():
+            self.thread.join(0.5)
+
     def stop(self):
         """Ends the server; page.json then keeps the port and no key (a key is good for one start only)."""
         if self.ending is not None:
@@ -7072,7 +7079,7 @@ def run_command(argv):
             print(f"The page: {server.url}  (open it in your browser; Ctrl-C here ends it)", flush=True)
             if getattr(sys.stdout, "gone", False):  # G13.5: nobody can read the link, so nobody can open the page
                 return 0  # it stops at once, as a page ended by a signal does; finally clears the key
-            server.thread.join()
+            server.wait()
         except KeyboardInterrupt:
             pass
         except PageNotForYou:
