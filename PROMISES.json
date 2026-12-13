@@ -1904,8 +1904,12 @@
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
-      "test": "",
-      "proven": "",
+      "test": [
+        "test_G10_14_where_the_looks_fail_or_do_not_come_the_values_drawn_say_their_own_age",
+        "test_G10_14_a_band_whose_looks_work_is_drawn_no_more_often_and_its_other_words_stay",
+        "test_G10_14_from_5_minutes_the_words_say_the_values_are_stale_and_a_narrow_width_keeps_the_age"
+      ],
+      "proven": "With the mod's own look run in Node on a stand-in for the engine, 2026-12-13 (UTC): before the cure, a look whose calls fail or never answer leaves the values with no age after a planted day, and a write that failed once leaves the old value standing after the looks work again; with it, the age is said from the first minute in each case, the staleness from 5 minutes, and an hour of working looks writes the band and the pane once each, as before. Not seen in a Claude Code session whose engine stopped answering.",
       "issue": 27,
       "moved_why": "",
       "moved_by_person": "",
