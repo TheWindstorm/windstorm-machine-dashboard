@@ -37,7 +37,7 @@ class Page:
     def start(self):
         pass
 
-    def join(self):
+    def wait(self):  # D141: the command waits by the server's own wait
         pass
 
     def stop(self):
