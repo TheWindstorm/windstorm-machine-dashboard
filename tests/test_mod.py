@@ -1119,6 +1119,9 @@ const see = () => [said(screen.band), said(screen.pane)]
   await tick($); out.first = see()                                  // not caught: a stand-in that lacks a name is an error
   await every10(3600, true); out.healthy = [see(), writes, again]   // an hour of looks, the same words: one write each
   value = 13; rowsAt = clock; await look(); out.changed = [see(), writes]
+  fails = 'update'; value = 21; await look(); fails = ''; out['write failed'] = see()
+  await look(); out['write after it'] = see()                        // the same values again: nothing else has changed
+  value = 13; rowsAt = clock; await look()
   for (const how of ['panes', 'update', 'hang']) {                   // a call of every look fails, or never answers
     fails = how; value += 1; const o = [], w = writes, i = again
     for (const s of [30, 60, 210, 3300, 82800]) { await every10(s, true); o.push(see()) }  // what stands, drawn again by nobody here
@@ -1190,6 +1193,11 @@ class Aged(unittest.TestCase):
         self.assertEqual(re.findall(r"void tick\(\$\)(.*)$", self.code, re.M), [re.search(r"await tick\(\$\)(.*)$", self.timer).group(1)])
         for at in ("band", "pane"):  # each drawing takes the state it read through the same words
             self.assertEqual(self.code.count(f"aged(held, {at}At, Date.now() / 1000)"), 1, at)
+
+    def test_G10_14_after_a_write_that_failed_the_next_look_that_works_draws_the_newest_values(self):
+        """Row D132: a text is held as drawn only once its write has ended."""
+        self.assertEqual(self.out["write failed"], self.both(13, ""))
+        self.assertEqual(self.out["write after it"], self.both(21, ""))
 
     def test_G10_14_a_band_whose_looks_work_is_drawn_no_more_often_and_its_other_words_stay(self):
         self.assertEqual(self.out["first"], self.both(12, ""))
