@@ -365,7 +365,7 @@ class Fences(unittest.TestCase):
 
     # The tool's own work on its own folder and files, not a read of the machine: a fault there is the run's.
     OWN = frozenset({"collect", "collect_machine", "fenced", "own_folder", "_owner", "_narrow", "clear_litter",
-                     "read_json", "read_own", "write_whole", "_replace", "newer_at_work", "version_key",
+                     "read_json", "read_own", "who_wrote", "write_whole", "_replace", "newer_at_work", "version_key",
                      "_mine", "_reparse", "_open_lock", "_open_no_link", "_lock_take", "_lock_drop", "_head",
                      "_win", "_msvcrt"})  # G15.2: Windows' own folder and lock work
 
@@ -562,6 +562,71 @@ CHANGED = ("a change here changes what an already released version relies on: a 
            "numbers and places as they are written today")
 
 
+class NotKnown(unittest.TestCase):
+    """G2.15: a snapshot that is there and could not be read is never taken for none: whether a newer version is at
+    work is then told by the file's own time, which is read without opening it."""
+    setUp, put, snap = Collector.setUp, Collector.put, Collector.snap
+
+    def planted(self, age, text='{"tool"'):
+        """A snapshot that does not read (or `text`), changed `age` seconds before T0 + 10."""
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
+        path = os.path.join(self.folder, "snapshot.json")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(text)
+        os.utime(path, (T0 + 10 - age, T0 + 10 - age))
+        return path
+
+    def run_(self, force=False):
+        return d.collect(self.root, self.folder, path="", now=T0 + 10, force=force, **PLANTED)
+
+    def text(self, path):
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_G2_15_a_young_snapshot_that_could_not_be_read_is_left_and_the_run_says_it_does_not_know(self):
+        for age in (0, 119):
+            for force in (False, True):
+                with self.subTest(age=age, force=force):
+                    path = self.planted(age)
+                    before = sorted(n for n in os.listdir(self.folder) if n != "collector.log")
+                    word = self.run_(force)
+                    self.assertEqual((word, word.why), ("unread", "JSONDecodeError"))
+                    self.assertEqual(self.text(path), '{"tool"')
+                    self.assertEqual(sorted(n for n in os.listdir(self.folder) if n != "collector.log"), before)
+                    self.assertIn("the snapshot could not be read (JSONDecodeError)", self.text(os.path.join(self.folder, "collector.log")))
+                    said = d.collect_said(word, self.folder)
+                    self.assertTrue(said.startswith("unread: the snapshot could not be read (JSONDecodeError)"), said)
+                    self.assertIn("not known whether a newer version of this dashboard is at work here", said)
+                    self.assertIn("nothing was written", said)
+                    self.assertTrue(said.endswith("next: nothing to do, it is tried again at the next run; if this stays for "
+                                                  f"more than 2 minutes, read {os.path.join(self.folder, 'collector.log')}"), said)
+                    os.unlink(path)
+
+    def test_G2_15_an_older_one_or_one_from_ahead_of_the_clock_never_stops_the_dashboard(self):
+        for age in (120, 10**6, -1, -10**6):  # ahead of the clock: not at work, as a readable snapshot's own time is taken
+            with self.subTest(age=age):
+                self.planted(age)
+                self.assertEqual(self.run_(), "written")
+                self.assertEqual(self.snap()["version"], d.VERSION)
+                os.unlink(os.path.join(self.folder, "snapshot.json"))
+
+    def test_G2_15_where_its_time_is_not_read_either_nothing_is_written(self):
+        path, real = self.planted(10**6), os.stat
+
+        def stat_(p, *a, **k):
+            if p == path:
+                raise PermissionError(13, "injected", p)
+            return real(p, *a, **k)
+        with unittest.mock.patch("os.stat", stat_):
+            word = self.run_()
+        self.assertEqual((word, word.why), ("unread", "JSONDecodeError, and its time PermissionError"))
+        self.assertEqual(self.text(path), '{"tool"')
+
+    def test_G2_15_a_format_not_known_still_reads_as_newer_never_as_unread(self):
+        self.planted(5, json.dumps({"tool": d.NAME, "version": "9.9.9", "format": 99, "at": T0 + 5}))
+        self.assertEqual(self.run_(), "newer")
+
+
 class FixedForever(unittest.TestCase):
     """G2.12: what 0.1.0 fixes forever, pinned wherever it is a value in today's code."""
 
@@ -575,7 +640,7 @@ class FixedForever(unittest.TestCase):
         self.assertEqual((d.REFUSED_EXIT, d.BUSY_EXIT, d.OFF_EXIT, d.NEWER_EXIT, d.FLOOR_EXIT), (3, 4, 5, 6, 7), CHANGED)
         self.assertEqual(d.STALE_S, 120.0, CHANGED)
         # the uninstall beside a newer version's files: the head read before anything is taken, the newer exit
-        self.assertIn("head = read_own(snap_path).value  # read before anything is taken", src, CHANGED)
+        self.assertIn("head, newer, unknown = who_wrote(snap_path, now)  # read before anything is taken", src, CHANGED)
         self.assertIn("if kept and later:", src, CHANGED)
         self.assertIn("return NEWER_EXIT, out", src, CHANGED)
         self.assertEqual(d.VERSION_MOST, 32, CHANGED)

@@ -659,6 +659,25 @@ class OlderPageStart(unittest.TestCase):
                           f.read())
 
 
+class PageStartNotKnown(unittest.TestCase):
+    def test_G2_15_a_page_beside_a_young_snapshot_it_cannot_read_starts_nothing_and_says_why(self):
+        import contextlib
+        import io
+        folder = os.path.join(tempfile.mkdtemp(), "state")
+        os.mkdir(folder, 0o700)
+        with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+            f.write('{"tool"')
+
+        def no_start(self):
+            raise AssertionError("the page's program started")
+        out = io.StringIO()
+        with mock.patch.object(d, "state_folder", lambda: folder), mock.patch.object(d.PageServer, "start", no_start), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(d.main(["dashboard.py", "page"]), 1)
+        self.assertTrue(out.getvalue().startswith("unread: the snapshot could not be read (JSONDecodeError), so it is not known "), out.getvalue())
+        self.assertEqual(os.listdir(folder), ["snapshot.json"])
+
+
 class LabelBesideValue(unittest.TestCase):
     """G9.3: a long label (a program's name) wraps or is cut in its own column and never runs into its value."""
 

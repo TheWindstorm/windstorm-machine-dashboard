@@ -3994,6 +3994,25 @@ def newer_at_work(snap, now):
     if theirs is None or mine is None or theirs <= mine or not isinstance(at, (int, float)) or isinstance(at, bool):
         return None
     return (snap["version"], now - at) if 0 <= now - at < STALE_S else None
+
+
+def who_wrote(path, now):
+    """G2.15: the snapshot as read_own gives it, (version, age) of a newer copy at work or None, and "" or why it is
+    not known. One that is there and could not be read is told by its own time, read without opening it: changed less
+    than STALE_S ago, a newer copy may be at work; older, nobody is; ahead of the clock, as newer_at_work takes a
+    readable one's: not at work, so a clock put back never stops the dashboard."""
+    own = read_own(path)
+    if own.kind != UNREADABLE:
+        return own.value, newer_at_work(own.value, now), ""
+    try:
+        age = now - os.stat(path).st_mtime
+    except FileNotFoundError:  # it went between the two
+        return None, None, ""
+    except OSError as e:
+        return None, None, f"{own.why}, and its time {type(e).__name__}"
+    return None, None, own.why if 0 <= age < STALE_S else ""
+
+
 STARTS_FILE = "starts.json"  # G10.15: the mod's mark of failed starts, in the state folder; a good run removes it
 
 
@@ -4025,6 +4044,9 @@ def collect_said(word, folder):
                     if getattr(word, "cause", "") == ADMIN_MADE else
                     f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
                     f"written; next: the folder at {folder} must belong to your own account"),
+        "unread": f"unread: the snapshot could not be read ({getattr(word, 'why', '')}), so it is not known whether a newer "
+                  "version of this dashboard is at work here; this machine was not read and nothing was written; next: "
+                  f"nothing to do, it is tried again at the next run; if this stays for more than 2 minutes, read {log_}",
         "held": f"held: {getattr(word, 'why', '')} could not be replaced in {HELD_S:g} s: another program holds it open, or "
                 "it may not be written; this machine was read, and the rows before it stand, with their own age; next: "
                 f"nothing to do, the next run tries again; if this comes back each time, read {log_}",
@@ -4129,12 +4151,15 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         return word
     snap_path = os.path.join(folder, "snapshot.json")
     now = time.time() if now is None else now
-    old = read_own(snap_path).value
+    old, newer, unknown = who_wrote(snap_path, now)
     # G2.12: after the folder check (a folder not the person's own is refused first and nothing in it believed),
     # before anything is opened or written, also under --now: a newer version at work keeps the folder
-    newer = newer_at_work(old, now)
     if newer:
         return Word("newer", newer)
+    if unknown:  # G2.15: never taken for none
+        log(folder, f"the snapshot could not be read ({unknown}); it is not known whether a newer version is at work, so "
+                    "nothing was read and nothing written")
+        return Word("unread", unknown)
     # G2.12: fresh only for a snapshot this version wrote: an older version's, or one whose version is no version, is
     # written over at once, so an older session's timer can never hold a newer version out of the folder
     if not force and isinstance(old, dict) and old.get("version") == VERSION and isinstance(old.get("at"), (int, float)) \
@@ -4163,9 +4188,11 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             except OSError:
                 holder = "held; its holder could not be read"
             return Word("busy", holder)
-        newer = newer_at_work(read_own(snap_path).value, now)  # G2.12 again under the lock: two runs that start together
+        _, newer, unknown = who_wrote(snap_path, now)  # G2.12 again under the lock: two runs that start together
         if newer:
             return Word("newer", newer)
+        if unknown:
+            return Word("unread", unknown)
         last = _head(fd).strip()
         if last:  # a run that ended without clearing the lock file: the kernel freed its lock when it ended
             log(folder, f"the run before (process {last[:12]}) ended before it finished; this run goes on")
@@ -6666,10 +6693,16 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                 f"1. Ask for the uninstall again in a session started since the update: that session runs version "
                 f"{clean(version)}."]
     snap_path = os.path.join(folder, "snapshot.json")
-    head = read_own(snap_path).value  # read before anything is taken: the version that wrote here last
-    newer = newer_at_work(head, now)
+    head, newer, unknown = who_wrote(snap_path, now)  # read before anything is taken: the version that wrote here last
     if newer:
         return NEWER_EXIT, newer_said(newer)
+
+    def unknown_said(why):
+        return [f"stopped: the snapshot could not be read ({why}) and may have been written less than 2 minutes ago, so it "
+                "is not known whether a newer version of this dashboard is at work here. Nothing was taken away.",
+                f"1. Ask for the uninstall again in 2 minutes: {again}"]
+    if unknown:
+        return 1, unknown_said(unknown)
     theirs = version_key(head.get("version")) if isinstance(head, dict) and head.get("tool") == NAME else None
     later = None  # a newer version that wrote here and is not at work: (version, age), its age unknown as None
     if theirs is not None and version_key(VERSION) is not None and theirs > version_key(VERSION):
@@ -6707,10 +6740,21 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
                                            "the rest stays as it is.",
                                            f"1. Ask for the uninstall again in a minute: {again}"]
                     time.sleep(0.2)
-            newer = newer_at_work(read_own(snap_path).value, now)  # again under the lock: a newer run just finished
+            _, newer, unknown = who_wrote(snap_path, now)  # again under the lock: a newer run just finished
             if newer and not removed:
                 return NEWER_EXIT, newer_said(newer)
-            page = read_own(os.path.join(folder, "page.json")).value
+            if unknown and not removed:
+                return 1, unknown_said(unknown)
+            page_json = read_own(os.path.join(folder, "page.json"))
+            if page_json.kind == UNREADABLE and not removed:
+                # G2.15: at any age. A page writes nothing over a page.json it cannot read (G9.8), so its time stands
+                # still while it runs, and its port is in the file: nothing else here tells that it runs
+                return 1, [f"stopped: page.json could not be read ({page_json.why}), so this uninstall cannot say whether "
+                           "the page's program is running. Nothing was taken away and nothing was ended.",
+                           "1. If the page's program is running, end it: Ctrl-C where it runs.",
+                           f"2. Then remove this one file yourself: {os.path.join(folder, 'page.json')}",
+                           f"3. Ask for the uninstall again: {again}"]
+            page = page_json.value
             alive = page.get("alive_at") if isinstance(page, dict) and isinstance(page.get("key"), str) else None
             if isinstance(alive, (int, float)) and not isinstance(alive, bool) and 0 <= now - alive <= 3 * PAGE_BEAT_S:
                 # D111: only what is known: a page ended from outside (its terminal closed, a crash) keeps its key,
@@ -7014,10 +7058,13 @@ def run_command(argv):
             print("refused: the state folder is not yours, or whose it is could not be read; nothing was written")
             return 1
         # G2.12: beside a newer version at work an older page starts nothing: nothing listens, page.json is untouched
-        newer = newer_at_work(read_own(os.path.join(server.folder, "snapshot.json")).value, time.time())
+        _, newer, unknown = who_wrote(os.path.join(server.folder, "snapshot.json"), time.time())
         if newer:
             print(collect_said(Word("newer", newer), server.folder))
             return NEWER_EXIT
+        if unknown:
+            print(collect_said(Word("unread", unknown), server.folder))
+            return 1
         if os.name != "nt":  # G15.4: no signal is set on a path that runs on Windows; there Ctrl-C ends it
             signal.signal(signal.SIGTERM, lambda *_: sys.exit(0))  # ended by a signal too, page.json drops the key
         try:  # the start and the link inside: a signal at any moment after the key is made still ends in finally

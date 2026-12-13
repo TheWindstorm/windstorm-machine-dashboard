@@ -328,6 +328,35 @@ class Uninstall(unittest.TestCase):
         self.assertIn("so it took nothing away", lines[0])
         self.assertTrue(lines[-1].startswith("1. Ask for the uninstall again in a session started since the update"))
 
+    def test_G2_15_beside_a_young_snapshot_it_cannot_read_it_takes_nothing_and_an_older_one_never_blocks_it(self):
+        path = self.put("snapshot.json", '{"tool"')
+        self.put("counters.json")
+        before = listing(self.folder)
+        code, lines = d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + 119)
+        self.assertEqual((code, lines), (1, [
+            "stopped: the snapshot could not be read (JSONDecodeError) and may have been written less than 2 minutes ago, so "
+            "it is not known whether a newer version of this dashboard is at work here. Nothing was taken away.",
+            f"1. Ask for the uninstall again in 2 minutes: {AGAIN}"]))
+        self.assertEqual(listing(self.folder), before)
+        self.assertEqual(d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + 120)[0], 0)
+        self.assertFalse(os.path.exists(self.folder))
+
+    def test_G2_15_a_page_json_it_cannot_read_stops_it_at_any_age_with_the_file_to_remove(self):
+        for age in (0, 10**7):
+            with self.subTest(age=age):
+                path = self.put("page.json", '{"key"')
+                self.put("counters.json")
+                self.put(d.LOCK_NAME)  # the lock's own empty file, which any ask makes
+                before = listing(self.folder)
+                code, lines = d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + age)
+                self.assertEqual((code, lines), (1, [
+                    "stopped: page.json could not be read (JSONDecodeError), so this uninstall cannot say whether the page's "
+                    "program is running. Nothing was taken away and nothing was ended.",
+                    "1. If the page's program is running, end it: Ctrl-C where it runs.",
+                    f"2. Then remove this one file yourself: {path}",
+                    f"3. Ask for the uninstall again: {AGAIN}"]))
+                self.assertEqual(listing(self.folder), before)
+
     def test_G13_3_a_running_page_stops_it_before_anything_and_ends_nothing(self):
         self.every_own_name()
         now = time.time()

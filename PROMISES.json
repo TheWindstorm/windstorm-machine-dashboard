@@ -2564,6 +2564,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D140",
+      "seen": "2026-12-13 (a RUNS, tried on planted folders on Linux, not met by a person): a snapshot that is there and could not be read (mode 000, or cut short) was taken for none. Beside one that version 9.9.9 had written 5 seconds before, an older collector wrote its own rows over it, and an older uninstall took the files away and ended with 0; with the same file readable, both stop. With a page.json that could not be read, the uninstall took the files away while the page's program might run; a page still open in a tab then makes the state folder again at its next ask. It takes a shut or damaged file of the tool's own.",
+      "promise": "Where the snapshot is there and could not be read, its own time decides: changed less than 120 seconds ago, a run writes nothing, the page's program does not start and the uninstall takes nothing, and each says that it is not known whether a newer version is at work; older, or ahead of the clock, the run goes on and writes a new one. A page.json that could not be read stops the uninstall at any age, with the steps a person can do and the one file to remove.",
+      "codon": "G2.15",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": ["test_G2_15_a_young_snapshot_that_could_not_be_read_is_left_and_the_run_says_it_does_not_know", "test_G2_15_an_older_one_or_one_from_ahead_of_the_clock_never_stops_the_dashboard", "test_G2_15_where_its_time_is_not_read_either_nothing_is_written", "test_G2_15_a_format_not_known_still_reads_as_newer_never_as_unread", "test_G2_15_beside_a_young_snapshot_it_cannot_read_it_takes_nothing_and_an_older_one_never_blocks_it", "test_G2_15_a_page_json_it_cannot_read_stops_it_at_any_age_with_the_file_to_remove", "test_G2_15_a_page_beside_a_young_snapshot_it_cannot_read_starts_nothing_and_says_why"],
+      "proven": "",
+      "issue": 40,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": [
