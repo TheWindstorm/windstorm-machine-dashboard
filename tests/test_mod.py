@@ -342,7 +342,7 @@ class Whole(unittest.TestCase):
         listed = re.search(r"^const STUCK_FORMS = \[(.*)\]$", text, re.M).group(1)
         self.assertTrue(listed.startswith("STUCK_SAID, "), listed)
         forms = [stuck_said(text)] + re.findall(r"'([^']*)'", listed)
-        self.assertEqual(len(forms), 3)
+        self.assertEqual(len(forms), 4)  # D144: one short enough to stand beside the name at 80 columns
         js = os.path.join(tempfile.mkdtemp(), "whole.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(_plain_js(block) + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
@@ -362,8 +362,8 @@ class Whole(unittest.TestCase):
             whole = [t for t in forms if t in line]
             if w >= len(h) + len(forms[-1]):
                 self.assertTrue(whole, (w, line))  # room for the shortest form: a form is there, whole
-            question = re.search(r'"[^"]+"', forms[0]).group(0)
-            self.assertTrue('"' not in line or question in line, (w, line))  # the question whole or not at all
+            asked = [re.search(r'"[^"]+"', f).group(0) for f in forms[:-1]]
+            self.assertTrue('"' not in line or any(q in line for q in asked), (w, line))  # a question whole or not at all
             if w >= len(h) + len(forms[0]):
                 self.assertIn(forms[0], line, (w, line))  # the items gave way to the whole words
         for w, line in zip(range(10, 161), json.loads(run.stderr)):  # the name gave way: no count stands for it
@@ -832,6 +832,31 @@ class MacFence(unittest.TestCase):
         self.assertIn(f"## {question[0].upper()}{question[1:]}", skill)
         self.assertIn('when the band says "waiting for Python"', skill.split("---")[1])
         self.assertIn(re.search(r"const MAC_HELD_SAID = '([^']+)'", code).group(1), skill)  # the band's words, quoted
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's fit")
+    def test_G10_17_at_80_columns_the_band_still_names_the_question_to_ask(self):
+        """D144: in a terminal of 80 columns, on Windows, the band had fewer cells than the shortest form with a
+        question (74), and said "waiting for Python" with no step (seen 2026-12-13). From 54 cells up, both lines that
+        ask for something carry a whole question, and the skill's own text holds that question's words."""
+        code = source()
+        block = code[code.index("// fit:start"):code.index("// fit:end")]
+        consts = "\n".join(re.findall(r"^const (?:STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", code, re.M))
+        js = os.path.join(tempfile.mkdtemp(), "at80.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(_plain_js(consts + "\n" + block) + "\nprocess.stdout.write(JSON.stringify([STUCK_FORMS, MAC_HELD_FORMS]"
+                    ".map(x => [...Array(60).keys()].map(i => fitNamed(['Machine Dashboard', 17], i + 54, x)))));\n")
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8",
+                             timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        with open(SKILL, encoding="utf-8") as f:
+            skill = " ".join(f.read().split())
+        for drawn, words in zip(json.loads(run.stdout), ("not updating", "waiting for Python")):
+            for w, line in zip(range(54, 114), drawn):
+                self.assertLessEqual(len(line), w, line)
+                question = re.search(r'"([^"]+)"', line)
+                self.assertTrue(question, (w, line))
+                self.assertIn(words, question.group(1))  # what the skill's description names
+                self.assertIn(question.group(0), skill)  # and the skill's text answers to it
 
     def test_G10_17_the_skills_mac_line_starts_no_program(self):
         with open(SKILL, encoding="utf-8") as f:

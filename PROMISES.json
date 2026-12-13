@@ -2638,6 +2638,26 @@
       "filed": "",
       "proof_owed": "the words read in a band and a pane beside the chat, the page running",
       "proof_due": "0.2.0"
+    },
+    {
+      "id": "D144",
+      "seen": "2026-12-13, in a real Claude Code session on Windows 11 (Windows Terminal, 80 columns) with no Python to be found: the band said \"waiting for Python\" and nothing more; at 120 columns it also named the question to ask. The shortest form with the question takes 74 cells and the band had fewer. The same words are a Mac's, in 0.1.0 too. Nothing false was said; the one step was missing where a newcomer needs it.",
+      "promise": "Where the band waits for Python, or is not updating, it names a whole question to ask from 54 cells up, which a terminal of 80 columns gives; the skill's text answers each form of it.",
+      "codon": "G10.17",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G10_17_at_80_columns_the_band_still_names_the_question_to_ask",
+        "test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the shorter question read in a band at 80 columns",
+      "proof_due": "0.2.0"
     }
   ],
   "declined": [

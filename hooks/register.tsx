@@ -31,10 +31,10 @@ const VERSION = '0.1.0' // the tool's own version, as scripts/dashboard.py says 
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
-const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating']
+const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating: ask "why is the dashboard not updating?"', 'not updating']
 // G10.17: on a Mac whose first python3 cannot be started here, the band names a question the skill's text answers
 const MAC_HELD_SAID = 'waiting for Python: ask here "why is the machine dashboard waiting for Python?"'
-const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python']
+const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python: ask "why waiting for Python?"', 'waiting for Python']
 const FIT_MARGIN = 1 // cells kept free inside what the engine gives: its marks are the engine's and may change
 const COMMAND = 'machine-dashboard' // D: the one command the mod registers: it opens and closes the pane
 // the command's own answer where its handler fails: one fixed line, display only, in the handler's own kind

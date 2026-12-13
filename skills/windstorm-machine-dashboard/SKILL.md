@@ -72,7 +72,8 @@ in Claude Code's files.
 ## Why is the machine dashboard not updating?
 
 After three failed starts of its collector in a row, the band above the prompt says
-`not updating: ask here "why is the machine dashboard not updating?"`. When the person asks that:
+`not updating: ask here "why is the machine dashboard not updating?"`, or, where the band is narrow, with the shorter
+question "why is the dashboard not updating?". When the person asks either:
 
 1. Run `python3 -I <this skill's base directory>/../../scripts/dashboard.py collect`
    as it is on Linux and on a Mac; on Windows, the line for your shell:
@@ -96,7 +97,8 @@ After three failed starts of its collector in a row, the band above the prompt s
 On a Mac, the band above the prompt says
 `waiting for Python: ask here "why is the machine dashboard waiting for Python?"` where the first python3 on this
 session's PATH is Apple's own and Apple's developer tools are not there, or could not be read, or where there is no
-python3 on the PATH at all. The dashboard then starts nothing. When the person asks that:
+python3 on the PATH at all; where the band is narrow the question is shorter, "why waiting for Python?". The dashboard
+then starts nothing. When the person asks either:
 
 1. Run the Mac line above and say which word it printed.
 2. If it printed `none` or `no-tools`: tell the person the two ways, and that either one is theirs to choose: Apple's
