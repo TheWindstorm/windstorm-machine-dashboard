@@ -1978,6 +1978,30 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D136",
+      "seen": "2026-12-13 (UTC) (a RUNS: a question that acts, met by an ordinary act), at 95c7fae, in a made home: `dashboard.py uninstall --help` took away the dashboard's 13 files and its state folder and ended with exit 0; `collect --help` read the machine and wrote the folder, exit 0; by the code `page --help` would start the page (not run). An agent asks a tool for its help before it uses it. Why: the tool read the first word and passed over every other word it did not know. `show --width` with a figure Python calls a digit and cannot count ended in a traceback.",
+      "promise": "`--help` or `-h`, alone or after any command, prints the commands with their words and does nothing else, exit 0. Any word or option a command does not know stops it before its first read or write, names the word and the commands, exit 2; a value that is missing, or is no number, likewise. On Windows the same, before the Windows line.",
+      "codon": "G13.7",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_7_a_question_for_help_is_answered_and_does_nothing_else",
+        "test_G13_7_a_word_a_command_does_not_know_stops_it_before_it_reads_or_writes",
+        "test_G13_7_a_value_that_is_missing_or_no_number_stops_the_command_the_same_way",
+        "test_G13_7_a_word_with_an_escape_or_a_letter_no_terminal_has_is_named_in_plain_letters",
+        "test_G13_7_what_a_command_knows_still_runs_it",
+        "test_G13_7_every_line_the_mod_the_skill_and_the_readme_give_is_one_the_tool_knows",
+        "test_G13_7_no_words_to_a_person_point_at_the_plan",
+        "test_G13_7_on_windows_help_and_an_unknown_word_are_answered_before_the_windows_line"
+      ],
+      "proven": "",
+      "issue": 36,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

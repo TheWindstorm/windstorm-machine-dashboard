@@ -25,7 +25,7 @@ WINDOWS = ("sys.modules['fcntl'] = None\n"
            "    if hasattr(os, _n):\n"
            "        delattr(os, _n)\n")
 COMMANDS = (["collect"], ["collect", "--now"], ["collect", "--if-made"], ["show"], ["show", "--full"], ["page"],
-            ["uninstall"], [], ["no-such-command"])
+            ["uninstall"], [])
 
 
 def run(args, home, tool=TOOL):
@@ -52,6 +52,22 @@ class Windows(unittest.TestCase):
                 self.assertTrue(said[-1].startswith("Next: "), args)  # the one next step, last
                 self.assertEqual("Next: nothing to do now; reading Windows comes in v0.2.0.", said[-1], args)
                 self.assertEqual(made(home), [], args)  # no state folder, no log, nothing at all
+            finally:
+                shutil.rmtree(home)
+
+    def test_G13_7_on_windows_help_and_an_unknown_word_are_answered_before_the_windows_line(self):
+        for args, code in ((["--help"], 0), (["-h"], 0), (["collect", "--help"], 0), (["uninstall", "-h"], 0),
+                           (["page", "--help"], 0), (["no-such-command"], 2), (["uninstall", "--dry-run"], 2),
+                           (["collect", "nosuch"], 2), (["show", "--width"], 2), (["--version", "nosuch"], 2)):
+            home = tempfile.mkdtemp()
+            try:
+                out = run(args, home)
+                self.assertEqual((out.returncode, out.stderr), (code, ""), (args, out.stdout))
+                self.assertIn("\n  uninstall\n", out.stdout, args)
+                # the list names commands that do not run there yet: the answer to help says that too
+                self.assertEqual("does not read a Windows machine yet" in out.stdout, code == 0, args)
+                self.assertEqual("nothing was read or changed" in out.stdout, code == 2, args)
+                self.assertEqual(made(home), [], args)
             finally:
                 shutil.rmtree(home)
 

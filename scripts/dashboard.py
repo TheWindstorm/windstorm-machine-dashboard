@@ -4968,7 +4968,64 @@ def main(argv):
         sys.stdout = before
 
 
+# G13.7: the commands, each with the words it knows and what it does, as a question for help prints them. A word that is
+# not here stops the command before its first read or write.
+COMMANDS = (
+    ("--version", (), "--version", ("the name and the version",)),
+    ("collect", ("--now", "--if-made"), "collect [--now] [--if-made]",
+     ("reads this machine and writes what it read in the dashboard's own folder;", "--now: also where the last read is fresh;",
+      "--if-made: only where that folder is there already")),
+    ("show", ("--line", "--full", "--width"), "show [--line | --full] [--width N]",
+     ("draws this machine here in the terminal, N columns wide, after a collect", "where the last read is not fresh")),
+    ("page", (), "page", ("starts the page, for this machine alone, and prints its link; Ctrl-C ends it",)),
+    ("uninstall", (), "uninstall", ("takes away the dashboard's own files in its folder, and says what is left",)),
+)
+HELP_WORDS = ("--help", "-h")
+WIDTH_MOST = 5  # digits: no terminal is wider, and Python stops at a number of thousands of digits
+
+
+def commands_said():
+    lines = ["The commands:"]
+    for _, _, form, words in COMMANDS:
+        lines += [f"  {form}"] + [f"      {w}" for w in words]
+    return "\n".join(lines + ["  --help or -h", "      prints this and does nothing else, alone or after a command"])
+
+
+def named(word):
+    """A typed word as it can be said on any terminal: its control characters out, plain letters, not endless."""
+    word = clean(word).encode("ascii", "backslashreplace").decode("ascii")
+    return f'"{word[:60]}..."' if len(word) > 60 else f'"{word}"'
+
+
+def not_run(argv):
+    """G13.7: the answer to a question for help and to a line the tool does not know whole, as (code, words), before
+    anything is read or made; None where the command is to run. No command at all is asked for by its list too."""
+    known = {c: options for c, options, _, _ in COMMANDS}
+    stop, command, rest = "", argv[1] if len(argv) > 1 else None, argv[2:]
+    if command in HELP_WORDS or (command in known and any(w in HELP_WORDS for w in rest)):
+        return 0, f"{NAME} {VERSION}: see what your machine has, what is running on it, and what it costs you\n{commands_said()}"
+    if command is None:
+        stop = "no command was given"
+    elif command not in known:
+        stop = f"{named(command)} is not a command of this version"
+    while not stop and rest:
+        word, rest = rest[0], rest[1:]
+        if word not in known[command]:
+            stop = f"{command} does not know {named(word)}"
+        elif word == "--width":
+            n, rest = rest[0] if rest else None, rest[1:]
+            if n is None or not (n.isascii() and n.isdigit() and len(n) <= WIDTH_MOST):
+                stop = "show: --width takes a number of columns, " + ("and none follows it" if n is None else f"not {named(n)}")
+    return (2, f"{stop}; nothing was read or changed.\n{commands_said()}") if stop else None
+
+
 def run_command(argv):
+    answer = not_run(argv) if len(argv) > 1 or not on_windows() else None
+    if answer:
+        print(answer[1])
+        if answer[0] == 0 and on_windows():  # the commands above do not run there yet, and the answer says so
+            print(WINDOWS_SAID.format(v=VERSION))
+        return answer[0]
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
         return 0
@@ -5014,19 +5071,10 @@ def run_command(argv):
     if argv[1:2] == ["show"]:
         args = argv[2:]
         size = "line" if "--line" in args else "full" if "--full" in args else "compact"
-        width = None
-        if "--width" in args:
-            i = args.index("--width")
-            if i + 1 >= len(args) or not args[i + 1].isdigit():
-                print("show: --width takes a number of columns")
-                return 2
-            width = int(args[i + 1])
+        width = int(args[args.index("--width") + 1]) if "--width" in args else None
         code, lines = show(size=size, width=width)
         print("\n".join(lines))
         return code
-    print(f"{NAME}: the commands are --version, collect, show [--line | --full] [--width N], page and uninstall; the rest is not built "
-          "yet (see DNA-STRAND-MASTER-PLAN.md)")
-    return 2
 
 
 if __name__ == "__main__":
