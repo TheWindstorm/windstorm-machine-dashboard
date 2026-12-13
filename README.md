@@ -158,7 +158,7 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 ## What it costs
 
 The band runs inside every Claude Code session you have open, so its cost is paid once per open session. In plain
-words: the band costs an open session about what the session costs sitting idle, or less.
+words: the band costs an open session about what an idle session costs again.
 
 - **CPU, each session:** with forty sessions open, about 0.14% of one CPU core a session (0.12 and 0.15 in two runs);
   an idle session cost about 0.24% by itself. With ten sessions open, about 0.15% of one core a session.

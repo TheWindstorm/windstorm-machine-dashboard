@@ -1,6 +1,6 @@
 """G10.19: the band shows every value by default. G10.13, G10.14, G10.15: what the collector does so that the band costs a session little. It writes the rows alone
-in a small file for the mod; it holds the band's and the pane's numbers for 30 seconds, while a change of a count,
-of a colour class or of what they say shows at once; and a good run clears the mark of failed starts."""
+in a small file for the mod, each run's own numbers with none held from an earlier one; and a good run clears the mark
+of failed starts."""
 import json
 import os
 import re
@@ -57,88 +57,24 @@ class Views(Planted):
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, "views.json")).st_mode), 0o600)
 
 
-class Held(Planted):
+class Newest(Planted):
     @marks.not_on_windows_yet("D76",
                               "the state folder's owner is checked by the person's user number (os.getuid), which "
                               "Windows' Python does not have")
-    def test_G10_14_the_bands_numbers_are_held_30_seconds(self):
+    def test_G10_14_the_rows_are_the_newest_runs_own_and_no_number_is_held(self):
         d.collect(self.root, self.folder, path="", now=T0)  # the first run: CPU busy at the next read (words)
-        self.put("/proc/stat", "cpu  200 0 200 1400 100 0 0 0\ncpu0 200 0 200 1400 100 0 0 0\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 10)  # CPU busy has its value: a word gone, so at once
-        first = self.load("views.json")["views"]["full"]
-        self.put("/proc/uptime", "55.0 10.0\n")
-        self.put("/proc/loadavg", "0.99 0.30 0.20 1/100 999\n")
-        self.put("/proc/stat", "cpu  300 0 300 2100 100 0 0 0\ncpu0 300 0 300 2100 100 0 0 0\n")
-        d.collect(self.root, self.folder, path="", now=T0 + 20)
-        self.assertEqual(self.load("views.json")["views"]["full"], first)  # numbers only: the same text, no redraw
-        d.collect(self.root, self.folder, path="", now=T0 + 20 + d.BAND_HOLD_S)
-        later = [i[0] for r in self.load("views.json")["views"]["full"] for i in r["items"]]
-        self.assertIn("load 0.99 0.30 0.20", later)
-        self.assertEqual(d.BAND_HOLD_S, 30.0)
-
-    def test_G10_14_a_count_a_colour_class_or_a_new_item_shows_at_once(self):
-        folder = self.folder
-        os.makedirs(folder, mode=0o700)
-        def rows(items, colours=None):
-            r = {"head": "", "items": [[i, d.cells(i)] for i in items], "age": True}
-            if colours:
-                r["marks"] = [[None, c] if c else None for c in colours]
-            return [r]
-        first = rows(["up 1m", "CPU 3%", "agents 3", "hottest 50 C ok"], [None, "green", None, "green"])
-        self.assertEqual(d.settle_rows(folder, "band", first, T0), first)
-        self.assertEqual(d.settle_rows(folder, "band", rows(["up 1m", "CPU 9%", "agents 3", "hottest 51 C ok"],
-                                                            [None, "green", None, "green"]), T0 + 5),
-                         first)  # numbers only: held
-        for now, r in ((T0 + 6, rows(["up 1m", "CPU 9%", "agents 4", "hottest 51 C ok"], [None, "green", None, "green"])),
-                       (T0 + 7, rows(["up 1m", "CPU 9%", "agents 4", "hottest 71 C warm"], [None, "green", None, "yellow"])),
-                       (T0 + 8, rows(["up 1m", "CPU 79%", "agents 4", "hottest 71 C warm"], [None, "yellow", None, "yellow"])),
-                       (T0 + 9, rows(["up 1m", "CPU 79%", "agents 4", "hottest 71 C warm", "top node 4%"],
-                                     [None, "yellow", None, "yellow", None])),
-                       (T0 + 10, rows(["up 1m", "CPU could not be read", "agents 4", "hottest 71 C warm", "top node 4%"],
-                                      [None, None, None, "yellow", None]))):  # a count, a colour class (twice), an item, a word
-            self.assertEqual(d.settle_rows(folder, "band", r, now), r, r)
-        with open(os.path.join(folder, "band.json"), encoding="utf-8") as f:
-            self.assertEqual(sorted(json.load(f)), ["made_at", "rows", "shape"])
-
-    def test_G10_14_a_kept_band_that_does_not_read_is_made_anew(self):
-        os.makedirs(self.folder, mode=0o700)
-        with open(os.path.join(self.folder, "band.json"), "w", encoding="utf-8") as f:
-            f.write("{not json")
-        one = [{"head": "", "items": [["up 1m", 5]], "age": True}]
-        two = [{"head": "", "items": [["up 2m", 5]], "age": True}]
-        self.assertEqual(d.settle_rows(self.folder, "band", one, T0), one)
-        self.assertEqual(d.settle_rows(self.folder, "band", two, T0 - 100), two)  # a clock moved back: made anew
+        for at, idle, load in ((10, 1400, "0.42"), (20, 2100, "0.99"), (30, 2800, "1.07")):  # numbers alone change, run after run
+            busy = 100 + at * 10
+            self.put("/proc/stat", f"cpu  {busy} 0 {busy} {idle} 100 0 0 0\ncpu0 {busy} 0 {busy} {idle} 100 0 0 0\n")
+            self.put("/proc/loadavg", f"{load} 0.30 0.20 1/100 999\n")
+            d.collect(self.root, self.folder, path="", now=T0 + at)
+            drawn = [i[0] for r in self.load("views.json")["views"]["full"] for i in r["items"]]
+            self.assertIn(f"load {load} 0.30 0.20", drawn)
+        self.assertNotIn("band.json", os.listdir(self.folder))  # no kept rows to draw from
+        self.assertTrue(d.own_entry("band.json", False))  # an earlier build's is still the tool's own at the uninstall
 
 
 class Pane(Planted):
-    def test_G10_14_the_panes_numbers_are_held_and_a_count_or_a_word_shows_at_once(self):
-        os.makedirs(self.folder, mode=0o700)
-        rows = [{"head": "Machine   ", "items": [["up 1m", 5], ["CPU 3%", 6]], "age": True},
-                {"head": "Agents    ", "items": [["3 Claude Code sessions", 22]], "age": False}]
-        self.assertEqual(d.settle_rows(self.folder, "pane", rows, T0), rows)
-        later = json.loads(json.dumps(rows))
-        later[0]["items"][1] = ["CPU 9%", 6]
-        self.assertEqual(d.settle_rows(self.folder, "pane", later, T0 + 5), rows)  # a number: held
-        self.assertEqual(d.settle_rows(self.folder, "pane", later, T0 + 5 + d.BAND_HOLD_S), later)  # 30 s on: anew
-        counted = json.loads(json.dumps(later))
-        counted[1]["items"][0] = ["4 Claude Code sessions", 22]
-        self.assertEqual(d.settle_rows(self.folder, "pane", counted, T0 + 40), counted)  # a count: at once
-        worded = json.loads(json.dumps(counted))
-        worded[0]["items"][1] = ["CPU busy could not be read", 26]
-        self.assertEqual(d.settle_rows(self.folder, "pane", worded, T0 + 41), worded)  # a word: at once
-
-    def test_G10_14_one_shape_rule_holds_measures_and_shows_counts(self):
-        shape = d.view_shape
-        self.assertEqual(shape("CPU 12%"), shape("CPU 99%"))
-        self.assertEqual(shape("hottest 54 C ok"), shape("hottest 57 C ok"))
-        self.assertEqual(shape("up 2h 3m"), shape("up 2h 9m"))
-        self.assertEqual(shape("tokens today 5.1 M in"), shape("tokens today 12 M in"))
-        self.assertEqual(shape("load 0.42"), shape("load 1.37"))
-        self.assertEqual(shape("/ 71%"), shape("/ 72%"))
-        for a, b in (("agents 3", "agents 4"), ("+4 more", "+5 more"), ("3 Claude Code sessions", "4 Claude Code sessions"),
-                     ("hottest 54 C ok", "hottest 74 C warm"), ("CPU 12%", "CPU busy could not be read")):
-            self.assertNotEqual(shape(a), shape(b), (a, b))
-
     @marks.not_on_windows_yet("D76",
                               "the state folder's owner is checked by the person's user number (os.getuid), which "
                               "Windows' Python does not have")

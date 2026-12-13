@@ -38,6 +38,7 @@ ALLOWED = {
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
     "process.run": "the collector, by one fixed line (G10.2)",
     "clock.every": "the mod's own timer",
+    "clock.after": "one more look, a second after a start that found another run at work (G10.14)",
     "ui.open": "the pane, only when the person asks by the command (D)",
     "ui.close": "the pane, when the person types the command again (D)",
     "command.register": "the one command, /machine-dashboard, that opens and closes the pane (D)",
@@ -101,7 +102,7 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
-        self.assertIn("if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe)", self.code)
+        self.assertRegex(self.code, r"if \(typeof exe === 'string'\) \{\s*start\(\$, folder, rowsAt, ours, !seenHere, exe\)\s*if \(drewHere\) return\s*\}")
         # `ours`: rows of this tool were read in that folder at that look; the mod makes no folder (G10.15)
         self.assertIn("const folder = folderKept ?? (folderKept = await stateFolder($))", self.code)  # once a session
         self.assertEqual(self.code.count("await stateFolder($)"), 1)
@@ -128,8 +129,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
         chain = self.code[call.end():self.code.index(".finally(", call.end())]
         self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
-        self.assertIn("const exe = want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined", self.code)
-        self.assertIn("if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe)", self.code)
+        self.assertIn("const exe = !after && want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined", self.code)
+        self.assertRegex(self.code, r"if \(typeof exe === 'string'\) \{\s*start\(\$, folder, rowsAt, ours, !seenHere, exe\)\s*if \(drewHere\) return\s*\}")
         self.assertEqual(self.code.count("start($, folder"), 1)  # the one guarded call
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
@@ -156,8 +157,10 @@ class Mod(unittest.TestCase):
         self.assertIn("const COMMAND = 'machine-dashboard'", self.code)
         body = self.code[self.code.index("async function paneCommand("):self.code.index("export const register")]
         self.assertEqual(sorted(set(re.findall(r"\$\.([a-zA-Z]+\.[a-zA-Z]+)", body))), ["ui.close", "ui.open", "ui.panes"])
-        for bad in ("start(", "$.process", "$.fs", "update(", "tick("):
+        for bad in ("start(", "$.process", "$.fs", "update("):
             self.assertNotIn(bad, body, bad)
+        # an opened pane gets one look, of the kind that starts nothing (tests/test_looks.py runs it)
+        self.assertEqual(re.findall(r".*\btick\(.*", body), ["    if (opened.isPlaced) void tick($, true).catch(missed) "])
         self.assertEqual(self.code.count("$.ui.open("), 1)  # the pane is never opened at a session's start
         self.assertEqual(self.code.count("$.ui.open("), body.count("$.ui.open("))
         for said in ("Machine Dashboard pane open; /${COMMAND} closes it.",
@@ -208,12 +211,11 @@ class Mod(unittest.TestCase):
             self.assertLess(body.index(f"if ({text} !== {held})"), body.index(f"await update($, {atom}"))
             self.assertLess(body.index(f"{held} = {text}"), body.index(f"await update($, {atom}"))
         self.assertEqual(self.code.count("await update($"), 2)
-        self.assertIn("const EVERY_MS = 10000", self.code)
-        self.assertIn("Math.max(SLOWEST_FIRST_MS, EVERY_MS)", self.code)
-        self.assertIn("const SLOWEST_FIRST_MS = 2000", self.code)
+        self.assertIn("const EVERY_MS = 30000", self.code)
+        self.assertEqual(re.findall(r"\$\.clock\.every\(([^,]*),", self.code), ["EVERY_MS"])  # one timer, its pace fixed here: no setting
 
-    def test_G10_14_the_band_is_looked_at_every_10_s_and_the_pane_only_while_placed(self):
-        self.assertIn("const EVERY_MS = 10000", self.code)  # one timer: every tick is a look
+    def test_G10_14_the_band_is_looked_at_every_30_s_and_the_pane_only_while_placed(self):
+        self.assertIn("const EVERY_MS = 30000", self.code)  # one timer: every tick is a look
         self.assertNotIn("BAND_EVERY", self.code)
         body = self.code[self.code.index("async function tick("):]
         self.assertIn("const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)", body)
@@ -225,7 +227,7 @@ class Mod(unittest.TestCase):
         self.assertNotIn("views.compact", body)
         self.assertIn("`last read ${settledAge(age)} ago`", body)  # the age in settled minutes, and only when old
         self.assertIn("ours && age > OLD_AFTER_S ?", body)
-        self.assertIn("const OLD_AFTER_S = 4 * (EVERY_MS / 1000)", self.code)  # four looks, not intervals
+        self.assertIn("const OLD_AFTER_S = 3 * (EVERY_MS / 1000) - INTERVAL_S", self.code)  # at the third look: by 90 s
         self.assertNotIn("humanTime", self.code)
 
     def test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so(self):
@@ -238,7 +240,7 @@ class Mod(unittest.TestCase):
         self.assertIn(f"const BUSY_EXIT = {d.BUSY_EXIT}", self.code)
         self.assertIn(".then(r => r.exitCode, () => -1)", self.code)  # an exit not 0, or a start that rejected
         tick = self.code[self.code.index("async function tick("):]
-        self.assertIn("own = looked(own, rowsAt, mark, now)", tick)
+        self.assertIn("if (!after) own = looked(own, rowsAt, mark, now)", tick)  # the end of a look counts no failure
         self.assertIn("old: stuckNow ? STUCK_SAID", tick)
         self.assertIn("said: stuckNow ? STUCK_SAID", tick)
         self.assertIn("print(collect_said(word, state_folder()))", d.__loader__.get_source("dashboard"))  # it says why
@@ -299,7 +301,7 @@ class Cost(unittest.TestCase):
         part = readme[readme.index("## What it costs"):readme.index("## How it is built")]
         flat = " ".join(part.split())
         for words in ("its cost is paid once per open session",
-                      "the band costs an open session about what the session costs sitting idle, or less",
+                      "the band costs an open session about what an idle session costs again",
                       "The collector, once for the whole machine", "Memory, each session", "The pane, while it is shown",
                       "against the same number of sessions with no mod, measured before and after"):
             self.assertIn(words, flat)
@@ -1037,21 +1039,21 @@ function render() { // what the two ui.render hooks draw of the state they read:
 const said = v => v && [v.rows[0].items[0][0], v.old]
 const rest = () => new Promise(r => setImmediate(r))
 async function look() { const beat = (async () => { TIMER })(); await (fails === 'hang' ? rest() : beat) } // a hung look is left
-async function every10(seconds, fresh) { // a look every 10 s; fresh: the collector writes new rows before each
-  for (let t = 0; t < seconds; t += 10) { clock += 10; if (fresh) rowsAt = clock - 2; await look() }
+async function looks(seconds, fresh) { // a look every 30 s; fresh: the collector writes new rows before each
+  for (let t = 0; t < seconds; t += 30) { clock += 30; if (fresh) rowsAt = clock - 2; await look() }
 }
 const see = () => [said(screen.band), said(screen.pane)]
 ;(async () => {
   const out = {}
   await tick($); out.first = see()                                  // not caught: a stand-in that lacks a name is an error
-  await every10(3600, true); out.healthy = [see(), writes, again]   // an hour of looks, the same words: one write each
+  await looks(3600, true); out.healthy = [see(), writes, again]   // an hour of looks, the same words: one write each
   value = 13; rowsAt = clock; await look(); out.changed = [see(), writes]
   fails = 'update'; value = 21; await look(); fails = ''; out['write failed'] = see()
   await look(); out['write after it'] = see()                        // the same values again: nothing else has changed
   value = 13; rowsAt = clock; await look()
   for (const how of ['panes', 'update', 'hang']) {                   // a call of every look fails, or never answers
     fails = how; value += 1; const o = [], w = writes, i = again
-    for (const s of [30, 60, 210, 3300, 82800]) { await every10(s, true); o.push(see()) }  // what stands, drawn again by nobody here
+    for (const s of [30, 60, 210, 3300, 82800]) { await looks(s, true); o.push(see()) }  // what stands, drawn again by nobody here
     out[how] = [o, writes - w, again - i]
     fails = ''; await look(); out[how + ' back'] = see()
   }
@@ -1060,10 +1062,10 @@ const see = () => [said(screen.band), said(screen.pane)]
   clock += 10; rowsAt = clock - 360; await look(); out['rows old'] = see()
   out.forms = typeof ageForms === 'function' ? [ageForms(band.v.old), ageForms('')] : null      // the looks work, the rows do not come
   rowsAt = clock; await look()
-  placed = false; await every10(7200, true); placed = true; render(); out.reopened = see()     // before any look at it
+  placed = false; await looks(7200, true); placed = true; render(); out.reopened = see()     // before any look at it
   await look(); out['reopened back'] = see()
   if (typeof loadedAt !== 'undefined') { bandAt = paneAt = 0; heldBand = heldPane = ''; loadedAt = wholeAt = clock }  // a load
-  fails = 'panes'; await every10(30, true); out['loaded 30 s'] = see(); await every10(60, true); out.loaded = see(); fails = ''
+  fails = 'panes'; await looks(30, true); out['loaded 30 s'] = see(); await looks(60, true); out.loaded = see(); fails = ''
   await look(); stuckNow = true; await look(); out.stuck = see(); clock += 7200; render(); out['stuck late'] = see()
   process.stdout.write(JSON.stringify(out))
 })()
@@ -1085,8 +1087,8 @@ class Aged(unittest.TestCase):
         js = re.sub(r"(?<=[\w)$]):\s*(?:Promise<void>|void|string\[\]|EngineInterface|Shown \| null|Shown|string|number|boolean|any|\(\) => Shown)"
                     r"(?=\s*(?:[,)={]|$))", "", age + look, flags=re.M)
         js = js.replace(" as Row[]", "")
-        consts = "\n".join(re.findall(r"^const (?:EVERY_MS|OLD_AFTER_S|STUCK_SAID|MAC_HELD_SAID) = .*$", text, re.M))
-        cls.timer = re.search(r"EVERY_MS\), async \(\) => \{ (.+) \}\)$", text, re.M).group(1)  # what one beat does
+        consts = "\n".join(re.findall(r"^const (?:EVERY_MS|INTERVAL_S|OLD_AFTER_S|STUCK_SAID|MAC_HELD_SAID) = .*$", text, re.M))
+        cls.timer = re.search(r"EVERY_MS, async \(\) => \{ (.+) \}\)$", text, re.M).group(1)  # what one beat does
         band, pane = ("aged(v, bandAt, now)", "aged(w, paneAt, now)") if "function aged(" in text else ("v", "w")
         path = os.path.join(tempfile.mkdtemp(), "aged.js")
         with open(path, "w", encoding="utf-8") as f:

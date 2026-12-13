@@ -2340,7 +2340,6 @@ def collect_machine(root, saved, now, state=None, path=None, platform=None):
     return rows, keep, win
 
 
-BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
 BUSY_EXIT = 4                # another run holds the lock; the mod counts it only when no newer rows follow
 REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the mod then writes nothing there
 OFF_EXIT = 5                 # G13.2: collect --if-made found no state folder: taken off here; nothing made
@@ -2419,14 +2418,6 @@ def collect_said(word, folder):
     }.get(str(word), f"{word}: a word this tool does not know; next: report it as a fault of the dashboard")
 
 
-def view_shape(text):
-    """G10.14: what of an item shows at once. A measure (a number with a decimal point, or one followed by a unit: %,
-    k M G T, C, d h m s, B and its kinds) is held; every word and every count (a whole number with no unit) shows at
-    once."""
-    import re
-    return re.sub(r"\d+\.\d+|\d+(?=\s?(?:%|[kMGT]\b|C\b|[dhms]\b|[KMGT]i?B\b|B\b))", "#", text)
-
-
 class Marked(str):
     """G10.19: an item of the band and the pane with its share (for a bar of 10 cells) and its colour, green, yellow
     or red. It is a string everywhere else: the terminal view and the page draw its words alone."""
@@ -2453,24 +2444,6 @@ def marked(text, pct=None, colour=None):
 def _worse(a, b):
     order = (None, "green", "yellow", "red")
     return a if order.index(a) >= order.index(b) else b
-
-
-def settle_rows(folder, name, rows, now):
-    """G10.14: the rows the band and the pane draw (G10.19: the full size), held: the kept rows stand while their shape
-    (heads, words, counts, how many more, the colours) is the same and they are younger than BAND_HOLD_S, so a session
-    redraws only when they change: at most every 30 s for numbers, at once for a word, a colour, a count or an item
-    come or gone. Anything else (no kept rows, ones that do not read, a clock moved back) makes them anew."""
-    path = os.path.join(folder, f"{name}.json")
-    clear_litter(path)
-    shape = [[r["head"], [view_shape(i[0]) for i in r["items"]], r["age"], r.get("more", 0),
-              [m[1] if m else None for m in r.get("marks", [])]] for r in rows]  # a colour come or gone: at once
-    kept = read_json(path)
-    if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
-            and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("rows"), list) \
-            and len(kept["rows"]) == len(rows) and all(isinstance(r, dict) for r in kept["rows"]):
-        return kept["rows"]
-    write_whole(path, json.dumps({"made_at": now, "shape": shape, "rows": rows}, ensure_ascii=False))
-    return rows
 
 
 def _lock_holder_name(root, pid):
@@ -2615,12 +2588,6 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
             snap["page"] = None
             log(folder, f"the page's rows could not be drawn ({type(e).__name__})")
-        full = (snap["views"] or {}).get("full")
-        if full:  # G10.19: the band and the pane both draw the full size, held once (G10.14)
-            try:
-                snap["views"]["full"] = settle_rows(folder, "band", full, now)
-            except Exception as e:  # noqa: BLE001  a hold that fails costs the band its hold, never the run (G2.9)
-                log(folder, f"the band could not be held ({type(e).__name__}); it is drawn as read")
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
@@ -4697,7 +4664,8 @@ class PageServer:
 
 # ---------------------------------------------------------------- G13 Uninstall
 # G13.3: every name this tool makes in its state folder. A name of another version that this one does not know is
-# kept and named: an older uninstall beside a newer version at work removes nothing at all.
+# kept and named: an older uninstall beside a newer version at work removes nothing at all. band.json and pane.json: an
+# earlier build's kept rows; nothing writes them now (G10.14)
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
