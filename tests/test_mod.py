@@ -1092,6 +1092,7 @@ const due = () => false, pythonHere = async () => null, start = () => {}, stuck 
 const sessionWindows = async () => null, limitItems = () => [], contextItem = () => ({ item: ['', 0], mark: null })
 const limitMarks = () => [], forms = s => [s, 'as it was'], readCap = async () => ({ rows: 'half' }), withLimits = r => r
 const WINDOWS_SHOWN = null, NO_FOLDER_SHOWN = null
+let newerSince = 0; const BESIDE_S = 86400, newerRows = () => false // row D128 has its own run, BesideNewer
 let clock = 1000000, rowsAt = clock, value = 12, stuckNow = false, fails = '', placed = true, writes = 0, again = 0
 Date.now = () => clock * 1000
 const readJson = async (_, p) => p.endsWith('views.json')
@@ -1214,6 +1215,71 @@ class Aged(unittest.TestCase):
         self.assertEqual(self.out["rows old"], self.both(16, "last read 6 min ago" + self.STALE))
         self.assertEqual(self.out["forms"], [["last read 6 min ago" + self.STALE, "last read 6 min ago"], ["", "as it was"]])
         self.assertIn("tailFor(ageForms(v.old), width)", self.code)  # the longest whole form that fits
+
+
+BESIDE_DRIVE = r"""
+const said = () => [band.v && band.v.old, pane.v && pane.v.old, band.v && band.v.rows[0].items[0][0]]
+async function days(hours, version) { // a look each hour, the rows fresh and written by that version
+  wrote = version; for (let h = 0; h < hours; h++) { clock += 3600; rowsAt = clock - 2; await tick($) }
+  return said()
+}
+function render() {}
+;(async () => {
+  const out = {}
+  out.own = await days(48, VERSION)                 // its own version's rows for two days: nothing
+  out.first = await days(1, '9.1'); out.almost = await days(23, '9.1')
+  out.night = await days(5, VERSION)                // the newer one closed for the night: this one's own rows again
+  out.day = await days(1, '9.1'); out.week = await days(168, '9.1')
+  out.forms = ageForms(band.v.old)
+  stuckNow = true; out.stuck = await days(1, '9.1'); stuckNow = false
+  rowsAt = clock - 120; clock += 10; await tick($); out.aged = said()
+  out.back = await days(1, VERSION)                 // and beside its own rows it stops
+  out.odd = await days(30, '9.9-evil<x>')           // a word that is no version is not newer
+  process.stdout.write(JSON.stringify(out))
+})()
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's look")
+class BesideNewer(unittest.TestCase):
+    """G2.12 (row D128): a session that has run beside a newer version for a day says so in one line, on the row its
+    age stands on; the mod's own look run whole in node, its versions and its words its own."""
+
+    def test_G2_12_a_session_beside_a_newer_version_for_a_day_says_so_in_one_line(self):
+        text = source()
+        types = (r"(?<=[\w)$?]):\s*(?:Promise<void>|void|string\[\] \| null|string\[\]|EngineInterface|Shown \| null|Shown|string|number|"
+                 r"boolean|unknown|any|\(\) => Shown)(?=\s*(?:[,)={]|$))")
+
+        def part(start, end):
+            return text[text.index(start):text.index(end, text.index(start))]
+        js = (part("function versionParts(", "\n// ") + "\n" + part("function newerForms(", "\nfunction lines(") + "\n"
+              + part("function settledAge(", "\n}\n") + "\n}\n" + (part("// beside:start", "// beside:end") if "// beside:start" in text else "") + "\n"
+              + part("function compareVersions(", "\n}\n") + "\n}\n" + part("async function tick(", "// usage:start"))
+        js = re.sub(types, "", js, flags=re.M).replace(" as Row[]", "")
+        run_by = AGED_RUN
+        for gone in (", newerForms = () => ['']", ", newerNow = null", "forms = s => [s, 'as it was'], ",
+                     "let newerSince = 0; const BESIDE_S = 86400, newerRows = () => false"):
+            self.assertIn(gone, run_by)
+            run_by = run_by.replace(gone, "")
+        run_by = run_by.replace("version: '0.1.0'", "version: wrote") + "let wrote = ''\n"
+        consts = "\n".join(re.findall(r"^const (?:VERSION|EVERY_MS|OLD_AFTER_S|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$",
+                                      text, re.M))
+        path = os.path.join(tempfile.mkdtemp(), "beside.js")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(run_by + consts + "\n" + js + BESIDE_DRIVE)
+        run = subprocess.run([marks.node("the mod's look"), path], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        o = json.loads(run.stdout)
+        line = f"this session's dashboard is version {d.VERSION}; version 9.1 is in use on this machine; restart this session to see it"
+        for quiet in ("own", "first", "almost", "night", "back", "odd"):
+            self.assertEqual(o[quiet], ["", "", "CPU 12%"], quiet)
+        for told in ("day", "week"):
+            self.assertEqual(o[told], [line, line, "CPU 12%"], told)  # the rows stay, the line beside them
+        self.assertEqual(o["forms"][0], line)
+        self.assertEqual(o["forms"][-1], "restart this session")  # whole at any width
+        self.assertEqual(o["stuck"][0], stuck_said(text))  # what stops the dashboard is said first
+        self.assertEqual(o["aged"][0], "last read 2 min ago")  # and the age of old values
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Windows start")

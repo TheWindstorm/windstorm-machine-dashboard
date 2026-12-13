@@ -13,7 +13,7 @@ function el() {
   return { textContent: "", className: "", style: {}, childNodes: [], append(...k) { this.childNodes.push(...k); },
            replaceChildren(...k) { this.childNodes = k; } };
 }
-const byId = { age: el(), panels: el() };
+const byId = { age: el(), beside: el(), panels: el() };
 const timers = [];
 const intervals = new Map();
 let nextId = 1;
@@ -58,5 +58,5 @@ vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox);
   const texts = [];
   const walk = n => { if (n && typeof n === "object") { if (n.textContent) texts.push(n.textContent); (n.childNodes || []).forEach(walk); } };
   walk(byId.panels);
-  process.stdout.write(JSON.stringify({ fetches, badAt, age: byId.age.textContent, texts }) + "\n");
+  process.stdout.write(JSON.stringify({ fetches, badAt, age: byId.age.textContent, beside: byId.beside.textContent, texts }) + "\n");
 })();

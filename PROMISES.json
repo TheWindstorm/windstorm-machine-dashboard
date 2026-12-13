@@ -2364,8 +2364,13 @@
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
-      "proven": "",
+      "test": [
+        "test_G2_12_a_session_beside_a_newer_version_for_a_day_says_so_in_one_line",
+        "test_G2_12_a_page_program_beside_a_newer_version_for_a_day_says_so_in_one_line",
+        "test_G2_12_the_page_programs_own_beat_reads_the_version_with_no_tab_open",
+        "test_G2_12_the_page_draws_the_rows_and_the_line_beside_a_newer_version"
+      ],
+      "proven": "With the mod's own look run in Node on a stand-in for the engine, and the page's own program and script, 2026-12-13 (UTC): before the change a session beside a newer version's rows said nothing after a day; with it, nothing for the first day, then the line in the band and the pane with the rows still drawn, and on the page. The clocks and the newer version were planted. Not seen after a real update.",
       "issue": 28,
       "moved_why": "",
       "moved_by_person": "",

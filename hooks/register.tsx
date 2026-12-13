@@ -448,6 +448,16 @@ async function readJson($: EngineInterface, path: string): Promise<any> {
   }
 }
 
+// beside:start  G2.12 (row D128): a session started before an update keeps the version it started with, and draws the
+// newer one's rows. After a day of that it says so, in the newer line's own words, where its age would stand.
+const BESIDE_S = 86400
+let newerSince = 0 // when rows a newer version wrote were first read here; its own rows, written while no newer one is at work, do not put it back
+function newerRows(version: unknown): boolean {
+  const theirs = versionParts(version), mine = versionParts(VERSION)
+  return theirs !== null && mine !== null && compareVersions(theirs, mine) > 0
+}
+// beside:end
+
 // G2.12: what was read, never where the newer one runs: this session's dashboard is version A, a version B is in
 // use here; whole forms, the longest that fits
 function newerForms(b: string): string[] {
@@ -782,13 +792,16 @@ async function tick($: EngineInterface): Promise<void> {
     typeof page.alive_at === 'number' && now - page.alive_at <= 3 * PAGE_BEAT_S
   const views = ours && rows.views ? rows.views : null
   // G2.12: beside rows of a known format, whoever wrote them, they are drawn with the usual age words; the newer line
-  // only where the format is unknown and a newer version said it holds the folder
-  newerNow = !ours && own.newer > 0 ? newerForms(typeof rows?.version === 'string' ? rows.version : '') : null
+  // only where the format is unknown and a newer version said it holds the folder, or beside the rows after a day (D128)
+  const beside = ours && newerRows(rows.version)
+  if (beside && newerSince === 0) newerSince = now
+  const late = beside && now - newerSince >= BESIDE_S
+  newerNow = !ours && own.newer > 0 ? newerForms(typeof rows?.version === 'string' ? rows.version : '') : late ? newerForms(rows.version) : null
   // G13.2: taken off, and no rows of this tool read: the band passes (no row, no blank row: seen with the engine)
   const offNow = own.off > 0 && !ours
   const common = {
-    said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
-    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : '',
+    said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : !ours && newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
+    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : late && newerNow !== null ? newerNow[0] ?? '' : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
   const usage: any = await sessionWindows($, now)

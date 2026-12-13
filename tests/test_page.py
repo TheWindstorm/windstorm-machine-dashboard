@@ -563,6 +563,53 @@ class OlderPage(unittest.TestCase):
         self.assertIn("is in use on this machine", page)
         self.assertIn("Array.isArray(snap.newer)", page)
 
+    def test_G2_12_a_page_program_beside_a_newer_version_for_a_day_says_so_in_one_line(self):
+        """Row D128: the rows are served as they are, with the two versions beside them once a day has passed."""
+        def served():
+            return json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
+        now = time.time()
+        self.assertIsNone(self.server.beside(self.snap, now))  # its own version: no time is kept
+        self.put(d.FORMAT)
+        with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
+            newer = json.load(f)
+        self.assertIsNone(self.server.beside(newer, now - 86400 - 60))
+        self.assertIsNone(self.server.beside(newer, now - 120))
+        self.assertIsNone(self.server.beside(self.snap, now - 60))  # its own rows again: not said, the time is kept
+        self.assertIsNone(self.server.beside(dict(newer, version="9.9-evil<x>"), now))
+        got = served()
+        self.assertEqual((got["beside"], got["version"], got["panels"]), (["0.2.0", d.VERSION], "0.2.0", {}))
+        self.assertNotIn("newer", got)  # the rows are drawn: this is not the answer for a format it does not know
+
+    def test_G2_12_the_page_programs_own_beat_reads_the_version_with_no_tab_open(self):
+        self.put(d.FORMAT)
+        self.server.look(time.time())
+        self.assertIsNotNone(self.server.newer_since)
+        with open(d.__file__, encoding="utf-8") as f:
+            beat = f.read().split("def beat():", 1)[1].split("threading.Thread(", 1)[0]
+        self.assertIn("self.look(time.time())", beat)
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G2_12_the_page_draws_the_rows_and_the_line_beside_a_newer_version(self):
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        folder = tempfile.mkdtemp()
+        script, snap = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+        for beside in (["0.2.0", d.VERSION], None):
+            with open(snap, "w", encoding="utf-8") as f:
+                json.dump(dict({"tool": d.NAME, "version": "0.2.0", "format": d.FORMAT, "at": time.time(),
+                                "panels": {"agents": {}}, "page": {"agents": [{"head": "Agents", "items": ["a row"]}]}},
+                               **({"beside": beside} if beside else {})), f)
+            out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True,
+                                 text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            got = json.loads(out.stdout)
+            self.assertIn("a row", "\n".join(got["texts"]))
+            line = (f"This page's program is version {d.VERSION}; version 0.2.0 is in use on this machine. To see it here: end "
+                    "this page's program (Ctrl-C where it runs), then ask for the page again in a session started since the update.")
+            self.assertEqual(got["beside"], line if beside else "")
+
+
 class OlderPageStart(unittest.TestCase):
     """G2.12: beside a newer version at work an older page's program starts nothing: nothing listens, page.json is
     untouched; it prints the block, exit 6."""

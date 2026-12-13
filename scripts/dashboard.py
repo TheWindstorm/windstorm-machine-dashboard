@@ -6068,6 +6068,7 @@ PAGE_FILE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file_
 LOOPBACK_HOSTS = ("127.0.0.1", "localhost", "[::1]")
 REQUEST_LIMIT = 8192      # bytes: a longer request head is answered with nothing
 PAGE_BEAT_S = 5.0         # while it runs, the page's program renews page.json this often (G10.12)
+BESIDE_S = 86400.0        # G2.12 (row D128): a page's program that has run beside a newer version this long says so
 PAGE_AT_ONCE = 32         # connections served at once (G9.6); past it a connection is closed with no byte, at once
 REQUEST_WAIT_S = 2.0      # one deadline for the whole head: a head not arrived whole in this time gets nothing
 
@@ -6242,6 +6243,28 @@ class PageServer:
         self.counting = threading.Lock()
         self.busy = 0  # connections being served now (G9.6)
         self.lost = False  # G9.8: another start holds page.json; said once, until this start holds it again
+        self.newer_since = None  # G2.12 (row D128): when a newer version's snapshot was first read here
+        self.look_at = 0.0
+
+    def beside(self, snap, now):
+        """G2.12 (row D128): [that version, this one] once this program has run beside a newer version for a day and
+        the snapshot read now is a newer one's, else None. Its own snapshots, written while no newer version is at
+        work, do not put the time back."""
+        theirs, mine = version_key(snap.get("version")), version_key(VERSION)
+        if theirs is None or mine is None or theirs <= mine:
+            return None
+        if self.newer_since is None:
+            self.newer_since = now
+        return [clean(snap["version"]), VERSION] if now - self.newer_since >= BESIDE_S else None
+
+    def look(self, now):
+        """The same look once an hour with no tab open, so the day is counted from the update, not from the next tab."""
+        if 0 <= now - self.look_at < 3600:
+            return
+        self.look_at = now
+        snap = read_json(os.path.join(self.folder, "snapshot.json"))
+        if isinstance(snap, dict):
+            self.beside(snap, now)
 
     def _refuse(self, kind):
         """G9.5: said once per kind on the program's own terminal, in fixed words; counted for the end of the run."""
@@ -6300,6 +6323,10 @@ class PageServer:
             if word == "newer" and not (isinstance(snap, dict) and snap.get("format") == FORMAT):
                 # G2.12: this server's own answer, in a format the page knows: what was read, and it asks again
                 snap = {"tool": NAME, "format": FORMAT, "newer": [clean(word.why[0]), VERSION]}
+            elif isinstance(snap, dict):
+                beside = self.beside(snap, time.time())
+                if beside:
+                    snap = dict(snap, beside=beside)
             if not isinstance(snap, dict):
                 snap = {"tool": NAME, "format": FORMAT, "no snapshot": True}  # this server's own answer: ask again
             body = json.dumps(served_snapshot(snap), ensure_ascii=False).encode()
@@ -6367,6 +6394,7 @@ class PageServer:
             while not self.ending.wait(PAGE_BEAT_S):  # it keeps looking after a refusal: the link may come free again
                 try:
                     self._renew()
+                    self.look(time.time())
                 except OSError:
                     pass
         self.beat = threading.Thread(target=beat, daemon=True)
