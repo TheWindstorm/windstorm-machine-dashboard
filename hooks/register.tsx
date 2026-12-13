@@ -181,7 +181,7 @@ function token(segs: Seg[], sep: string): Token {
 // together; a row wider than that gives one token an item. A head is never left alone at a row's end: it goes with
 // its panel's first item. `note` (the cut, said) comes second in the first row; the legend and `tail` (the age or
 // the band's own words) last in it.
-function tokens(rows: Row[], width: number, tail: string, note: string): Token[] {
+function tokens(rows: Row[], width: number, tail: string, note: string, link: string): Token[] {
   const out: Token[] = []
   const shares = rows.some(x => (x.marks ?? []).some(m => m && typeof m[0] === 'number'))
   rows.forEach((r, ri) => {
@@ -199,6 +199,7 @@ function tokens(rows: Row[], width: number, tail: string, note: string): Token[]
     if (ri !== 0 && all.cells <= width) { out.push(all); return }
     its.forEach((x, k) => out.push(token(k === 0 ? [...lead, ...x] : x, k === 0 ? first : SEP)))
     if (!its.length && head) out.push(token(lead.slice(0, 1), first))
+    if (ri === 0 && link && link.length <= width) out.push(token([seg(link)], ALONE)) // whole or not at all
   })
   return out
 }
@@ -230,10 +231,19 @@ function split(t: Token, width: number): Seg[][] {
   return rows
 }
 
-function pack(rows: Row[], width: number, tail: string, note: string): Seg[][] {
+// the page's link (G10.12, row D137) has a row of its own right under the first row's, where the least cut leaves the
+// first row and a higher band shows both: as the last row it stood below every default band, where nobody saw it
+const ALONE = '\n'
+function pack(rows: Row[], width: number, tail: string, note: string, link: string = ''): Seg[][] {
   const out: Seg[][] = []
   let row: Seg[] = [], used = 0
-  for (const t of tokens(rows, width, tail, note)) {
+  for (const t of tokens(rows, width, tail, note, link)) {
+    if (t.sep === ALONE) {
+      if (row.length) out.push(row)
+      out.push([...t.segs])
+      row = []; used = 0
+      continue
+    }
     if (row.length && used + t.sep.length + t.cells > width) { out.push(row); row = []; used = 0 }
     if (!row.length && t.cells > width) {
       const parts = split(t, width)
@@ -270,14 +280,14 @@ function tailFor(said: string[], width: number): string {
 
 // G10.19, the cut said: where the rows are more than the engine gives (fullscreen's slot), the first row says how many
 // are below and how to read them; the engine's own window and its "n more" row reach every one of them
-function packed(rows: Row[], width: number, tail: string, maxRows: number | null): Seg[][] {
+function packed(rows: Row[], width: number, tail: string, maxRows: number | null, link: string = ''): Seg[][] {
   let note = ''
-  let out = pack(rows, width, tail, note)
+  let out = pack(rows, width, tail, note, link)
   for (let k = 0; k < 4 && maxRows !== null && out.length > maxRows; k++) {
     const next = `${out.length - Math.max(1, maxRows - 1)} more rows below: focus the band to read them (ctrl+x tab)`
     if (next === note) break
     note = next
-    out = pack(rows, width, tail, note)
+    out = pack(rows, width, tail, note, link)
   }
   return out
 }
@@ -876,9 +886,8 @@ function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: numbe
   const tail = ageRow ? tailFor(ageForms(v.old), width) : ''
   const cap = v.cap ?? HALF
   const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
-  const link = v.link && v.link.length <= width ? [[seg(v.link)]] : [] // a link is shown whole or not at all
-  if (limit === null) return { rows: [...packed(v.rows, width, tail, maxRows), ...link], win: NO_WIN }
-  return windowed([...pack(v.rows, width, tail, cap.bad ? CAP_BAD : ''), ...link], limit, offset, width)
+  if (limit === null) return { rows: packed(v.rows, width, tail, maxRows, v.link), win: NO_WIN }
+  return windowed(pack(v.rows, width, tail, cap.bad ? CAP_BAD : '', v.link), limit, offset, width)
 }
 
 let bandWin: Win = NO_WIN // G10.20: where the band's own window stands, kept between draws; moved by n and p
