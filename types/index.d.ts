@@ -14,7 +14,7 @@ export type CapRows = 'half' | 'all' | number
 export type Cap = { rows: CapRows; bad: boolean }
 export type Win = { offset: number; total: number; body: number }
 export type Windowed = { rows: Seg[][]; win: Win }
-export type Shown = { rows: Row[] | null; said: string; old: string; link: string; cap?: Cap }
+export type Shown = { rows: Row[] | null; said: string; old: string; link: string; cap?: Cap; at?: number }
 
 declare module 'claude-code' {
   interface PluginState {

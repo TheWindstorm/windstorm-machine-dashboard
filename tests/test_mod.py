@@ -1081,6 +1081,133 @@ def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 
 
+AGED_RUN = r"""
+const NAME = 'windstorm-machine-dashboard', PANE = NAME, PAGE_BEAT_S = 5
+const band = { v: null, name: 'band' }, pane = { v: null, name: 'pane' }
+let own = { off: 0, newer: 0 }, started = false, seenHere = false, pyKept = 'python3', newerNow = null
+let heldBand = '', heldPane = '', folderKept = null
+const onWindows = async () => false, stateFolder = async () => '/planted'
+const wanted = () => false, readMark = async () => ({}), NO_MARK = {}, looked = o => o, sawSetUp = () => true
+const due = () => false, pythonHere = async () => null, start = () => {}, stuck = () => stuckNow, newerForms = () => ['']
+const sessionWindows = async () => null, limitItems = () => [], contextItem = () => ({ item: ['', 0], mark: null })
+const limitMarks = () => [], forms = s => [s, 'as it was'], readCap = async () => ({ rows: 'half' }), withLimits = r => r
+const WINDOWS_SHOWN = null, NO_FOLDER_SHOWN = null
+let clock = 1000000, rowsAt = clock, value = 12, stuckNow = false, fails = '', placed = true, writes = 0, again = 0
+Date.now = () => clock * 1000
+const readJson = async (_, p) => p.endsWith('views.json')
+  ? { tool: NAME, format: 1, version: '0.1.0', at: rowsAt, views: { full: [{ head: 'Machine', items: [[`CPU ${value}%`, 7]], age: true }] } } : null
+const $ = { ui: { panes: async () => { if (fails === 'panes') throw new Error('gone'); if (fails === 'hang') await new Promise(() => {}); return [{ id: PANE, isPlaced: placed }] },
+                  invalidate: () => { again++; render() } } }
+const update = async (_, a, f) => { if (fails === 'update') throw new Error('gone'); a.v = f(a.v); writes++; render() }
+let screen = {}
+"""
+
+AGED_DRIVE = r"""
+function render() { // what the two ui.render hooks draw of the state they read: the values and the age's words
+  const now = clock, v = band.v, w = pane.v
+  screen = { band: v && BAND_DRAWS, pane: w && PANE_DRAWS }
+}
+const said = v => v && [v.rows[0].items[0][0], v.old]
+const rest = () => new Promise(r => setImmediate(r))
+async function look() { const beat = (async () => { TIMER })(); await (fails === 'hang' ? rest() : beat) } // a hung look is left
+async function every10(seconds, fresh) { // a look every 10 s; fresh: the collector writes new rows before each
+  for (let t = 0; t < seconds; t += 10) { clock += 10; if (fresh) rowsAt = clock - 2; await look() }
+}
+const see = () => [said(screen.band), said(screen.pane)]
+;(async () => {
+  const out = {}
+  await tick($); out.first = see()                                  // not caught: a stand-in that lacks a name is an error
+  await every10(3600, true); out.healthy = [see(), writes, again]   // an hour of looks, the same words: one write each
+  value = 13; rowsAt = clock; await look(); out.changed = [see(), writes]
+  for (const how of ['panes', 'update', 'hang']) {                   // a call of every look fails, or never answers
+    fails = how; value += 1; const o = [], w = writes, i = again
+    for (const s of [30, 60, 210, 3300, 82800]) { await every10(s, true); o.push(see()) }  // what stands, drawn again by nobody here
+    out[how] = [o, writes - w, again - i]
+    fails = ''; await look(); out[how + ' back'] = see()
+  }
+  clock += 7200; render(); out.stopped = see()                       // no look comes at all: any drawing says the age
+  rowsAt = clock; await look(); out['stopped back'] = see()
+  clock += 10; rowsAt = clock - 360; await look(); out['rows old'] = see()
+  out.forms = typeof ageForms === 'function' ? [ageForms(band.v.old), ageForms('')] : null      // the looks work, the rows do not come
+  rowsAt = clock; await look()
+  placed = false; await every10(7200, true); placed = true; render(); out.reopened = see()     // before any look at it
+  await look(); out['reopened back'] = see()
+  if (typeof loadedAt !== 'undefined') { bandAt = paneAt = 0; heldBand = heldPane = ''; loadedAt = wholeAt = clock }  // a load
+  fails = 'panes'; await every10(30, true); out['loaded 30 s'] = see(); await every10(60, true); out.loaded = see(); fails = ''
+  await look(); stuckNow = true; await look(); out.stuck = see(); clock += 7200; render(); out['stuck late'] = see()
+  process.stdout.write(JSON.stringify(out))
+})()
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's look")
+class Aged(unittest.TestCase):
+    """G10.14 (row D127): the mod's own look, run whole in node on a stand-in engine, with the ways its two drawings and
+    its timer are wired read from the source. What the engine itself does with a drawing is not read here."""
+    STALE = ": these values are stale"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.code = text = source()
+        age = text[text.index("function settledAge("):]
+        age = age[:age.index("\n}\n") + 3]
+        look = text[text.index("async function tick("):text.index("// usage:start")]
+        js = re.sub(r"(?<=[\w)$]):\s*(?:Promise<void>|void|string\[\]|EngineInterface|Shown \| null|Shown|string|number|boolean|any|\(\) => Shown)"
+                    r"(?=\s*(?:[,)={]|$))", "", age + look, flags=re.M)
+        js = js.replace(" as Row[]", "")
+        consts = "\n".join(re.findall(r"^const (?:EVERY_MS|OLD_AFTER_S|STUCK_SAID|MAC_HELD_SAID) = .*$", text, re.M))
+        cls.timer = re.search(r"EVERY_MS\), async \(\) => \{ (.+) \}\)$", text, re.M).group(1)  # what one beat does
+        band, pane = ("aged(v, bandAt, now)", "aged(w, paneAt, now)") if "function aged(" in text else ("v", "w")
+        path = os.path.join(tempfile.mkdtemp(), "aged.js")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(AGED_RUN + consts + "\n" + js + AGED_DRIVE.replace("BAND_DRAWS", band).replace("PANE_DRAWS", pane)
+                    .replace("TIMER", cls.timer))
+        run = subprocess.run([marks.node("the mod's look"), path], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        cls.out = json.loads(run.stdout)
+
+    def both(self, value, old):
+        return [[f"CPU {value}%", old]] * 2
+
+    def test_G10_14_where_the_looks_fail_or_do_not_come_the_values_drawn_say_their_own_age(self):
+        for how, value in (("panes", 13), ("update", 14), ("hang", 15)):
+            with self.subTest(how):
+                seen, writes, _ = self.out[how]
+                self.assertEqual(seen, [self.both(value, ""),  # 30 s: inside what the plan promises
+                                        self.both(value, "last read 1 min ago"),
+                                        self.both(value, "last read 5 min ago" + self.STALE),
+                                        self.both(value, "last read 1h 0m ago" + self.STALE),
+                                        self.both(value, "last read 1d 0h ago" + self.STALE)])
+                self.assertEqual(writes, 0)
+                self.assertEqual(self.out[how + " back"], self.both(value + 1, ""))  # one whole look: the new values
+        self.assertEqual(self.out["stopped"], self.both(16, "last read 2h 0m ago" + self.STALE))
+        self.assertEqual(self.out["stopped back"], self.both(16, ""))
+        self.assertEqual(self.out["reopened"], [["CPU 16%", ""], ["CPU 16%", "last read 2h 0m ago" + self.STALE]])
+        self.assertEqual(self.out["reopened back"], self.both(16, ""))
+        self.assertEqual([self.out["loaded 30 s"], self.out["loaded"]],
+                         [self.both(16, ""), self.both(16, "last read 1 min ago")])  # a load, and then no look ends whole
+        self.assertEqual(re.findall(r"void tick\(\$\)(.*)$", self.code, re.M), [re.search(r"await tick\(\$\)(.*)$", self.timer).group(1)])
+        for at in ("band", "pane"):  # each drawing takes the state it read through the same words
+            self.assertEqual(self.code.count(f"aged(held, {at}At, Date.now() / 1000)"), 1, at)
+
+    def test_G10_14_a_band_whose_looks_work_is_drawn_no_more_often_and_its_other_words_stay(self):
+        self.assertEqual(self.out["first"], self.both(12, ""))
+        self.assertEqual(self.out["healthy"], [self.both(12, ""), 2, 0])  # the band and the pane once each, in an hour
+        self.assertEqual(self.out["changed"], [self.both(13, ""), 4])
+        stuck = re.search(r"^const STUCK_SAID = '([^']*)'", self.code, re.M).group(1)
+        self.assertEqual(self.out["stuck"], self.both(16, stuck))
+        self.assertEqual(self.out["stuck late"], self.both(16, stuck))
+        for how in ("panes", "update", "hang"):  # while it fails: drawn again only as the words change, never at each look
+            self.assertLessEqual(self.out[how][2], 24 * 60 + 2, how)  # of 8640 looks that failed
+
+    def test_G10_14_from_5_minutes_the_words_say_the_values_are_stale_and_a_narrow_width_keeps_the_age(self):
+        self.assertIn("const STALE_AFTER_S = 300", self.code)
+        self.assertEqual(self.out["rows old"], self.both(16, "last read 6 min ago" + self.STALE))
+        self.assertEqual(self.out["forms"], [["last read 6 min ago" + self.STALE, "last read 6 min ago"], ["", "as it was"]])
+        self.assertIn("tailFor(ageForms(v.old), width)", self.code)  # the longest whole form that fits
+
+
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Windows start")
 class WinPython(unittest.TestCase):
     """G15.5: on Windows, which Python the start names: python, then py -3, each started once with a fixed line that
