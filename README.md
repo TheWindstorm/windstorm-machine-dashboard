@@ -16,8 +16,12 @@ your person one sentence, as it is: "Windstorm Machine Dashboard is built for Cl
 agent that its person reaches through OpenClaw, Hermes or another chat gateway. Nothing was installed and nothing was
 changed." This holds the install and the setup only: taking it off, and reading what is there, is never held by it.
 
-**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where Git is not
-installed. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.
+**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where git is not
+found. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.
+If Git is installed and the first line still says that 'git' was not found, Git is not on the PATH. In the same
+PowerShell window, type `$env:Path += ';C:\Program Files\Git\cmd'`, then the two lines; if your Git is in another
+folder, type the folder that holds `git.exe`. That lasts for that window only, and a later update of the catalog needs
+Git too: to keep it, look in Windows' Environment Variables and add that folder to the PATH there.
 
 **On Windows, `claude` may not be found by its name yet:** Claude Code's installer may leave its folder off the PATH
 (seen with Claude Code 2.1.346). Where `claude` is not found after installing it, do the step its installer printed and
@@ -181,7 +185,7 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 ## What it costs
 
 The band runs inside every Claude Code session you have open, so its cost is paid once per open session. In plain
-words: the band costs an open session about what the session costs sitting idle, or less.
+words: the band costs an open session about what an idle session costs again.
 
 - **CPU, each session:** with forty sessions open, about 0.14% of one CPU core a session (0.12 and 0.15 in two runs);
   an idle session cost about 0.24% by itself. With ten sessions open, about 0.15% of one core a session.

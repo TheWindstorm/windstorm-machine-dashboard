@@ -2,10 +2,10 @@
 // the rows the skill's collector made, on the mod's own timer, with no turn and no model call. The mod is THIN: it
 // reads three small files of the skill's state folder (the rows, page.json, the mark of failed starts) and draws
 // (G10.6, G10.13); when the rows are older than the interval it starts the skill's own collector by one fixed line
-// and never waits for it (G10.2), and after a failed start it waits longer (G10.15). It calls no model (G10.3), no
-// network (G10.4), and writes one file, that mark, only beside rows the collector wrote (G10.5). One timer of 10 s
-// looks at the band, and at the pane while it is placed; each is redrawn only when its own text changes (G10.10,
-// G10.14). tests/test_mod.py reads this source.
+// and never waits for it (G10.2): the run's own end draws its rows (G10.14); after a failed start it waits longer
+// (G10.15). It calls no model (G10.3), no network (G10.4), and writes one file, that mark, only beside rows the
+// collector wrote (G10.5). One timer of 30 s looks at the band, and at the pane while it is placed; each is redrawn
+// only when its own text changes (G10.10, G10.14). tests/test_mod.py reads this source, tests/test_looks.py runs it.
 import { atom, read, update } from 'claude-code'
 import type { EngineInterface, Register } from 'claude-code'
 
@@ -15,10 +15,12 @@ const NAME = 'windstorm-machine-dashboard'
 const band = atom({ plugin: 'windstorm-machine-dashboard', key: 'band' } as const, null)
 const pane = atom({ plugin: 'windstorm-machine-dashboard', key: 'pane' } as const, null)
 const PANE = NAME
-const EVERY_MS = 10000 // one look every 10 s, at the band and at a placed pane; never faster than SLOWEST_FIRST_MS
-const SLOWEST_FIRST_MS = 2000
+const EVERY_MS = 30000 // one look every 30 s, at the band and at a placed pane
+const BUSY_LOOK_MS = 1000 // after a start that found another run at work: one more look, this much later
 const INTERVAL_S = 5 // as the collector's own: rows younger than this are fresh
-const OLD_AFTER_S = 4 * (EVERY_MS / 1000) // the rows are said old after four looks with no newer rows: 40 s
+// the rows are said old at the third look with no newer rows. Rows read just after a look are some seconds younger than
+// three looks then, so the mark is 85 s and the words are there by the time the values are 90 s old
+const OLD_AFTER_S = 3 * (EVERY_MS / 1000) - INTERVAL_S
 const RETRY_FIRST_S = 5 // G10.15: after a failed start the next waits 5 s times 2 for each failure in a row,
 const RETRY_MOST_S = 300 // never more than 5 minutes
 const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, so nothing is written there
@@ -730,6 +732,7 @@ async function pythonHere($: EngineInterface, now: number): Promise<string | nul
 let heldBand = '' // what the band draws now, as text: a look that finds the same writes nothing
 let heldPane = '' // and the pane
 let started = false // a collector this mod started has not ended yet
+let drewHere = false // this load has drawn once: its first look draws at once, whatever it starts
 let seenHere = false // G13.2: this session has seen the dashboard set up here (a module variable: a load starts it over)
 let own: Own = { ...CLEAR }
 
@@ -740,17 +743,26 @@ async function readMark($: EngineInterface, folder: string): Promise<Mark> {
 
 function start($: EngineInterface, folder: string, rowsAt: number, beside: boolean, first: boolean, exe: string): void {
   started = true
+  let answer = -1
   void $.process.run(collectorLine($, first, exe), { cwd: $.plugin.root, timeoutMs: 60000 })
     .then(r => r.exitCode, () => -1) // rejected: it could not start, or it was ended at its limit
     .then(async ran => exitOf(ran, ran === 0 ? null : await $.fs.exists(collectorFile($)).catch(() => null)))
     .then(async code => {
+      answer = code
       seenHere = sawSetUp(seenHere, false, code)
       const step = ended(own, code, code === 0 ? NO_MARK : await readMark($, folder), Date.now() / 1000, rowsAt, beside)
       own = step.own
       if (step.write) await $.fs.write(`${folder}/starts.json`, JSON.stringify({ failed: step.write.failed, next_at: step.write.nextAt }))
     })
     .catch(() => undefined)
-    .finally(() => { started = false })
+    .finally(() => { started = false; lookAfter($, answer) })
+}
+
+// G10.14: the look that started a run ends here, when the run has ended, whatever its answer: it reads what is there now
+// and draws it once. Where another run was at work, its rows are a moment away: one more look, a second later, and no other.
+function lookAfter($: EngineInterface, code: number): void {
+  if (code === BUSY_EXIT) void $.clock.after(BUSY_LOOK_MS, () => tick($, true).catch(missed))
+  else void tick($, true).catch(missed)
 }
 
 // G15.2: a Windows session with no LOCALAPPDATA has no state folder: nothing is read or started, and the band says it
@@ -768,7 +780,8 @@ async function readCap($: EngineInterface, folder: string): Promise<Cap> {
     return { rows: 'half', bad: true }
   }
 }
-async function tick($: EngineInterface): Promise<void> {
+// one look. `after`: the end of a look whose own run has ended: it starts nothing and counts nothing (G10.15)
+async function tick($: EngineInterface, after: boolean = false): Promise<void> {
   const folder = folderKept ?? (folderKept = await stateFolder($))
   if (folder === '') { // G15.2: before anything is read or started
     return draw($, NO_FOLDER_SHOWN, (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced), () => NO_FOLDER_SHOWN)
@@ -780,10 +793,13 @@ async function tick($: EngineInterface): Promise<void> {
   const age = ours ? now - rows.at : Infinity
   const want = wanted(age, ours ? rows.version : null)
   const mark = want ? await readMark($, folder) : NO_MARK
-  own = looked(own, rowsAt, mark, now)
+  if (!after) own = looked(own, rowsAt, mark, now)
   seenHere = sawSetUp(seenHere, ours, null)
-  const exe = want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined
-  if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe) // null: held by the Mac's fence (G10.17)
+  const exe = !after && want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined
+  if (typeof exe === 'string') { // null: held by the Mac's fence (G10.17)
+    start($, folder, rowsAt, ours, !seenHere, exe)
+    if (drewHere) return // what stands stays until that run ends (lookAfter), or the next look comes
+  }
   const stuckNow = stuck(own, mark, now)
   const heldNow = want && pyKept === null
   const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)
@@ -817,6 +833,7 @@ async function tick($: EngineInterface): Promise<void> {
 
 // the one place the band and the pane are written: the pane's rows are made only while it is placed (G10.14)
 async function draw($: EngineInterface, nextBand: Shown | null, placed: boolean, paneOf: () => Shown, at: number = 0): Promise<void> {
+  drewHere = true
   const textBand = JSON.stringify(nextBand)
   if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
     heldBand = textBand
@@ -935,6 +952,7 @@ async function paneCommand($: EngineInterface): Promise<string> {
   }
   try {
     const opened = await $.ui.open({ id: PANE, title: 'Machine Dashboard' })
+    if (opened.isPlaced) void tick($, true).catch(missed) // its rows now, not at the next look; this look starts nothing
     return opened.isPlaced ? `Machine Dashboard pane open; /${COMMAND} closes it.`
       : `Machine Dashboard pane could not be placed${opened.reason ? `: ${opened.reason}` : ''}.`
   } catch {
@@ -983,7 +1001,7 @@ function drawn(Box: any, Text: any, Button: any, rows: Seg[][], move: ((dir: num
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
     void tick($).catch(missed)
-    $.clock.every(Math.max(SLOWEST_FIRST_MS, EVERY_MS), async () => { overdue($); await tick($).catch(missed) })
+    $.clock.every(EVERY_MS, async () => { overdue($); await tick($).catch(missed) })
     void $.command.register({ name: COMMAND, description: 'Open or close the Machine Dashboard pane' })
       .catch(() => undefined)
     return next(e)

@@ -129,7 +129,7 @@ class Collector(unittest.TestCase):
             f.write("424242")  # so this run writes a log line too
         d.collect(self.root, self.folder, path="", now=T0)
         self.assertEqual(sorted(os.listdir(self.folder)),
-                         ["band.json", "collector.lock", "collector.log", "counters.json", "drive-temperatures.json",
+                         ["collector.lock", "collector.log", "counters.json", "drive-temperatures.json",
                           "jobs.json", "snapshot.json", "views.json"])
         self.assertEqual(stat.S_IMODE(os.stat(self.folder).st_mode), 0o700)
         for name in sorted(os.listdir(self.folder)):

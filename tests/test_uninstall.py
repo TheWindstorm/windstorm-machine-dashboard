@@ -448,12 +448,11 @@ class Uninstall(unittest.TestCase):
         src = d.__loader__.get_source("dashboard")
         names = set(re.findall(r'os\.path\.join\((?:folder|state|self\.folder), "([^"]+)"\)', src))
         names |= {getattr(d, c) for c in re.findall(r"os\.path\.join\((?:folder|state), ([A-Z_]+)\)", src)}
-        names |= {f"{n}.json" for n in re.findall(r'settle_rows\(folder, "([a-z]+)"', src)}
         self.assertGreater(len(names), 15)
         for n in sorted(names):
             self.assertTrue(d.own_entry(n, os.path.splitext(n)[1] == "" and n.startswith("usage-ids-")), n)
         self.assertEqual(re.findall(r'os\.path\.join\(folder, (f"[^"]*")\)', src),
-                         ['f".{os.path.basename(path)}.{os.getpid()}.tmp"', 'f"{name}.json"'])  # the cut write's, and the pane's
+                         ['f".{os.path.basename(path)}.{os.getpid()}.tmp"'])  # the cut write's
         self.assertTrue(d.own_id("0123456789abcdef") and d.own_id(".0123456789abcdef.12.tmp"))
         for bad in ("0123456789ABCDEF", "0123456789abcde", ".0123456789abcdef", "0123456789abcdef.1.tmp", "x"):
             self.assertFalse(d.own_id(bad), bad)

@@ -29,7 +29,7 @@ OLD_WORDS = ("does not read a Windows machine yet", "not on Windows yet", "not y
              "On Windows only --version answers", "reading Windows comes in v0.2.0",
              "what does the machine dashboard do on Windows?")
 COMMANDS = (["collect"], ["collect", "--now"], ["collect", "--if-made"], ["show"], ["show", "--full"], ["page"],
-            ["uninstall"], [], ["no-such-command"])
+            ["uninstall"], [])
 
 
 def run(args, home, tool=TOOL, local=None):
@@ -68,6 +68,22 @@ class Windows(unittest.TestCase):
                 self.assertNotEqual(out.returncode, 8, args)
                 for old in OLD_WORDS:
                     self.assertNotIn(old, out.stdout + out.stderr, (args, old))
+            finally:
+                shutil.rmtree(home)
+
+    def test_G13_7_on_windows_help_and_an_unknown_word_are_answered_and_make_nothing(self):
+        for args, code in ((["--help"], 0), (["-h"], 0), (["collect", "--help"], 0), (["uninstall", "-h"], 0),
+                           (["page", "--help"], 0), (["no-such-command"], 2), (["uninstall", "--dry-run"], 2),
+                           (["collect", "nosuch"], 2), (["show", "--width"], 2), (["--version", "nosuch"], 2)):
+            home = tempfile.mkdtemp()
+            try:
+                out = run(args, home)
+                self.assertEqual((out.returncode, out.stderr), (code, ""), (args, out.stdout))
+                self.assertIn("\n  uninstall\n", out.stdout, args)
+                for w in OLD_WORDS:
+                    self.assertNotIn(w, out.stdout, args)
+                self.assertEqual("nothing was read or changed" in out.stdout, code == 2, args)
+                self.assertEqual(made(home), [], args)
             finally:
                 shutil.rmtree(home)
 

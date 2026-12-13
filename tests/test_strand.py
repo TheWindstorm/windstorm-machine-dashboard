@@ -695,8 +695,8 @@ class AnotherKind(unittest.TestCase):
 class WindowsGit(unittest.TestCase):
     """G13.6 (row D112): before the install's two lines, the README says that on Windows the first one needs Git, and
     the one next step where Git is not there: Git for Windows from its own site, installed by the person."""
-    SENTENCE = ("**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where Git "
-                "is not installed. Install Git for Windows yourself from https://git-scm.com first, then type the two "
+    SENTENCE = ("**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where git "
+                "is not found. Install Git for Windows yourself from https://git-scm.com first, then type the two "
                 "lines.")
 
     def test_G13_6_the_readme_says_before_the_two_lines_that_windows_needs_git_and_where_to_get_it(self):
@@ -719,6 +719,19 @@ class WindowsGit(unittest.TestCase):
         before = " ".join(readme.split("\n## Install\n", 1)[1].split("```", 1)[0].split())
         self.assertIn(self.PATH, before)
         self.assertLess(before.index(self.SENTENCE), before.index(self.PATH))
+
+    OFF_THE_PATH = ("If Git is installed and the first line still says that 'git' was not found, Git is not on the PATH. In the "
+                    "same PowerShell window, type `$env:Path += ';C:\\Program Files\\Git\\cmd'`, then the two lines; if your Git "
+                    "is in another folder, type the folder that holds `git.exe`. That lasts for that window only, and a later "
+                    "update of the catalog needs Git too: to keep it, look in Windows' Environment Variables and add that "
+                    "folder to the PATH there.")
+
+    def test_G13_6_the_readme_says_what_to_type_where_git_is_installed_and_not_on_the_path(self):
+        """D134: right after D112's sentence and before the two lines; the row's promise holds the same words."""
+        flat = " ".join(fread(os.path.join(ROOT, "README.md")).split("\n## Install\n", 1)[1].split("```", 1)[0].split())
+        self.assertIn(self.SENTENCE + " " + self.OFF_THE_PATH, flat)
+        row = next(r for r in jload(os.path.join(ROOT, "PROMISES.json"))["rows"] if r["id"] == "D134")
+        self.assertIn('"' + self.OFF_THE_PATH + '"', row["promise"])
 
 
 class OpeningLines(unittest.TestCase):

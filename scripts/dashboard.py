@@ -3919,7 +3919,6 @@ def collect_machine(root, saved, now, state=None, path=None, platform=None):
     return rows, keep, win
 
 
-BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
 BUSY_EXIT = 4                # another run holds the lock; the mod counts it only when no newer rows follow
 REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the mod then writes nothing there
 OFF_EXIT = 5                 # G13.2: collect --if-made found no state folder: taken off here; nothing made
@@ -3990,14 +3989,6 @@ def collect_said(word, folder):
     }.get(str(word), f"{word}: a word this tool does not know; next: report it as a fault of the dashboard")
 
 
-def view_shape(text):
-    """G10.14: what of an item shows at once. A measure (a number with a decimal point, or one followed by a unit: %,
-    k M G T, C, d h m s, B and its kinds) is held; every word and every count (a whole number with no unit) shows at
-    once."""
-    import re
-    return re.sub(r"\d+\.\d+|\d+(?=\s?(?:%|[kMGT]\b|C\b|[dhms]\b|[KMGT]i?B\b|B\b))", "#", text)
-
-
 class Marked(str):
     """G10.19: an item of the band and the pane with its share (for a bar of 10 cells) and its colour, green, yellow
     or red. It is a string everywhere else: the terminal view and the page draw its words alone."""
@@ -4024,24 +4015,6 @@ def marked(text, pct=None, colour=None):
 def _worse(a, b):
     order = (None, "green", "yellow", "red")
     return a if order.index(a) >= order.index(b) else b
-
-
-def settle_rows(folder, name, rows, now):
-    """G10.14: the rows the band and the pane draw (G10.19: the full size), held: the kept rows stand while their shape
-    (heads, words, counts, how many more, the colours) is the same and they are younger than BAND_HOLD_S, so a session
-    redraws only when they change: at most every 30 s for numbers, at once for a word, a colour, a count or an item
-    come or gone. Anything else (no kept rows, ones that do not read, a clock moved back) makes them anew."""
-    path = os.path.join(folder, f"{name}.json")
-    clear_litter(path)
-    shape = [[r["head"], [view_shape(i[0]) for i in r["items"]], r["age"], r.get("more", 0),
-              [m[1] if m else None for m in r.get("marks", [])]] for r in rows]  # a colour come or gone: at once
-    kept = read_json(path)
-    if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
-            and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("rows"), list) \
-            and len(kept["rows"]) == len(rows) and all(isinstance(r, dict) for r in kept["rows"]):
-        return kept["rows"]
-    write_whole(path, json.dumps({"made_at": now, "shape": shape, "rows": rows}, ensure_ascii=False))
-    return rows
 
 
 def _lock_holder_name(root, pid):
@@ -4229,12 +4202,6 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
             snap["page"] = None
             log(folder, f"the page's rows could not be drawn ({type(e).__name__})")
-        full = (snap["views"] or {}).get("full")
-        if full:  # G10.19: the band and the pane both draw the full size, held once (G10.14)
-            try:
-                snap["views"]["full"] = settle_rows(folder, "band", full, now)
-            except Exception as e:  # noqa: BLE001  a hold that fails costs the band its hold, never the run (G2.9)
-                log(folder, f"the band could not be held ({type(e).__name__}); it is drawn as read")
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
@@ -6529,7 +6496,8 @@ class PageServer:
 
 # ---------------------------------------------------------------- G13 Uninstall
 # G13.3: every name this tool makes in its state folder. A name of another version that this one does not know is
-# kept and named: an older uninstall beside a newer version at work removes nothing at all.
+# kept and named: an older uninstall beside a newer version at work removes nothing at all. band.json and pane.json: an
+# earlier build's kept rows; nothing writes them now (G10.14)
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
@@ -6918,7 +6886,62 @@ def main(argv):
         sys.stdout = before
 
 
+# G13.7: the commands, each with the words it knows and what it does, as a question for help prints them. A word that is
+# not here stops the command before its first read or write.
+COMMANDS = (
+    ("--version", (), "--version", ("the name and the version",)),
+    ("collect", ("--now", "--if-made"), "collect [--now] [--if-made]",
+     ("reads this machine and writes what it read in the dashboard's own folder;", "--now: also where the last read is fresh;",
+      "--if-made: only where that folder is there already")),
+    ("show", ("--line", "--full", "--width"), "show [--line | --full] [--width N]",
+     ("draws this machine here in the terminal, N columns wide, after a collect", "where the last read is not fresh")),
+    ("page", (), "page", ("starts the page, for this machine alone, and prints its link; Ctrl-C ends it",)),
+    ("uninstall", (), "uninstall", ("takes away the dashboard's own files in its folder, and says what is left",)),
+)
+HELP_WORDS = ("--help", "-h")
+WIDTH_MOST = 5  # digits: no terminal is wider, and Python stops at a number of thousands of digits
+
+
+def commands_said():
+    lines = ["The commands:"]
+    for _, _, form, words in COMMANDS:
+        lines += [f"  {form}"] + [f"      {w}" for w in words]
+    return "\n".join(lines + ["  --help or -h", "      prints this and does nothing else, alone or after a command"])
+
+
+def named(word):
+    """A typed word as it can be said on any terminal: its control characters out, plain letters, not endless."""
+    word = clean(word).encode("ascii", "backslashreplace").decode("ascii")
+    return f'"{word[:60]}..."' if len(word) > 60 else f'"{word}"'
+
+
+def not_run(argv):
+    """G13.7: the answer to a question for help and to a line the tool does not know whole, as (code, words), before
+    anything is read or made; None where the command is to run. No command at all is asked for by its list too."""
+    known = {c: options for c, options, _, _ in COMMANDS}
+    stop, command, rest = "", argv[1] if len(argv) > 1 else None, argv[2:]
+    if command in HELP_WORDS or (command in known and any(w in HELP_WORDS for w in rest)):
+        return 0, f"{NAME} {VERSION}: see what your machine has, what is running on it, and what it costs you\n{commands_said()}"
+    if command is None:
+        stop = "no command was given"
+    elif command not in known:
+        stop = f"{named(command)} is not a command of this version"
+    while not stop and rest:
+        word, rest = rest[0], rest[1:]
+        if word not in known[command]:
+            stop = f"{command} does not know {named(word)}"
+        elif word == "--width":
+            n, rest = rest[0] if rest else None, rest[1:]
+            if n is None or not (n.isascii() and n.isdigit() and len(n) <= WIDTH_MOST):
+                stop = "show: --width takes a number of columns, " + ("and none follows it" if n is None else f"not {named(n)}")
+    return (2, f"{stop}; nothing was read or changed.\n{commands_said()}") if stop else None
+
+
 def run_command(argv):
+    answer = not_run(argv)
+    if answer:
+        print(answer[1])
+        return answer[0]
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
         return 0
@@ -6962,19 +6985,10 @@ def run_command(argv):
     if argv[1:2] == ["show"]:
         args = argv[2:]
         size = "line" if "--line" in args else "full" if "--full" in args else "compact"
-        width = None
-        if "--width" in args:
-            i = args.index("--width")
-            if i + 1 >= len(args) or not args[i + 1].isdigit():
-                print("show: --width takes a number of columns")
-                return 2
-            width = int(args[i + 1])
+        width = int(args[args.index("--width") + 1]) if "--width" in args else None
         code, lines = show(size=size, width=width)
         print("\n".join(lines))
         return code
-    print(f"{NAME}: the commands are --version, collect, show [--line | --full] [--width N], page and uninstall; the rest is not built "
-          "yet (see DNA-STRAND-MASTER-PLAN.md)")
-    return 2
 
 
 if __name__ == "__main__":
