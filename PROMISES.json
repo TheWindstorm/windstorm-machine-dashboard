@@ -1545,13 +1545,11 @@
         "test_G15_1_a_profile_folder_that_could_not_be_found_is_said_and_nothing_is_read",
         "test_G15_1_a_signed_in_session_is_named_by_its_record_whatever_its_program_and_claude_exe_by_name"
       ],
-      "proven": "Seen on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account (Windows 11 build 26300, Python 3.14.2), each run in a folder of its own with LOCALAPPDATA pointed into it, 2026-12-11: the terminal view (collect, collect --now after 4 s, show --full, uninstall) ended 0 on both accounts at 33d9271, 3d8ae88 and 2dc1207 (logs' sha256 6e6ee4d2a7b86bdf, a0b3bb7966e07f75, 899fbc0e6e4211b1); the page at 2dc1207 answered 200 to its own link, nothing to a wrong key, a wrong path or the bare port, and Edge headless drew it, its key not in the snapshot (31b4bef60e2e6510); the machine's rows, what is running and a whole collect by the tool's own readers, 0 faults on both accounts at 2230b92 (3ca801cac7885fbc); every command started as a person would, 11 of 11 steps held at 2dc1207 (c995fff33ff4f519). Not yet seen: the band and the pane, and the counters Windows refuses over a network logon (proof_owed).",
+      "proven": "Seen on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account (Windows 11 build 26300, Python 3.14.2), each run in a folder of its own with LOCALAPPDATA pointed into it, 2026-12-11: the terminal view (collect, collect --now after 4 s, show --full, uninstall) ended 0 on both accounts at 33d9271, 3d8ae88 and 2dc1207 (logs' sha256 6e6ee4d2a7b86bdf, a0b3bb7966e07f75, 899fbc0e6e4211b1); the page at 2dc1207 answered 200 to its own link, nothing to a wrong key, a wrong path or the bare port, and Edge headless drew it, its key not in the snapshot (31b4bef60e2e6510); the machine's rows, what is running and a whole collect by the tool's own readers, 0 faults on both accounts at 2230b92 (3ca801cac7885fbc); every command started as a person would, 11 of 11 steps held at 2dc1207 (c995fff33ff4f519). At a desktop sign-in (Remote Desktop), a standard account, 2026-12-13: the GPU and the CPU speed limit were read from the counters a network logon is refused (log sha256 cca327c160f62b0c); the band and the pane: row D81. Not yet seen: a machine whose Windows lists a thermal zone, at a desktop sign-in with this code.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the band and the pane (D81 sitting); the counters refused over a network logon, read at the keyboard (a desktop slot)",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D76",
@@ -1605,13 +1603,11 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "test_G15_3_on_windows_what_the_tool_prints_is_utf_8_whatever_the_code_page",
-      "proven": "",
+      "proven": "Seen 2026-12-13 in a real console (Windows Terminal, PowerShell 5.1, code page 437, a Windows 11 Pro laptop of ours, Remote Desktop, a standard account): a program whose name holds two Japanese characters and two accented letters stood whole in the terminal view, with the middle dots and the times sign, and whole in a file the output was sent to (log sha256 ebfa0f15363f1753, cca327c160f62b0c).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "a name outside the code page printed whole in a real console (a desktop slot)",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D78",
@@ -1646,13 +1642,11 @@
         "test_G15_5_only_windows_is_windows_and_wsl_is_linux",
         "test_G15_5_the_install_managers_automatic_install_is_off_for_every_probe"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-13 on a Windows 11 Pro laptop of ours (build 26300), a standard account after its first desktop sign-in, its PATH as Windows made it, over ssh: python and python3 were the Store's stand-in and there was no py; the band's own pick, run by Node, started python with arguments (its words, exit 9009), then py -3 (not there), and starts nothing: waiting for Python. No Store program was running after it; which programs had started meanwhile could not be read by that account (log sha256 0252fedbc4aed245). The band with no Python on the PATH at all, in a real Claude Code session on that laptop model: \"waiting for Python\" with its question whole at 120 columns, no window opened by itself; at 80 columns without the question (row D144).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the band on Windows (D81); the pick on a Windows account where python is the Store's stand-in; 'waiting for Python' and its question read on a band's screen on Windows with no usable Python on the PATH",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D80",
@@ -1682,7 +1676,7 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "",
-      "proven": "",
+      "proven": "Seen 2026-12-13, in a real Claude Code session signed in by its keeper, steered (Claude Code 2.1.346, Windows Terminal, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of ba2354f): the rows below the prompt were drawn at 80, 120 and 160 columns with the laptop's own figures, nothing cut; /machine-dashboard opened and closed the pane, beside the chat at 120 and 160 columns and as a box under the prompt at 80; the week's share and its reset agreed with /usage in the same sitting, and the page opened in Edge with figures that changed (the keeper's notes sha256 d652f910efedac48, pictures kept). Not judged: the context figure, read for less than a minute after a turn. Found there: rows D141 to D144.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1908,13 +1902,11 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "test_G14_17_the_report_line_asks_windows_for_its_python_by_py_and_takes_the_stores_words_as_the_answer",
-      "proven": "",
+      "proven": "Seen 2026-12-13 on that kind of account (Windows 11 Pro, a standard account whose python is the Store's stand-in, no py), both lines typed into PowerShell: py --version was answered by PowerShell's own \"The term 'py' is not recognized\"; python --version by \"Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.\", exit 9009, the words the README asks for as they are (log sha256 0252fedbc4aed245).",
       "issue": null,
       "moved_why": "filed word dropped by the maintainer's ruling of 2026-12-11: the 0.2.0 wiped-seat walk shows it",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the report line run on a Windows account where python is the Store's stand-in, its answer pasted whole",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D96",
@@ -2057,13 +2049,11 @@
         "test_G8_3_lines_dropped_next_to_each_other_become_one_line_saying_how_many_and_where",
         "test_G8_3_the_mods_lines_dropped_next_to_each_other_are_one_line_as_the_terminal_commands"
       ],
-      "proven": "Seen in the terminal on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account (Python 3.14.2), at 3d8ae88 and 2dc1207, 2026-12-11, show --full at 80 columns: where 33d9271 drew 122 lines of \"+1 more on the page\" under Jobs, each run of dropped lines was one line saying how many (29 lines, the largest +24; the standard account 25, the largest +20), none two next to each other, none wider than 80 characters. The log's sha256 a0b3bb7966e07f75 (2dc1207: 899fbc0e6e4211b1). The pane's sighting, owed before 0.2.0's tag, still stands.",
+      "proven": "Seen in the terminal on a Windows 11 test laptop of ours with our Python, over ssh, an administrator and a standard account (Python 3.14.2), at 3d8ae88 and 2dc1207, 2026-12-11, show --full at 80 columns: where 33d9271 drew 122 lines of \"+1 more on the page\" under Jobs, each run of dropped lines was one line saying how many (29 lines, the largest +24; the standard account 25, the largest +20), none two next to each other, none wider than 80 characters. The log's sha256 a0b3bb7966e07f75 (2dc1207: 899fbc0e6e4211b1). The pane, 2026-12-13, in a real Claude Code session signed in by its keeper, steered (Claude Code 2.1.346, Windows Terminal, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of ba2354f), at 160 columns: 38 rows read, each with its values, none a line that only counts what was dropped (the notes sha256 d652f910efedac48).",
       "issue": 20,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the pane's sighting (rides the D81 sitting)",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D110",

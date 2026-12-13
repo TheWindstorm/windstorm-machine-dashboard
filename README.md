@@ -47,7 +47,8 @@ and a page in a browser tab you can keep open on another screen. Only what your 
 Claude Code, a pane shows more of it; the pane opens only when you type `/machine-dashboard`, and the same command
 closes it. Seen with Claude Code 2.1.332, in terminals 120 and 160 columns wide: the pane stood under the chat across
 the terminal's width, was given 6 lines in a 24-line terminal and 13 in a 45-line one, and showed its rows from the
-top; Agents and Fuel and money were not among them in either. The page shows every panel:
+top; Agents and Fuel and money were not among them in either. With Claude Code 2.1.346 on Windows 11, in Windows Terminal,
+it stood beside the chat at 120 and 160 columns and in a box under the prompt at 80. The page shows every panel:
 
 - **Machine**: CPU with a map of every core, GPU, memory, swap, disks, network, battery, and since when it has been up ("up since 11:15 AM").
 - **Heat**: every temperature your machine reports, coloured against that part's own limit; fans; throttling.
