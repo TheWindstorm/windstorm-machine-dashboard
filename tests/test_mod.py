@@ -2,8 +2,10 @@
 mod's own source: what it may call on the engine, the one program it starts, what it reads and writes, and that its
 copy of fit() draws what the terminal command draws (run in node on the mod's own lines). What the engine does with
 the mod is seen at the mod's trial on a stock guest (G10.9), never claimed from here."""
+import hashlib
 import json
 import os
+import posixpath
 import re
 import shutil
 import subprocess
@@ -16,6 +18,7 @@ import machine_guard  # noqa: E402,F401  first, so no test here reaches this mac
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
+import version_lines  # noqa: E402
 import dashboard as d  # noqa: E402
 
 MOD = os.path.join(ROOT, "hooks", "register.tsx")
@@ -291,6 +294,116 @@ def _plain_js(ts):
     return ts
 
 
+class Unlisted(Exception):
+    """Something the mod loads that cost_files cannot name: said as a fault, never left out."""
+
+
+def cost_files(root):
+    """D133: every file whose code a cost figure is of, from the plugin itself: its hooks file's modules, what they
+    import, the scripts they start from the plugin's folder, and what those scripts name beside themselves. The page
+    is not on it: the page's own program reads it, and no figure of row D33 holds that program."""
+    def text(rel):
+        with open(os.path.join(root, rel), encoding="utf-8") as f:
+            return f.read()
+    def there(rel):
+        return os.path.isfile(os.path.join(root, rel))
+    hooks = json.loads(text(".claude-plugin/plugin.json")).get("hooks", "./hooks/hooks.json")
+    hooks = posixpath.normpath(hooks)
+    registered = json.loads(text(hooks))
+    if list(registered) != ["modules"]:
+        raise Unlisted("%s registers more than modules: %s" % (hooks, ", ".join(sorted(registered))))
+    todo = [posixpath.normpath(posixpath.join(posixpath.dirname(hooks), m)) for m in registered["modules"]]
+    found = set()
+    while todo:
+        rel = todo.pop()
+        if rel in found:
+            continue
+        found.add(rel)
+        source, folder = text(rel), posixpath.dirname(rel)
+        if rel.endswith(".py"):
+            beside = sorted(os.listdir(os.path.join(root, folder)))
+            todo += [posixpath.join(folder, n) for n in beside if n != posixpath.basename(rel) and (
+                '"%s"' % n in source or n.endswith(".py") and re.search(r"(?m)^\s*(?:import|from) %s\b" % re.escape(n[:-3]), source))]
+        elif rel.endswith((".ts", ".tsx", ".js", ".jsx", ".mjs")):
+            for name in re.findall(r"""(?m)^\s*(?:import|export|\})[^'"\n]*?['"]([^'"\n]+)['"]\s*;?\s*(?://.*)?$|\b(?:import|require)\(\s*['"`]([^'"`]+)""", source):
+                name = name[0] or name[1]
+                if name == "claude-code":
+                    continue  # the engine's own
+                if not name.startswith("."):
+                    raise Unlisted("%s imports %s: not a file of this plugin" % (rel, name))
+                base = posixpath.normpath(posixpath.join(folder, name))
+                hit = [base + e for e in ("", ".ts", ".tsx", ".d.ts", ".js", "/index.ts", "/index.tsx", "/index.d.ts", "/index.js") if there(base + e)]
+                if not hit:
+                    raise Unlisted("%s imports %s: no such file" % (rel, name))
+                todo.append(hit[0])
+            todo += re.findall(r"\$\.plugin\.root\}/([\w./-]+)", source)
+    return sorted(found)
+
+
+def cost_sum(root):
+    """One sha256 over the list: each file's name and its text, with line ends as git keeps them, and without the
+    version's value, which costs nothing: that value alone, found by the reader the version tests use (G14.9)."""
+    total = hashlib.sha256()
+    for rel in cost_files(root):
+        with open(os.path.join(root, rel), "rb") as f:
+            text = f.read().replace(b"\r\n", b"\n").decode("utf-8")
+        if rel in version_lines.LINES:
+            at = version_lines.found(rel, text)
+            if not at or not re.fullmatch(version_lines.SHAPE, at.group(1)):
+                raise Unlisted("%s holds no version where the version tests read it" % rel)
+            text = text[:at.start(1)] + text[at.end(1):]
+        one = hashlib.sha256(text.encode("utf-8")).hexdigest()
+        total.update(("%s  %s\n" % (one, rel)).encode("utf-8"))
+    return total.hexdigest()
+
+
+def cost_faults(root):
+    """D133: what is wrong between the README's cost words, the code row D33 says was measured, and this code."""
+    with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+        readme = f.read()
+    flat = " ".join(readme[readme.index("## What it costs"):readme.index("## How it is built")].split())
+    with open(os.path.join(root, "PROMISES.json"), encoding="utf-8") as f:
+        measured = next(r for r in json.load(f)["rows"] if r["id"] == "D33").get("measured_on", {})
+    try:
+        same = measured.get("sum") == cost_sum(root)
+    except Unlisted as e:
+        return [str(e)]
+    faults = []
+    commit = measured.get("commit", "")
+    if not re.fullmatch(r"[0-9a-f]{40}", commit):
+        faults.append("row D33 does not keep the commit measured")
+    elif "at commit " + commit[:7] not in flat:
+        faults.append("the README's cost part does not name the commit measured")
+    if "on the code this README comes with" in flat and not same:
+        faults.append("the README says its cost is of the code it comes with, and that code is not the code measured")
+    if not same and "the code has changed since" not in flat and "on the code this README comes with" not in flat:
+        faults.append("the code has changed since the cost was measured, and the README does not say so")
+    return faults
+
+
+def table_faults(part):
+    """G10.11: what is wrong with the README's cost table and its words. Each line gives the sessions open, an idle
+    session, the band, its share of the collector, and the two together, which is their sum."""
+    flat, faults, rows = " ".join(part.split()), [], {}
+    for n, rest in re.findall(r"(?m)^\|\s*(\d+)\s*\|(.+)\|\s*$", part):
+        values = [c.strip() for c in rest.split("|")]
+        if len(values) != 4 or not all(re.fullmatch(r"\d+\.\d\d%", v) for v in values):
+            faults.append("a line of the table is not four figures in % with two decimals: " + n)
+            continue
+        rows[int(n)] = [round(float(v[:-1]) * 100) for v in values]
+    if sorted(rows) != [2, 5, 40]:
+        faults.append("the table is not for 2, 5 and 40 sessions: %s" % sorted(rows))
+    for n, (_, band, share, both) in sorted(rows.items()):
+        if abs(band + share - both) > 1:  # each figure is rounded by itself
+            faults.append("%d sessions: the two parts are not their sum" % n)
+    if "what an idle session costs" in flat and not (rows and all(both <= idle * 1.1 for idle, _, _, both in rows.values())):
+        faults.append("the README says the cost is about an idle session's, and the sum is more")
+    for words in ("The band runs inside every Claude Code session you have open", "paid once per open session", "Linux only"):
+        if words not in flat:
+            faults.append("the README does not say: " + words)
+    return faults
+
+
 class Cost(unittest.TestCase):
     def test_G10_11_the_readme_says_the_cost_is_per_session(self):
         """D33: the README says the cost is paid once per open session, in plain words, and every figure it gives is
@@ -299,10 +412,9 @@ class Cost(unittest.TestCase):
         with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
             readme = f.read()
         part = readme[readme.index("## What it costs"):readme.index("## How it is built")]
+        self.assertEqual(table_faults(part), [])
         flat = " ".join(part.split())
-        for words in ("its cost is paid once per open session",
-                      "the band costs an open session about what an idle session costs again",
-                      "The collector, once for the whole machine", "Memory, each session", "The pane, while it is shown",
+        for words in ("Memory, each session", "The pane, while it is shown",
                       "against the same number of sessions with no mod, measured before and after"):
             self.assertIn(words, flat)
         with open(os.path.join(root, "PROMISES.json"), encoding="utf-8") as f:
@@ -312,6 +424,93 @@ class Cost(unittest.TestCase):
             if figure in ("24.04", "2.1.332", "4", "8", "120", "5", "1"):
                 continue  # the machine, the version, the width and the windows: said in the row's method too
             self.assertRegex(row["proven"], rf"(?<![\d.]){re.escape(figure)}(?![\d])", figure)  # whole, not inside 0.167
+
+    def test_G10_11_a_cost_table_whose_parts_are_not_its_sum_is_seen(self):
+        """The control of the table's check, on made-up tables: a wrong sum, a size left out, a figure not filled in,
+        and the words "about what an idle session costs" beside a sum that is more, each come out as a fault."""
+        words = "The band runs inside every Claude Code session you have open, so its own part is paid once per open session. Linux only.\n\n"
+        idle = "In plain words: about what an idle\nsession costs again.\n"
+        def table(*rows):
+            return "".join("| %d | %.2f%% | %.2f%% | %.2f%% | %.2f%% |\n" % r for r in rows)
+        good = table((2, .21, .24, .20, .44), (5, .22, .20, .10, .30), (40, .25, .15, .02, .17))
+        low = table((2, .21, .10, .10, .20), (5, .22, .10, .05, .15), (40, .25, .15, .02, .17))
+        for name, part, count in (("right", words + good, 0), ("the words, and a sum inside them", words + idle + low, 0),
+                                  ("a wrong sum", words + good.replace("0.44%", "0.24%"), 1),
+                                  ("a size left out", words + table((2, .21, .24, .20, .44), (40, .25, .15, .02, .17)), 1),
+                                  ("the words, and a sum over them", words + idle + good, 1), ("the words and no table", words + idle, 2),
+                                  ("Linux not named", words.replace("Linux only.", "") + good, 1),
+                                  ("a figure not filled in", words + good.replace("0.17%", "[x]%"), 2), ("nothing read", "", 4)):
+            self.assertEqual(len(table_faults(part)), count, (name, table_faults(part)))
+
+    def test_G10_11_the_readme_names_the_code_its_cost_figures_were_measured_on(self):
+        """D133: row D33 keeps the commit measured and one sum over every file the mod loads and the collector it
+        starts; the README names that commit, and calls it the code it comes with only while that sum is this tree's."""
+        self.assertEqual(cost_faults(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), [])
+
+    def test_G10_11_a_change_to_any_file_the_mod_loads_is_seen_by_the_cost_sum(self):
+        """D133's control, on a copy: the list is made from the manifest, the imports and the script the mod starts, so
+        a change to an imported file, a file added to the list, and a load it cannot read each come out as a fault."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        files = cost_files(root)
+        self.assertEqual(files, ["hooks/register.tsx", "scripts/dashboard.py", "scripts/prices.json", "types/index.d.ts"])
+        extra = "import { x } from './extra'\n"
+        mod, tool = "const VERSION = '%s'" % d.VERSION, 'VERSION = "%s"' % d.VERSION
+        def bumped(rel):
+            def new(text):
+                at = version_lines.found(rel, text)
+                return text[:at.start(1)] + "9.9.9" + text[at.end(1):]
+            return new
+        plants = {  # what is planted: the files written into the copy, after their own text where the name is there already
+            "nothing": {},
+            "line ends alone": None,
+            "the version's value alone, in both files": {rel: bumped(rel) for rel in version_lines.LINES},
+            "a character beside the version": {"hooks/register.tsx": lambda t: t.replace(mod, mod + ";", 1)},
+            "a second constant on the version's line": {"scripts/dashboard.py": lambda t: t.replace(tool, tool + "; X = 1", 1)},
+            "the number changed in the tool's other words": {"scripts/dashboard.py": lambda t: t.replace("on a Mac in 0.", "on a Mac in 9.", 1)},
+            "no version line in the mod": {"hooks/register.tsx": lambda t: t.replace("const VERSION =", "const VERSION2 =", 1)},
+            "a version that is none in the tool": {"scripts/dashboard.py": lambda t: t.replace(tool, 'VERSION = "x"', 1)},
+            "a file the mod does not load": {"page/index.html": "<!-- -->", "CHANGELOG.md": "x"},
+            "an imported file": {"types/index.d.ts": "// x\n"},
+            "the collector's script": {"scripts/dashboard.py": "# x\n"},
+            "a file the collector reads beside it": {"scripts/prices.json": " "},
+            "an import added": {"hooks/register.tsx": extra, "hooks/extra.ts": "export const x = 1\n"},
+            "a second module registered": {"hooks/hooks.json": '{"modules": ["./register.tsx", "./two.ts"]}', "hooks/two.ts": "//"},
+            "a registration of another kind": {"hooks/hooks.json": '{"modules": ["./register.tsx"], "hooks": {}}'},
+            "an import from a package": {"hooks/register.tsx": "import y from 'other'\n"},
+            "an import whose file is not there": {"hooks/register.tsx": "import { z } from './gone'\n"}}
+        seen = {}
+        for name, plant in plants.items():
+            with tempfile.TemporaryDirectory() as copy:
+                for rel in files + ["hooks/hooks.json", ".claude-plugin/plugin.json", "page/index.html", "CHANGELOG.md"]:
+                    os.makedirs(os.path.dirname(os.path.join(copy, rel)), exist_ok=True)
+                    with open(os.path.join(root, rel), "rb") as f, open(os.path.join(copy, rel), "wb") as g:
+                        text = f.read().replace(b"\r\n", b"\n")
+                        g.write(text.replace(b"\n", b"\r\n") if plant is None else text)
+                words = "## What it costs\nMeasured at commit 0123456, on the code this README comes with.\n## How it is built\n"
+                row = {"id": "D33", "measured_on": {"commit": "0123456" + "0" * 33, "sum": cost_sum(root)}}
+                for rel, text in dict(plant or {}, **{"README.md": words, "PROMISES.json": json.dumps({"rows": [row]})}).items():
+                    if callable(text):
+                        with open(os.path.join(copy, rel), encoding="utf-8") as f:
+                            was = f.read()
+                        self.assertNotEqual(text(was), was, (name, rel))  # a plant that plants nothing proves nothing
+                        with open(os.path.join(copy, rel), "w", encoding="utf-8") as f:
+                            f.write(text(was))
+                        continue
+                    with open(os.path.join(copy, rel), "w" if rel == "hooks/hooks.json" else "a", encoding="utf-8") as f:
+                        f.write(text)
+                seen[name] = cost_faults(copy)
+        changed = ["the README says its cost is of the code it comes with, and that code is not the code measured"]
+        self.assertEqual(seen, {
+            "nothing": [], "line ends alone": [], "a file the mod does not load": [],
+            "the version's value alone, in both files": [], "a character beside the version": changed,
+            "a second constant on the version's line": changed, "the number changed in the tool's other words": changed,
+            "no version line in the mod": ["hooks/register.tsx holds no version where the version tests read it"],
+            "a version that is none in the tool": ["scripts/dashboard.py holds no version where the version tests read it"],
+            "an imported file": changed, "the collector's script": changed, "a file the collector reads beside it": changed,
+            "an import added": changed, "a second module registered": changed,
+            "a registration of another kind": ["hooks/hooks.json registers more than modules: hooks, modules"],
+            "an import from a package": ["hooks/register.tsx imports other: not a file of this plugin"],
+            "an import whose file is not there": ["hooks/register.tsx imports ./gone: no such file"]})
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's fit")
@@ -937,7 +1136,7 @@ process.stdout.write(JSON.stringify(out));
         self.assertLess(said.index("newerNow"), said.index("!ours ? 'no snapshot yet'"))
 
     def test_G2_12_one_version_in_the_tool_the_mod_and_the_manifest(self):
-        mod = re.search(r"^const VERSION = '([^']+)'", source(), re.M).group(1)
+        mod = version_lines.found("hooks/register.tsx", source()).group(1)
         with open(os.path.join(ROOT, ".claude-plugin", "plugin.json"), encoding="utf-8") as f:
             manifest = json.load(f)["version"]
         self.assertEqual((mod, manifest), (d.VERSION, d.VERSION))
