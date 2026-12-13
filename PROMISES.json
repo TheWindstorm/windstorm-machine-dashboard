@@ -579,7 +579,7 @@
     },
     {
       "id": "D33",
-      "seen": "2026-11-28: the mod's timer cost about 1.2% of one core in one session; every open session runs its own (the maintainer's ruling of 2026-11-28). The maintainer's line of 2026-11-28: at most 0.20 point of one core a session at forty sessions.",
+      "seen": "2026-11-28: the mod's timer cost about 1.2% of one core in one session; every open session runs its own (the maintainer's ruling of 2026-11-28). The maintainer's line of 2026-11-28: at most 0.20 point of one core a session at forty sessions. A limit of the method, found 2026-12-13: on a guest whose host other work shares, a host load (one-minute) of 40 or more spoils a set even when the guest's steal stays under 5%: the two controls at ten sessions then read 28% apart, and the pane worked out as costing less than nothing. So a set that starts at 40 or over, or stays there for 5 minutes, is measured again or set aside and named, never averaged in.",
       "promise": "The README says in plain words that the mod's cost is paid once per open session, and gives it as measured on a stock guest: at forty sessions (the line: at most 0.20 point of one core a session, the mean of the mod runs above the mean of the no-mod controls, the collector apart) and at ten beside it, the CPU and the memory a session, the collector's share once per machine with its starts a minute, and the pane's apart; every figure it gives is one this row's proven line holds.",
       "codon": "G10.11",
       "owner": "maintainer",
