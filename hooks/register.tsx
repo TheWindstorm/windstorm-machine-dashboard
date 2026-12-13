@@ -118,7 +118,7 @@ function mergeDropped(lines: string[], width: number): string[] {
   let n = 0
   let run: string[] = []
   const close = () => {
-    if (run.length === 1) out.push(run[0])
+    if (run.length === 1) out.push(...run)
     else if (run.length > 1) {
       const said = MORE.map(m => head + m.replace('{n}', String(n)))
       out.push(said.find(x => x.length <= width) ?? head.trimEnd())
@@ -134,7 +134,7 @@ function mergeDropped(lines: string[], width: number): string[] {
     }
     close()
     if (m) {
-      head = m[1]
+      head = m[1] ?? ''
       n = Number(m[2])
       run = [ln]
     } else out.push(ln)
