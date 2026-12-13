@@ -2,7 +2,10 @@
 import os
 import sys
 import tempfile
+import threading
+import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -124,6 +127,79 @@ class Snapshot(unittest.TestCase):
             open(os.path.join(folder, name), "w", encoding="utf-8").close()
         self.assertEqual(d.clear_litter(path), 1)
         self.assertEqual(sorted(os.listdir(folder)), [".snapshot.json.mine.tmp", "notes.tmp", "snapshot.json"])
+
+
+class HeldFile(unittest.TestCase):
+    """G2.13: Windows refuses a rename onto a file that any program holds open, also one that only reads it (error 5,
+    seen on a real Windows 11 with Python's, Node's and Bun's reader). The refusals are injected here; the last test
+    holds a real file open on the system it runs on."""
+
+    def setUp(self):
+        self.folder = tempfile.mkdtemp()
+        self.path = os.path.join(self.folder, "views.json")
+        d.write_whole(self.path, "old")
+
+    def write(self, windows, code, times, limit=None):
+        """(how often the rename was tried, the error that came out or None), the rename refused `times` times."""
+        real, tried = os.replace, []
+
+        def replace(a, b):
+            tried.append(b)
+            if len(tried) <= times:
+                e = PermissionError(13, "injected")
+                e.winerror = code
+                raise e
+            return real(a, b)
+        with mock.patch.object(d, "IS_WINDOWS", windows), mock.patch("os.replace", replace), \
+                mock.patch.object(d, "HELD_STEP_S", 0.001), \
+                mock.patch.object(d, "HELD_S", d.HELD_S if limit is None else limit):
+            try:
+                d.write_whole(self.path, "new")
+            except PermissionError as e:
+                return len(tried), e
+        return len(tried), None
+
+    def text(self):
+        with open(self.path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_G2_13_on_windows_a_rename_refused_by_a_reader_is_tried_again(self):
+        for code in (5, 32):
+            with self.subTest(code=code):
+                d.write_whole(self.path, "old")
+                self.assertEqual(self.write(True, code, 3), (4, None))
+                self.assertEqual((self.text(), os.listdir(self.folder)), ("new", ["views.json"]))
+
+    def test_G2_13_no_other_error_and_no_other_system_tries_again(self):
+        for windows, code in ((True, 19), (True, None), (False, 5), (False, 32)):
+            with self.subTest(windows=windows, code=code):
+                tries, e = self.write(windows, code, 1)
+                self.assertEqual((tries, type(e)), (1, PermissionError))
+                self.assertEqual((self.text(), os.listdir(self.folder)), ("old", ["views.json"]))
+
+    def test_G2_13_past_the_limit_the_old_file_stands_and_nothing_is_left_beside_it(self):
+        self.assertLessEqual(d.HELD_S, 1.0)  # a run never waits long on one file
+        began = time.monotonic()
+        tries, e = self.write(True, 5, 10**9, limit=0.05)
+        self.assertLess(time.monotonic() - began, 5)
+        self.assertGreater(tries, 1)
+        self.assertEqual((type(e), self.text(), os.listdir(self.folder)), (d.Held, "old", ["views.json"]))
+
+    def test_G2_13_a_reader_that_holds_the_file_for_a_moment_costs_no_write_on_this_system(self):
+        held, opened = open(self.path, encoding="utf-8"), threading.Event()
+
+        def let_go():
+            opened.wait(10)
+            time.sleep(0.1)
+            held.close()
+        t = threading.Thread(target=let_go)
+        t.start()
+        try:
+            opened.set()
+            d.write_whole(self.path, "new")
+        finally:
+            t.join()
+        self.assertEqual((self.text(), os.listdir(self.folder)), ("new", ["views.json"]))
 
 
 class Rates(unittest.TestCase):

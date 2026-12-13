@@ -2534,6 +2534,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D138",
+      "seen": "2026-12-13 (a report, met by an ordinary act), on a real Windows 11 Pro laptop, a standard account: Windows refused the collector's rename onto a file that another program held open only to read it (error 5), whether Python, Node or Bun read it. A run that met this ended with Python's own error and exit 1, and what it had read was lost; with views.json held, the page had the new rows and the band the ones before; with snapshot.json held, both kept the rows before. The next run was whole, and no file was left beside it. How often: at the real pace, 15 minutes with three readers as the band reads and one as the page reads, none of 134 runs was refused; at a pace no person meets (a rename about every two milliseconds), 25 to 42 of 100 were (log sha256 860c20eac9bfbe26). Bun stood in for Claude Code's own reader; no Claude Code session was open.",
+      "promise": "On Windows a rename refused because the file is held open is tried again for at most half a second. Past that the rows before it stand with their own age, and the run says so in its own words, with exit 1.",
+      "codon": "G2.13",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": ["test_G2_13_on_windows_a_rename_refused_by_a_reader_is_tried_again", "test_G2_13_no_other_error_and_no_other_system_tries_again", "test_G2_13_past_the_limit_the_old_file_stands_and_nothing_is_left_beside_it", "test_G2_13_a_reader_that_holds_the_file_for_a_moment_costs_no_write_on_this_system", "test_G2_13_a_file_held_past_the_limit_ends_the_run_with_words_and_the_old_rows_stand"],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": [

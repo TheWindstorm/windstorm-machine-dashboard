@@ -105,9 +105,11 @@ class Invariants(unittest.TestCase):
         # G13.5 (the maintainer's words of 2026-12-05): two open os.devnull and nothing else, so a run whose reader has
         # stopped sends what is left nowhere: to_nowhere, and the file's top (no function: None), where the first act
         # gives a stream closed before the run a writer on os.devnull and the floor's check sends its words nowhere
-        self.assertEqual(writers, {"write_whole", "clear_litter", "own_folder", "collect", "read_usage", "uninstall",
+        self.assertEqual(writers, {"write_whole", "_replace", "clear_litter", "own_folder", "collect", "read_usage", "uninstall",
                                    "_open_no_link", "to_nowhere", None})  # G15.2: the lock file and the log, at the paths made in the folder
         self.assertEqual({fn for fn, c in calls(self.py) if c == "_open_no_link"}, {"_open_lock", "log"})
+        self.assertEqual({fn for fn, c in calls(self.py) if c == "_replace"}, {"write_whole"})  # G2.13: its rename, no other
+        self.assertEqual(writes_in(self.py, "_replace"), ["os.replace(tmp, path)"])
         self.assertEqual(writes_in(self.py, "to_nowhere"), ["os.open(os.devnull, os.O_WRONLY)"])
         self.assertEqual(writes_in(self.py, None), ["os.open(os.devnull, os.O_WRONLY)"] * 2)  # each: os.devnull only
         code = re.sub(r"//[^\n]*", "", self.mod)  # the mod's code, its comments taken out

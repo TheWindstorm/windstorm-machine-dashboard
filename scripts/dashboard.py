@@ -135,6 +135,29 @@ def read_text(root, path, empty_ok=False, cap=None):
     return Answer(VALUE, text)
 
 
+HELD_S, HELD_STEP_S = 0.5, 0.01  # G2.13: how long one refused rename is tried again, and the pause between two tries
+HELD_CODES = (5, 32)  # what Windows answers for a file another program holds open: access denied, a sharing violation
+
+
+class Held(PermissionError):
+    """G2.13: Windows refused the rename for the whole of HELD_S; the file that was there stands."""
+
+
+def _replace(tmp, path):
+    """os.replace; on Windows a rename onto a file that any program holds open, also one that only reads it, is
+    refused, so there and for those two answers alone it is tried again for a short limit (G2.13)."""
+    end = time.monotonic() + HELD_S
+    while True:
+        try:
+            return os.replace(tmp, path)
+        except PermissionError as e:
+            if not IS_WINDOWS or getattr(e, "winerror", None) not in HELD_CODES:
+                raise
+            if time.monotonic() >= end:
+                raise Held(e.errno, e.strerror, path) from e
+        time.sleep(HELD_STEP_S)
+
+
 def write_whole(path, data):
     """Write a file whole: a temporary name beside it, then a rename (G2.1). A cut run leaves the old file or the new
     one, and a temporary file that `clear_litter` removes on the next run."""
@@ -146,7 +169,7 @@ def write_whole(path, data):
             f.write(data)
             f.flush()
             os.fsync(f.fileno())
-        os.replace(tmp, path)
+        _replace(tmp, path)
     except BaseException:
         try:
             os.unlink(tmp)
@@ -3982,6 +4005,9 @@ def collect_said(word, folder):
                     if getattr(word, "cause", "") == ADMIN_MADE else
                     f"refused: the state folder {folder} is not yours, or whose it is could not be read; nothing was "
                     f"written; next: the folder at {folder} must belong to your own account"),
+        "held": f"held: {getattr(word, 'why', '')} could not be replaced in {HELD_S:g} s: another program holds it open, or "
+                "it may not be written; this machine was read, and the rows before it stand, with their own age; next: "
+                f"nothing to do, the next run tries again; if this comes back each time, read {log_}",
         "unlocked": f"unlocked: the lock could not be taken; nothing was read; next: read {log_}, which says why",
         "off": f"off: the state folder {folder} is not there (taken off here, or never set up here); nothing was read or "
                "made; next: nothing to do; a session started from now on sets it up again only if the plugin is still "
@@ -4218,6 +4244,12 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             log(folder, f"the mark of failed starts could not be removed ({type(e).__name__})")
         os.ftruncate(fd, 0)
         return "written"
+    except Held as e:  # G2.13: the file before it stands, with its own age; the next run tries again
+        name = os.path.basename(e.filename)
+        log(folder, f"{name} could not be replaced in {HELD_S:g} s (another program holds it open, or it may not be "
+                    "written); the one before it stands")
+        os.ftruncate(fd, 0)
+        return Word("held", name)
     except (FileNotFoundError, NotADirectoryError):
         gone = _gone(folder)  # G13.2: the folder went during the run: no write could make it again
         if gone is not None:

@@ -89,6 +89,37 @@ class Collector(unittest.TestCase):
         d.collect(self.root, self.folder, path="", now=T0 + 4 + d.MAX_WINDOW + 5, force=True, **PLANTED)  # a new window from that run
         self.assertEqual(self.snap()["panels"]["machine"]["cpu_busy"]["answer"], d.VALUE)
 
+    def test_G2_13_a_file_held_past_the_limit_ends_the_run_with_words_and_the_old_rows_stand(self):
+        for name, moved in (("snapshot.json", []), ("views.json", ["snapshot.json"])):
+            with self.subTest(held=name):
+                for left in os.listdir(self.folder) if os.path.isdir(self.folder) else []:
+                    os.unlink(os.path.join(self.folder, left))
+                self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
+                real = d._replace
+
+                def replace(a, b):
+                    if os.path.basename(b) == name:
+                        raise d.Held(13, "injected", b)  # what _replace raises past its limit on Windows
+                    return real(a, b)
+
+                def at(n):
+                    with open(os.path.join(self.folder, n), encoding="utf-8") as f:
+                        return json.load(f)["at"]
+                with unittest.mock.patch.object(d, "_replace", replace):
+                    word = d.collect(self.root, self.folder, path="", now=T0 + 10, **PLANTED)
+                self.assertEqual((word, word.why), ("held", name))
+                self.assertEqual([n for n in ("snapshot.json", "views.json") if at(n) == T0 + 10], moved)
+                self.assertEqual([n for n in os.listdir(self.folder) if n.endswith(".tmp")], [])
+                with open(os.path.join(self.folder, "collector.log"), encoding="utf-8") as f:
+                    self.assertIn(f"{name} could not be replaced", f.read())
+                said = d.collect_said(word, self.folder)
+                self.assertTrue(said.startswith(f"held: {name} "), said)
+                for part in ("the rows before it stand, with their own age", "next: nothing to do"):
+                    self.assertIn(part, said)
+                self.assertEqual(d.collect(self.root, self.folder, path="", now=T0 + 20, **PLANTED), "written")
+                with open(os.path.join(self.folder, "collector.log"), encoding="utf-8") as f:
+                    self.assertNotIn("ended before it finished", f.read())  # that run ended by itself, and said so
+
     def test_G2_7_a_fresh_snapshot_starts_no_run(self):
         self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         self.put("/proc/uptime", "99.0 10.0\n")
@@ -334,7 +365,7 @@ class Fences(unittest.TestCase):
 
     # The tool's own work on its own folder and files, not a read of the machine: a fault there is the run's.
     OWN = frozenset({"collect", "collect_machine", "fenced", "own_folder", "_owner", "_narrow", "clear_litter",
-                     "read_json", "write_whole", "newer_at_work", "version_key",
+                     "read_json", "write_whole", "_replace", "newer_at_work", "version_key",
                      "_mine", "_reparse", "_open_lock", "_open_no_link", "_lock_take", "_lock_drop", "_head",
                      "_win", "_msvcrt"})  # G15.2: Windows' own folder and lock work
 
