@@ -14,7 +14,6 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
-import marks  # noqa: E402
 
 TOP = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(TOP, "scripts"))
@@ -45,7 +44,6 @@ class Page:
         pass
 
 
-@unittest.skipIf(os.name == "nt", "the made home is the one of Linux and a Mac; Windows' own words: test_windows.py")
 class Commands(unittest.TestCase):
     def setUp(self):
         self.home, self.root, self.reached = tempfile.mkdtemp(), tempfile.mkdtemp(), []
@@ -54,10 +52,10 @@ class Commands(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "proc"))
         with open(os.path.join(self.root, "proc", "uptime"), "w", encoding="utf-8") as f:
             f.write("50.0 10.0\n")
-        old = os.environ.get("XDG_DATA_HOME")
-        os.environ["XDG_DATA_HOME"] = self.home
-        self.addCleanup(lambda: os.environ.pop("XDG_DATA_HOME", None) if old is None
-                        else os.environ.__setitem__("XDG_DATA_HOME", old))
+        for name in ("XDG_DATA_HOME", "LOCALAPPDATA"):  # Linux's and a Mac's, and Windows'
+            old = os.environ.get(name)
+            os.environ[name] = self.home
+            self.addCleanup(lambda n=name, v=old: os.environ.pop(n, None) if v is None else os.environ.__setitem__(n, v))
         collect, uninstall = d.collect, d.uninstall
         Page.made = self.reached.append
         self.put("collect", lambda **k: self.went("collect", lambda: collect(self.root, path="", **k)))
@@ -173,12 +171,18 @@ class Commands(unittest.TestCase):
         for words, name in cases:
             with self.subTest(words=words):
                 self.made()
+                before = self.state()
                 code, said = self.run_it(*words)
-                self.assertEqual(self.reached, [name])
                 self.assertNotIn("The commands", said)
+                if d.on_windows():  # G13.4: this version runs none of them there; a line it knows gets the Windows words
+                    self.assertEqual((code, self.reached, self.state() == before), (d.WINDOWS_EXIT, [], True))
+                else:
+                    self.assertEqual(self.reached, [name])
+        self.assertEqual(self.run_it("--version"), (0, f"{d.NAME} {d.VERSION}\n"))
+        if d.on_windows():
+            return
         self.made()
         self.assertEqual(self.run_it("show", "--width", "80", "--full"), (0, "shown [('size', 'full'), ('width', 80)]\n"))
-        self.assertEqual(self.run_it("--version"), (0, f"{d.NAME} {d.VERSION}\n"))
 
     def test_G13_7_every_line_the_mod_the_skill_and_the_readme_give_is_one_the_tool_knows(self):
         lines = []
@@ -198,14 +202,14 @@ class Commands(unittest.TestCase):
                 self.made()
                 code, said = self.run_it(*words)
                 self.assertNotIn("The commands", said)
-                self.assertEqual(self.reached, [] if words == ["--version"] else [words[0]])
+                self.assertEqual(self.reached, [] if words == ["--version"] or d.on_windows() else [words[0]])
 
     def test_G13_7_no_words_to_a_person_point_at_the_plan(self):
         for words in ([], ["--help"], ["nosuch"]):
             said = self.quiet(words)[1]
             self.assertNotIn("not built", said)
             self.assertNotIn("DNA", said)
-        self.assertEqual(self.quiet([])[0], 2)
+        self.assertEqual(self.quiet([])[0], d.WINDOWS_EXIT if d.on_windows() else 2)  # a bare line: G13.4
 
 
 def tearDownModule():
