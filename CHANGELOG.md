@@ -24,3 +24,6 @@
   place of a count, never 0 or none; your own are shown as always, and the process total says how many you can see,
   not the machine's. A process the system refuses to show is counted
   as could not be read, never taken as ended. Built on made mount tables; not yet seen on a real machine.
+- **Old values always say their age.** Where Claude Code stops answering the band's looks, the last values stay up:
+  the band and the pane then say "last read N ago", from the time those values were read, and from 5 minutes also that
+  they are stale.

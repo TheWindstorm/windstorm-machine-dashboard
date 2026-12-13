@@ -715,7 +715,7 @@ async function tick($: EngineInterface): Promise<void> {
   const offNow = own.off > 0 && !ours
   const common = {
     said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
-    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? `last read ${settledAge(age)} ago` : '',
+    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
   const usage: any = await sessionWindows($, now)
@@ -725,25 +725,71 @@ async function tick($: EngineInterface): Promise<void> {
   const lim = { items: [...windows, ctx.item], marks: [...limitMarks(usage?.rateLimits), ctx.mark] }
   // G10.19: the band and the pane both draw the full size; the pane never less than the band
   const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.full as Row[], lim, false) : null, ...common, cap }
-  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.full as Row[], lim, true) : null, ...common }))
+  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.full as Row[], lim, true) : null, ...common }), ours ? rows.at : 0)
 }
 
 // the one place the band and the pane are written: the pane's rows are made only while it is placed (G10.14)
-async function draw($: EngineInterface, nextBand: Shown | null, placed: boolean, paneOf: () => Shown): Promise<void> {
+async function draw($: EngineInterface, nextBand: Shown | null, placed: boolean, paneOf: () => Shown, at: number = 0): Promise<void> {
   const textBand = JSON.stringify(nextBand)
   if (textBand !== heldBand) { // G10.10: the same drawing writes no state, so nothing redraws
     heldBand = textBand
-    await update($, band, () => nextBand)
+    await update($, band, () => nextBand && { ...nextBand, at })
   }
+  bandAt = at
   if (placed) {
     const nextPane = paneOf()
     const textPane = JSON.stringify(nextPane)
     if (textPane !== heldPane) {
       heldPane = textPane
-      await update($, pane, () => nextPane)
+      await update($, pane, () => ({ ...nextPane, at }))
     }
+    paneAt = at
   }
+  wholeAt = Date.now() / 1000
 }
+
+// aged:start  G10.14 (row D127): a look that fails ends before it draws, so what its last whole look drew stays, with
+// the words of that moment. So the age's words are worked out again as the band and the pane are drawn, from the time
+// the values drawn were read. While the looks work and the rows come, nothing here acts.
+const STALE_AFTER_S = 300 // from 5 minutes the words also say that the values are stale, where the width takes them
+const STALE = ': these values are stale'
+let loadedAt = Date.now() / 1000 // a load keeps the state and starts these variables over
+let wholeAt = loadedAt // when a look last ended whole
+let bandAt = 0 // when the values the band draws were read, by the last whole look; 0: none in this load yet
+let paneAt = 0 // and the pane's, at the last whole look that found it placed
+let lateSaid = ''
+function lastRead(age: number): string {
+  const words = `last read ${settledAge(age)} ago`
+  return age >= STALE_AFTER_S ? words + STALE : words
+}
+function ageForms(said: string): string[] {
+  return said.endsWith(STALE) ? [said, said.slice(0, -STALE.length)] : forms(said)
+}
+function aged(v: Shown, at: number, now: number): Shown {
+  // the later of the last whole look's time and the state's own, which a write brings with it before that look ends; a
+  // load has no look of its own at first, and waits as long for one before it takes the state's
+  const kept = typeof v.at === 'number' && v.at <= now ? v.at : 0
+  const read = at === 0 && now - loadedAt <= OLD_AFTER_S ? 0 : Math.max(at, kept)
+  if (v.rows === null || read === 0 || now - read <= OLD_AFTER_S || v.old === STUCK_SAID || v.old === MAC_HELD_SAID) return v
+  const old = lastRead(now - read)
+  if (old === v.old) return v
+  heldBand = heldPane = '' // these words are in no state: the next whole look writes its own
+  return { ...v, old }
+}
+// a look that failed: nothing it was about to draw is taken as drawn
+function missed(): void { heldBand = heldPane = '' }
+// before each look: where none has ended whole for OLD_AFTER_S (each fails, or a call never answers), the band and the
+// pane are drawn again, once each time their age's words change
+function overdue($: EngineInterface): void {
+  const now = Date.now() / 1000
+  const said = now - wholeAt > OLD_AFTER_S ? lastRead(now - (bandAt || loadedAt)) : ''
+  if (said === lateSaid) return
+  lateSaid = said
+  try {
+    if (said) $.ui.invalidate('ui.render')
+  } catch {} // the look itself is still tried
+}
+// aged:end
 
 // usage:start  G7.7: the session's own windows, free in its plain form (no breakdown: no request is made) but not in
 // CPU: asked at most once in 60 s, the last answer kept between, so a look costs a session no call. A countdown is made
@@ -809,7 +855,7 @@ const NO_WIN: Win = { offset: 0, total: 0, body: 0 }
 function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null, offset: number): Windowed {
   if (v.rows === null) return { rows: lines(v, width).map(l => [seg(l)]), win: NO_WIN }
   const ageRow = v.rows.find(r => r.age)
-  const tail = ageRow ? tailFor(forms(v.old), width) : ''
+  const tail = ageRow ? tailFor(ageForms(v.old), width) : ''
   const cap = v.cap ?? HALF
   const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
   const link = v.link && v.link.length <= width ? [[seg(v.link)]] : [] // a link is shown whole or not at all
@@ -841,8 +887,8 @@ function drawn(Box: any, Text: any, Button: any, rows: Seg[][], move: ((dir: num
 
 export const register: Register = on => {
   on('session.start', async ($, e, next) => {
-    void tick($).catch(() => undefined)
-    $.clock.every(Math.max(SLOWEST_FIRST_MS, EVERY_MS), async () => { await tick($).catch(() => undefined) })
+    void tick($).catch(missed)
+    $.clock.every(Math.max(SLOWEST_FIRST_MS, EVERY_MS), async () => { overdue($); await tick($).catch(missed) })
     void $.command.register({ name: COMMAND, description: 'Open or close the Machine Dashboard pane' })
       .catch(() => undefined)
     return next(e)
@@ -852,7 +898,8 @@ export const register: Register = on => {
     .catch(() => ({ text: PANE_FAILED, isTextDisplayOnly: true }))
 
   on('ui.render', { component: 'AbovePrompt' }, async ($, e, next) => {
-    const v = await read($, band)
+    const held = await read($, band)
+    const v = held && aged(held, bandAt, Date.now() / 1000) // D127
     if (v === null) return next(e)
     const { Box, Text, Button } = $.ui.resolve(e)
     // C: the cells the engine gives the band (its column less the five of its [-] mark), less a margin of one
@@ -871,7 +918,8 @@ export const register: Register = on => {
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
-    const v = await read($, pane)
+    const held = await read($, pane)
+    const v = held && aged(held, paneAt, Date.now() / 1000) // D127
     const { Box, Text, Button } = $.ui.resolve(e)
     const width = Math.max(10, (e.props.bodyColumns ?? PANE_WIDTH) - FIT_MARGIN)
     if (v === null) {
