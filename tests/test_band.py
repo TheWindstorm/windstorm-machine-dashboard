@@ -297,6 +297,11 @@ class EveryValue(unittest.TestCase):
 
 
 _ROWS_80 = "const rows = withLimits(a.full, a.lim, false);\nconst content = pack(rows, 80, '', '');\n"
+_DRAWN = ("const rows = withLimits(a.full, a.lim, false), paned = withLimits(a.full, a.lim, true);\n"
+          "const cells = r => r.map(x => [x.text, x.cells, x.colour, x.bold, x.press ?? 0]);\n"
+          "process.stdout.write(JSON.stringify(a.widths.map(w => ({ w, band: pack(rows, w, a.tail, '').map(cells), "
+          "cut: windowed(pack(rows, w, '', ''), 12, 0, w).rows.map(cells), all: packed(rows, w, '', 20).map(cells), "
+          "pane: packed(paned, w, '', null).map(cells) }))));\n")
 _TEXT = "const text = r => r.map(x => x.text).join('');\n"
 
 
@@ -337,6 +342,52 @@ class Height(unittest.TestCase):
                 self.assertNotIn(word, said.lower())
         self.assertEqual(got["roomy"], got["wide"])  # 200x50: the rows whole, nothing said
         self.assertLessEqual(len(got["roomy"]), 25)
+
+    def test_G10_12_while_the_page_runs_its_link_stands_under_the_first_row_at_every_height_that_has_room(self):
+        """D137: the link was the last row, so under the default height a person never saw it without moving the
+        window. It stands right under the first row's own rows (the age words stay above it), whole, in a row of its
+        own, and no other row is lost; with no page, or too narrow a band, the rows are as they were."""
+        link = "page: http://127.0.0.1:43043/" + "k" * 43 + "/"
+        got = _node(_mod(), _TEXT + "const rows = withLimits(a.full, a.lim, false);\n"
+                    "process.stdout.write(JSON.stringify([60, 80, 120, 160].map(w => { const c = pack(rows, w, a.tail, '', a.link);\n"
+                    "  return { w, with: c.map(text), none: pack(rows, w, a.tail, '', '').map(text), plain: pack(rows, w, a.tail, '').map(text),\n"
+                    "    all: packed(rows, w, a.tail, null, a.link).map(text), half: windowed(c, capLimit('half', 24, 24), 0, w).rows.map(text),\n"
+                    "    least: windowed(c, 2, 0, w).rows.map(text) } })));\n",
+                    {"full": _full(), "lim": LIM, "link": link, "tail": "last read 2 minutes ago"})
+        for g in got:
+            self.assertEqual(g["none"], g["plain"], g["w"])  # no page: nothing is moved
+            if g["w"] < len(link):
+                self.assertEqual(g["with"], g["plain"], g["w"])  # whole or not at all
+                continue
+            self.assertEqual(g["with"].count(link), 1, g["w"])  # a row of its own
+            at = g["with"].index(link)
+            above = _flat(" ".join(g["with"][:at]))
+            self.assertTrue(above.startswith("Machine Dashboard"), above)
+            self.assertIn("last read 2 minutes ago", above)  # the age's words stay above it
+            self.assertNotIn("Machine up", above)  # and nothing of the next panel does
+            words = lambda rows: re.sub(r"[│·\s]+", " ", " ".join(rows))
+            self.assertEqual(words(g["with"][:at] + g["with"][at + 1:]), words(g["plain"]), g["w"])  # no other word lost
+            self.assertEqual(g["all"], g["with"], g["w"])
+            self.assertGreater(len(g["with"]), 12, g["w"])
+            self.assertIn(link, g["half"], g["w"])  # half of a 24-line terminal, nothing pressed
+            self.assertEqual(g["least"][1], g["with"][0], g["w"])  # the least height keeps the first row, not the link
+        src = _mod()
+        body = src[src.index("function rowsOf("):]
+        self.assertEqual(body[:body.index("\n}\n")].count("v.link"), 2)  # both roads hand it to the packing
+
+    def test_G10_12_with_no_page_every_row_is_drawn_as_before_the_link_moved(self):
+        """D137: with no link the drawing is the one of the code before the link moved (3602c71), cell for cell: the
+        words, their cells, colours and keys, of the band, its cut and the pane, at three widths, against that code's
+        own kept output."""
+        with open(os.path.join(ROOT, "tests", "kept", "drawn-at-3602c71.json"), encoding="utf-8") as f:
+            kept = json.load(f)
+        self.assertEqual(kept["commit"], "3602c719783fd670384d4b3319dfe34eac8096ed")
+        got = _node(_mod(), _DRAWN, kept["given"])
+        self.assertEqual([g["w"] for g in got], [80, 120, 160])
+        for g, was in zip(got, kept["drawn"]):
+            for part in ("band", "cut", "all", "pane"):
+                self.assertGreater(len(was[part]), 5)
+                self.assertEqual(g[part], was[part], (g["w"], part))
 
     def test_G10_20_band_rows_takes_half_a_number_or_all_and_says_what_it_did_not_understand(self):
         texts = [None, "{}", '{"band_rows": "half"}', '{"band_rows": "all"}', '{"band_rows": 9}', '{"other": 1}',
