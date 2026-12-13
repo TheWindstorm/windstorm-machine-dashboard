@@ -19,6 +19,10 @@ changed." This holds the install and the setup only: taking it off, and reading 
 **On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where Git is not
 installed. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.
 
+**On Windows, `claude` may not be found by its name yet:** Claude Code's installer may leave its folder off the PATH
+(seen with Claude Code 2.1.346). Where `claude` is not found after installing it, do the step its installer printed and
+open a new terminal, then type the two lines.
+
 In a terminal, with Claude Code installed:
 
 ```bash

@@ -707,6 +707,19 @@ class WindowsGit(unittest.TestCase):
         self.assertIn(self.SENTENCE, before)  # read before the lines it is about, never after them
         self.assertLess(before.index(AnotherKind.SENTENCE), before.index(self.SENTENCE))  # after G14.8's step 0
 
+    PATH = ("**On Windows, `claude` may not be found by its name yet:** Claude Code's installer may leave its folder off "
+            "the PATH (seen with Claude Code 2.1.346). Where `claude` is not found after installing it, do the step its "
+            "installer printed and open a new terminal, then type the two lines.")
+
+    def test_G13_6_the_readme_says_on_windows_claude_may_not_be_found_until_the_installers_path_step(self):
+        """Row D118: after the Git line, before the two lines; what was seen on one release, never what the installer
+        always does."""
+        readme = fread(os.path.join(ROOT, "README.md"))
+        self.assertEqual(" ".join(readme.split()).count(self.PATH), 1)
+        before = " ".join(readme.split("\n## Install\n", 1)[1].split("```", 1)[0].split())
+        self.assertIn(self.PATH, before)
+        self.assertLess(before.index(self.SENTENCE), before.index(self.PATH))
+
 
 class OpeningLines(unittest.TestCase):
     """G14.14: within the README's first 20 lines, to any reader (a session installing for someone else included):

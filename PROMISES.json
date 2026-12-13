@@ -2199,6 +2199,21 @@
       "filed": ""
     },
     {
+      "id": "D118",
+      "seen": "Claude Code 2.1.346's native installer, 2026-12-12, seen three times at a desktop logon and a network logon on Windows test machines (read by the maintainer, from installs made for other plugins): it printed that the account's .local\\bin is not in the PATH, and the user PATH read after held none, so claude was not found by name until the step it printed and a new terminal. With this skill, the same note printed on 2.1.346 over ssh on Windows 11 Pro, Windows 10 Pro, Windows 11 Home and Windows 10 Home seats read clean first; the user PATH was not read after them.",
+      "promise": "The README says, after its Git line for Windows and before the install's two lines, that on Windows Claude Code's installer may leave its folder off the PATH: where `claude` is not found by name after installing it, do the step its installer printed and open a new terminal, then type the two lines. Written as seen with Claude Code 2.1.346, never as what the installer always does.",
+      "codon": "G13.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": "test_G13_6_the_readme_says_on_windows_claude_may_not_be_found_until_the_installers_path_step",
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
       "id": "D119",
       "seen": "With this skill, 2026-12-12, the whole suite on a real Windows 11 laptop at this line's head, read test by test from its own log: 514 tests ran, 488 passed, 25 were not run there by name and 3 whole files (62 tests) were not run there; the README's Windows words said nothing of what the tests do not check on Windows.",
       "promise": "The README's Windows words name what the suite does not run on Windows, read from the tests' own marks: each whole file kept from Windows by its file and subject, how many single tests are kept from Windows with their Windows twin named, and each single test with no Windows form by its file and subject. What is not run on Windows is said there and never counted as passed.",
@@ -2278,7 +2293,7 @@
         "test_G15_6_the_readmes_windows_line_answers_as_typed_and_its_version_is_asked_by_it",
         "test_G15_6_on_windows_the_skills_text_finds_python_then_py_3_never_bare_one_command_to_a_line"
       ],
-      "proven": "Every such line typed whole over ssh in a Windows 11 Pro seat read clean first, 2026-12-12, at 6346459, the folder's path filled in with a space in it: the skill's 18 in Git Bash, PowerShell and cmd and the README's 4, with the install manager 26.5. With no runtime each of the 22 answered in the manager's own words and nothing was installed; with one runtime (Python 3.14.11) each did its work: the probes named the Python, show, page, collect and uninstall answered, the versions were given. Not seen at a desktop logon, on Windows 11 Home or on Windows 10.",
+      "proven": "Every such line typed whole over ssh in a Windows 11 Pro seat read clean first, 2026-12-12, at 6346459, the folder's path filled in with a space in it: the skill's 18 in Git Bash, PowerShell and cmd and the README's 4, with the install manager 26.5. With no runtime each of the 22 answered in the manager's own words and nothing was installed; with one runtime (Python 3.14.11) each did its work: the probes named the Python, show, page, collect and uninstall answered, the versions were given. Seen again on 2026-12-13 (UTC) at 97f5791, a local commit not pushed, on Windows 11 Home (build 26300, a laptop, not an image; a standard account, over ssh, read clean first): the same 22 lines, the same answers with no runtime and with one (Python 3.14.11), and nothing installed by itself. Not seen on Windows 10: over ssh the install manager's commands do not resolve there. Not seen at a desktop logon, nor in PowerShell 7 on a seat.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -2297,7 +2312,7 @@
         "test_G9_2_a_second_program_that_asks_for_a_live_pages_port_the_old_way_is_refused",
         "test_G9_2_on_windows_the_port_is_taken_for_this_program_alone_before_it_is_bound"
       ],
-      "proven": "Seen on a Windows 11 Pro test machine with Python 3.14.2, 2026-12-12: with the tool before the cure the three tests fail (the second page gives no link; the second socket takes the live port), with the cure all three pass; the page's file ran 29, none failed, 6 skipped by name. On a second Windows 11 machine, 2026-12-13 (UTC), also Python 3.14.2: three live pages of the tool before the cure and three of the cured one, a second socket on each: taken 3 of 3 before, refused 3 of 3 after; the page answered 10 of 10 calls each time.",
+      "proven": "Seen on a Windows 11 Pro test machine with Python 3.14.2, 2026-12-12: with the tool before the cure the three tests fail (the second page gives no link; the second socket takes the live port), with the cure all three pass; the page's file ran 29, none failed, 6 skipped by name. On a second Windows 11 machine, 2026-12-13 (UTC), also Python 3.14.2: three live pages of the tool before the cure and three of the cured one, a second socket on each: taken 3 of 3 before, refused 3 of 3 after; the page answered 10 of 10 calls each time. Seen again on 2026-12-13 (UTC) at 97f5791, a local commit not pushed, with Python 3.14.2 on standard accounts of Windows 10 Pro (build 19045) and Windows 11 Home (build 26300), each a laptop, not an image: the three tests pass on each, the page's file ran 29, none failed, 6 skipped by name. The whole suite ran 519 on each. 12 tests that need a file link were not run there, by name, as a standard account may not make one; so the gate's test and the test that every named proof ran were red. All 12 passed at ff60759, whose code is the same, on an administrator's account of a Windows 11 laptop. Steered: Node's own zip was put beside the suite by hand on both. A first run on Windows 10 without Node was red in test_heat and test_show. Not seen at a desktop logon.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -2316,7 +2331,7 @@
         "test_G14_18_without_node_each_such_test_is_named_as_not_run_and_none_errs_or_passes",
         "test_G14_18_the_readme_says_the_tests_alone_need_node_and_what_is_not_run_without_it"
       ],
-      "proven": "On Linux, 2026-12-13 (UTC): the three tests red before the cure (the second names the four silent passes and the three errors), green after. The seven files that use Node, run with none on the PATH: 58 tests named as not run with the reason, none failed and none erred. Not seen yet on a Windows without Node.",
+      "proven": "On Linux, 2026-12-13 (UTC): the three tests red before the cure (the second names the four silent passes and the three errors), green after. The seven files that use Node, run with none on the PATH: 58 tests named as not run with the reason, none failed and none erred. Seen on 2026-12-13 (UTC) at 40be243, a local commit not pushed, on Windows 10 Pro (build 19045, a laptop, not an image; a standard account, Python 3.14.2) with no Node on the machine: the whole suite ran 522; 56 tests are named as not run for want of Node (the two in test_jobs.py do not run on Windows), none erred, and test_heat and test_show, red there before the cure, hold. The gate's test and the test that every named proof ran were red, by those 56 and the 12 tests that need a file link, which a standard account may not make. All 47 tests that row D75 names passed in that run.",
       "issue": 26,
       "moved_why": "",
       "moved_by_person": "",
