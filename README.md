@@ -33,7 +33,8 @@ claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard
 Then start a new Claude Code session. The band shows above the prompt; type `/machine-dashboard` to open the pane,
 and the same command to close it. For the page in a browser tab, ask your agent for the machine
 dashboard's page. It gives you the line that starts the page; while the page runs, its link stands in that terminal, and
-in the band under the first row (in a terminal of 80 columns or more).
+in the band under the first row, where the band is at least 74 columns wide; with the pane open beside the chat it can
+be narrower, and the link is then in that terminal alone.
 
 ## What it is
 
@@ -79,6 +80,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   without it; this computer's administrators can still act as you and see it. What that costs you: your own browser
   reaching the page through another account's program (a proxy, a forward) gets nothing too, and the terminal view
   (`dashboard.py show`) shows the same.
+- **A band or a pane too narrow for the page's link leaves it out and does not say so.** The link is then only in the
+  terminal the page was started in. Saying it in the band too comes in v0.2.0.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
