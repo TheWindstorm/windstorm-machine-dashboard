@@ -673,6 +673,19 @@ class WindowsGit(unittest.TestCase):
         self.assertIn(self.SENTENCE, before)  # read before the lines it is about, never after them
         self.assertLess(before.index(AnotherKind.SENTENCE), before.index(self.SENTENCE))  # after G14.8's step 0
 
+    OFF_THE_PATH = ("If Git is installed and the first line still says that 'git' was not found, Git is not on the PATH. In the "
+                    "same PowerShell window, type `$env:Path += ';C:\\Program Files\\Git\\cmd'`, then the two lines; if your Git "
+                    "is in another folder, type the folder that holds `git.exe`. That lasts for that window only, and a later "
+                    "update of the catalog needs Git too: to keep it, look in Windows' Environment Variables and add that "
+                    "folder to the PATH there.")
+
+    def test_G13_6_the_readme_says_what_to_type_where_git_is_installed_and_not_on_the_path(self):
+        """D134: right after D112's sentence and before the two lines; the row's promise holds the same words."""
+        flat = " ".join(fread(os.path.join(ROOT, "README.md")).split("\n## Install\n", 1)[1].split("```", 1)[0].split())
+        self.assertIn(self.SENTENCE + " " + self.OFF_THE_PATH, flat)
+        row = next(r for r in jload(os.path.join(ROOT, "PROMISES.json"))["rows"] if r["id"] == "D134")
+        self.assertIn('"' + self.OFF_THE_PATH + '"', row["promise"])
+
 
 class OpeningLines(unittest.TestCase):
     """G14.14: within the README's first 20 lines, to any reader (a session installing for someone else included):

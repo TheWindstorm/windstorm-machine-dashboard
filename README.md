@@ -18,6 +18,10 @@ changed." This holds the install and the setup only: taking it off, and reading 
 
 **On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where git is not
 found. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.
+If Git is installed and the first line still says that 'git' was not found, Git is not on the PATH. In the same
+PowerShell window, type `$env:Path += ';C:\Program Files\Git\cmd'`, then the two lines; if your Git is in another
+folder, type the folder that holds `git.exe`. That lasts for that window only, and a later update of the catalog needs
+Git too: to keep it, look in Windows' Environment Variables and add that folder to the PATH there.
 
 In a terminal, with Claude Code installed:
 
