@@ -381,24 +381,28 @@ def cost_faults(root):
     return faults
 
 
+SMALL = "too small to tell in our sets"
+
+
 def table_faults(part):
     """G10.11: what is wrong with the README's cost table and its words. Each line gives the sessions open, an idle
-    session, the band, its share of the collector, and the two together, which is their sum."""
+    session, what the dashboard adds, and its two parts: the band, and the collector's share. A figure below the spread
+    of its own sets is not given: the words SMALL stand there."""
     flat, faults, rows = " ".join(part.split()), [], {}
     for n, rest in re.findall(r"(?m)^\|\s*(\d+)\s*\|(.+)\|\s*$", part):
         values = [c.strip() for c in rest.split("|")]
-        if len(values) != 4 or not all(re.fullmatch(r"\d+\.\d\d%", v) for v in values):
+        if len(values) != 4 or values[0] == SMALL or not all(v == SMALL or re.fullmatch(r"\d+\.\d\d%", v) for v in values):
             faults.append("a line of the table is not four figures in % with two decimals: " + n)
             continue
-        rows[int(n)] = [round(float(v[:-1]) * 100) for v in values]
+        rows[int(n)] = [None if v == SMALL else round(float(v[:-1]) * 100) for v in values]
     if sorted(rows) != [2, 5, 40]:
         faults.append("the table is not for 2, 5 and 40 sessions: %s" % sorted(rows))
-    for n, (_, band, share, both) in sorted(rows.items()):
-        if abs(band + share - both) > 1:  # each figure is rounded by itself
+    for n, (_, both, band, share) in sorted(rows.items()):
+        if None not in (both, band, share) and abs(band + share - both) > 1:  # each figure is rounded by itself
             faults.append("%d sessions: the two parts are not their sum" % n)
-    if "what an idle session costs" in flat and not (rows and all(both <= idle * 1.1 for idle, _, _, both in rows.values())):
+    if "what an idle session costs" in flat and not (rows and all(both is not None and both <= idle * 1.1 for idle, both, _, _ in rows.values())):
         faults.append("the README says the cost is about an idle session's, and the sum is more")
-    for words in ("The band runs inside every Claude Code session you have open", "paid once per open session", "Linux only"):
+    for words in ("The band runs inside every Claude Code session you have open", "paid once per open session", "each rounded by itself", "Linux only"):
         if words not in flat:
             faults.append("the README does not say: " + words)
     return faults
@@ -428,18 +432,20 @@ class Cost(unittest.TestCase):
     def test_G10_11_a_cost_table_whose_parts_are_not_its_sum_is_seen(self):
         """The control of the table's check, on made-up tables: a wrong sum, a size left out, a figure not filled in,
         and the words "about what an idle session costs" beside a sum that is more, each come out as a fault."""
-        words = "The band runs inside every Claude Code session you have open, so its own part is paid once per open session. Linux only.\n\n"
+        words = "The band runs inside every Claude Code session you have open, so its own part is paid once per open session. Parts each rounded by itself. Linux only.\n\n"
         idle = "In plain words: about what an idle\nsession costs again.\n"
         def table(*rows):
             return "".join("| %d | %.2f%% | %.2f%% | %.2f%% | %.2f%% |\n" % r for r in rows)
-        good = table((2, .21, .24, .20, .44), (5, .22, .20, .10, .30), (40, .25, .15, .02, .17))
-        low = table((2, .21, .10, .10, .20), (5, .22, .10, .05, .15), (40, .25, .15, .02, .17))
+        good = table((2, .21, .43, .24, .20), (5, .22, .30, .20, .10), (40, .25, .17, .15, .02))
+        low = table((2, .21, .20, .10, .10), (5, .22, .15, .10, .05), (40, .25, .17, .15, .02))
         for name, part, count in (("right", words + good, 0), ("the words, and a sum inside them", words + idle + low, 0),
-                                  ("a wrong sum", words + good.replace("0.44%", "0.24%"), 1),
-                                  ("a size left out", words + table((2, .21, .24, .20, .44), (40, .25, .15, .02, .17)), 1),
+                                  ("a wrong sum", words + good.replace("0.43%", "0.24%"), 1),
+                                  ("a part too small to tell", words + good.replace("0.15%", SMALL), 0), ("an idle session not told", words + good.replace("0.25%", SMALL), 2),
+                                  ("the words, and a sum too small to tell", words + idle + low.replace("0.17%", SMALL), 1), ("the rounding not said", words.replace("each rounded by itself", "") + good, 1),
+                                  ("a size left out", words + table((2, .21, .43, .24, .20), (40, .25, .17, .15, .02)), 1),
                                   ("the words, and a sum over them", words + idle + good, 1), ("the words and no table", words + idle, 2),
                                   ("Linux not named", words.replace("Linux only.", "") + good, 1),
-                                  ("a figure not filled in", words + good.replace("0.17%", "[x]%"), 2), ("nothing read", "", 4)):
+                                  ("a figure not filled in", words + good.replace("0.17%", "[x]%"), 2), ("nothing read", "", 5)):
             self.assertEqual(len(table_faults(part)), count, (name, table_faults(part)))
 
     def test_G10_11_the_readme_names_the_code_its_cost_figures_were_measured_on(self):
