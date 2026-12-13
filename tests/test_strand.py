@@ -784,6 +784,108 @@ class NotRunOnWindows(unittest.TestCase):
         self.assertIn("test_floor.py is named but no mark keeps it from Windows", self.said_of(readme, fewer))
 
 
+def node_outside_the_check(text: str) -> list:
+    """G14.18: each way a test file starts Node, or asks whether it is there, past marks.node(): a child's argument list
+    that begins with the bare name, and a question for it (shutil.which) anywhere but in a skipUnless mark."""
+    tree, out = ast.parse(text), []
+    in_marks = {id(x) for n in ast.walk(tree) if isinstance(n, (ast.FunctionDef, ast.ClassDef)) for dec in n.decorator_list
+                if _call_name(dec) == "skipUnless" for x in ast.walk(dec)}
+    for n in ast.walk(tree):
+        if not (isinstance(n, ast.Call) and n.args):
+            continue
+        first = n.args[0]
+        if _call_name(n) == "which" and isinstance(first, ast.Constant) and first.value == "node" and id(n) not in in_marks:
+            out.append(f"line {n.lineno}: asks for node by itself")
+        if isinstance(first, (ast.List, ast.Tuple)) and first.elts and isinstance(first.elts[0], ast.Constant) \
+                and first.elts[0].value == "node" and _call_name(n) in ("run", "Popen", "call", "check_call", "check_output"):
+            out.append(f"line {n.lineno}: starts node by itself")
+    return out
+
+
+def tests_that_need_node() -> dict:
+    """G14.18: {test file: its tests that reach marks.node(), by themselves or through a helper of their class, their
+    file or another test file}, read from the text, as "Class.test"."""
+    trees = {n: ast.parse(fread(os.path.join(TESTS, n))) for n in sorted(os.listdir(TESTS))
+             if n.startswith("test_") and n.endswith(".py")}
+    fns = {}  # (file, class or "", name): the calls it makes, as (file, class or "", name) or "node"
+    for f, tree in trees.items():
+        for c in [tree] + [x for x in tree.body if isinstance(x, ast.ClassDef)]:
+            cls = getattr(c, "name", "")
+            for fn in c.body:
+                if not isinstance(fn, (ast.FunctionDef, ast.AsyncFunctionDef)):
+                    continue
+                calls = set()
+                for n in (x for x in ast.walk(fn) if isinstance(x, ast.Call)):
+                    if isinstance(n.func, ast.Name):
+                        calls.add((f, "", n.func.id))
+                    elif isinstance(n.func, ast.Attribute) and isinstance(n.func.value, ast.Name):
+                        who = n.func.value.id
+                        calls.add("node" if (who, n.func.attr) == ("marks", "node") else
+                                  (f, cls, n.func.attr) if who == "self" else (who + ".py", "", n.func.attr))
+                fns[(f, cls, fn.name)] = calls
+    reach, more = {k for k, v in fns.items() if "node" in v}, True
+    while more:
+        new = {k for k, v in fns.items() if k not in reach and v & reach}
+        reach, more = reach | new, bool(new)
+    whole = {(f, cls) for f, cls, name in reach if cls and name in ("setUp", "setUpClass")}  # every test of that class
+    out = {}
+    for f, cls, name in sorted(fns):
+        if cls and name.startswith("test") and ((f, cls, name) in reach or (f, cls) in whole):
+            out.setdefault(f, []).append(f"{cls}.{name}")
+    return out
+
+
+class WithoutNode(unittest.TestCase):
+    """G14.18, row D126: the tests run the page's and the mod's own scripts with Node; the dashboard never needs it.
+    Seen 2026-12-13 on a Windows 10 without Node: some such tests were named as not run, some stopped with an error that
+    named no program, and some left their page part out and read as passed."""
+
+    def test_G14_18_every_start_of_node_in_the_tests_goes_by_the_one_check(self):
+        for name in sorted(os.listdir(TESTS)):
+            if name.startswith("test_") and name.endswith(".py"):
+                self.assertEqual(node_outside_the_check(fread(os.path.join(TESTS, name))), [], name)
+        # and the check itself sees each way that was there
+        for text, found in (("import subprocess\nsubprocess.run(['node', 'x.js'])\n", "starts node by itself"),
+                            ("import shutil\nif shutil.which('node'):\n    pass\n", "asks for node by itself")):
+            self.assertIn(found, " ".join(node_outside_the_check(text)), text)
+        marked = "@unittest.skipUnless(shutil.which('node'), 'why')\nclass A:\n    pass\n"
+        self.assertEqual(node_outside_the_check(marked), [])
+
+    def test_G14_18_without_node_each_such_test_is_named_as_not_run_and_none_errs_or_passes(self):
+        """Each test that reaches Node, run for real with a PATH that holds none."""
+        need = tests_that_need_node()
+        for f in ("test_gpu.py", "test_heat.py", "test_jobs.py", "test_mod.py", "test_page.py", "test_show.py"):
+            self.assertIn(f, need)  # the reading itself: each file known to run a script with Node
+        path = os.pathsep.join(p for p in os.environ["PATH"].split(os.pathsep) if p and not marks.where_node(p))
+        self.assertIsNone(marks.where_node(path))
+        kept = read_marks()[0] if os.name == "nt" else {}  # on Windows a test a mark keeps away says its mark's words
+        for f, names in need.items():
+            names = [n for n in names if n.split(".")[1] not in kept]
+            if not names:
+                continue
+            with self.subTest(file=f), tempfile.TemporaryDirectory() as tmp:
+                said = os.path.join(tmp, "finish.json")
+                r = subprocess.run([sys.executable, "-I", os.path.join(TESTS, f), "-v"] + names, timeout=120,
+                                   env=dict(os.environ, PATH=path, DASHBOARD_FINISH=said), stdin=subprocess.DEVNULL,
+                                   stdout=subprocess.PIPE, stderr=subprocess.STDOUT, encoding="utf-8", errors="replace")
+                self.assertTrue(os.path.exists(said), r.stdout[-2000:])
+                end = jload(said)
+                self.assertEqual((end["failures"], end["errors"]), (0, 0), r.stdout[-2000:])
+                why = dict(x.split(": ", 1) for x in end["not_run_here"])
+                self.assertEqual(sorted(why), sorted(n.split(".")[1] for n in names), f"{f}: named as not run")
+                for n, w in why.items():
+                    self.assertIn("no node program here to run ", w, n)
+
+    def test_G14_18_the_readme_says_the_tests_alone_need_node_and_what_is_not_run_without_it(self):
+        readme = " ".join(fread(os.path.join(ROOT, "README.md")).split())
+        self.assertIn("**The tests need Node; the dashboard never does.** The tests run the page's and the mod's own "
+                      "scripts with Node. Where there is none, each test that does so is named as not run here, with "
+                      "that reason, and is never counted as passed.", readme)
+        tool = ast.parse(fread(os.path.join(ROOT, "scripts", "dashboard.py")))
+        self.assertEqual([n.lineno for n in ast.walk(tool) if isinstance(n, ast.Constant) and n.value == "node"], [])
+        self.assertNotRegex(fread(os.path.join(ROOT, "hooks", "register.tsx")), r"""['"`]node['"` ]""")
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()

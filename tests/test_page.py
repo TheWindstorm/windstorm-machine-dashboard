@@ -365,7 +365,7 @@ class Key(unittest.TestCase):
             f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
 
         def run(answers):
-            out = subprocess.run(["node", HARNESS, script, json.dumps(answers)], capture_output=True, text=True,
+            out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(answers)], capture_output=True, text=True,
                                  encoding="utf-8",
                                  timeout=30, stdin=subprocess.DEVNULL)
             self.assertEqual(out.returncode, 0, out.stderr)
@@ -681,7 +681,7 @@ class PanelsFourAndFive(unittest.TestCase):
             f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
         with open(snap, "w", encoding="utf-8") as f:
             json.dump(d.served_snapshot(self.full), f)
-        out = subprocess.run(["node", HARNESS, script, json.dumps(["ok"]), snap], capture_output=True, text=True,
+        out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True, text=True,
                              encoding="utf-8",
                              timeout=30, stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)

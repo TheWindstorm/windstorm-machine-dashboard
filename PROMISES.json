@@ -2302,6 +2302,25 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D126",
+      "seen": "2026-12-13 (a FALSE of the tests, not of the dashboard): the whole suite of this version, run on Windows 10 Pro with no Node on the machine. The dashboard never needs Node; its tests run the page's and the mod's own scripts with it, and no text for a person said so. 51 tests were named as not run, with the reason. 3 stopped with \"The system cannot find the file specified\" and named no program (two that draw the page in test_show.py, one in test_heat.py). 4 left their page part out without a word: the two in test_gpu.py were seen read as passed in that run; the two in test_jobs.py, which does not run on Windows, were read in the code and then seen the same on Linux with no Node on the PATH. A test that reads as passed without checking its page part is a false pass. The hosted runs that 0.1.0's proofs name had Node, read in their logs the same day: two tests that start Node, and are named as not run without it, passed in each job that runs the whole suite (47231281120 and 47569180576; and 49037821858 and 49037824340, the newest runs of 0.1.0's own two branches). 0.1.0's tests have the same silent form and stay as they are.",
+      "promise": "The README says that the tests, and only the tests, need Node, and what is not run without it. Whether Node is there is asked in one place, by every start of it in the tests; without it, each test that runs the page's or the mod's script, by itself or through a helper, is named as not run here with that reason, never an error and never a pass with its page part left out.",
+      "codon": "G14.18",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G14_18_every_start_of_node_in_the_tests_goes_by_the_one_check",
+        "test_G14_18_without_node_each_such_test_is_named_as_not_run_and_none_errs_or_passes",
+        "test_G14_18_the_readme_says_the_tests_alone_need_node_and_what_is_not_run_without_it"
+      ],
+      "proven": "On Linux, 2026-12-13 (UTC): the three tests red before the cure (the second names the four silent passes and the three errors), green after. The seven files that use Node, run with none on the PATH: 58 tests named as not run with the reason, none failed and none erred. Not seen yet on a Windows without Node.",
+      "issue": 26,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": [

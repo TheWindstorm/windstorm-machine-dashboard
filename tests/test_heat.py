@@ -152,6 +152,7 @@ class Throttling(Planted):
 class PartNames(Planted):
     """G4.9: a person can tell which part each temperature belongs to; no two rows of one view read the same."""
 
+    @marks.needs_node("the page's script")
     def test_G4_9_each_temperature_names_its_part_and_no_two_rows_read_the_same(self):
         self.chip(1, "coretemp", {"temp1_input": "78000", "temp1_label": "Core 24", "temp2_input": "60000",
                                   "temp2_label": "Core 0"})
