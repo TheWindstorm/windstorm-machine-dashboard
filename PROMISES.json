@@ -2597,6 +2597,27 @@
       "filed": "",
       "proof_owed": "Ctrl+C pressed in Windows Terminal, the page ended",
       "proof_due": "0.2.0"
+    },
+    {
+      "id": "D142",
+      "seen": "2026-12-13 (a FALSE), on a Windows 11 Pro laptop of ours, signed in at a desktop (Remote Desktop): Heat said that the temperatures could not be read because \"Windows refuses counters to a network logon (ssh)\", while the same logon read the GPU and the CPU speed limit from the same counters. Read code by code there: Windows keeps the thermal zones' counters, lists no zone, and answers \"no data\" (0x800007d5); over ssh it refuses every counter at the first call (0xc0000bc8). The tool took both for a refusal. In the same way a GPU whose memory counter had nothing to give would have said 0 B. 0.1.x reads nothing on Windows.",
+      "promise": "On Windows a counter kept with nothing of it there is said to be not there, never blamed on the logon; the logon is named only where Windows refuses the counters. No figure stands for what was not given.",
+      "codon": "G15.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G15_1_counters_kept_with_nothing_there_are_no_thermal_zone_never_a_refused_logon",
+        "test_G15_1_a_refused_add_is_still_the_logons_own_words",
+        "test_G15_1_no_data_from_every_counter_could_not_be_read_and_blames_nothing",
+        "test_G15_1_on_windows_the_heat_row_blames_the_logon_only_where_no_counter_is_read",
+        "test_G15_1_memory_counters_kept_with_nothing_there_are_no_figure_never_zero"
+      ],
+      "proven": "Seen 2026-12-13 on that laptop model, a standard account signed in at a desktop (Remote Desktop), the same reads before and after: before, the false cause stood under Heat (log sha256 ebfa0f15363f1753); with the cure Heat gives the CPU speed limit alone and the snapshot says \"Windows lists no thermal zone to this account\" (cca327c160f62b0c). Not seen: whether an administrator is listed a zone there; a laptop that lists one.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": [

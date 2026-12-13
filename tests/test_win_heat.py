@@ -14,6 +14,7 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -42,6 +43,79 @@ def refused():
     e = PermissionError(errno.EACCES, "PdhAddEnglishCounterW: 0xc0000bc8")
     e.winerror = 0xC0000BC8  # PDH_CANNOT_READ_NAME_STRINGS
     return e
+
+
+class Pdh:
+    """Windows' counter library, planted: each function answers by Windows' own codes, so the layer's own code runs as
+    it is. `refuses`: the code every add ends with (a network logon's), else 0. `empty`: the counters kept with nothing
+    of them there; asked alone, they collect with "no data" (seen 2026-12-13 at a desktop sign-in on a laptop of ours)."""
+
+    def __init__(self, empty=(), refuses=0, still=False):
+        self.empty, self.refuses, self.still, self.queries, self.added = empty, refuses, still, {}, []
+
+        def add(q, path, _, h):
+            self.added.append(path)
+            if self.refuses:
+                return self.refuses
+            h._obj.value = len(self.added)
+            self.queries.setdefault(q.value, []).append(path)
+            return 0
+
+        def opened(_, __, q):
+            q._obj.value = 1000 + len(self.queries) + 1
+            return 0
+
+        def collect(q):
+            there = [p for p in self.queries.get(q.value, ()) if p not in self.empty]
+            return 0 if there and not self.still else 0x800007D5  # PDH_NO_DATA
+
+        for name, f in (("PdhOpenQueryW", opened), ("PdhAddEnglishCounterW", add), ("PdhCollectQueryData", collect),
+                        ("PdhGetFormattedCounterArrayW", lambda *a: 0x800007D5), ("PdhCloseQuery", lambda q: 0)):
+            setattr(self, name, type("F", (), {"__call__": staticmethod(f)})())
+
+
+def layer(pdh):
+    """The tool's own Windows layer over the planted library."""
+    import ctypes
+    from ctypes import wintypes
+    win = d._Win.__new__(d._Win)
+    win.c = type("C", (), {"WinDLL": staticmethod(lambda name: pdh),
+                           "__getattr__": lambda self, n: getattr(ctypes, n)})()
+    win.w = wintypes
+    return win
+
+
+class NoData(unittest.TestCase):
+    """D142: Windows' "no data" is not a refusal. At a desktop sign-in on a laptop whose Windows keeps the thermal zones'
+    counters and lists no zone, the heat row blamed a network logon, while the same logon read the GPU's counters."""
+
+    def heat(self, pdh):
+        with mock.patch.object(d, "IS_WINDOWS", True), mock.patch.object(d, "WIN", layer(pdh)):
+            return d.collect_heat("/", "/nowhere", T0, {"throttling": d.Answer(d.NOT_PRESENT, why="x")})["temperatures"]
+
+    def test_G15_1_counters_kept_with_nothing_there_are_no_thermal_zone_never_a_refused_logon(self):
+        t = self.heat(Pdh(empty=(HP, K)))
+        self.assertEqual(t.kind, d.NOT_PRESENT)
+        self.assertIn("no thermal zone", t.why)
+        self.assertNotIn("logon", t.why)
+
+    def test_G15_1_a_refused_add_is_still_the_logons_own_words(self):
+        t = self.heat(Pdh(refuses=0xC0000BC8))
+        self.assertEqual((t.kind, t.why), (d.UNREADABLE, d.WIN_COUNTERS_REFUSED))
+
+    def test_G15_1_no_data_from_every_counter_could_not_be_read_and_blames_nothing(self):
+        t = self.heat(Pdh(still=True))
+        self.assertEqual(t.kind, d.UNREADABLE)
+        self.assertNotIn("logon", t.why)
+
+    @marks.windows_only("asks this Windows' own counter library", "Windows' performance counters")
+    def test_G15_1_on_windows_the_heat_row_blames_the_logon_only_where_no_counter_is_read(self):
+        try:
+            reads = bool(d._win().counters([d.WIN_COUNTER_ALWAYS]))
+        except PermissionError:
+            reads = False
+        why = d.win_heat().why or ""
+        self.assertEqual("network logon" in why, not reads, why)
 
 
 class Heat(unittest.TestCase):

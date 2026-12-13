@@ -1229,7 +1229,7 @@ def win_heat():
     hp, k = dict(got.get(WIN_ZONES_HP) or []), dict(got.get(WIN_ZONES_K) or [])
     names = sorted(set(hp) | set(k))
     if not names:
-        return Answer(NOT_PRESENT, why="this machine reports no thermal zone to Windows")
+        return Answer(NOT_PRESENT, why="Windows lists no thermal zone to this account")
     out = []
     for n in names:
         tenths, whole = hp.get(n), k.get(n)
@@ -1431,8 +1431,8 @@ def win_gpus(adapters, read, busy, smi):
             continue
         luid = (a.get("luid") or "").lower()
         g = {"source": "windows", "vendor": vendor, "name": clean(a.get("name") or "") or None,
-             "busy": busy.get(luid) if busy else None, "vram_used": used.get(luid, 0) if read.kind == VALUE else None,
-             "vram_total": a.get("dedicated") or None}
+             "busy": busy.get(luid) if busy else None, "vram_total": a.get("dedicated") or None}
+        g["vram_used"] = used.get(luid, 0) if read.kind == VALUE and read.value.get(WIN_GPU_DED) else None
         if g["busy"] is None and read.kind == VALUE and busy is None:
             g["busy_next"] = True
         if read.kind != VALUE:
@@ -2503,6 +2503,7 @@ WIN_ZONES_HP = r"\Thermal Zone Information(*)\High Precision Temperature"  # ten
 WIN_ZONES_K = r"\Thermal Zone Information(*)\Temperature"                 # whole kelvins
 WIN_GPU_RUN = r"\GPU Engine(*)\Running Time"            # 100 ns of work per process and engine, since it started
 WIN_GPU_DED = r"\GPU Adapter Memory(*)\Dedicated Usage"  # bytes of the adapter's own memory in use now
+WIN_COUNTER_ALWAYS = r"\System\System Up Time"          # every Windows has it: whether this logon reads counters at all
 WIN_PERF_LIMIT = r"\Processor Information(_Total)\% Performance Limit"     # 100 = the CPU's speed is not limited now
 WIN_COUNTERS_REFUSED = ("Windows gives its performance counters to this account at the keyboard, not to a network "
                         "logon such as ssh")
@@ -3453,8 +3454,10 @@ class _Win:
         any language answers alike: {path: [(instance, value)]}, a value None where Windows marks that instance's
         reading bad. A counter this Windows does not keep: its path is missing from the answer. Collected once, or
         twice wait_s apart for a rate. PermissionError where the logon may not read the counters at all: Windows
-        refuses their names to a standard account's network logon (ssh) and gives no data (seen
-        2026-12-11 on a laptop's standard account; the same account at the keyboard read every one)."""
+        refuses their names to a standard account's network logon, ssh (seen 2026-12-11 and 2026-12-13 on laptops of
+        ours; at a desktop sign-in such an account read them). "No data" is no refusal (row D142): it is also what
+        Windows answers for counters it keeps with nothing of them there, as the thermal zones of a laptop whose
+        Windows lists none; so one counter every Windows has is asked then, and where it answers the others are empty."""
         c, w = self.c, self.w
         pdh = c.WinDLL("pdh")
         pdh.PdhOpenQueryW.argtypes = [w.LPCWSTR, c.c_size_t, c.POINTER(w.HANDLE)]
@@ -3499,8 +3502,8 @@ class _Win:
             if wait_s:
                 time.sleep(wait_s)
                 r = pdh.PdhCollectQueryData(q)
-            if r == PDH_NO_DATA:
-                raise refused(r, "PdhCollectQueryData")
+            if r == PDH_NO_DATA and paths != [WIN_COUNTER_ALWAYS] and self.counters([WIN_COUNTER_ALWAYS]):
+                return {path: [] for path in added}  # kept, with nothing of them there now (row D142)
             if r:
                 raise OSError(errno.EIO, f"PdhCollectQueryData: {r:#x}")
             out = {}

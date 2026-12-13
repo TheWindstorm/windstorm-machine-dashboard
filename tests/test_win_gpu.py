@@ -186,6 +186,12 @@ class Busy(unittest.TestCase):
         self.assertNotIn("gpu", keep)
 
 
+    def test_G15_1_memory_counters_kept_with_nothing_there_are_no_figure_never_zero(self):
+        """D142: Windows keeps the counter and gives no adapter of it: how much is in use is not known, so no 0 B."""
+        rows, _, _ = run(World(runs=[], ded=[]), None, T0)
+        self.assertIsNone(rows["gpus"].value[0]["vram_used"])
+
+
 class Drawn(unittest.TestCase):
     def snap(self, rows):
         return {"panels": {"machine": {k: a.as_dict() for k, a in rows.items()}}}
