@@ -1895,6 +1895,21 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D127",
+      "seen": "2026-12-12 (a FALSE, in this version, found by reading its code; not seen on a person's machine): the mod looks at the newest reading every 10 seconds, and a look in which a call to Claude Code's engine fails ends there and draws nothing. Where it fails every time, the band keeps its last values with no age beside them. Reproduced the same day with the mod's own look function in Node against a stand-in for the engine: after a planted day the values still stood with no age. The band says its age only when its values are older than 40 seconds, so values with no age read as current.",
+      "promise": "What the band and the pane draw never stands without its age once it is older than the 40 seconds G10.14 names, also when the mod's looks fail or do not come: then the words \"last read N ago\" are worked out again as the band is drawn. From 5 minutes the words also say that the values are stale, in a shorter whole form where the width asks for it. A band whose looks work is drawn as before, and no more often.",
+      "codon": "G10.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "",
+      "proven": "",
+      "issue": 27,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
