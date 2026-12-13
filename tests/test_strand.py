@@ -661,8 +661,8 @@ class AnotherKind(unittest.TestCase):
 class WindowsGit(unittest.TestCase):
     """G13.6 (row D112): before the install's two lines, the README says that on Windows the first one needs Git, and
     the one next step where Git is not there: Git for Windows from its own site, installed by the person."""
-    SENTENCE = ("**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where Git "
-                "is not installed. Install Git for Windows yourself from https://git-scm.com first, then type the two "
+    SENTENCE = ("**On Windows, the first line needs Git:** Claude Code adds the catalog with it, and stops there where git "
+                "is not found. Install Git for Windows yourself from https://git-scm.com first, then type the two "
                 "lines.")
 
     def test_G13_6_the_readme_says_before_the_two_lines_that_windows_needs_git_and_where_to_get_it(self):
