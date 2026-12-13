@@ -30,6 +30,8 @@
 - **A session left open across an update says so.** A session, or a page's program, started before an update keeps the
   version it started with. After a day beside a newer version it now says which version it is, which one is in use on
   this machine, and the one next step: restart this session, or end the page's program and ask for the page again.
+- **The page says when a panel could not be drawn.** Where drawing one panel failed, the page left Agents and Fuel out
+  without a word, or stopped at that panel. It now says so under the panel's name and draws the others.
 - **The tests say when Node is not there.** The dashboard never needs Node, but its tests run the page's and the mod's
   own scripts with it. Without Node three tests stopped with an error that named no program, and four left their page
   part out and still read as passed. Each such test is now named as not run, with that reason, and the README says so.

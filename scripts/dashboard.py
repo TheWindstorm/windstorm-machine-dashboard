@@ -4220,7 +4220,7 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
             snap["clock"] = None
             log(folder, f"the moments' words could not be made ({type(e).__name__})")
         try:
-            snap["page"] = page_rows(snap, now)  # G9.7: panels 4 and 5 for the page, apart from the mod's views
+            snap["page"] = page_rows(snap, now, lambda line: log(folder, line))  # G9.7: panels 4 and 5 for the page, apart from the mod's views
         except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
             snap["page"] = None
             log(folder, f"the page's rows could not be drawn ({type(e).__name__})")
@@ -6020,15 +6020,23 @@ def views(snap, now):
     return out
 
 
-def page_rows(snap, now):
+NOT_DRAWN = "could not be drawn from this reading"  # G9.7 (row D131): the page's own words are the same
+
+
+def page_rows(snap, now, say=lambda line: None):
     """G9.7: the page's panels 4 and 5 are the full size's own rows (one set of words, the terminal's), each a head and
-    its items as text; the page draws them and the panels' values never reach it (served_snapshot)."""
+    its items as text; the page draws them and the panels' values never reach it (served_snapshot). A panel whose
+    rows could not be drawn says so in its place, and `say` gets the line for the log (row D131)."""
     panels, out = snap.get("panels", {}), {}
     for name, draw_into in (("agents", lambda dr: _agents(panels.get("agents", {}), dr, "full", now)),
                             ("fuel", lambda dr: (_fuel(panels, dr, "full", now), _cost(panels, dr, "full", now)))):
         dr = _Drawing(80, True)
-        draw_into(dr)
-        out[name] = [{"head": r["head"].strip(), "items": r["items"]} for r in dr.rows if r["head"].strip() or r["items"]]
+        try:
+            draw_into(dr)
+            out[name] = [{"head": r["head"].strip(), "items": r["items"]} for r in dr.rows if r["head"].strip() or r["items"]]
+        except Exception as e:  # noqa: BLE001  one panel's drawing, never the other's nor the snapshot
+            out[name] = [{"head": "", "items": [NOT_DRAWN]}]
+            say(f"the page's rows of {name} could not be drawn ({type(e).__name__})")
     return out
 
 

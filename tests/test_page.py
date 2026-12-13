@@ -719,6 +719,38 @@ class PanelsFourAndFive(unittest.TestCase):
         with open(os.path.join(folder, "views.json"), encoding="utf-8") as f:
             self.assertNotIn("page", json.load(f))
 
+    NOT_DRAWN = "could not be drawn from this reading"
+
+    def test_G9_7_a_panel_whose_rows_could_not_be_drawn_says_so_under_its_name(self):
+        """Row D131: one panel's failure is said in its place, and the other panel keeps its rows."""
+        for broken, name, other in (("_agents", "agents", "fuel"), ("_cost", "fuel", "agents")):
+            with self.subTest(broken):
+                said = []
+                with mock.patch.object(d, broken, side_effect=KeyError("planted")):
+                    page = d.page_rows(self.full, T0 + 62, said.append)
+                self.assertEqual(page[name], [{"head": "", "items": [self.NOT_DRAWN]}])
+                self.assertEqual(page[other], self.full["page"][other])
+                self.assertEqual(said, [f"the page's rows of {name} could not be drawn (KeyError)"])  # for the log: no value
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G9_7_a_panel_the_pages_script_cannot_draw_says_so_and_the_others_stay(self):
+        """Row D131, the page's own drawing: a panel it has not (no Heat here) stays left out, without a word."""
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        folder = tempfile.mkdtemp()
+        script, snap = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+        with open(snap, "w", encoding="utf-8") as f:
+            json.dump(dict(d.served_snapshot(self.full), panels={"burning": {"processes": {"answer": "value", "value": None}}}), f)
+        out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True, text=True,
+                             encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        texts = json.loads(out.stdout)["texts"]
+        self.assertEqual(list(dict.fromkeys(t for t in texts if t in ("Machine", "Heat", "Burning now", "Agents", "Fuel"))),
+                         ["Burning now", "Agents", "Fuel"])
+        self.assertEqual(texts.count(self.NOT_DRAWN), 1)
+        self.assertLess(texts.index("Burning now"), texts.index(self.NOT_DRAWN))
+
     @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
     def test_G9_7_the_pages_script_draws_panels_4_and_5_as_text(self):
         body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()

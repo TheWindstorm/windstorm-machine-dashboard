@@ -2414,8 +2414,11 @@
       "owner": "maintainer",
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
-      "test": "",
-      "proven": "",
+      "test": [
+        "test_G9_7_a_panel_whose_rows_could_not_be_drawn_says_so_under_its_name",
+        "test_G9_7_a_panel_the_pages_script_cannot_draw_says_so_and_the_others_stay"
+      ],
+      "proven": "With planted failures, 2026-12-13 (UTC): a collector's drawing that fails is said under that panel's name and the other panel keeps its rows; the page's own script, run in Node, says the same and draws the panels after it, where before the change it stopped at the first such panel and asked for no further reading. Not seen on a person's machine.",
       "issue": 31,
       "moved_why": "",
       "moved_by_person": "",
