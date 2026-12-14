@@ -82,6 +82,10 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   (`dashboard.py show`) shows the same.
 - **A band or a pane too narrow for the page's link leaves it out and does not say so.** The link is then only in the
   terminal the page was started in. Saying it in the band too comes in v0.2.0.
+- **The context percent is of the model's whole window.** Claude Code can compact a session long before that window is
+  full, and its own `/context` counts against the smaller window it compacts at, so it can show a higher percent
+  (seen: 4% here, 9% there). The bar's colour does not warn you before a compaction: type `/context` to see how near
+  one is. v0.2.0 is planned to show the same share as `/context`.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
