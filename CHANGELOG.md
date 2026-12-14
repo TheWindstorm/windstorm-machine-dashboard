@@ -2,12 +2,30 @@
 
 ## 0.2.0 (not yet released)
 
+- **It reads a Windows machine.** On Windows itself (outside WSL) 0.1.0 said that it did not read Windows yet, and
+  stopped. The five panels are now read there by Windows' own calls and counters, with Python's standard library
+  alone, and the band, the pane, the page and the terminal command work there. What is not read on Windows, what was
+  seen there and what was not is in the README, under "On Windows".
+- **The context percent is the one `/context` shows.** Claude Code can compact a session long before the model's whole
+  window is full, and 0.1.0 counted against the whole window, so it showed a lower percent than `/context`. Where
+  Claude Code gives only the share of the whole window, the words say so, with no bar and no colour.
+- **While the page is open, the band and the pane always say so.** The page's link has a row of its own. Where the
+  terminal is too narrow for the whole link, the row says that the page is on and where its link is.
+- **A snapshot that could not be read is no longer called missing.** The page, the terminal view and the band now tell
+  "no snapshot yet" from one that is there and could not be read. While it is not known whether a newer version is at
+  work, an older one writes nothing over it and its uninstall takes nothing away.
+- **A session recorded in two project folders is named.** Where a session's record stands in more than one project
+  folder, the full view and the page say how many there are, and that a reply standing in both is counted twice.
+- **Dropped lines become one line.** In the full view, lines left out next to each other are one line that says how
+  many and where they are.
+- **The next question fits a narrow terminal.** Where the band waits for Python or is not updating, it names a whole
+  question to ask, also in a terminal of 80 columns.
 - **On Windows a helper that starts a child is held to its time limit.** A helper program found on the PATH may be a
   launcher (a `.cmd`) that starts a child of its own. On Windows the dashboard now holds the tree it started: at the
   time limit it ends that tree and says the helper did not answer, and when the dashboard itself ends, the tree ends
   with it. A child the launcher starts in the moment before the hold is taken is not ended with the tree; the
   dashboard still stops waiting at the limit. Where the hold cannot be taken, the read goes on as before and the log
-  says why. Windows support is not yet released.
+  says why.
 - **A count agrees with its number.** The band and the page said "1 processes" and "of 1 other accounts"; a count
   now takes its noun's number: "1 process", "1 other account", "1 more program", "1 of 1 fan turning". The same
   words were in 0.1.0.
