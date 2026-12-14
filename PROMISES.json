@@ -2676,6 +2676,24 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D146",
+      "seen": "2026-12-14 (UTC) (a FALSE, in every version so far, for every system): an interactive Claude Code session makes requests it does not save in its record, and the tokens and the cost here come from those records alone. Seen on a Windows 11 Pro machine, Claude Code 2.1.346, one short question in a new session: today's tokens here went up by about 36 k in and 103 out, while Claude Code's own /usage for that session gave about 73 k in and 159 out. The cost stood there with no \"at least\", against row D51's promise that a part that is a lower bound is said so. The cause, seen the same night on Linux with Claude Code 2.1.346, no account and no model, the API a stand-in that numbers each request: two short questions made three requests, and two of them were saved.",
+      "promise": "Every cost figure says \"at least\", today's, since the oldest record, a day and a month alike; the full size says once why, for the tokens and the cost together, and says it too where the cost could not be read. What is counted, and how, stays as it was.",
+      "codon": "G7.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_6_every_cost_figure_says_at_least_and_the_full_size_says_once_why",
+        "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read"
+      ],
+      "proven": "Seen once, 2026-12-14 (UTC), on a real Linux machine, in a namespace with loopback alone, Claude Code 2.1.346 never signed in, the API a stand-in, steered (preset first-run choices, a home of the run's own): after two short questions the full view said 5.0 k tokens in and 50 out, the two saved replies exactly; /usage in the same session said 6.0 k in and 60 out, and the difference was the one request that stood in no record. The full view gave the reason once, above the cost, and said \"today at least\" and \"since 2026-12-13 ... at least\" (log sha256 1510ea572053acca). Not seen there: the averages a day and a month (its one cut line said they were on the page), a reply from a real model, and a figure of more than a cent: row D51's signed-in sighting reads those.",
+      "issue": 46,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": [
