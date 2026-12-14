@@ -2663,6 +2663,25 @@
       "filed": "",
       "proof_owed": "the context read in the band beside /context in the same minute, the two the same",
       "proof_due": "0.2.0"
+    },
+    {
+      "id": "D147",
+      "seen": "2026-12-14 (UTC) (a MISS, in every version so far, for every system), read in the code and counted by the maintainer on one machine's own records, counts only: of 753,032 reply ids, 1,040 stand in two project folders, none in three. They come from 4 sessions whose record files were copied by hand to another project's folder. The dashboard keeps the ids it has counted per project folder, so such a reply is counted twice, in the tokens and in the cost, and nothing says so. No case was seen that Claude Code made by itself.",
+      "promise": "A session whose record stands in more than one project folder is said in the full view and on the page, with how many there are and that a reply standing in both is counted twice. It is told by the names of the files a look lists anyway: no more is read and no look is slower for it. What is counted stays as it was.",
+      "codon": "G7.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G7_5_a_session_with_a_record_in_two_folders_is_said"
+      ],
+      "proven": "",
+      "issue": 47,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the line read once in a real full view, on a guest whose record file was copied by hand into a second project folder",
+      "proof_due": "0.2.0"
     }
   ],
   "declined": [

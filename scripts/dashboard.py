@@ -5139,8 +5139,12 @@ def read_usage(root, uid, state, now, running=(), prices=None):
             _add_priced(f.setdefault("priced", {}), when, model, nums, extra, thresholds.get(model))
             f["first_at"] = at if not isinstance(f.get("first_at"), (int, float)) else min(f["first_at"], at)
     days, sessions, firsts, every, priced = {}, {}, [], {}, {}
+    where = {}  # a session's own file, by name: the project folders something was counted from under it (D147)
     oldest = time.strftime("%Y-%m-%d", time.localtime(now - (USAGE_DAYS_SHOWN - 1) * 86400))
-    for f in files.values():
+    for rel, f in files.items():
+        if f.get("days") and rel.count("/") == 1:
+            project, name = rel.split("/")
+            where.setdefault(name, set()).add(project)
         _merge(priced, f.get("priced") or {})
         for day, models in (f.get("days") or {}).items():
             for model, nums in models.items():
@@ -5157,7 +5161,8 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     latest += sorted({k for k in running if k in sessions} - set(latest))
     value = {"sessions": {k: sessions[k] for k in latest}, "sessions_more": len(sessions) - len(latest), "days": days,
              "all": every.get("all", {}),
-             "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read}
+             "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read,
+             "two_folders": sum(1 for p in where.values() if len(p) > 1)}
     value["cost"] = cost_of(table, priced, oldest, min(firsts) if firsts else None).as_dict()
     # The index first, then the folders' ids, then the answer: a look ended between them can count a reply twice
     # (one cut at an offset, or a copy in another file), never lose one.
@@ -5917,6 +5922,10 @@ def _fuel(panels, dr, size, now):
         dr.add("", [f"+{counted(v['sessions_more'], 'more session')} in the transcripts not shown"])
     if v.get("not_read_lines"):
         dr.add("", [f"{counted(v['not_read_lines'], 'line')} not read"])
+    if v.get("two_folders"):  # D147: ids are kept per folder, so a copied or moved record counts in each
+        k = v["two_folders"]
+        dr.add("", [f"{k} session{' has its record' if k == 1 else 's have their records'} in more than "
+                    "one project folder: a reply that stands in both is counted twice"])
     dr.add("", [FUEL_SAID])
     dr.add("", [QUOTA_SAID])
 

@@ -620,6 +620,30 @@ class Views(Planted):
         self.assertIn("12 lines not read", text)
         self.assertIn("+3 more sessions in the transcripts not shown", text)
 
+    def test_G7_5_a_session_with_a_record_in_two_folders_is_said(self):
+        """D147: a record copied or moved into another project's folder is counted there too, and the screen says so."""
+        def look(now):
+            v = d.read_usage(self.root, ME, self.state, now).as_dict()
+            return v, "\n".join(d.draw(self.snap(v), "full", 200, now + 2))
+        one = [assistant(T0, inp=1000, out=10, cw=0, cr=0, mid="a"), assistant(T0 + 1, inp=1000, out=10, cw=0, cr=0, mid="b")]
+        two = [assistant(T0 + 2, inp=500, out=10, cw=0, cr=0, sid="sid-2", mid="c")]
+        first = self.transcript("-home-me-work", "sid-1", one)
+        self.transcript("-home-me-work", "sid-2", two)
+        v, full = look(T0 + 60)
+        self.assertEqual(v["value"]["two_folders"], 0)
+        self.assertNotIn("project folder", full)
+        self.transcript("-home-me-other", "sid-1", one)  # copied: the old file stays
+        v, full = look(T0 + 120)
+        self.assertEqual(v["value"]["all"]["claude-opus-5-5"]["input"], 4500)  # 2500, and the copy's 2000 again
+        self.assertEqual(v["value"]["two_folders"], 1)
+        self.assertIn("1 session has its record in more than one project folder: a reply that stands in both is counted twice", full)
+        os.unlink(first)  # moved: what was counted from a file that is gone stays counted
+        self.transcript("-home-me-other", "sid-2", two)
+        v, full = look(T0 + 180)
+        self.assertIn("2 sessions have their records in more than one project folder: a reply that stands in both is counted twice", full)
+        del v["value"]["two_folders"]  # the kept answer of an older version: nothing is said, nothing breaks
+        self.assertNotIn("project folder", "\n".join(d.draw(self.snap(v), "full", 200, T0 + 182)))
+
     def test_G7_5_no_transcripts_lays_out_nothing_and_could_not_be_read_is_said(self):
         none = {"answer": d.NOT_PRESENT, "value": None, "why": "no Claude Code transcripts here", "at": T0}
         self.assertNotIn("Fuel", "\n".join(d.draw(self.snap(none), "full", 200, T0 + 62)))
