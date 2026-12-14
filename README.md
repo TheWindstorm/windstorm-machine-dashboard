@@ -89,6 +89,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 - **Tokens and cost come from the records Claude Code saves.** An interactive session also makes requests it does not
   save there. They are in neither figure, so every cost here says "at least". Seen once, in a session with one short
   question: about 36 k tokens in here, about 73 k in Claude Code's own `/usage`.
+  A session whose record file was copied by hand into another project's folder is counted twice for the part that
+  stands in both.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
