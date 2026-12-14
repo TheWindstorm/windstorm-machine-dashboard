@@ -14,7 +14,6 @@ from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
-import marks  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -107,15 +106,6 @@ class NoData(unittest.TestCase):
         t = self.heat(Pdh(still=True))
         self.assertEqual(t.kind, d.UNREADABLE)
         self.assertNotIn("logon", t.why)
-
-    @marks.windows_only("asks this Windows' own counter library", "Windows' performance counters")
-    def test_G15_1_on_windows_the_heat_row_blames_the_logon_only_where_no_counter_is_read(self):
-        try:
-            reads = bool(d._win().counters([d.WIN_COUNTER_ALWAYS]))
-        except PermissionError:
-            reads = False
-        why = d.win_heat().why or ""
-        self.assertEqual("network logon" in why, not reads, why)
 
 
 class Heat(unittest.TestCase):

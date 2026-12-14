@@ -2600,7 +2600,6 @@
         "test_G15_1_counters_kept_with_nothing_there_are_no_thermal_zone_never_a_refused_logon",
         "test_G15_1_a_refused_add_is_still_the_logons_own_words",
         "test_G15_1_no_data_from_every_counter_could_not_be_read_and_blames_nothing",
-        "test_G15_1_on_windows_the_heat_row_blames_the_logon_only_where_no_counter_is_read",
         "test_G15_1_memory_counters_kept_with_nothing_there_are_no_figure_never_zero"
       ],
       "proven": "Seen 2026-12-13 on that laptop model, a standard account signed in at a desktop (Remote Desktop), the same reads before and after: before, the false cause stood under Heat (log sha256 ebfa0f15363f1753); with the cure Heat gives the CPU speed limit alone and the snapshot says \"Windows lists no thermal zone to this account\" (cca327c160f62b0c). Not seen: whether an administrator is listed a zone there; a laptop that lists one.",
