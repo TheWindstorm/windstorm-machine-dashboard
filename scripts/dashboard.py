@@ -3048,13 +3048,14 @@ def _words_kind(table, words):
 
 def cost_of(table, priced, oldest, first_at):
     """G7.6: the cost at API rates per local day (the days shown), since the oldest record read, and the averages.
-    "At least" wherever a part is a lower bound, and why; models with counted tokens and no price are named."""
+    Every figure is "at least": an interactive session makes requests it saves in no record ("not saved", D146); any
+    further reason beside it. Models with counted tokens and no price are named."""
     if table.kind != VALUE:
         return table
     t = table.value
-    days, total, no_price, web = {}, {"usd": 0.0, "at_least": False, "why": []}, set(), 0
+    days, total, no_price, web = {}, {"usd": 0.0, "at_least": True, "why": ["not saved"]}, set(), 0
     for day in sorted(priced):
-        out = {"usd": 0.0, "at_least": False, "why": []}
+        out = {"usd": 0.0, "at_least": True, "why": ["not saved"]}
         for model, variants in priced[day].items():
             e = price_of(t, model)
             for words, bins in variants.items():
@@ -3081,12 +3082,10 @@ def cost_of(table, priced, oldest, first_at):
                         if bins.get(p + "wu"):
                             why.add("unsplit")
                 out["why"] = sorted(set(out["why"]) | why)
-        out["at_least"] = bool(out["why"])
         total["usd"] += out["usd"]
         total["why"] = sorted(set(total["why"]) | set(out["why"]))
         if day >= oldest:
             days[day] = out
-    total["at_least"] = bool(total["why"])
     since = time.strftime("%Y-%m-%d", time.localtime(first_at)) if isinstance(first_at, (int, float)) else None
     return Answer(VALUE, {"read_on": t["read_on"], "source": t["source"], "days": days, "all": total,
                           "since": since, "since_at": first_at, "no_price": sorted(no_price), "web_searches": web})
@@ -3998,6 +3997,8 @@ def human_count(n):
 
 FUEL_SAID = ("Tokens as Claude Code wrote them in its transcripts on this machine; use on another machine or on the web "
              "is not here.")
+UNSAVED_SAID = ("not in these tokens or in the cost: requests an interactive Claude Code session makes and does not save "
+                "in its record, so every cost here says at least")  # D146: once, for both
 QUOTA_SAID = "quota left: not readable without your login token; this tool does not read it"
 
 
@@ -4075,6 +4076,7 @@ def _fuel(panels, dr, size, now):
     if v.get("not_read_lines"):
         dr.add("", [f"{v['not_read_lines']} lines not read"])
     dr.add("", [FUEL_SAID])
+    dr.add("", [UNSAVED_SAID])
     dr.add("", [QUOTA_SAID])
 
 
@@ -4121,7 +4123,7 @@ def _cost(panels, dr, size, now):
         span = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["since"])).days + 1
         if span > 0 and not waiting:
             per = a["usd"] / span
-            items.append(f"{at_least(a)}{money(per)} a day, {money(per * MONTH_DAYS)} a month on average")
+            items.append(f"{at_least(a)}{money(per)} a day, {at_least(a)}{money(per * MONTH_DAYS)} a month on average")
     dr.add("Cost", items)
     if not full:
         return

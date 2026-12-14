@@ -51,9 +51,9 @@ top; Agents and Fuel and money were not among them in either. The page shows eve
 - **Burning now**: what is using your CPU, GPU and memory, by program, with when each program's oldest process started; and what runs where you cannot see it:
   programs with no window, terminals nobody is looking at, servers listening, jobs on a timer.
 - **Agents**: every agent session on the machine, since when it has run, what it is doing, and whether you can see it.
-- **Fuel and money**: your plan, and what your use would cost at API rates; inside Claude Code, also the limits and
-  resets your session reports (seen so far only in a session that reported none, and the pane said so; the page and
-  the terminal command show none).
+- **Fuel and money**: your plan, and what your use would cost at API rates, at least (see Limits); inside Claude
+  Code, also the limits and resets your session reports (seen so far only in a session that reported none, and the
+  pane said so; the page and the terminal command show none).
 
 Under the terminal, CPU, GPU, memory, swap, your session's limit windows and its context each have a bar of 10 cells
 and a colour in our bands: green under 70%, yellow from 70%, red from 90%. These bands are ours, not your machine's
@@ -86,6 +86,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   full, and its own `/context` counts against the smaller window it compacts at, so it can show a higher percent
   (seen: 4% here, 9% there). The bar's colour does not warn you before a compaction: type `/context` to see how near
   one is. v0.2.0 is planned to show the same share as `/context`.
+- **Tokens and cost come from the records Claude Code saves.** An interactive session also makes requests it does not
+  save there. They are in neither figure, so every cost here says "at least". Seen once, in a session with one short
+  question: about 36 k tokens in here, about 73 k in Claude Code's own `/usage`.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts, and the terminal view (`dashboard.py show`) shows the same.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
