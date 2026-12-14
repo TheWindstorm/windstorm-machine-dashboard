@@ -50,15 +50,15 @@ jobs:
       - name: Every list the tool asks on a Mac, by its fixed path, and the Mac panels' rows (G14.7, Intel)
         run: /usr/bin/python3 -I tests/mac_real.py
   windows:
-    # G14.12: GitHub's hosted Windows, by Windows' own Python (native, not WSL): first the tool's own words on Windows
-    # (G13.4), then the suite, every file in a process of its own, read for what does not run there yet
+    # G14.12: GitHub's hosted Windows, by Windows' own Python (native, not WSL): first every command of the
+    # tool as a person starts it, then the suite, every file in a process of its own
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Every command on Windows' own Python says this version does not read Windows, and makes nothing (G13.4)
+      - name: Every command on Windows' own Python ends as it says and makes nothing but the state folder (G15.2, G15.6)
         run: python -I tests/windows_real.py
       - name: The owner and access entries a folder made under LOCALAPPDATA gets, beside the token (D76, a sighting)
         if: ${{ always() }}
