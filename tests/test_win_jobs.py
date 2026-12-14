@@ -21,6 +21,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import dashboard as d  # noqa: E402
 from test_state_windows import ME, Msvcrt  # noqa: E402
 from test_win_processes import World  # noqa: E402
+import windows_state_real as real_check  # noqa: E402  the Windows job's own check, held here to the tool's answers
 
 MARK = "MARK-of-an-argument-5c1e"
 NS = "http://schemas.microsoft.com/windows/2004/02/mit/task"
@@ -167,6 +168,11 @@ class Whose(unittest.TestCase):
         for kept in (MARK, OTHER, ME, "S-1-5-18", "their.exe", "Theirs"):
             self.assertNotIn(kept, said, kept)
         self.assertEqual(set(world.asked), {"token", "task_definitions"})
+
+    def test_G15_1_the_windows_jobs_own_check_reads_the_task_parts(self):
+        v = self.read(Tasks()).value
+        self.assertTrue(real_check.jobs_said(v).endswith(
+            f"; {v['others']} of other accounts; {v['tasks_unread']} whose account could not be read"))
 
     def test_G15_1_a_list_of_tasks_that_cannot_be_read_is_said_never_no_tasks(self):
         a = self.read(Tasks(tasks=PermissionError(errno.EACCES, "x")))

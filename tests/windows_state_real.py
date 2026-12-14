@@ -362,6 +362,25 @@ def machine_checks():
     return faults
 
 
+def processes_said(v, kept):
+    """The check's own line of what is running. The suite holds this and the two below to the tool's own answers
+    (test_win_processes, test_win_listening, test_win_jobs), so a part renamed there is seen before this check runs."""
+    return (f"processes: {v['total']} running; yours in {len(v['mine']) + v['mine_more']} programs, the first "
+            f"{[g['program'] for g in v['mine'][:3]]}; {v['others']['accounts']} other accounts; "
+            f"{v['others']['account_unread']} whose account could not be read; {kept} kept for CPU now")
+
+
+def listening_said(v):
+    return (f"listening: yours {[(r['port'], r['scope'], r['program']) for r in v['mine']]}; "
+            f"{v['others']} of other accounts; {v['unread']} whose account could not be read")
+
+
+def jobs_said(v):
+    return (f"jobs: yours {[(j['schedule'], j['program'] or j.get('why')) for j in v['mine'][:5]]}; the system's "
+            f"{len(v['system'])}, the first {[j['program'] or j.get('why') for j in v['system'][:3]]}; "
+            f"{v['others']} of other accounts; {v['tasks_unread']} whose account could not be read")
+
+
 def running_checks(base):
     """G15.1 (slice two) on this Windows: what is running, by the tool's own reader, printed by its counts and its
     first program names; then one whole collect into a folder of this check's own, which must say written and hold a
@@ -378,9 +397,7 @@ def running_checks(base):
         print(f"processes: {a.kind}: {a.why}")
     else:
         v = a.value
-        print(f"processes: {v['total']} running; yours in {len(v['mine']) + v['mine_more']} programs, the first "
-              f"{[g['program'] for g in v['mine'][:3]]}; {v['others']['accounts']} other accounts; "
-              f"{v['others']['unread']} whose account could not be read; {len(ticks)} kept for CPU now")
+        print(processes_said(v, len(ticks)))
         if not v["mine"]:
             faults.append("processes: none of this account's own (this check's own Python is one)")
     lis = d.win_listening()
@@ -388,17 +405,14 @@ def running_checks(base):
         faults.append(f"listening could not be read: {lis.why}")
         print(f"listening: {lis.kind}: {lis.why}")
     else:
-        print(f"listening: yours {[(r['port'], r['scope'], r['program']) for r in lis.value['mine']]}; "
-              f"{lis.value['others']} of other accounts; {lis.value['unread']} whose account could not be read")
+        print(listening_said(lis.value))
     jobs = d.win_jobs(None, time.time())
     if jobs.kind != d.VALUE:
         faults.append(f"scheduled tasks could not be read: {jobs.why}")
         print(f"jobs: {jobs.kind}: {jobs.why}")
     else:
         v = jobs.value
-        print(f"jobs: yours {[(j['schedule'], j['program'] or j.get('why')) for j in v['mine'][:5]]}; the system's "
-              f"{len(v['system'])}, the first {[j['program'] or j.get('why') for j in v['system'][:3]]}; "
-              f"{v['others']} of other accounts; {v['tasks_unread']} whose account could not be read")
+        print(jobs_said(v))
     home = d.win_home()
     if home.kind != d.VALUE:
         faults.append(f"the home could not be found: {home.why}")

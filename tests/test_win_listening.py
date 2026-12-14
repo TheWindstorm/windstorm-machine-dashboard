@@ -19,6 +19,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import dashboard as d  # noqa: E402
 from test_state_windows import ME  # noqa: E402
 from test_win_processes import MARK, T0, World, proc  # noqa: E402
+import windows_state_real as real_check  # noqa: E402  the Windows job's own check, held here to the tool's answers
 
 PROCS = [proc(4, "System", T0 - 9999, 1, 1), proc(100, "python.exe", T0 - 60, 1, 1),
          proc(101, "node.exe", T0 - 60, 1, 1), proc(300, "svchost.exe", T0 - 9999, 1, 1),
@@ -62,6 +63,10 @@ class Rows(unittest.TestCase):
             {"port": 9000, "scope": "one address", "program": None, "why": "program could not be named"}])
         self.assertEqual(a.value["others"], 2)  # 135 and 1433 (both families of 1433 are one server)
         self.assertEqual(a.value["unread"], 1)  # 445, whose process's account could not be read
+
+    def test_G15_1_the_windows_jobs_own_check_reads_the_listening_parts(self):
+        self.assertTrue(real_check.listening_said(self.read(Listening()).value).endswith(
+            "; 2 of other accounts; 1 whose account could not be read"))
 
     def test_G15_1_a_server_is_named_by_its_program_never_a_path_or_a_command_line(self):
         world = Listening()

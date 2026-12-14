@@ -22,6 +22,7 @@ sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(
 import dashboard as d  # noqa: E402
 from test_state_windows import ME, Msvcrt  # noqa: E402
 from test_win_machine import Machine  # noqa: E402
+import windows_state_real as real_check  # noqa: E402  the Windows job's own check, held here to the tool's answers
 
 T0 = 1_800_000_000.0
 MiB = 1 << 20
@@ -119,6 +120,12 @@ class Processes(unittest.TestCase):
         self.assertEqual(v["others"], {"accounts": 2, "by_program": {"svchost.exe": 2, "System": 1}, "account_unread": 1})
         self.assertEqual(sorted(ticks), [f"100:{ft(T0 - 3600)}", f"101:{ft(T0 - 100)}", f"200:{ft(T0 - 90000)}"])
         self.assertIn("two readings", a.why)
+
+    def test_G15_1_the_windows_jobs_own_check_reads_the_process_parts(self):
+        a, ticks = self.read(World())
+        self.assertEqual(real_check.processes_said(a.value, len(ticks)),
+                         "processes: 6 running; yours in 2 programs, the first ['python.exe', 'Code.exe']; 2 other "
+                         "accounts; 1 whose account could not be read; 3 kept for CPU now")
 
     def test_G15_1_cpu_now_from_two_readings_of_the_same_process(self):
         _, before = self.read(World())
