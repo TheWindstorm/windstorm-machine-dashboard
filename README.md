@@ -63,8 +63,8 @@ Under the terminal, CPU, GPU, memory, swap, your session's limit windows and its
 and a colour in our bands: green under 70%, yellow from 70%, red from 90%. These bands are ours, not your machine's
 or Claude Code's, and the band says so. A temperature is coloured against that part's own limit, and a value that
 could not be read has neither a bar nor a colour. The context is the share Claude Code's own `/context` gives, counted
-against the window it compacts at. Where the rows are more than the space Claude Code gives the band,
-its first row says how many are below and how to read them.
+against the window it compacts at; Claude Code compacts a little before 100%. Where the rows are more than the space
+Claude Code gives the band, its first row says how many are below and how to read them.
 
 Every row is under the terminal; a small window shows them a page at a time (n and p). The band takes at most half
 your terminal's rows, so the conversation keeps the other half. When there are more rows, its first row says which

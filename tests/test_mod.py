@@ -735,7 +735,8 @@ const $ = { session: { usage: async a => { a ? broken++ : plain++
     const r = (await sessionWindows($, t)).contextShare; out.push([r.share ?? null, r.percent ?? null, plain, broken]) }
   await ask(0, { window: 1000000 }, { percentage: 1 })
   await ask(60, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 9 })
-  await ask(120, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 9 })
+  await ask(120, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 12 })
+  await ask(150, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 99 })
   await ask(180, { window: 1000000, tokens: 360000, percent: 36 }, { percentage: 48 })
   await ask(240, { window: 1000000, tokens: 370000, percent: 37 }, undefined)
   await ask(300, { window: 1000000, tokens: 380000, percent: 38 }, 'fails')
@@ -750,12 +751,13 @@ const $ = { session: { usage: async a => { a ? broken++ : plain++
         self.assertEqual(json.loads(run.stdout), [
             [None, None, 1, 0],  # no reply yet: no figure, and nothing more is asked
             [9, 4, 2, 1],
-            [9, 4, 3, 1],  # the same tokens: the share is kept, a session at rest costs no second call
-            [48, 36, 4, 2],  # the window Claude Code compacts at moves with the session: asked anew, never kept
-            [None, 37, 5, 3],  # no breakdown, or an ask that fails: the model's share alone, said as that
-            [None, 38, 6, 4],
-            [51, 38, 7, 5],  # and asked again at the next turn of the clock
-            [None, None, 8, 5]])  # just compacted: no figure until the next reply
+            [12, 4, 3, 2],  # the same tokens, the compaction window moved by the person: the new share within the minute
+            [12, 4, 3, 2],  # and never asked more than once a minute
+            [48, 36, 4, 3],  # the window moves with the session too
+            [None, 37, 5, 4],  # no breakdown, or an ask that fails: the model's share alone, said as that
+            [None, 38, 6, 5],
+            [51, 38, 7, 6],  # and asked again a minute later
+            [None, None, 8, 6]])  # just compacted: no figure until the next reply
 
     def test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves(self):
         text = source()

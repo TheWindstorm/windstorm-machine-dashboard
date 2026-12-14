@@ -2647,7 +2647,7 @@
     {
       "id": "D145",
       "seen": "2026-12-13 (a FALSE), in a real Claude Code session on Windows 11 (Claude Code 2.1.346, a model with a window of 1M tokens): the band and the pane said \"context 4% used\" while Claude Code's own /context, in the same minute, said 35.7k of 400k tokens, 9%. Read in the engine's types and live, with a stand-in for the model's API: the figure the mod asks for is the share of the model's whole window; /context counts against the window Claude Code compacts at, which was 400k there, moved with the session (751.9k at 360k tokens) and can be set by the person. So one word had two numbers, and the bar, green under 70%, stayed green up to a compaction at about 37%. It is so on every system, in 0.1.0 too.",
-      "promise": "The context beside the week is the share Claude Code's own /context gives, and its bar and colour are of that share. Where the engine gives only the share of the model's whole window, the words say that it is of the model's window, with no bar and no colour. No request is made for it, and a session at rest is asked nothing more.",
+      "promise": "The context beside the week is the share Claude Code's own /context gives, and its bar and colour are of that share. Where the engine gives only the share of the model's whole window, the words say that it is of the model's window, with no bar and no colour. A compaction window the person moves is followed within a minute. No request is made for it.",
       "codon": "G10.19",
       "owner": "maintainer",
       "first_ship_in": "0.2.0",

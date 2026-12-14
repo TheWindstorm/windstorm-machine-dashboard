@@ -942,21 +942,15 @@ async function askUsage($: EngineInterface): Promise<unknown> {
 }
 // D145, G10.19: the plain figure is the share of the model's whole window; /context counts against the window Claude
 // Code compacts at, which the engine gives with a breakdown alone. "summary" is estimated here and sends no request
-// ("full" would). That window can move as the session grows, so it is asked anew whenever the tokens changed, and never
-// for a session at rest or one with no reply yet
-let shareOf = -1
-let shareKept: number | null = null
+// ("full" would). That window can move as the session grows or by the person's own setting, so nothing of it is kept:
+// it is asked with each plain ask that gave a figure
 async function compactShare($: EngineInterface, c: any): Promise<unknown> {
-  if (typeof c?.tokens !== 'number') return c
-  if (c.tokens !== shareOf || shareKept === null) {
-    shareKept = null
-    shareOf = c.tokens
-    try {
-      const b: any = (await $.session.usage({ breakdown: 'summary' })).context.breakdown
-      if (typeof b?.percentage === 'number') shareKept = b.percentage
-    } catch { /* the model's share alone, said as that */ }
-  }
-  return { ...c, share: shareKept }
+  if (typeof c?.tokens !== 'number') return c // no reply yet, or just compacted
+  try {
+    const b: any = (await $.session.usage({ breakdown: 'summary' })).context.breakdown
+    if (typeof b?.percentage === 'number') return { ...c, share: b.percentage }
+  } catch { /* the model's share alone, said as that */ }
+  return c
 }
 function sessionWindows($: EngineInterface, now: number): Promise<unknown> {
   if (!usageKept || now < usageAt || now - usageAt >= USAGE_EVERY_S) { // a clock moved back asks again
