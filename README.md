@@ -160,8 +160,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   readers: the thermal zones and throttling at the keyboard, the drive and network rates over ssh as a standard
   account, the GPU, and the page answered only to the person's own Edge and Chrome. Seen on 2026-12-13 in a Claude Code
   session signed in there (Claude Code 2.1.346, Windows Terminal, Python 3.13): the band at 80, 120 and 160 columns, the
-  pane, and the page opened in Edge. Not seen yet: a whole run on a freshly installed Windows, and the band and the pane
-  on Windows 10.
+  pane, and the page opened in Edge. Not seen yet: a whole run on a freshly installed Windows, the band and the pane on
+  Windows 10, and any run under WSL.
 - **Not checked on Windows by the tests.** The test suite runs on Windows too; what it does not run there is said
   here, and never counted as passed. 3 files run only on Linux and on a Mac, each with a Windows test of its own in
   its place: `tests/test_jobs.py` (crontab and systemd timers), `tests/test_mac_machine.py` (the Mac's readers) and

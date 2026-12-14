@@ -119,6 +119,7 @@ class Windows(unittest.TestCase):
         self.assertIn("in a Claude Code session signed in there", seen)
         self.assertIn("a freshly installed Windows", unseen)
         self.assertNotIn("the band and the pane on Windows.", unseen)
+        self.assertIn("any run under WSL", unseen)
         for old in OLD_WORDS:
             self.assertNotIn(old, flat, old)
 
