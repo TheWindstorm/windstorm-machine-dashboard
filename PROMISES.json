@@ -2118,7 +2118,7 @@
         "test_G15_6_the_probe_lines_run_with_the_install_managers_automatic_install_off_in_each_shells_own_form",
         "test_G15_6_every_python_line_for_windows_goes_after_the_install_managers_setting"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-14 (UTC) at d46d381, with this skill, over ssh in a Windows 11 Pro seat read clean first (build 26300, a laptop, not an image; a standard account), with the install manager 26.5 and no runtime: the six probe lines of the skill's text, each typed whole in Git Bash, PowerShell and cmd, answered that no runtimes are installed and installed nothing; so did its other 12 Windows lines and the README's 4 (log sha256 d85027d2d4599ea2). Not seen on Windows 10, where over ssh the install manager's commands did not resolve.",
       "issue": 23,
       "moved_why": "",
       "moved_by_person": "",
@@ -2133,7 +2133,7 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "test_G15_1_a_refused_counters_reason_is_drawn_whole_at_80_columns_with_no_terminal",
-      "proven": "",
+      "proven": "Seen 2026-12-14 (UTC) at d46d381 on a Windows 11 Pro laptop (build 26300, a standard account, over ssh, no terminal): show --full drew the short reason whole under the GPU's words, under the temperatures and under the throttling (log sha256 44d067a844ef2f57).",
       "issue": 24,
       "moved_why": "",
       "moved_by_person": "",
@@ -2148,7 +2148,7 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "test_G15_6_the_text_keeps_a_python_on_the_one_answer_the_band_keeps_and_goes_on_to_py_3_on_any_other",
-      "proven": "",
+      "proven": "The world it is for, seen 2026-12-12 in a Windows 11 Pro desktop logon on a seat read clean first: python.org's Install Now left py alone on the PATH, python was not found, and the text's two probe lines and the band's two launches both went on to py -3, which printed the full path of its python.exe. The text and the band have changed since; its tests passed by name on a Windows 11 Pro and a Windows 10 Home laptop, standard accounts (logs sha256 2d086945f4960e62 and 26b9933c2308d345). Not seen again at a desktop logon since then.",
       "issue": 25,
       "moved_why": "",
       "moved_by_person": "",
@@ -2169,7 +2169,7 @@
         "test_G15_6_every_python_line_for_windows_goes_after_the_install_managers_setting",
         "test_G13_1_below_pythons_floor_every_command_says_so_and_makes_nothing"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-12 on a Windows 11 Pro seat read clean first, with py alone on the PATH: the uninstall printed the py -3 line in PowerShell's form, and the line ran as printed. Its other places are held by planted answers; its tests passed by name on a Windows 11 Pro and a Windows 10 Home laptop, standard accounts (logs sha256 2d086945f4960e62 and 26b9933c2308d345).",
       "issue": "",
       "moved_why": "",
       "moved_by_person": "",
@@ -2199,7 +2199,7 @@
       "first_ship_in": "0.2.0",
       "ship_in": "0.2.0",
       "test": "test_G13_6_the_readme_says_on_windows_claude_may_not_be_found_until_the_installers_path_step",
-      "proven": "",
+      "proven": "Seen 2026-12-14 (UTC) over ssh on a Windows 11 Pro laptop, a standard account: Claude Code's installer (its own Windows line) printed that its folder is not in the PATH; in a new logon claude was not found by its name; with that folder added to the user PATH, the step it printed, a new logon found it and claude --version answered (log sha256 2322c13bdb5b207b). Not seen: the step done in Windows' Environment Variables window.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -2216,7 +2216,7 @@
       "test": [
         "test_G14_12_the_readme_names_every_test_file_and_test_not_run_on_windows"
       ],
-      "proven": "",
+      "proven": "Read by its test from the tests' own marks; that test passed by name on a Windows 11 Pro and a Windows 10 Home laptop, standard accounts (logs sha256 2d086945f4960e62 and 26b9933c2308d345). Those runs also left out 12 tests that need a file link, which a standard account may not make: left out by the account, not by a mark. Not compared by hand: the README's counts against the tests each run left out.",
       "issue": "",
       "moved_why": "",
       "moved_by_person": "",
