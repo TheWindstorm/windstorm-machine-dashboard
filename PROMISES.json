@@ -2636,13 +2636,11 @@
         "test_G10_17_at_80_columns_the_band_still_names_the_question_to_ask",
         "test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width"
       ],
-      "proven": "Seen 2026-12-13, about 7 PM Eastern, in a real Claude Code session signed in and steered by its keeper (Claude Code 2.1.346, Windows Terminal 1.25, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of 8bdac9c; record sha256 04a7eed5c8ed101f), at 80 columns with no Python to be found: the question to ask stood whole in its row, in its form of 74 cells, which the code before has too. The new shorter form was not drawn there: it is held by the test alone so far.",
+      "proven": "Seen 2026-12-13, about 7 PM Eastern, in a real Claude Code session signed in and steered by its keeper (Claude Code 2.1.346, Windows Terminal 1.25, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of 8bdac9c; record sha256 04a7eed5c8ed101f), at 80 columns with no Python to be found: the question to ask stood whole in its row, in its form of 74 cells, which the code before has too. The new shorter forms were not drawn there. Seen 2026-12-14 (UTC) on a real Linux machine, in a namespace with loopback alone, Claude Code 2.1.346 never signed in, the API a stand-in, steered (preset first-run choices, a home of the run's own), the code of 6fd5d93 (log sha256 624d1a112918e82a), a file put where the state folder was so that every collector start was refused: \"not updating: ask \"why is the machine dashboard not updating?\"\" stood whole in a band of 68 columns and \"ask \"why is the dashboard not updating?\"\" in one of 60; at 50 the words \"not updating\" alone, and at 80 and 100 the longest form. The words of the wait for Python in their short form: held by the test, not seen on a Windows screen.",
       "issue": 44,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the shorter question read in a band that has fewer than 74 cells",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D145",
@@ -2673,13 +2671,11 @@
       "test": [
         "test_G7_5_a_session_with_a_record_in_two_folders_is_said"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-14 (UTC) on a real Linux machine, in a namespace with loopback alone, Claude Code 2.1.346 never signed in, the API a stand-in, steered (preset first-run choices, a home of the run's own), the code of 6fd5d93 (log sha256 624d1a112918e82a): the record of its one session copied by hand to a second project folder; at the next look the full view said \"1 session has its record in more than one project folder: a reply that stands in both is counted twice\", and its tokens had doubled (10 k, where the session's saved replies hold 5 k).",
       "issue": 47,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the line read once in a real full view, on a guest whose record file was copied by hand into a second project folder",
-      "proof_due": "0.2.0"
+      "filed": ""
     }
   ],
   "declined": [
