@@ -356,12 +356,16 @@ function limitMarks(raw: unknown): Share[] {
   return out
 }
 
-// G10.19: the live context window as the engine hands it, beside the week; where it gave no figure, the words say
-// so, and nothing is drawn as 0
+// G10.19: the live context, beside the week: the share Claude Code's own /context gives (compactShare). Where only the
+// share of the model's whole window is known the words say so, with no bar and no colour: Claude Code can compact long
+// before that window is full, so our bands would stay green to the end. Where it gave no figure, the words say so
 const CONTEXT_UNREAD = 'context not read yet: Claude Code gave no figure'
 function contextItem(raw: any): Context {
-  const p = raw && typeof raw.percent === 'number' && Number.isFinite(raw.percent) ? Math.round(raw.percent) : null
-  if (p === null) return { item: [CONTEXT_UNREAD, CONTEXT_UNREAD.length], mark: null }
+  if (!raw || !Number.isFinite(raw.share)) { // Number.isFinite: no string and no null passes
+    const said = raw && Number.isFinite(raw.percent) ? `context ${Math.round(raw.percent)}% of the model's window` : CONTEXT_UNREAD
+    return { item: [said, said.length], mark: null }
+  }
+  const p = Math.round(raw.share)
   const text = `context ${p}% used`
   return { item: [text, text.length], mark: [p, pctColour(p)] }
 }
@@ -922,7 +926,7 @@ function overdue($: EngineInterface): void {
 }
 // aged:end
 
-// usage:start  G7.7: the session's own windows, free in its plain form (no breakdown: no request is made) but not in
+// usage:start  G7.7: the session's own windows, free in the plain form (no breakdown: no request is made) but not in
 // CPU: asked at most once in 60 s, the last answer kept between, so a look costs a session no call. A countdown is made
 // anew in every look from the kept answer. An answer that does not come is no window, never a 0, and never ends the look
 const USAGE_EVERY_S = 60
@@ -931,10 +935,28 @@ let usageKept: Promise<unknown> | null = null
 async function askUsage($: EngineInterface): Promise<unknown> {
   try {
     const u = await $.session.usage()
-    return { rateLimits: u.rateLimits, contextShare: u.context }
+    return { rateLimits: u.rateLimits, contextShare: await compactShare($, u.context) }
   } catch {
     return { rateLimits: [], contextShare: null }
   }
+}
+// D145, G10.19: the plain figure is the share of the model's whole window; /context counts against the window Claude
+// Code compacts at, which the engine gives with a breakdown alone. "summary" is estimated here and sends no request
+// ("full" would). That window can move as the session grows, so it is asked anew whenever the tokens changed, and never
+// for a session at rest or one with no reply yet
+let shareOf = -1
+let shareKept: number | null = null
+async function compactShare($: EngineInterface, c: any): Promise<unknown> {
+  if (typeof c?.tokens !== 'number') return c
+  if (c.tokens !== shareOf || shareKept === null) {
+    shareKept = null
+    shareOf = c.tokens
+    try {
+      const b: any = (await $.session.usage({ breakdown: 'summary' })).context.breakdown
+      if (typeof b?.percentage === 'number') shareKept = b.percentage
+    } catch { /* the model's share alone, said as that */ }
+  }
+  return { ...c, share: shareKept }
 }
 function sessionWindows($: EngineInterface, now: number): Promise<unknown> {
   if (!usageKept || now < usageAt || now - usageAt >= USAGE_EVERY_S) { // a clock moved back asks again

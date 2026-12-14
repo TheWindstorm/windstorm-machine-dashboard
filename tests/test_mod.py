@@ -30,7 +30,7 @@ def stuck_said(code):
 ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
     "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on Windows LOCALAPPDATA (G15.2); on a Mac, PATH: which python3 the start names (G10.17)",
-    "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
+    "session.usage": "the session's own limit windows and context, in the two forms that make no request (G7.7, G10.19)",
     "session.info": "the platform: the state folder's place on a Mac and on Windows, whether the Mac's fence applies (G10.17), whether this is Windows (G13.4) and which Python it starts there (G15.5)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
     "fs.read": "the rows (views.json), page.json, the mark of failed starts and the person's band_rows (config.json, G10.20), in the state folder, nothing else",
@@ -708,18 +708,59 @@ class Limits(unittest.TestCase):
         self.assertEqual((self.out["none"], self.out["not a list"]), ([], []))
         self.assertEqual([i[0] for i in self.none], ["Claude Code gave no limit window in this session"])
 
-    def test_G7_7_an_items_columns_are_its_text_and_the_mod_calls_usage_without_a_breakdown(self):
+    def test_G7_7_an_items_columns_are_its_text_and_the_windows_are_asked_in_the_plain_form(self):
         for name, items in self.out.items():
             for text, cols in items:
                 self.assertEqual(cols, len(text), name)
         self.assertIn("const u = await $.session.usage()\n", source())  # its plain form: no breakdown, so no request
-        self.assertIn("return { rateLimits: u.rateLimits, contextShare: u.context }", source())
-        self.assertNotRegex(source(), r"session\.usage\(\{")
+        self.assertIn("return { rateLimits: u.rateLimits, contextShare: await compactShare($, u.context) }", source())
+        self.assertEqual(re.findall(r"session\.usage\(([^)]+)\)", source()), ["{ breakdown: 'summary' }"])  # never 'full': requests
+
+    def test_G10_19_the_context_is_the_share_claude_codes_own_context_screen_gives(self):
+        """D145: the plain figure is the share of the model's whole window; Claude Code's /context counts against the
+        window it compacts at. The numbers here are the ones 2.1.346 gave (a stand-in for the model's API, 2026-12-13)."""
+        text = source()
+        block = text[text.index("// usage:start"):text.index("// usage:end")]
+        block = re.sub(r":\s*(?:Promise<unknown> \| null|Promise<unknown>|EngineInterface|number \| null|number|any)(?=[\s,)={;])", "", block)
+        js = os.path.join(tempfile.mkdtemp(), "share.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(block + """
+let plain = 0, broken = 0, context = {}, breakdown = {}
+const $ = { session: { usage: async a => { a ? broken++ : plain++
+  if (a && breakdown === 'fails') throw new Error('no')
+  return { rateLimits: [], context: a ? { ...context, breakdown } : context } } } }
+;(async () => {
+  const out = []
+  const ask = async (t, c, b) => { context = c; breakdown = b
+    const r = (await sessionWindows($, t)).contextShare; out.push([r.share ?? null, r.percent ?? null, plain, broken]) }
+  await ask(0, { window: 1000000 }, { percentage: 1 })
+  await ask(60, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 9 })
+  await ask(120, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 9 })
+  await ask(180, { window: 1000000, tokens: 360000, percent: 36 }, { percentage: 48 })
+  await ask(240, { window: 1000000, tokens: 370000, percent: 37 }, undefined)
+  await ask(300, { window: 1000000, tokens: 380000, percent: 38 }, 'fails')
+  await ask(360, { window: 1000000, tokens: 380000, percent: 38 }, { percentage: 51 })
+  await ask(420, { window: 1000000 }, { percentage: 1 })
+  process.stdout.write(JSON.stringify(out))
+})()
+""")
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout), [
+            [None, None, 1, 0],  # no reply yet: no figure, and nothing more is asked
+            [9, 4, 2, 1],
+            [9, 4, 3, 1],  # the same tokens: the share is kept, a session at rest costs no second call
+            [48, 36, 4, 2],  # the window Claude Code compacts at moves with the session: asked anew, never kept
+            [None, 37, 5, 3],  # no breakdown, or an ask that fails: the model's share alone, said as that
+            [None, 38, 6, 4],
+            [51, 38, 7, 5],  # and asked again at the next turn of the clock
+            [None, None, 8, 5]])  # just compacted: no figure until the next reply
 
     def test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves(self):
         text = source()
         block = text[text.index("// usage:start"):text.index("// usage:end")]
-        block = re.sub(r":\s*(?:Promise<unknown> \| null|Promise<unknown>|EngineInterface|number)(?=[\s,)={;])", "", block)
+        block = re.sub(r":\s*(?:Promise<unknown> \| null|Promise<unknown>|EngineInterface|number \| null|number|any)(?=[\s,)={;])", "", block)
         js = os.path.join(tempfile.mkdtemp(), "usage.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + """

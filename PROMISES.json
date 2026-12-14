@@ -1351,7 +1351,7 @@
         "test_G7_7_a_reset_past_or_absent_is_said_as_it_stands_and_a_count_past_100_is_kept",
         "test_G7_7_a_window_without_a_number_is_not_drawn_and_never_a_0",
         "test_G7_7_none_given_is_no_item_and_the_pane_says_so_in_plain_words",
-        "test_G7_7_an_items_columns_are_its_text_and_the_mod_calls_usage_without_a_breakdown",
+        "test_G7_7_an_items_columns_are_its_text_and_the_windows_are_asked_in_the_plain_form",
         "test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item",
         "test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves"
       ],
@@ -2580,13 +2580,11 @@
         "test_G9_2_the_wait_for_the_pages_end_is_never_one_that_ctrl_c_cannot_break",
         "test_G9_2_ctrl_c_ends_the_page_on_windows_and_its_key_is_cleared"
       ],
-      "proven": "Seen 2026-12-13 on a Windows 11 laptop of ours, a standard account over ssh, a real Ctrl-C sent in a console of the test's own: the code before did not end in 10 s on Python 3.13.17 (log sha256 7ef85f5117e97467) nor on 3.9.13 (be1b452b902364ed); with the cure the page ended with 0 and kept no key on 3.13.17 (b16117ccad3a7081) and on 3.9.13 (fef0f1a2ed36dad7). The first test passes on Linux too. Not seen: the two keys pressed by a person in Windows Terminal with the cure.",
+      "proven": "Seen 2026-12-13 on a Windows 11 laptop of ours, a standard account over ssh, a real Ctrl-C sent in a console of the test's own: the code before did not end in 10 s on Python 3.13.17 (log sha256 7ef85f5117e97467) nor on 3.9.13 (be1b452b902364ed); with the cure the page ended with 0 and kept no key on 3.13.17 (b16117ccad3a7081) and on 3.9.13 (fef0f1a2ed36dad7). The first test passes on Linux too. Seen again 2026-12-13, about 7 PM Eastern, in a real Claude Code session signed in and steered by its keeper (Claude Code 2.1.346, Windows Terminal 1.25, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of 8bdac9c; record sha256 04a7eed5c8ed101f): Ctrl+C pressed once in the tab the page ran in, the page ended by itself and its port was closed at the first check 3 s later. Not seen: a browser tab open at that moment.",
       "issue": 41,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "Ctrl+C pressed in Windows Terminal, the page ended",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D142",
@@ -2602,7 +2600,7 @@
         "test_G15_1_no_data_from_every_counter_could_not_be_read_and_blames_nothing",
         "test_G15_1_memory_counters_kept_with_nothing_there_are_no_figure_never_zero"
       ],
-      "proven": "Seen 2026-12-13 on that laptop model, a standard account signed in at a desktop (Remote Desktop), the same reads before and after: before, the false cause stood under Heat (log sha256 ebfa0f15363f1753); with the cure Heat gives the CPU speed limit alone and the snapshot says \"Windows lists no thermal zone to this account\" (cca327c160f62b0c). Not seen: whether an administrator is listed a zone there; a laptop that lists one.",
+      "proven": "Seen 2026-12-13 on that laptop model, a standard account signed in at a desktop (Remote Desktop), the same reads before and after: before, the false cause stood under Heat (log sha256 ebfa0f15363f1753); with the cure Heat gives the CPU speed limit alone and the snapshot says \"Windows lists no thermal zone to this account\" (cca327c160f62b0c). Seen again 2026-12-13, about 7 PM Eastern, in a real Claude Code session signed in and steered by its keeper (Claude Code 2.1.346, Windows Terminal 1.25, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of 8bdac9c; record sha256 04a7eed5c8ed101f): the Heat row named no logon. Not seen: whether an administrator is listed a zone there; a laptop that lists one.",
       "issue": 42,
       "moved_why": "",
       "moved_by_person": "",
@@ -2620,13 +2618,11 @@
         "test_G10_12_a_link_too_wide_for_its_row_is_said_in_words_with_where_it_is_never_left_out_in_silence",
         "test_G10_12_while_the_page_runs_its_link_stands_under_the_first_row_at_every_height_that_has_room"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-13, about 7 PM Eastern, in a real Claude Code session signed in and steered by its keeper (Claude Code 2.1.346, Windows Terminal 1.25, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of 8bdac9c; record sha256 04a7eed5c8ed101f), 120 columns, the page running: with the pane closed the row under the first one held the whole link; with the pane open beside the chat the rows said that the page is on and that its link is in the terminal it was started in, and the pane said that the page is on and that its link is where it was started. Not seen: a terminal that gives the rows too few cells for those words, where the shorter ones stand; those are held by the test.",
       "issue": 43,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "",
-      "proof_owed": "the words read in a band and a pane beside the chat, the page running",
-      "proof_due": "0.2.0"
+      "filed": ""
     },
     {
       "id": "D144",
@@ -2640,12 +2636,32 @@
         "test_G10_17_at_80_columns_the_band_still_names_the_question_to_ask",
         "test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-13, about 7 PM Eastern, in a real Claude Code session signed in and steered by its keeper (Claude Code 2.1.346, Windows Terminal 1.25, a Windows 11 Pro laptop of ours at build 26300, Remote Desktop, Python 3.13.17, the code of 8bdac9c; record sha256 04a7eed5c8ed101f), at 80 columns with no Python to be found: the question to ask stood whole in its row, in its form of 74 cells, which the code before has too. The new shorter form was not drawn there: it is held by the test alone so far.",
       "issue": 44,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the shorter question read in a band at 80 columns",
+      "proof_owed": "the shorter question read in a band that has fewer than 74 cells",
+      "proof_due": "0.2.0"
+    },
+    {
+      "id": "D145",
+      "seen": "2026-12-13 (a FALSE), in a real Claude Code session on Windows 11 (Claude Code 2.1.346, a model with a window of 1M tokens): the band and the pane said \"context 4% used\" while Claude Code's own /context, in the same minute, said 35.7k of 400k tokens, 9%. Read in the engine's types and live, with a stand-in for the model's API: the figure the mod asks for is the share of the model's whole window; /context counts against the window Claude Code compacts at, which was 400k there, moved with the session (751.9k at 360k tokens) and can be set by the person. So one word had two numbers, and the bar, green under 70%, stayed green up to a compaction at about 37%. It is so on every system, in 0.1.0 too.",
+      "promise": "The context beside the week is the share Claude Code's own /context gives, and its bar and colour are of that share. Where the engine gives only the share of the model's whole window, the words say that it is of the model's window, with no bar and no colour. No request is made for it, and a session at rest is asked nothing more.",
+      "codon": "G10.19",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G10_19_the_context_is_the_share_claude_codes_own_context_screen_gives",
+        "test_G10_19_the_models_share_alone_is_said_as_that_with_no_bar_and_no_colour"
+      ],
+      "proven": "",
+      "issue": 45,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the context read in the band beside /context in the same minute, the two the same",
       "proof_due": "0.2.0"
     }
   ],

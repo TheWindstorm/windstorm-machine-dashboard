@@ -270,9 +270,11 @@ class EveryValue(unittest.TestCase):
 
     def test_G10_19_the_context_stands_beside_the_week_and_is_said_in_words_where_unread(self):
         ctx = _node(_mod(), "process.stdout.write(JSON.stringify(a.map(contextItem)));\n",
-                    [{"percent": 42.4, "window": 200000}, {"window": 200000}, None, {"percent": "x"}])
+                    [{"share": 42.4, "percent": 17, "window": 1000000}, {"share": 91, "percent": 36},
+                     {"window": 200000}, None, {"percent": "x"}, {"share": None, "percent": None}])
         self.assertEqual(ctx[0], {"item": ["context 42% used", 16], "mark": [42, "green"]})
-        for c in ctx[1:]:
+        self.assertEqual(ctx[1], {"item": ["context 91% used", 16], "mark": [91, "red"]})
+        for c in ctx[2:]:
             self.assertEqual(c, {"item": ["context not read yet: Claude Code gave no figure", 48], "mark": None})
         first = _node(_mod(), "process.stdout.write(JSON.stringify(withLimits(a.full, a.lim, false)[0]));\n",
                       {"full": _full(), "lim": LIM})
@@ -280,7 +282,14 @@ class EveryValue(unittest.TestCase):
         self.assertEqual(first["marks"][:3], [None, [47, "green"], [42, "green"]])
         src = _mod()
         self.assertIn("const ctx = contextItem(usage?.contextShare)", src)
-        self.assertIn("return { rateLimits: u.rateLimits, contextShare: u.context }", src)
+        self.assertIn("return { rateLimits: u.rateLimits, contextShare: await compactShare($, u.context) }", src)
+
+    def test_G10_19_the_models_share_alone_is_said_as_that_with_no_bar_and_no_colour(self):
+        """D145: where the engine gives only the share of the model's whole window, our bands would stay green up to the
+        compaction: the words say what it is a share of, and it has neither bar nor colour."""
+        words = "context 36% of the model's window"
+        ctx = _node(_mod(), "process.stdout.write(JSON.stringify(a.map(contextItem)));\n", [{"percent": 36, "window": 1000000}])
+        self.assertEqual(ctx, [{"item": [words, len(words)], "mark": None}])
 
     def test_G10_19_the_pane_never_shows_less_than_the_band_and_says_why_a_row_could_not_be_read(self):
         src = _mod()
