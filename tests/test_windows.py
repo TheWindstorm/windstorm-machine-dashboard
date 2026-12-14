@@ -113,6 +113,12 @@ class Windows(unittest.TestCase):
         for said in ("Not read on Windows, and said so in words, never a zero: fans, drive temperatures",
                      "need a person at the keyboard", "exit 8; that code is never given again", "Not seen yet:"):
             self.assertIn(said, flat, said)
+        # What was seen and what was not, each once: the first sighting in a Claude Code session on Windows (row D81)
+        # left "not seen yet" standing over the band and the pane.
+        seen, unseen = flat[flat.index("Seen on Windows 11"):].split("Not seen yet:", 1)
+        self.assertIn("in a Claude Code session signed in there", seen)
+        self.assertIn("a freshly installed Windows", unseen)
+        self.assertNotIn("the band and the pane on Windows.", unseen)
         for old in OLD_WORDS:
             self.assertNotIn(old, flat, old)
 
