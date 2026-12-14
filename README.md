@@ -171,7 +171,7 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   Where there is none, each test that does so is named as not run here, with that reason, and is never counted as
   passed.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one. The oldest Claude Code
-  version this was seen with is 2.1.332.
+  version this was seen with is 2.1.332 on Linux, and 2.1.346 on Windows.
 - **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its
   first-run choices set before it started; a signed-in session has not shown them yet.
 - **Python 3.9 or newer.** Under a real Python 3.8 every command says which Python it found and that the dashboard

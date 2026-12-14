@@ -446,18 +446,17 @@ def running_checks(base):
                 ("agents", snap["panels"]["agents"]["claude_code"]), ("usage", snap["panels"]["fuel"]["claude_code"]),
                 ("account", snap["panels"]["fuel"]["account"]))))
             ag = snap["panels"]["agents"]["claude_code"]
+            # every part by its own name, never with a stand-in for one that is gone: a renamed part stops this check
             if ag["answer"] == d.VALUE:  # counts and who answered only: no session's name or folder printed
-                print(f"agents: by {ag['value'].get('answered_by')}; {ag['value'].get('counts')}; "
-                      f"{ag['value'].get('census_why')}")
+                print(f"agents: by {ag['value']['answered_by']}; {ag['value']['counts']}; {ag['value']['census_why']}")
             us, ac = snap["panels"]["fuel"]["claude_code"], snap["panels"]["fuel"]["account"]
             if us["answer"] == d.VALUE:  # counts only: no session id, project or figure of a day printed
                 u = us["value"]
-                print(f"usage: {len(u.get('sessions') or {})} session(s) and {u.get('sessions_more')} more; "
-                      f"{len(u.get('days') or {})} day(s); {len(u.get('all') or {})} model(s); lines not read "
-                      f"{u.get('not_read_lines')}; bytes behind {u.get('behind_bytes')}; cost "
-                      f"{(u.get('cost') or {}).get('answer')}")
+                print(f"usage: {len(u['sessions'])} session(s) and {u['sessions_more']} more; {len(u['days'])} day(s); "
+                      f"{len(u['all'])} model(s); lines not read {u['not_read_lines']}; bytes behind "
+                      f"{u['behind_bytes']}; cost {u['cost']['answer']}")
             if ac["answer"] == d.VALUE:  # each field's kind only, never the plan's name or the time
-                print("account: " + "; ".join(f"{k} {(ac['value'].get(k) or {}).get('answer')}"
+                print("account: " + "; ".join(f"{k} {ac['value'][k]['answer']}"
                                               for k in ("plan", "first_start")))
             if b["processes"]["answer"] != d.VALUE:
                 faults.append(f"the snapshot's processes row: {b['processes']['answer']}")
