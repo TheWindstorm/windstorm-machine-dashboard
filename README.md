@@ -149,7 +149,7 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
   pane says the same line. Run no `python3` line of this README there: where Python's own manager for Windows has no
   Python yet, a python3 line can put one in by itself, even a line whose file is not there (seen 2026-12-12 on
-  Windows 11). Under WSL the dashboard is on Linux, and what this README says for Linux holds there.
+  Windows 11). Under WSL the dashboard is on Linux, and what this README says for Linux is meant to hold there; it was not tried there.
   Reading Windows comes in v0.2.0. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
   2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran `collect`, `show` and `page`, and
   each made the state folder under the person's home and then stopped with Python's own error words (os has no
