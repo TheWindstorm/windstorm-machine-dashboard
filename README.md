@@ -173,30 +173,31 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
 
 ## What it costs
 
-The band runs inside every Claude Code session you have open, so its cost is paid once per open session. In plain
-words: the band costs an open session about what an idle session costs again.
+The band runs inside every Claude Code session you have open, so its own part is paid once per open session. The
+collector, the program (python3) that reads the machine, runs for all your sessions together: its share below is its whole
+time divided by the sessions open. The figures are in % of one CPU core, for each open session. The one to take is
+"The dashboard adds"; the two columns after it are its parts, each rounded by itself:
 
-- **CPU, each session:** with forty sessions open, about 0.14% of one CPU core a session (0.12 and 0.15 in two runs);
-  an idle session cost about 0.24% by itself. With ten sessions open, about 0.15% of one core a session.
-- **Memory, each session:** about 38 MiB more a session, with forty sessions open and with ten. On Claude Code 2.1.332,
-  a mod that does nothing took about 31.5 MiB of that (measured once, with ten sessions, on 2026-11-28); the rest is
-  this one's own.
-- **The collector, once for the whole machine:** the program that reads the machine runs for all your sessions
-  together. With forty sessions open it cost about 2.7 to 3.1% of one core in all, started 16 to 17 times a minute
-  (many of those starts find a run already under way and end at once); with ten, about 1.0% of one core, started 6
-  times a minute.
-- **The pane, while it is shown** (after you typed `/machine-dashboard`): about 0.13% of one core more a session
-  (measured with ten sessions, over 5 minutes).
+| Sessions open | An idle session, no dashboard | The dashboard adds | of it, the band | of it, the collector's share | The host's load (1 minute) in those sets | CPU time the host took from the virtual machine (steal) |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2 | 0.19% | 0.66% | 0.26% | 0.40% | 14.6 to 27.1 | 0.15% to 1.87% |
+| 5 | 0.21% | 0.25% | 0.19% | 0.07% | 13.3 to 18.3 | 0.32% to 0.67% |
+| 40 | 0.20% | 0.23% | 0.19% | 0.04% | 11.9 to 28.6 | 1.09% to 2.33% |
 
-How these were measured, on 2026-12-02, on the code this README comes with: a stock Ubuntu 24.04 virtual machine with 4
-cores and 8 GB, Claude Code 2.1.332 with no account signed in and its first-run choices preset, sessions at 120 columns
-(the pane's at 160); each figure over 5 minutes, against the same number of sessions with no mod, measured before and
-after. The forty-session figures come from two runs each; the ten-session figures and the pane's from one. At ten
-sessions the set with no mod was measured before, at 120 columns, except for memory: the memory figure at ten is against
-the set with no mod at 160 columns, measured after. The machine that ran the virtual machine was busy with other work at
-the time, but under the load limit we set; no figure is given for a heavily loaded machine, because none was measured.
-Every Linux sighting in this README but the one on real Linux hardware was on stock virtual machines like this one,
-which report no temperature, fan or GPU.
+- **Memory, each session**, above one with no dashboard: 46 MiB with five sessions open, 40 MiB with forty. On Claude Code 2.1.332,
+  a mod that does nothing took about 31.5 MiB (measured once, with ten sessions, on 2026-11-28); the rest is this one's own.
+- **The pane, while it is shown** (after you typed `/machine-dashboard`) adds to each session's CPU, with
+  five sessions open: 0.13% more than the band alone (a session with the pane open used 0.52% of one core, the band alone 0.39%).
+- **How old a number gets:** while all works, the oldest number seen on a screen was 31.5 seconds old when the next one took
+  its place.
+
+How these were measured, on 2026-12-14, at commit c7f84ef, on the code this README comes with: a stock Ubuntu 24.04 virtual machine with
+4 cores and 8 GB, Claude Code 2.1.332 with no account signed in and its first-run choices preset, sessions at 120 columns (the
+pane's at 160); each set over 5 minutes, against the same number of sessions with no mod, measured before and after. The band's
+figures are the mean of 4 sets with two sessions, 2 with five and 3 with forty. The machine that ran the virtual machine was busy with
+other work; a set was left out when that work took more than 5% of the virtual machine's time, or brought the machine's own load
+to 40. All of this is Linux only: the cost on a Mac and on Windows has not been measured. Every Linux sighting in this README but
+the one on real Linux hardware was on stock virtual machines like this one, which report no temperature, fan or GPU.
 
 ## How it is built
 
