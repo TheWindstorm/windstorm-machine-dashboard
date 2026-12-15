@@ -26,6 +26,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402  G14.3: first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import version_lines  # noqa: E402  G14.9: the one reader of the version
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 PLAN = os.path.join(ROOT, "DNA-STRAND-MASTER-PLAN.md")
@@ -52,14 +53,14 @@ def version_in(root):
     problems; a tree with a problem has no version and the gate refuses it. Decided from the tree alone."""
     problems, stated = [], {}
     def tool():
-        return re.search(r'^VERSION = "([^"]+)"', fread(os.path.join(root, "scripts", "dashboard.py")), re.M).group(1)
+        return version_lines.found("scripts/dashboard.py", fread(os.path.join(root, "scripts", "dashboard.py"))).group(1)
     def mod():
-        return re.search(r"^const VERSION = '([^']+)'", fread(os.path.join(root, "hooks", "register.tsx")), re.M).group(1)
+        return version_lines.found("hooks/register.tsx", fread(os.path.join(root, "hooks", "register.tsx"))).group(1)
     for place, read in (("plugin.json", lambda: jload(os.path.join(root, ".claude-plugin", "plugin.json"))["version"]),
                         ("dashboard.py", tool), ("register.tsx", mod)):
         try:
             text = read()
-            if not isinstance(text, str) or not re.fullmatch(r"[0-9]+(?:\.[0-9]+){2}", text):
+            if not isinstance(text, str) or not re.fullmatch(version_lines.SHAPE, text):
                 problems.append(f"the version in {place} is not a version")
             stated[place] = text
         except (OSError, ValueError, KeyError, AttributeError, TypeError) as e:
@@ -1201,6 +1202,16 @@ class Strand(unittest.TestCase):
                                      home), [])
             bad = w.check(["collect"], sp.CompletedProcess([], 1, "", "Traceback\nAttributeError: no getuid\n"), home)
             self.assertEqual(len(bad), 6, bad)  # exit, stderr, first line, each of the two lines, the next step
+            # G13.7: a word that is no command is named, with exit 2, and help answers with 0; the older answer is a fault
+            word = '"no-such-command" is not a command of this version; nothing was read or changed.\nThe commands:\n'
+            for args, code, text in ((["no-such-command"], 2, word),
+                                     (["--help"], 0, "windstorm-machine-dashboard 0.0.0: see\nThe commands:\n" + good)):
+                self.assertIn(args[0], w.ANSWERED)
+                self.assertEqual(w.check(args, sp.CompletedProcess([], code, text, ""), home), [])
+                for out in ((8, text, ""), (code, good, ""), (code, text, "Traceback\n"), (code, "", "")):
+                    self.assertTrue(w.check(args, sp.CompletedProcess([], *out), home), out)
+            self.assertTrue(w.check(["--help"], sp.CompletedProcess([], 0, "windstorm-machine-dashboard 0.0.0: see\nThe commands:\n",
+                                                                    ""), home))  # help that does not say they do not run there
             self.assertTrue(any("exit 1" in f for f in bad) and any("stderr" in f for f in bad))
             os.makedirs(os.path.join(home, "data", "windstorm-machine-dashboard"))
             self.assertIn("made", " ".join(w.check(["show"], sp.CompletedProcess([], 8, good, ""), home)))
