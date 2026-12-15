@@ -386,12 +386,17 @@ SMALL = "too small to tell in our sets"
 
 def table_faults(part):
     """G10.11: what is wrong with the README's cost table and its words. Each line gives the sessions open, an idle
-    session, what the dashboard adds, and its two parts: the band, and the collector's share. A figure below the spread
-    of its own sets is not given: the words SMALL stand there."""
+    session, what the dashboard adds, and its two parts: the band, and the collector's share; then, over the same clean
+    sets, the host's load1 and the guest's steal, least to most (one value where they are the same). A figure below the
+    spread of its own sets is not given: the words SMALL stand there."""
     flat, faults, rows = " ".join(part.split()), [], {}
     for n, rest in re.findall(r"(?m)^\|\s*(\d+)\s*\|(.+)\|\s*$", part):
         values = [c.strip() for c in rest.split("|")]
-        if len(values) != 4 or values[0] == SMALL or not all(v == SMALL or re.fullmatch(r"\d+\.\d\d%", v) for v in values):
+        if len(values) != 6 or not re.fullmatch(r"\d+\.\d(?: to \d+\.\d)?", values[4]) or not re.fullmatch(r"\d+\.\d\d%(?: to \d+\.\d\d%)?", values[5]):
+            faults.append("a line of the table does not end with the host's load and the guest's steal: " + n)
+            continue
+        values = values[:4]
+        if values[0] == SMALL or not all(v == SMALL or re.fullmatch(r"\d+\.\d\d%", v) for v in values):
             faults.append("a line of the table is not four figures in % with two decimals: " + n)
             continue
         rows[int(n)] = [None if v == SMALL else round(float(v[:-1]) * 100) for v in values]
@@ -435,7 +440,7 @@ class Cost(unittest.TestCase):
         words = "The band runs inside every Claude Code session you have open, so its own part is paid once per open session. Parts each rounded by itself. Linux only.\n\n"
         idle = "In plain words: about what an idle\nsession costs again.\n"
         def table(*rows):
-            return "".join("| %d | %.2f%% | %.2f%% | %.2f%% | %.2f%% |\n" % r for r in rows)
+            return "".join("| %d | %.2f%% | %.2f%% | %.2f%% | %.2f%% | 14.6 to 27.1 | 1.00%% |\n" % r for r in rows)
         good = table((2, .21, .43, .24, .20), (5, .22, .30, .20, .10), (40, .25, .17, .15, .02))
         low = table((2, .21, .20, .10, .10), (5, .22, .15, .10, .05), (40, .25, .17, .15, .02))
         for name, part, count in (("right", words + good, 0), ("the words, and a sum inside them", words + idle + low, 0),
@@ -445,7 +450,9 @@ class Cost(unittest.TestCase):
                                   ("a size left out", words + table((2, .21, .43, .24, .20), (40, .25, .17, .15, .02)), 1),
                                   ("the words, and a sum over them", words + idle + good, 1), ("the words and no table", words + idle, 2),
                                   ("Linux not named", words.replace("Linux only.", "") + good, 1),
-                                  ("a figure not filled in", words + good.replace("0.17%", "[x]%"), 2), ("nothing read", "", 5)):
+                                  ("a figure not filled in", words + good.replace("0.17%", "[x]%"), 2), ("nothing read", "", 5),
+                                  ("the load and the steal left out", words + good.replace(" 14.6 to 27.1 | 1.00% |", ""), 4),
+                                  ("a steal not in %", words + good.replace("| 1.00% |", "| 1.00 |", 1), 2)):
             self.assertEqual(len(table_faults(part)), count, (name, table_faults(part)))
 
     def test_G10_11_the_readme_names_the_code_its_cost_figures_were_measured_on(self):
