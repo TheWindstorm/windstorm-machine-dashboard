@@ -94,6 +94,25 @@ class MachineReached(RuntimeError):
     pass
 
 
+class NotFollowed(MachineReached):
+    """The guard could not read where a path leads (realpath raised: Windows' error 448 behind a link a test made, say),
+    so it cannot say whether the real home was reached: the operation is stopped all the same, and the test is counted
+    not run here, never a pass and never a reach (_named_run)."""
+
+
+class _Unfollowed(Exception):
+    def __init__(self, path, err):
+        super().__init__(path, err)
+        self.path, self.err = path, err
+
+
+def _follow(p):
+    try:
+        return os.path.realpath(p)
+    except OSError as e:
+        raise _Unfollowed(p, e) from None
+
+
 if os.name == "nt":
     # Windows keeps TEMP inside the person's profile, so a folder made there sits inside the real home: the suite's own
     # folder goes under DASHBOARD_TEST_ROOT (a sitting's) or RUNNER_TEMP (a hosted runner's), outside the profile, and
@@ -169,6 +188,7 @@ def _allowed_roots():
 
 ALLOWED = _allowed_roots()
 reached = []
+not_read = []  # paths the guard could not follow, by test: each such test is counted not run here
 if _ASKED_OFF and not OFF:
     reached.append("outside a test: DASHBOARD_GUARD_OFF=1 was set in the suite's own run; the guard has no switch (G14.3),"
                    " so it stays on and this run fails")
@@ -193,6 +213,14 @@ def _named_run(self, result=None):
                                      + "\n".join(new))
             except AssertionError:
                 result.addFailure(self, sys.exc_info())
+        elif not OFF and result is not None:
+            unread = [x[len(self.id()) + 2:] for x in not_read if x.startswith(self.id() + ": ")]
+            if unread:  # its result cannot be judged: counted not run here, what it had set aside named
+                aside = sum(1 for b in (result.errors, result.failures) for x in b if x[0] is self)
+                for b in (result.errors, result.failures):
+                    b[:] = [x for x in b if x[0] is not self]
+                result.addSkip(self, "not run here: " + "; ".join(unread)
+                               + (f" (its own result set aside: {aside} error(s) or failure(s))" if aside else ""))
 
 
 unittest.TestCase.run = _named_run
@@ -207,7 +235,7 @@ def _in_home(p):
         p = os.fsdecode(p)
     if not isinstance(p, str) or not p:
         return None
-    p = os.path.realpath(p if os.path.isabs(p) else os.path.join(os.getcwd(), p))
+    p = _follow(p if os.path.isabs(p) else os.path.join(os.getcwd(), p))
     if p != REAL_HOME and not p.startswith(REAL_HOME + os.sep):
         return None
     if "__pycache__" in p or any(p == r or p.startswith(r + os.sep) for r in ALLOWED):
@@ -255,14 +283,14 @@ def _child(exe, argv, env):
     home = get("HOME")
     if not home:
         return f"started {name or 'a child'} with no HOME"
-    if os.path.realpath(home) == REAL_HOME:
+    if _follow(home) == REAL_HOME:
         return f"started {name or 'a child'} with this account's real home as HOME"
     if p is not None and BIN not in p.split(os.pathsep):
         return f"started {name or 'a child'} with a PATH that leaves out the stand-ins ({p})"
     if p is not None:  # G14.3, a child's own path is watched too: nothing of this machine's own before the stand-ins
         tmp = os.path.realpath(tempfile.gettempdir())
         ahead = [x for x in p.split(os.pathsep)[:p.split(os.pathsep).index(BIN)]
-                 if not (x and os.path.realpath(x).startswith(tmp + os.sep))]
+                 if not (x and _follow(x).startswith(tmp + os.sep))]
         if ahead:
             return (f"started {name or 'a child'} with a PATH that puts {', '.join(x or '(the current folder)' for x in ahead)} "
                     "before the stand-ins, so a child of it finds this machine's own programs first")
@@ -273,7 +301,7 @@ def _hook(event, args):
     global _busy
     if _busy:
         return
-    what = None
+    what = unread = None
     _busy = True
     try:
         if event == "subprocess.Popen":  # (executable, args, cwd, env)
@@ -292,10 +320,18 @@ def _hook(event, args):
                 p = _in_machine(args[0]) if args else None
                 if p:
                     what = f"{event} of this machine's own tables: {p}"
+    except _Unfollowed as e:
+        code = getattr(e.err, "winerror", None) or e.err.errno
+        unread = (f"the guard could not read where {e.path} leads ({type(e.err).__name__} {code}), so it cannot say "
+                  f"whether {event} reached this account's real home")
     except Exception as e:  # the guard's own fault is counted too, never read as "nothing reached"
         what = f"the guard could not read {event}: {e!r}"
     finally:
         _busy = False
+    if unread:
+        seen = f"{_where()}: {unread}"
+        (not_read if _sink is None else _sink).append(seen)
+        raise NotFollowed(seen)
     if what:
         seen = f"{_where()}: {what}"
         (reached if _sink is None else _sink).append(seen)
@@ -325,8 +361,9 @@ def seen() -> list:
 
 def check():
     """Called by each test file's tearDownModule: fails on any test that reached this machine."""
-    if seen() and not OFF:
-        raise AssertionError("tests reached this machine instead of a stand-in (G14.3):\n" + "\n".join(seen()))
+    outside = [x for x in not_read if x.startswith("outside a test: ")]  # no test to count it against: it fails
+    if (seen() or outside) and not OFF:
+        raise AssertionError("tests reached this machine instead of a stand-in (G14.3):\n" + "\n".join(seen() + outside))
 
 
 if not OFF:

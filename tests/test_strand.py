@@ -1250,6 +1250,41 @@ class Strand(unittest.TestCase):
                 with open(os.devnull, "w", encoding="utf-8") as dn:
                     self.assertEqual(run_all.run_all(d, out=dn), want, body)
 
+    def test_G14_3_a_path_the_guard_cannot_follow_is_not_run_here_never_a_pass_or_a_reach(self):
+        """Where the guard cannot read where a path leads (realpath raises, as Windows' error 448 does behind a link a
+        test made), it cannot say whether the real home was reached: that test is counted not run here, with the
+        error's kind, also when the test swallowed the refusal; a real reach in the same test still fails it."""
+        import io, run_all
+        head = ("import os, sys, tempfile, unittest\nsys.path.insert(0, %r)\nimport machine_guard\nimport finish\n\n"
+                "_real = os.path.realpath\n"
+                "def _refuse(p, *a, **k):\n"
+                "    if 'leads-nowhere' in os.fspath(p):\n"
+                "        raise OSError(448, 'The path cannot be traversed because it contains an untrusted mount point')\n"
+                "    return _real(p, *a, **k)\n\n"
+                "class T(unittest.TestCase):\n    def test_x(self):\n"
+                "        where = os.path.join(tempfile.gettempdir(), 'leads-nowhere')\n"
+                "        os.path.realpath = _refuse\n"
+                "        try:\n") % TESTS
+        tail = ("\n        finally:\n            os.path.realpath = _real\n\n"
+                "def tearDownModule():\n    machine_guard.check()\n\n"
+                "if __name__ == '__main__':\n    finish.main()\n")
+        bodies = (("            try:\n                open(where, 'w').close()\n            except Exception:\n"
+                   "                pass", 0),
+                  ("            open(where, 'w').close()", 0),
+                  ("            try:\n                open(where, 'w').close()\n            except Exception:\n"
+                   "                pass\n            try:\n                os.listdir(machine_guard.REAL_HOME)\n"
+                   "            except Exception:\n                pass", 1))
+        for body, want in bodies:
+            with tempfile.TemporaryDirectory() as d:
+                with open(os.path.join(d, "test_unfollowed.py"), "w", encoding="utf-8") as f:
+                    f.write(head + body + tail)
+                said = io.StringIO()
+                self.assertEqual(run_all.run_all(d, out=said), want, body + "\n" + said.getvalue())
+                if want == 0:
+                    self.assertIn("1 skipped", said.getvalue(), body)
+                    self.assertIn("the guard could not read where", said.getvalue(), body)
+                    self.assertIn("(OSError 448)", said.getvalue(), body)
+
     def test_G14_3_every_program_the_tool_starts_is_on_a_guard_list(self):
         """Every program the tool can start is named in the source, and the guard holds each one to FORBIDDEN (a
         loud stand-in in tests) or LEFT_OFF (with a reason). A process started from anywhere but helper() with an
