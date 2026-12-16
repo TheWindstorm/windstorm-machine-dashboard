@@ -37,7 +37,7 @@ ALLOWED = {
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
     "fs.read": "the rows (views.json), page.json, the mark of failed starts and the person's band_rows (config.json, G10.20), in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
-    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2); whether the person's config.json is there (G10.20)",
+    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2); never for config.json, which is read and its refusal judged (G1.9)",
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
     "process.run": "the collector, by one fixed line (G10.2)",
     "clock.every": "the mod's own timer",
@@ -100,8 +100,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON",
                                                                                          "XCODE_PYTHON"])  # D84
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
-        self.assertEqual(self.code.count("$.fs.exists("), 2)
-        self.assertIn("capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", self.code)  # G10.20: a read alone
+        self.assertEqual(self.code.count("$.fs.exists("), 1)  # never for config.json, which is read alone (G1.9)
+        self.assertIn("text = await $.fs.read(path)", self.code)  # G10.20: a read alone
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write

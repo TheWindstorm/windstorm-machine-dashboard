@@ -2066,6 +2066,28 @@
       "filed": "",
       "proof_owed": "the default branch holds 0.1.0, and a run on Windows outside WSL from it says the words and makes nothing, the state folder's place under the home read as well (no folder there). Taken in this order, between the merge and the tag (the tag goes on the release's merge commit into the default branch): (1) a trial merge of the release into the default branch on a fresh clone, its tree id noted; (2) a Windows run from that trial merge's tree: the words, nothing made, the folder's place read; that is the proof, and its line names the tree id; (3) after the real merge, the merge commit's tree id read equal to (2)'s; then the proven line is written and the tag goes on. If the two tree ids differ, the proof is taken again on the merge commit before the tag.",
       "proof_due": "0.1.0"
+    },
+    {
+      "id": "D150",
+      "seen": "2026-12-15 and 2026-12-16, read in the code by the maintainer at 4291041 (the reads of 0.1.0) and confirmed by the owner's own read of two of them: six reads of the person's own folders took an error for an absence. The transcripts folder by isdir (\"no Claude Code transcripts here\"), a project folder's listing, a transcript's stat and its open (passed over with no word, so the usage figures looked whole), Tardigrade's copy by isfile (\"Tardigrade's setup has not run here\"), and the band's config.json by the engine's exists (the default, with no word). On Linux and macOS a mode or a loop of links gives that error; on Windows 11 a link the account made gives error 448 (an ssh logon, 2026-12-15). For config.json: seen on Claude Code 2.1.341, steered (planted modes and links), not signed in: $.fs.exists answered false, with no refusal, for a folder it may not enter and for a loop of links, while $.fs.read refused with EACCES or ELOOP (log sha256 8953c92ee0017aea). A display that says none of what it could not read is false (the family's rule of three answers, 2026-11-22).",
+      "promise": "A folder or file of the person's that could not be looked at or read is said as could not be read, with the error's kind, in every view that hangs on it; it is never shown as no transcripts, Tardigrade not set up, the default height, or a figure that looks whole. Only a name that is not there is not present.",
+      "codon": "G1.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G1_9_a_transcripts_folder_that_cannot_be_looked_at_is_could_not_be_read_never_none",
+        "test_G1_9_a_project_folder_that_cannot_be_listed_is_counted_and_said_not_read",
+        "test_G1_9_a_transcript_that_cannot_be_looked_at_is_counted_and_said_not_read",
+        "test_G1_9_a_transcript_that_cannot_be_opened_is_counted_and_said_not_read",
+        "test_G1_9_a_tardigrade_copy_that_cannot_be_looked_at_is_could_not_be_read_never_not_set_up",
+        "test_G1_9_a_config_json_the_engine_cannot_read_is_said_with_its_code_and_an_unknown_refusal_too"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
