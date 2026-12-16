@@ -114,6 +114,18 @@ def read_text(root, path, empty_ok=False, cap=None):
     return Answer(VALUE, text)
 
 
+def look_at(path):
+    """G1.9 (row D150): what stands at a name of the person's, followed as isdir and isfile follow it: (its stat, None),
+    (None, None) where nothing is there, or (None, the error's kind) where it could not be looked at. Python's isdir,
+    isfile and exists answer False for both of the last two; an error is never an absence."""
+    try:
+        return os.stat(path), None
+    except (FileNotFoundError, NotADirectoryError):
+        return None, None
+    except OSError as e:
+        return None, type(e).__name__
+
+
 def write_whole(path, data):
     """Write a file whole: a temporary name beside it, then a rename (G2.1). A cut run leaves the old file or the new
     one, and a temporary file that `clear_litter` removes on the next run."""
@@ -557,7 +569,10 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
     if tuple(args) not in HELPER_LISTS.get(name, ()):
         return Answer(UNREADABLE, why=f"{name}: not one of the lists this tool asks; nothing was started")
     if name == "tardigrade":  # G6.1: the copy Tardigrade's own setup installed, run by this same Python, isolated
-        if not copy or not os.path.isfile(copy):
+        st, err = look_at(copy) if copy else (None, None)
+        if err:
+            return Answer(UNREADABLE, why=f"Tardigrade's copy could not be looked at ({err})")
+        if st is None or not os.path.isfile(copy):
             return Answer(NOT_PRESENT, why="Tardigrade's setup has not run here")
         cmd = [sys.executable, "-I", copy]
     else:
@@ -2760,7 +2775,10 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     why, fresh = "", False
     version = _tardigrade_version(root, home)
     copy = os.path.join(root, home.lstrip("/"), TARDIGRADE_COPY)
-    if not os.path.isfile(copy):
+    st, err = look_at(copy)
+    if err:
+        why, good = f"Tardigrade's census could not be read: its copy could not be looked at ({err})", None
+    elif st is None or not os.path.isfile(copy):
         why, good = NO_TARDIGRADE, None  # a plugin's cache folder is never called: only the copy its setup made
     elif version is None:
         why, good = "Tardigrade's census could not be read: its version could not be read", None
@@ -2885,15 +2903,20 @@ def _usage_extra(u, nums):
     return {"w5m": w5, "w1h": w1, "wu": wu, "web_search": web, "words": "|".join(words)}
 
 
-def _transcripts(projects):
+def _transcripts(projects, unread=None):
     """(name under projects/, full path) of every transcript: <project>/<session>.jsonl, and the subagents' files one
-    or two folders below it. Only folders are listed and only .jsonl files are named; nothing else is opened."""
+    or two folders below it. Only folders are listed and only .jsonl files are named; nothing else is opened. A folder
+    or an entry that could not be looked at goes in `unread` by its error's kind, never passed over in silence (G1.9)."""
     out = []
+    unread = [] if unread is None else unread
 
     def walk(folder, rel, depth):
         try:
             entries = list(os.scandir(folder))
-        except OSError:
+        except FileNotFoundError:
+            return  # gone between its listing and this one
+        except OSError as e:
+            unread.append(type(e).__name__)
             return
         for e in entries:
             name = f"{rel}/{e.name}" if rel else e.name
@@ -2903,8 +2926,10 @@ def _transcripts(projects):
                         walk(e.path, name, depth + 1)
                 elif e.name.endswith(".jsonl") and depth >= 1 and e.is_file(follow_symlinks=False):
                     out.append((name, e.path))
-            except OSError:
+            except FileNotFoundError:
                 continue
+            except OSError as e_:
+                unread.append(type(e_).__name__)
     walk(projects, "", 0)
     return out
 
@@ -3179,7 +3204,10 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     if not home:
         return Answer(UNREADABLE, why="the person's home could not be found")
     projects = os.path.join(root, home.lstrip("/"), ".claude", "projects")
-    if not os.path.isdir(projects):
+    st, err = look_at(projects)
+    if err:  # G1.9: a transcripts folder that could not be looked at is never "no transcripts"
+        return Answer(UNREADABLE, why=f"the transcripts folder could not be looked at ({err})")
+    if st is None or not os.path.isdir(projects):
         return Answer(NOT_PRESENT, why="no Claude Code transcripts here")
     answer_path, index_path = os.path.join(state, USAGE_ANSWER), os.path.join(state, USAGE_INDEX)
     clear_litter(answer_path)
@@ -3240,11 +3268,14 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     not_read = saved.get("not_read_lines", 0)
     not_read = not_read if isinstance(not_read, int) and not isinstance(not_read, bool) else 0
     next_n = max([f.get("n", 0) for f in files.values() if isinstance(f, dict) and isinstance(f.get("n"), int)] + [0]) + 1
-    found = []
-    for rel, full in _transcripts(projects):
+    found, unread = [], []  # G1.9: what could not be looked at or read in this look, by its error's kind
+    for rel, full in _transcripts(projects, unread):
         try:
             st = os.stat(full)
-        except OSError:
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            unread.append(type(e).__name__)
             continue
         found.append((st.st_mtime, rel, full, st))
     found.sort(key=lambda x: (-x[0], x[1]))
@@ -3328,7 +3359,10 @@ def read_usage(root, uid, state, now, running=(), prices=None):
                         continue
                     chunk += more[:nl + 1]
                     end = len(chunk) - 1
-        except OSError:
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            unread.append(type(e).__name__)
             continue
         if end < 0:
             continue  # a half-written line: it waits
@@ -3388,7 +3422,8 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     latest += sorted({k for k in running if k in sessions} - set(latest))
     value = {"sessions": {k: sessions[k] for k in latest}, "sessions_more": len(sessions) - len(latest), "days": days,
              "all": every.get("all", {}),
-             "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read}
+             "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read,
+             "not_read_paths": len(unread), "not_read_why": sorted(set(unread))}
     value["cost"] = cost_of(table, priced, oldest, min(firsts) if firsts else None).as_dict()
     # The index first, then the folders' ids, then the answer: a look ended between them can count a reply twice
     # (one cut at an offset, or a copy in another file), never lose one.
@@ -4020,6 +4055,17 @@ def _fuel_today(r, now):
 
 CONTEXT_SHOWN = 10  # running sessions named in the context row, the largest first; the rest are counted
 STILL_COUNTING = " (still counting)"  # after a token figure while earlier transcripts wait to be read (G7.5)
+PART_UNREAD = " (a part could not be read)"  # G1.9: after a figure while a transcript or its folder could not be read
+
+
+def _unread_said(v):
+    """G1.9 (row D150): the transcripts and folders this look could not read, by count and error kind, or ''."""
+    n = v.get("not_read_paths") or 0
+    if not n:
+        return ""
+    return (f"{n} transcript{'' if n == 1 else 's'} or folder{'' if n == 1 else 's'} could not be read "
+            f"({', '.join(clean(str(k)) for k in v.get('not_read_why') or []) or 'no kind said'}); the figures leave "
+            f"{'it' if n == 1 else 'them'} out")
 
 
 def _fuel(panels, dr, size, now):
@@ -4033,7 +4079,8 @@ def _fuel(panels, dr, size, now):
         return
     v, today = r["value"], _fuel_today(r, now)
     i, o, c = _sum_in(today)
-    items = [f"today {human_count(i)} tokens in", f"{human_count(o)} out" + (STILL_COUNTING if v.get("behind_bytes") else "")]
+    items = [f"today {human_count(i)} tokens in", f"{human_count(o)} out" + (STILL_COUNTING if v.get("behind_bytes") else "")
+             + (PART_UNREAD if v.get("not_read_paths") else "")]
     if i:
         items.append(f"{_num(100 * c / i)}% of the input read from cache")
         most = max(today, key=lambda m: sum(today[m].values()))
@@ -4075,6 +4122,8 @@ def _fuel(panels, dr, size, now):
         dr.add("", [f"+{v['sessions_more']} more sessions in the transcripts not shown"])
     if v.get("not_read_lines"):
         dr.add("", [f"{v['not_read_lines']} lines not read"])
+    if _unread_said(v):
+        dr.add("", [_unread_said(v)])
     dr.add("", [FUEL_SAID])
     dr.add("", [UNSAVED_SAID])
     dr.add("", [QUOTA_SAID])
@@ -4110,7 +4159,8 @@ def _cost(panels, dr, size, now):
     # while earlier transcripts wait to be read, every figure says so and no average is drawn (an average over a
     # history half read is no average)
     waiting = bool(r["value"].get("behind_bytes"))
-    more = STILL_COUNTING if waiting else ""
+    part = bool(r["value"].get("not_read_paths"))  # G1.9: a part could not be read, so no figure stands as whole
+    more = (STILL_COUNTING if waiting else "") + (PART_UNREAD if part else "")
     at_least = lambda x: "at least " if x["at_least"] else ""  # noqa: E731
     items = [f"at API rates (list prices of {v['read_on']})"]
     today = time.strftime("%Y-%m-%d", time.localtime(now))
@@ -4121,7 +4171,7 @@ def _cost(panels, dr, size, now):
         items.append(f"since {v['since']}, the oldest record this dashboard has read: {at_least(a)}{money(a['usd'])}"
                      f"{more}")
         span = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["since"])).days + 1
-        if span > 0 and not waiting:
+        if span > 0 and not waiting and not part:
             per = a["usd"] / span
             items.append(f"{at_least(a)}{money(per)} a day, {at_least(a)}{money(per * MONTH_DAYS)} a month on average")
     dr.add("Cost", items)
@@ -4148,7 +4198,7 @@ def _cost(panels, dr, size, now):
         if facts:
             dr.add("", facts)
         # said only once nothing waits, and of what was read, never of what happened to older records
-        if first_day and v.get("since") and first_day < v["since"] and not waiting:
+        if first_day and v.get("since") and first_day < v["since"] and not waiting and not part:
             dr.add("", [f"Claude Code was first started here on {first_day}; this dashboard found no record older "
                         f"than {v['since']} on this machine"])
 
@@ -4193,8 +4243,9 @@ def _one_line(snap, width, now, interval):
     today = _fuel_today(_row(snap.get("panels", {}).get("fuel", {}), "claude_code"), now)
     if today:
         i, o, _ = _sum_in(today)
-        behind = (_row(snap.get("panels", {}).get("fuel", {}), "claude_code") or {}).get("value", {}).get("behind_bytes")
-        items.append(f"tokens today {human_count(i)} in · {human_count(o)} out" + (STILL_COUNTING if behind else ""))
+        fv = (_row(snap.get("panels", {}).get("fuel", {}), "claude_code") or {}).get("value", {})
+        items.append(f"tokens today {human_count(i)} in · {human_count(o)} out" + (STILL_COUNTING if fv.get("behind_bytes") else "")
+                     + (PART_UNREAD if fv.get("not_read_paths") else ""))
     p = _row(b, "processes")
     if p and p["answer"] == VALUE and p["value"].get("mine"):
         top = p["value"]["mine"][0]

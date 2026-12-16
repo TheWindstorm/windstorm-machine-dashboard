@@ -349,6 +349,20 @@ function capOf(text: string | null): Cap { // null: no config.json, so the defau
   if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= CAP_MOST) return { rows: v, bad: false }
   return { rows: 'half', bad: true }
 }
+// G1.9 (row D150): a config.json the engine could not read is said with the engine's own code, never taken for none.
+// Only a refusal whose code is exactly ENOENT is "no config.json"; any other code, or a wording not known (a later
+// Claude Code may say it otherwise), is could not be read. Seen on Claude Code 2.1.341, steered, not signed in:
+// $.fs.exists answered false for a folder it may not enter and for a loop of links; $.fs.read refused with EACCES or
+// ELOOP, and with ENOENT where nothing was there.
+function capOfRefusal(no: any): Cap {
+  const code = (typeof no?.code === 'string' && no.code) || / failed: ([A-Z][A-Z0-9_]*)$/.exec(String(no?.message ?? ''))?.[1]
+  if (code === 'ENOENT') return HALF
+  return { rows: 'half', bad: true, unread: code || 'unknown error' }
+}
+function capSaid(cap: Cap): string {
+  if (cap.unread) return `config.json could not be read (${cap.unread}): half the terminal used`
+  return cap.bad ? CAP_BAD : ''
+}
 function capLimit(cap: CapRows, termRows: number, maxRows: number): number | null { // null: no cap of ours
   if (cap === 'all') return null
   const want = cap === 'half' ? Math.floor(termRows / 2) : cap
@@ -701,11 +715,13 @@ let folderKept: string | null = null // the state folder, worked out once a sess
 // and one there that cannot be read is said, never taken for none
 async function readCap($: EngineInterface, folder: string): Promise<Cap> {
   const path = `${folder}/config.json`
+  let text: string
   try {
-    return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)
-  } catch {
-    return { rows: 'half', bad: true }
+    text = await $.fs.read(path)  // read, never asked first whether it is there: that answer is false for what it may not read
+  } catch (no) {
+    return capOfRefusal(no)
   }
+  return capOf(text)
 }
 // one look. `after`: the end of a look whose own run has ended: it starts nothing and counts nothing (G10.15)
 async function tick($: EngineInterface, after: boolean = false): Promise<void> {
@@ -887,7 +903,7 @@ function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: numbe
   const cap = v.cap ?? HALF
   const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
   if (limit === null) return { rows: packed(v.rows, width, tail, maxRows, v.link), win: NO_WIN }
-  return windowed(pack(v.rows, width, tail, cap.bad ? CAP_BAD : '', v.link), limit, offset, width)
+  return windowed(pack(v.rows, width, tail, capSaid(cap), v.link), limit, offset, width)
 }
 
 let bandWin: Win = NO_WIN // G10.20: where the band's own window stands, kept between draws; moved by n and p

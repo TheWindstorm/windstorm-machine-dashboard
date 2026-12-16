@@ -19,6 +19,12 @@
   its week. The pane shows the same rows, never fewer. A moment (when the machine, a program or a session started,
   when your crontab was read) is shown as a clock time in the machine's own time, so it stays true between redraws.
   What was and was not seen on a real machine is on the release page.
+- **What could not be read is never shown as none.** A folder or file of yours that the dashboard could not look at
+  or read (a mode, a link it may not follow) is said as could not be read, with the error's kind: never "no Claude
+  Code transcripts here", "Tardigrade's setup has not run here", or a token or cost figure that looks whole (those say
+  "a part could not be read", and the full size says how many and why). The band's config.json is read and its
+  refusal judged by its code: only "not there" gives the default height. Built on planted refusals; config.json's
+  refusals seen on Claude Code 2.1.341, steered, not signed in.
 - **Where other accounts are hidden.** On Linux, where /proc is mounted to hide other accounts' processes
   (hidepid), Burning now and Agents say that other accounts' processes and agents are hidden on this computer, in
   place of a count, never 0 or none; your own are shown as always, and the process total says how many you can see,

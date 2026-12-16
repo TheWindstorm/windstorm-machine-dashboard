@@ -409,8 +409,8 @@ class Height(unittest.TestCase):
         self.assertIn('"band_rows"', got["bad"])
         self.assertIn("half the terminal used", got["bad"])
         src = _mod()
-        self.assertIn("return capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", src)
-        self.assertIn("return { rows: 'half', bad: true }\n  }\n}", src)  # a config.json that cannot be read is said
+        self.assertIn("text = await $.fs.read(path)", src)  # read whole, then understood
+        self.assertIn("return capOfRefusal(no)", src)  # a config.json that cannot be read is said (G1.9)
         self.assertRegex(src, r"const nextBand[^\n]*, cap \}")
         self.assertNotIn("config.json", d.OWN_FILES)  # the person's: the uninstall keeps it and names it (G13.3)
         self.assertNotIn('"config.json"', d.__loader__.get_source("dashboard"))  # nothing of the collector names it, so writes it

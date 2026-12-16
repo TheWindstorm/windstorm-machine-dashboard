@@ -191,7 +191,8 @@ time divided by the sessions open. The figures are in % of one CPU core, for eac
 - **How old a number gets:** while all works, the oldest number seen on a screen was 31.5 seconds old when the next one took
   its place.
 
-How these were measured, on 2026-12-14, at commit c7f84ef, on the code this README comes with: a stock Ubuntu 24.04 virtual machine with
+How these were measured, on 2026-12-14, at commit c7f84ef (the code has changed since: what could not be read is now
+said as such; its cost was not measured again): a stock Ubuntu 24.04 virtual machine with
 4 cores and 8 GB, Claude Code 2.1.332 with no account signed in and its first-run choices preset, sessions at 120 columns (the
 pane's at 160); each set over 5 minutes, against the same number of sessions with no mod, measured before and after. The band's
 figures are the mean of 4 sets with two sessions, 2 with five and 3 with forty. The machine that ran the virtual machine was busy with

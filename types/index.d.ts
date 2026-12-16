@@ -11,7 +11,7 @@ export type Context = { item: Item; mark: Share | null } // G10.19: the context 
 // understood. Win: the band's own window under a cut, its first row (offset), how many it shows (body) of how many
 // (total); moved by the n and p Buttons of its first row
 export type CapRows = 'half' | 'all' | number
-export type Cap = { rows: CapRows; bad: boolean }
+export type Cap = { rows: CapRows; bad: boolean; unread?: string }
 export type Win = { offset: number; total: number; body: number }
 export type Windowed = { rows: Seg[][]; win: Win }
 export type Shown = { rows: Row[] | null; said: string; old: string; link: string; cap?: Cap; at?: number }
