@@ -1061,6 +1061,31 @@ class Strand(unittest.TestCase):
             "d.read_text(root, path)\nq.write_text(t, encoding='utf-8')\n")
         self.assertEqual(said, [1, 2, 3, 4, 5, 6, 7])
 
+    def test_G14_12_a_suite_root_or_profile_that_cannot_be_read_stops_in_one_named_line(self):
+        """On Windows, where run_all cannot read where the suite's root or the person's profile leads (realpath
+        raises, as error 448 does behind a link), it stops before any file runs, in one named line, exit 1: never a
+        traceback, never green."""
+        import io
+        from unittest import mock
+        import run_all
+
+        real = os.path.realpath
+        clean = {k: v for k, v in os.environ.items() if k not in run_all.ROOT_NAMES}
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as profile:
+            def refuse(p, *a, **k):  # only the planted profile: the guard's own reads stay as they are
+                if os.path.normcase(os.fspath(p)) == os.path.normcase(profile):
+                    raise OSError(448, "The path cannot be traversed because it contains an untrusted mount point")
+                return real(p, *a, **k)
+            with open(os.path.join(d, "test_x.py"), "w", encoding="utf-8") as f:
+                f.write("raise SystemExit('this file must never run')\n")
+            with mock.patch.object(run_all.os, "name", "nt"), mock.patch.object(run_all.os.path, "realpath", refuse), \
+                    mock.patch.dict(os.environ, dict(clean, USERPROFILE=profile, DASHBOARD_TEST_ROOT=d), clear=True):
+                said = io.StringIO()
+                self.assertEqual(run_all.run_all(d, out=said), 1)
+        self.assertIn("the suite's root or the profile could not be read (OSError 448): nothing ran, so this is not "
+                      "green", said.getvalue())
+        self.assertNotIn("=== test_x.py", said.getvalue())
+
     def test_G14_12_on_windows_the_suites_folders_are_outside_the_profile_or_nothing_runs(self):
         import io
         from unittest import mock
@@ -1284,6 +1309,27 @@ class Strand(unittest.TestCase):
                     self.assertIn("1 skipped", said.getvalue(), body)
                     self.assertIn("the guard could not read where", said.getvalue(), body)
                     self.assertIn("(OSError 448)", said.getvalue(), body)
+
+    def test_G14_3_a_path_the_guard_cannot_follow_at_import_stops_the_file_in_one_named_line(self):
+        """Where the guard cannot read, as it starts, where the checkout leads (realpath raises), the file stops before
+        any test in one named line: never a traceback, never green."""
+        import io, run_all
+        body = ("import os, sys\n_real = os.path.realpath\n"
+                "def _refuse(p, *a, **k):\n"
+                "    if os.path.normcase(os.fspath(p)) == os.path.normcase(%r):\n"
+                "        raise OSError(448, 'The path cannot be traversed because it contains an untrusted mount point')\n"
+                "    return _real(p, *a, **k)\n"
+                "os.path.realpath = _refuse\nsys.path.insert(0, %r)\nimport machine_guard\n"
+                "raise SystemExit('the guard let this file go on')\n") % (os.path.dirname(TESTS), TESTS)
+        with tempfile.TemporaryDirectory() as d:
+            with open(os.path.join(d, "test_unread_root.py"), "w", encoding="utf-8") as f:
+                f.write(body)
+            said = io.StringIO()
+            self.assertEqual(run_all.run_all(d, out=said), 1)
+        self.assertIn("machine_guard: could not read where the checkout leads (OSError 448): nothing ran",
+                      said.getvalue())
+        self.assertNotIn("Traceback", said.getvalue())
+        self.assertNotIn("the guard let this file go on", said.getvalue())
 
     def test_G14_3_every_program_the_tool_starts_is_on_a_guard_list(self):
         """Every program the tool can start is named in the source, and the guard holds each one to FORBIDDEN (a

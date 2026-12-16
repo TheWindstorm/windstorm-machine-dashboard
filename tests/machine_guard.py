@@ -73,16 +73,26 @@ LEFT_OFF = {
                            "iostat")},
     **{n: _ON_PURPOSE for n in ("bash", "env", "python3", "git", "node")},
 }
-ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir if pwd is not None
+def _at_import(name, p):
+    """As the guard starts, a path it cannot follow (realpath raises: Windows' error 448 behind a link) stops the file
+    before any test, in one named line: never a traceback, never green."""
+    try:
+        return os.path.realpath(p)
+    except OSError as e:
+        sys.exit(f"machine_guard: could not read where {name} leads ({type(e).__name__} "
+                 f"{getattr(e, 'winerror', None) or e.errno}): nothing ran")
+
+
+ROOT = _at_import("the checkout", os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+REAL_HOME = _at_import("this account's home", pwd.getpwuid(os.getuid()).pw_dir if pwd is not None
                              else os.environ.get("USERPROFILE") or os.path.expanduser("~"))
 _ASKED_OFF = os.environ.pop("DASHBOARD_GUARD_OFF", None) == "1"
 
 
 def _planted_run() -> bool:
     """The gate test's planted file, run by itself: the main script lies in a temporary folder, outside the checkout."""
-    main = os.path.realpath(sys.argv[0]) if sys.argv and sys.argv[0] else ""
-    tmp = os.path.realpath(tempfile.gettempdir())
+    main = _at_import("the file run", sys.argv[0]) if sys.argv and sys.argv[0] else ""
+    tmp = _at_import("the temporary folder", tempfile.gettempdir())
     return main.startswith(tmp + os.sep) and not main.startswith(ROOT + os.sep) and \
         os.path.basename(main) == "test_planted.py"
 
@@ -119,7 +129,7 @@ if os.name == "nt":
     # TEMP, TMP and tempfile's own folder point inside it. Without such a folder the guard says so and the file runs
     # nothing.
     def _within(p, top):
-        p, top = os.path.normcase(os.path.realpath(p)), os.path.normcase(top)
+        p, top = os.path.normcase(_at_import("the suite's own folder", p)), os.path.normcase(top)
         return p == top or p.startswith(top + os.sep)
     _BASE = os.environ.get("DASHBOARD_TEST_ROOT") or os.environ.get("RUNNER_TEMP") or ""  # as tests/run_all.py
     if not _BASE or _within(_BASE, REAL_HOME):
@@ -173,15 +183,15 @@ def path(rest: str) -> str:
 
 
 def _allowed_roots():
-    roots = {ROOT, os.path.realpath(tempfile.gettempdir()), os.path.realpath(sys.prefix),
-             os.path.realpath(sys.base_prefix), os.path.realpath(sys.exec_prefix)}
+    roots = {ROOT, _at_import("the temporary folder", tempfile.gettempdir()), _at_import("Python's folder", sys.prefix),
+             _at_import("Python's folder", sys.base_prefix), _at_import("Python's folder", sys.exec_prefix)}
     try:
         roots.add(os.path.realpath(site.getusersitepackages()))
     except Exception:
         pass
     for p in sys.path:  # Python's own libraries; never the home itself
         if p and os.path.isabs(p):
-            roots.add(os.path.realpath(p))
+            roots.add(_at_import("a folder of Python's path", p))
     roots.discard(REAL_HOME)
     return tuple(sorted(roots))
 
@@ -276,9 +286,9 @@ def _child(exe, argv, env):
         first = exe or (argv[0] if isinstance(argv, (list, tuple)) and argv else str(argv or "").split()[0])
         first = os.fsdecode(first) if isinstance(first, bytes) else str(first)
         found = first if os.sep in first else shutil.which(first, path=p if p is not None else os.defpath)
-        found = os.path.realpath(found) if found else None
-        tmp = os.path.realpath(tempfile.gettempdir())
-        if not found or not found.startswith(tmp + os.sep) or found.startswith(os.path.realpath(BIN) + os.sep):
+        found = _follow(found) if found else None
+        tmp = _follow(tempfile.gettempdir())
+        if not found or not found.startswith(tmp + os.sep) or found.startswith(_follow(BIN) + os.sep):
             return f"ran {name}"
     home = get("HOME")
     if not home:
@@ -288,7 +298,7 @@ def _child(exe, argv, env):
     if p is not None and BIN not in p.split(os.pathsep):
         return f"started {name or 'a child'} with a PATH that leaves out the stand-ins ({p})"
     if p is not None:  # G14.3, a child's own path is watched too: nothing of this machine's own before the stand-ins
-        tmp = os.path.realpath(tempfile.gettempdir())
+        tmp = _follow(tempfile.gettempdir())
         ahead = [x for x in p.split(os.pathsep)[:p.split(os.pathsep).index(BIN)]
                  if not (x and _follow(x).startswith(tmp + os.sep))]
         if ahead:
