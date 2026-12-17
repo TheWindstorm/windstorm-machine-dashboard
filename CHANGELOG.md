@@ -25,6 +25,10 @@
   "a part could not be read", and the full size says how many and why). The band's config.json is read and its
   refusal judged by its code: only "not there" gives the default height. Built on planted refusals; config.json's
   refusals seen on Claude Code 2.1.341, steered, not signed in.
+- **Values from ahead of the clock are never shown as current.** Where the values' time is ahead of this machine's
+  clock (a clock that was wrong and then set right), the band starts a new reading at once, and until it comes the
+  band, the pane, the terminal view and the page say "read at a time ahead of the clock here". Built and tested on
+  planted clocks; not yet seen on a real machine.
 - **Where other accounts are hidden.** On Linux, where /proc is mounted to hide other accounts' processes
   (hidepid), Burning now and Agents say that other accounts' processes and agents are hidden on this computer, in
   place of a count, never 0 or none; your own are shown as always, and the process total says how many you can see,
