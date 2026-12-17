@@ -323,6 +323,39 @@ class Show(unittest.TestCase):
         self.assertIn("el.textContent = `last read ${ago(s)} ago`;", page)
         self.assertNotIn('", old"', page)
 
+    def test_G10_26_the_terminal_view_and_the_page_say_rows_from_ahead_of_the_clock(self):
+        """Row D153: rows whose time is more than the interval ahead of the clock are never drawn as current."""
+        snap = planted()
+        for size in ("line", "compact", "full"):
+            text = "\n".join(draw(snap, size, 200, now=T0 - 86400))
+            self.assertIn("read at a time ahead of the clock here", text, size)
+            self.assertNotIn("last read", text, size)
+            self.assertIn("last read 0 s ago", "\n".join(draw(snap, size, 200, now=T0 - 3)), size)  # within the interval
+        import shutil
+        import subprocess
+        import time
+        if not shutil.which("node"):
+            self.skipTest("no node program here to run the page's script (the terminal view above passed)")
+        with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn(f"AHEAD_S = {d.INTERVAL:g};", page)  # the page's allowance is the collector's interval
+        tmp = tempfile.mkdtemp()
+        script = os.path.join(tmp, "page.js")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(page.split("<script>", 1)[1].split("</script>", 1)[0])
+        ages = {}
+        for name, ahead in (("ahead", 86400), ("now", -2)):
+            planted_snap = os.path.join(tmp, name + ".json")
+            with open(planted_snap, "w", encoding="utf-8") as f:
+                json.dump(dict(snap, at=time.time() + ahead), f)
+            out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
+                                  planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
+                                 stdin=subprocess.DEVNULL)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            ages[name] = json.loads(out.stdout)["age"]
+        self.assertEqual(ages["ahead"], "read at a time ahead of the clock here")
+        self.assertTrue(ages["now"].startswith("last read "), ages["now"])
+
     def test_G8_6_a_planted_escape_in_a_name_is_never_drawn(self):
         bad = "\x1b]0;title\x07ev\x1b[2Jil‮name\x9b"
         snap = planted()
