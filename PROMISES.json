@@ -2088,6 +2088,24 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D153",
+      "seen": "2026-12-17, read in the code by the maintainer at 069d844 and confirmed by the owner's own read: the mod took the rows' age as the clock's time less the rows' own, so rows whose time is ahead of the clock had an age below zero. No run was started (a start was wanted only for an age above the interval or an older version), and the age words came only above 85 s, so the band and the pane drew the values as current, with no words, until the clock reached the rows' time: up to a day after a clock moved forward by a day, a run, and the clock put back. The collector already took such a snapshot as not fresh; the terminal view and the page, which run the collector first, said \"last read 0 s ago\" for it where that run could not write. A display that shows old values as current, unsaid, is false (rule of three answers, 2026-11-22).",
+      "promise": "Rows read at a time more than the collector's interval (5 s) ahead of this machine's clock are never drawn as current: the band starts a run at once and, until its rows come, the band, the pane, the terminal view and the page say \"read at a time ahead of the clock here\" in place of the age words.",
+      "codon": "G10.26",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_26_rows_from_ahead_of_the_clock_are_said_and_read_again_never_drawn_as_current",
+        "test_G10_26_the_terminal_view_and_the_page_say_rows_from_ahead_of_the_clock"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

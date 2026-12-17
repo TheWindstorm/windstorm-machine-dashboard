@@ -4203,8 +4203,13 @@ def _cost(panels, dr, size, now):
                         f"than {v['since']} on this machine"])
 
 
+AHEAD_SAID = "read at a time ahead of the clock here"  # G10.26 (row D153), as the band's own words
+
+
 def _age(snap, now, interval):
     age = now - snap.get("at", now)
+    if age < -interval:  # G10.26: rows read at a time ahead of the clock are never drawn as current
+        return AHEAD_SAID
     return f"last read {human_time(age)} ago"  # G10.14: the same words fresh or old; the time says which
 
 
