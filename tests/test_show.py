@@ -1,11 +1,13 @@
 """G8: the terminal view, drawn from a planted snapshot only."""
 import json
+import re
 import os
 import sys
 import tempfile
 import unicodedata
 import shutil
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -13,6 +15,16 @@ import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
+
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
+
+def planted_show(*a, **k):
+    """show runs the collector: on a planted machine the collector is handed the planted platform and user number."""
+    real = d.collect
+    with unittest.mock.patch.object(d, "collect", lambda *x, **y: real(*x, **dict(PLANTED, **y))):
+        return d.show(*a, **k)
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T0 = 1_800_000_000.0
@@ -122,6 +134,10 @@ class Show(unittest.TestCase):
             self.assertEqual((code, lines), (1, ["no snapshot yet (the collector said: busy)"]))
             os.makedirs(folder, exist_ok=True)
             with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+                f.write('{"tool"')  # G2.14: it is there and could not be read: never "no snapshot yet"
+            code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
+            self.assertEqual((code, lines), (1, ["the snapshot could not be read (JSONDecodeError; the collector said: busy)"]))
+            with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
                 json.dump(dict(planted(), format=99), f)
             code, lines = d.show(tempfile.mkdtemp(), folder, now=T0)
             self.assertEqual((code, lines), (1, [f"the snapshot is in format 99; this tool reads format {d.FORMAT}"]))
@@ -132,17 +148,18 @@ class Show(unittest.TestCase):
         finally:
             d.collect = real
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G8_1_show_runs_the_collector_on_the_root_it_is_handed(self):
         root = tempfile.mkdtemp()
         os.makedirs(os.path.join(root, "proc"))
         with open(os.path.join(root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("7200.0 1.0\n")
-        code, lines = d.show(root, os.path.join(tempfile.mkdtemp(), "state"), now=T0, path="")
+        state = os.path.join(tempfile.mkdtemp(), "state")
+        code, lines = planted_show(root, state, now=T0, path="")
         self.assertEqual(code, 0)
-        self.assertIn("up 2h 0m", "\n".join(lines))
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
+            up = json.load(f)["panels"]["machine"]["uptime"]
+        self.assertEqual(up["value"], 7200.0)  # the root's own uptime was read; drawn as the start it gives (G10.23)
+        self.assertIn(f"up since {d.clock_words(up['at'] - 7200.0, T0)}", "\n".join(lines))
 
     def test_G8_2_three_sizes_from_one_snapshot(self):
         snap = planted()
@@ -157,6 +174,30 @@ class Show(unittest.TestCase):
         self.assertNotIn("prog11", c)
         for name in ("prog11", "/data", "Core 0", "fan 2", "logrotate", "8080", "9000", "nvme0n1"):
             self.assertIn(name, f)
+
+    def test_G8_3_lines_dropped_next_to_each_other_become_one_line_saying_how_many_and_where(self):
+        """Seen on Windows 11 (2026-12-11) at 80 columns: the full size drew 122 lines "+1 more on the page" under Jobs,
+        one for each scheduled task too long for its line. Lines dropped whole next to each other are one line: the
+        count of them and where they are; the first line's label stays; a line with words in it is never merged."""
+        long = "UpdateOrchestratorMaintenanceWorkScheduler"  # a task's program, too long for an 80-column line
+        system = [{"schedule": "on a trigger", "program": f"{long}{i}.exe", "from": "scheduled tasks"} for i in range(20)]
+        system.insert(5, {"schedule": "daily", "program": "short.exe", "from": "scheduled tasks"})
+        snap = planted(burning__jobs=row({"mine": [], "system": system, "others": 0}))
+        lines = draw(snap, "full", 80)
+        dropped = [i for i, ln in enumerate(lines) if re.fullmatch(r".{10}\+\d+ more on the page", ln)]
+        for i in dropped:  # never two such lines one after the other where the second has no label
+            self.assertFalse(i + 1 in dropped and lines[i + 1].startswith(" " * 10), (i, lines))
+        jobs = lines[[i for i, ln in enumerate(lines) if ln.startswith("Jobs ")][0]:]
+        self.assertEqual(jobs[0], "Jobs      +5 more on the page", lines)
+        self.assertIn("daily short.exe (scheduled tasks, the system's)", jobs[1], lines)
+        self.assertEqual(jobs[2], "          +15 more on the page", lines)
+        self.assertTrue(all(d.cells(ln) <= 80 for ln in lines))
+        self.assertEqual(d.merge_dropped(["Disks     +2 more on the page", "Drives    +1 more on the page"], 80),
+                         ["Disks     +2 more on the page", "Drives    +1 more on the page"])  # a label: its own line
+        self.assertEqual(d.merge_dropped(["Jobs      +9 more on the page", "          +1 more on the page"], 24),
+                         ["Jobs      +10 more"])  # the shorter form where the long one does not fit
+        self.assertEqual(d.merge_dropped(["Jobs      +9 more", "          +1 more"], 80),
+                         ["Jobs      +9 more", "          +1 more"])  # "+N more" (not on the page) is never merged
 
     def test_G8_3_no_line_is_wider_than_the_width_and_no_word_is_cut(self):
         snap = planted()
@@ -201,6 +242,91 @@ class Show(unittest.TestCase):
             self.assertIn("/mnt/locked could not be read", text)
             self.assertIn("/mnt/nas network share, not measured", text)
 
+    def test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read(self):
+        """Seen with a stand-in root (2026-12-11): nvidia-smi failing with its own long line, and the full size at 80
+        and at 120 columns drew "GPUs +1 more on the page", the words "could not be read" on no line, while the
+        compact size said them. In the full size at any width a reading that could not be read says so on a line of
+        its own, its reason under it (or on the page where it does not fit), and a section's label heads one line."""
+        smi = ("nvidia-smi exit 9: NVIDIA-SMI has failed because it couldn't communicate with the NVIDIA driver. "
+               "Make sure that the latest NVIDIA driver is installed and running.")
+        hot = "/sys/class/hwmon/hwmon3/temp1_input: permission refused; /sys/class/hwmon/hwmon5/temp2_input: empty"
+        snap = planted(machine__gpus=row(None, "could not be read", smi),
+                       heat__temperatures=row(None, "could not be read", hot),
+                       heat__drives=row(None, "could not be read", hot))
+        for width in (80, 120, 400):
+            lines = draw(snap, "full", width)
+            text = "\n".join(lines)
+            for words in ("GPUs could not be read", "temperatures could not be read", "drives could not be read"):
+                at = [i for i, ln in enumerate(lines) if ln.rstrip().endswith(words)]
+                self.assertEqual(len(at), 1, (width, words, lines))  # a line of its own
+                under = lines[at[0] + 1]
+                self.assertTrue(under.startswith(" " * 10), (width, lines))
+                self.assertTrue(under.strip() == "+1 more on the page" or under.strip().startswith("("), (width, under))
+            self.assertEqual(sum(ln.startswith("Heat ") for ln in lines), 1, (width, lines))
+            self.assertEqual(sum(ln.startswith("GPUs ") for ln in lines), 1, (width, lines))
+            self.assertTrue(all(cells(ln) <= width for ln in lines), width)
+            if width == 400:  # where it fits, the reason is drawn whole under its words
+                self.assertIn(f"({smi})", text)
+                self.assertIn(f"({hot})", text)
+        self.assertIn("GPUs could not be read", "\n".join(draw(snap, "compact", 80)))
+        win = d.WIN_COUNTERS_REFUSED  # Windows 11, an account refused the counters over ssh (seen 2026-12-11)
+        refused = planted(heat__temperatures=row(None, "could not be read", win),
+                          heat__throttling=row(None, "could not be read", win))
+        for width in (80, 120):
+            lines = draw(refused, "full", width)
+            for words in ("temperatures could not be read", "throttling could not be read"):
+                self.assertEqual(sum(ln.rstrip().endswith(words) for ln in lines), 1, (width, words, lines))
+            self.assertEqual(sum(ln.startswith("Heat ") for ln in lines), 1, (width, lines))
+            self.assertTrue(all(cells(ln) <= width for ln in lines), width)
+        gpu = {"source": "windows", "vendor": "Intel", "name": "Intel(R) Graphics", "busy": None, "vram_used": None,
+               "vram_total": 128 * GiB // 1024}  # seen on Windows 11 (2026-12-11): read, its busy share refused
+        part = dict(row([gpu]), why=win)
+        for width in (80, 120):
+            lines = draw(planted(machine__gpus=part), "full", width)
+            at = [i for i, ln in enumerate(lines) if ln.rstrip().endswith("part could not be read")]
+            self.assertEqual(len(at), 1, (width, lines))  # the words on a line of their own, the reason under them
+            self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({win})", f"({d.WIN_COUNTERS_REFUSED_SHORT})"),
+                          (width, lines))  # D114: the short form where Windows refused the counters
+        plist = "/Library/LaunchDaemons/com.vendor.updater.helper.plist"  # a Mac's job file refused (G5.10)
+        jobs = planted(burning__jobs=row({"mine": [], "others": 0, "system": [
+            {"schedule": None, "program": None, "label": None, "from": "launch daemons",
+             "why": f"com.vendor.updater.helper.plist could not be read ({plist}: permission refused)"}]}))
+        for width in (80, 400):
+            lines = draw(jobs, "full", width)
+            at = [i for i, ln in enumerate(lines)
+                  if ln.rstrip().endswith("a job file of launch daemons could not be read (the system's)")]
+            self.assertEqual(len(at), 1, (width, lines))
+            self.assertTrue(all(cells(ln) <= width for ln in lines), width)
+            self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({plist}: permission refused)"))
+
+    def test_G15_1_a_refused_counters_reason_is_drawn_whole_at_80_columns_with_no_terminal(self):
+        """D114: over ssh (a network logon) Windows refuses the counters and show has no terminal, so it draws at 80
+        columns; the reason, 121 cells in its long form then, was dropped as "+1 more on the page" (seen 2026-12-11 in a
+        wiped Windows 11 seat), so a person reading show --full there never saw why. The terminal draws its short form,
+        whole, on the line under the words; the long form stays in the snapshot, for the page."""
+        import shutil
+        with unittest.mock.patch.dict(os.environ, {k: v for k, v in os.environ.items() if k not in ("COLUMNS", "LINES")},
+                                      clear=True), unittest.mock.patch("os.get_terminal_size", side_effect=OSError):
+            self.assertEqual(shutil.get_terminal_size((80, 24)).columns, 80)  # no terminal: the width show takes
+        self.assertIn("width = _sh.get_terminal_size((80, 24)).columns", d.__loader__.get_source("dashboard"))
+        win, short = d.WIN_COUNTERS_REFUSED, d.WIN_COUNTERS_REFUSED_SHORT
+        self.assertLess(cells(short), cells(win))
+        self.assertTrue(10 + cells(f"({short})") <= 80)  # its indent and brackets with it
+        for words in ("network logon", "ssh"):
+            self.assertIn(words, short)  # what the long form says, in fewer words
+        gpu = {"source": "windows", "vendor": "Intel", "name": "Intel(R) UHD Graphics 620", "busy": None,
+               "vram_used": None, "vram_total": 128 * GiB // 1024}
+        snap = planted(heat__temperatures=row(None, "could not be read", win),
+                       heat__throttling=row(None, "could not be read", win), machine__gpus=dict(row([gpu]), why=win))
+        lines = draw(snap, "full", 80)
+        at = [i for i, ln in enumerate(lines) if re.search(r"(temperatures|throttling|part) could not be read$", ln.rstrip())]
+        self.assertEqual(len(at), 3, lines)
+        for i in at:
+            self.assertEqual(lines[i + 1].strip(), f"({short})", (lines[i], lines[i + 1]))  # the reason, whole
+        self.assertTrue(all(cells(ln) <= 80 for ln in lines))
+        self.assertEqual((snap["panels"]["heat"]["temperatures"]["why"], snap["panels"]["machine"]["gpus"]["why"]),
+                         (win, win))  # the snapshot keeps the long form: the page draws it
+
     def test_G8_8_a_rate_left_out_is_drawn_as_its_name_alone_and_never_fails_the_drawing(self):
         """Seen on a fresh desktop while its links were set up: a link (or a drive) new since the last reading, or
         whose counters went backwards, has no rate, and the drawing failed on it, so the band and the pane lost their
@@ -232,10 +358,8 @@ class Show(unittest.TestCase):
             self.assertRegex(text, r"eth1 up 2500 Mb/s(?! in)")
             self.assertRegex(text, r"\bsdb\b(?! read)")
             self.assertNotIn("None", text)
-        import shutil
         import subprocess
-        if not shutil.which("node"):
-            self.skipTest("no node program here to run the page's script (the drawings above passed)")
+        marks.node("the page's script (the drawings above passed)")
         with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
             page = f.read()
         tmp = tempfile.mkdtemp()
@@ -244,7 +368,7 @@ class Show(unittest.TestCase):
             f.write(page.split("<script>", 1)[1].split("</script>", 1)[0])
         with open(planted_snap, "w", encoding="utf-8") as f:
             json.dump(snap, f)
-        out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
+        out = subprocess.run([marks.node("the page's script"), os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
                               planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
                               stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)
@@ -280,6 +404,37 @@ class Show(unittest.TestCase):
         self.assertIn("el.textContent = `last read ${ago(s)} ago`;", page)
         self.assertNotIn('", old"', page)
 
+    def test_G10_26_the_terminal_view_and_the_page_say_rows_from_ahead_of_the_clock(self):
+        """Row D153: rows whose time is more than the interval ahead of the clock are never drawn as current."""
+        snap = planted()
+        for size in ("line", "compact", "full"):
+            text = "\n".join(draw(snap, size, 200, now=T0 - 86400))
+            self.assertIn("read at a time ahead of the clock here", text, size)
+            self.assertNotIn("last read", text, size)
+            self.assertIn("last read 0 s ago", "\n".join(draw(snap, size, 200, now=T0 - 3)), size)  # within the interval
+        import subprocess
+        import time
+        marks.node("the page's script (the terminal view above passed)")
+        with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn(f"AHEAD_S = {d.INTERVAL:g};", page)  # the page's allowance is the collector's interval
+        tmp = tempfile.mkdtemp()
+        script = os.path.join(tmp, "page.js")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(page.split("<script>", 1)[1].split("</script>", 1)[0])
+        ages = {}
+        for name, ahead in (("ahead", 86400), ("now", -2)):
+            planted_snap = os.path.join(tmp, name + ".json")
+            with open(planted_snap, "w", encoding="utf-8") as f:
+                json.dump(dict(snap, at=time.time() + ahead), f)
+            out = subprocess.run([marks.node("the page's script"), os.path.join(ROOT, "tests", "js", "page_harness.js"), script,
+                                  json.dumps(["ok"]), planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
+                                 stdin=subprocess.DEVNULL)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            ages[name] = json.loads(out.stdout)["age"]
+        self.assertEqual(ages["ahead"], "read at a time ahead of the clock here")
+        self.assertTrue(ages["now"].startswith("last read "), ages["now"])
+
     def test_G8_6_a_planted_escape_in_a_name_is_never_drawn(self):
         bad = "\x1b]0;title\x07ev\x1b[2Jil‮name\x9b"
         snap = planted()
@@ -314,6 +469,7 @@ class Show(unittest.TestCase):
                      "stuck", "leak", "healthy"):
             self.assertNotIn(word, text.lower())
 
+    @marks.needs_node("the page's script")
     def test_G5_13_other_accounts_hidden_or_not_read_carry_no_zero_and_no_none(self):
         """W1: where /proc hides other accounts, or their processes could not be read, the words say so, in the
         terminal and on the page, with no 0 and no "none"; the person's own rows stand."""
@@ -324,8 +480,7 @@ class Show(unittest.TestCase):
             snap = planted(burning__processes=row({"total": 12, "zombies": 0, "mine": [], "mine_more": 0,
                                                    "others": others}))
             texts = {size: "\n".join(draw(snap, size, 200)) for size in ("compact", "full")}
-            if shutil.which("node"):
-                texts["page"] = "\n".join(page_texts(snap))
+            texts["page"] = "\n".join(page_texts(snap))
             for where, text in texts.items():
                 with self.subTest(view=view, where=where):
                     self.assertIn(words, text)
@@ -337,9 +492,178 @@ class Show(unittest.TestCase):
                                                                 "others": others})), "compact", 200))
         self.assertIn("2 processes could not be read", text)
 
+    @marks.needs_node("the page's script")
+    def test_G5_14_where_other_accounts_are_not_seen_the_total_says_you_can_see(self):
+        """G5.14: where /proc hides other accounts, or they could not be read, the process total counts only what this
+        account sees: every place it is printed says "N you can see", never a bare "N processes" or "N running" that
+        reads as the machine's count. Where /proc shows every process, it stays as it was."""
+        import re
+        total = 4321
+        for view, why in (("open", ""), ("hidden", "/proc hidepid=invisible"),
+                          ("could not be read", "/proc's mount options: a hidepid this tool does not know")):
+            seen = view == "open"
+            others = {"accounts": 1 if seen else None, "by_program": {"sshd": 2} if seen else None, "view": view,
+                      "why": why, "unread": 0}
+            snap = planted(burning__processes=row({"total": total, "zombies": 0, "mine": [], "mine_more": 0,
+                                                   "others": others}))
+            texts = {size: "\n".join(draw(snap, size, 200)) for size in ("line", "compact", "full")}
+            texts["page"] = "\n".join(page_texts(snap))
+            printed = 0
+            for where, text in texts.items():
+                for ln in text.split("\n"):
+                    for m in re.finditer(rf"\b{total}\b(.{{0,13}})", ln):
+                        printed += 1
+                        with self.subTest(view=view, where=where, line=ln):
+                            if seen:
+                                self.assertNotIn("you can see", m.group(1))
+                                self.assertRegex(m.group(1), r"^ (processes|running)\b")
+                            else:
+                                self.assertTrue(m.group(1).startswith(" you can see"), ln)
+            with self.subTest(view=view):
+                self.assertGreaterEqual(printed, 3)  # compact, full and the page at least
+
+    @marks.needs_node("the page's script")
+    def test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn(self):
+        """G10.23: a moment is shown as a clock time, never as an age measured at drawing, so what was drawn stays true
+        while it stands: the machine's uptime, a program's oldest process, a session's time up and the crontab's read,
+        in the band's own rows, every size under the terminal and on the page; drawn once, read later."""
+        import re
+        import time
+
+        def clock(t, now):  # the words a person reads: hours and minutes, the day when it is not today
+            lt, ln = time.localtime(t), time.localtime(now)
+            hm = f"{lt.tm_hour % 12 or 12}:{lt.tm_min:02d} {'AM' if lt.tm_hour < 12 else 'PM'}"
+            if (lt.tm_year, lt.tm_yday) == (ln.tm_year, ln.tm_yday):
+                return hm
+            return f"{('Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun')[lt.tm_wday]} {hm}"
+
+        drawn_at = T0 + 2
+        boot, cron, sess = T0 - (4 * 3600 + 2 * 60 + 7), T0 - 279.0, T0 - 250.0
+        snap = planted(burning__jobs=row({"mine": [], "system": [], "others": 0, "crontab_at": cron}))
+        groups = snap["panels"]["burning"]["processes"]["value"]["mine"]
+        groups[0].update(count=1, oldest_s=190.5)
+        groups[1].update(count=2, oldest_s=3 * 86400.0)
+        machine = snap["panels"]["machine"]
+        machine["uptime"]["value"] = T0 - boot
+        snap["panels"]["agents"] = {"claude_code": row({"sessions": [{"name": "s1", "status": "idle", "started_at": sess}],
+                                                        "counts": {"running": 1}, "answered_by": "the dashboard's own read"})}
+        one, two = T0 - 190.5, T0 - 3 * 86400.0
+
+        def texts_at(now):
+            out = {"band": "\n".join(" · ".join(i[0] for i in r["items"]) for r in d.views(snap, now)["full"])}
+            out.update({size: "\n".join(draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")})
+            said = getattr(d, "clock_said", lambda s_, n_: {})  # a build with no moment words: the page as it was
+            served = dict(snap, clock=said(snap, now), page=d.page_rows(snap, now))
+            out["page"] = "\n".join(page_texts(served))
+            return out
+
+        drawn = texts_at(drawn_at)
+        for read_at in (drawn_at + 6, drawn_at + 59, drawn_at + 600):  # the clock moved between drawing and reading
+            w = {k: clock(t, read_at) for k, t in (("boot", boot), ("cron", cron), ("sess", sess), ("one", one),
+                                                     ("two", two))}
+            want = {"band": [f"up since {w['boot']}", f"prog0 ×1", f"since {w['one']}", f"oldest since {w['two']}",
+                             f"up since {w['sess']}", f"your crontab read at {w['cron']}"],
+                    "line": [f"up since {w['boot']}"],
+                    "page": [f"since {w['boot']}", w["one"], w["two"], f"up since {w['sess']}", f"read at {w['cron']}"]}
+            want["compact"] = want["full"] = want["band"]
+            for where, text in drawn.items():
+                with self.subTest(where=where, read_at=read_at - drawn_at):
+                    for words in want[where]:
+                        self.assertIn(words, text)
+                    self.assertNotRegex(text, r"\b(?:up|oldest|crontab read) \d+ ?[dhms]\b|before this snapshot")  # no age
+        later = texts_at(drawn_at + 59)  # drawn again later, the moments' words are the same words
+        for where in drawn:
+            with self.subTest(where=where, drawn_again=59):
+                for words in re.findall(r"(?:up since|oldest since|since|read at) [A-Z]?[a-z]{0,2} ?\d{1,2}:\d\d [AP]M",
+                                        drawn[where]):
+                    self.assertIn(words, later[where])
+
+    def _clock_world(self, moment, drawn_at):
+        """G10.23: a snapshot whose four moments are one moment, read 2 s before the draw: the band's own rows."""
+        at = drawn_at - 2
+        snap = planted(burning__jobs=row({"mine": [], "system": [], "others": 0, "crontab_at": moment}))
+        snap["panels"]["machine"]["uptime"] = dict(row(at - moment), at=at)
+        procs = snap["panels"]["burning"]["processes"]
+        procs["at"] = at
+        del procs["value"]["mine"][1:]
+        procs["value"]["mine"][0].update(count=1, oldest_s=at - moment)
+        snap["panels"]["agents"] = {"claude_code": row({"sessions": [{"name": "s1", "status": "idle", "started_at": moment}],
+                                                        "counts": {"running": 1}, "answered_by": "the dashboard's own read"})}
+        return snap
+
+    @staticmethod
+    def _band_moments(snap, now):
+        """The four figures' clock words in the band's own rows drawn at now: {figure: words}."""
+        import re
+        text = "\n".join(" · ".join(i[0] for i in r["items"]) for r in d.views(snap, now)["full"])
+        pat = r"((?:[A-Z][a-z]{2} )?\d{1,2}:\d\d [AP]M|[A-Z][a-z]{2} \d{1,2}(?:, \d{4})?)"
+        out = {}
+        for name, lead in (("machine", r"(?m)^up since "), ("program", r"prog0 ×1 · .*? · since "),
+                           ("session", r"s1 · idle · up since "), ("crontab", r"your crontab read (?:at )?")):
+            m = re.search(lead + pat, text)
+            out[name] = m.group(1) if m else None
+        return out
+
+    @staticmethod
+    def _names(words, moment, read_at):
+        """Whether clock words read at read_at name moment's minute: a time alone is the latest such time, a weekday
+        and a time the latest such day and time, a date that date (this year's, or the one it names)."""
+        import datetime as dt
+        import re
+        r, m = dt.datetime.fromtimestamp(read_at), dt.datetime.fromtimestamp(moment).replace(second=0, microsecond=0)
+        hm = re.fullmatch(r"(?:([A-Z][a-z]{2}) )?(\d{1,2}):(\d\d) ([AP]M)", words)
+        if hm:
+            day, h, mi, ap = hm.groups()
+            h = int(h) % 12 + (12 if ap == "PM" else 0)
+            c = r.replace(hour=h, minute=int(mi), second=0, microsecond=0)
+            if day:
+                c -= dt.timedelta(days=(c.weekday() - ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun").index(day)) % 7)
+            while c > r:
+                c -= dt.timedelta(days=7 if day else 1)
+            return c == m
+        md = re.fullmatch(r"([A-Z][a-z]{2}) (\d{1,2})(?:, (\d{4}))?", words)
+        if md:
+            mon = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec").index(md.group(1)) + 1
+            c = dt.date(int(md.group(3) or r.year), mon, int(md.group(2)))
+            if not md.group(3) and c > r.date():
+                c = c.replace(year=c.year - 1)
+            return c == m.date()
+        return False
+
+    def test_G10_23_a_time_drawn_before_midnight_stays_true_after_it(self):
+        """G10.23, the window tried past its end: drawn at 11:59:30 PM for a moment at 3:17 PM that day, read at
+        12:00:30 AM: the drawn "3:17 PM" still names the latest 3:17 PM, and drawn again then it is "<weekday> 3:17 PM"."""
+        import time
+        moment = time.mktime((2027, 1, 14, 15, 17, 0, 0, 0, -1))
+        drawn_at = time.mktime((2027, 1, 14, 23, 59, 30, 0, 0, -1))
+        read_at = drawn_at + 60
+        snap = self._clock_world(moment, drawn_at)
+        drawn, again = self._band_moments(snap, drawn_at), self._band_moments(snap, read_at)
+        for figure in drawn:
+            with self.subTest(figure=figure):
+                self.assertEqual(drawn[figure], "3:17 PM")
+                self.assertTrue(self._names(drawn[figure], moment, read_at), drawn[figure])  # read after midnight
+                self.assertEqual(again[figure], "Thu 3:17 PM")  # drawn again: no longer today
+                self.assertTrue(self._names(again[figure], moment, read_at), again[figure])
+
+    def test_G10_23_a_weekday_drawn_at_the_six_day_edge_stays_true_after_it(self):
+        """G10.23, the six-day edge: a moment 5 days 23 h 59 m before the draw is drawn with its weekday, and read
+        2 minutes later those words still name it, unchanged."""
+        import time
+        drawn_at = time.mktime((2027, 1, 14, 15, 17, 0, 0, 0, -1))
+        moment = drawn_at - (5 * 86400 + 23 * 3600 + 59 * 60)
+        read_at = drawn_at + 120
+        snap = self._clock_world(moment, drawn_at)
+        drawn = self._band_moments(snap, drawn_at)
+        for figure in drawn:
+            with self.subTest(figure=figure):
+                self.assertEqual(drawn[figure], "Fri 3:18 PM")
+                self.assertTrue(self._names(drawn[figure], moment, read_at), drawn[figure])
+
 
 
 class NoEmptyPanel(unittest.TestCase):
+    @marks.needs_node("the page's script")
     def test_G9_9_a_stored_figure_is_drawn_in_the_same_digits_in_the_terminal_and_on_the_page(self):
         """G9.9: one stored value, one set of digits: a tie (a half) goes the same way in the terminal and on the page."""
         import re
@@ -358,6 +682,7 @@ class NoEmptyPanel(unittest.TestCase):
                 self.assertEqual(texts[i + 2], tool_cpu + "%", (texts[i:i + 5], line))
                 self.assertEqual(texts[i + 3], tool_mem, (texts[i:i + 5], line))
 
+    @marks.needs_node("the page's script")
     def test_G1_3_a_panel_whose_rows_are_all_not_present_draws_no_line_in_any_size(self):
         """G1.3: no box is ever empty. For every panel, every row of it not present: the drawing in each size is the
         drawing of a snapshot with no panels at all, so nothing of that panel shows, not even its head."""
@@ -390,7 +715,7 @@ def page_texts(snap):
         f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
     with open(path, "w", encoding="utf-8") as f:
         json.dump(d.served_snapshot(snap), f)
-    r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
+    r = subprocess.run([marks.node("the page's script"), os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
                        capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
     assert r.returncode == 0, r.stderr
     return json.loads(r.stdout)["texts"]

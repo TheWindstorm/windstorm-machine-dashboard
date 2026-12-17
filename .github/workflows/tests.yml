@@ -50,16 +50,32 @@ jobs:
       - name: Every list the tool asks on a Mac, by its fixed path, and the Mac panels' rows (G14.7, Intel)
         run: /usr/bin/python3 -I tests/mac_real.py
   windows:
-    # G14.12: GitHub's hosted Windows, by Windows' own Python (native, not WSL): first the tool's own words on Windows
-    # (G13.4), then the suite, every file in a process of its own, read for what does not run there yet
+    # G14.12: GitHub's hosted Windows, by Windows' own Python (native, not WSL): first every command of the
+    # tool as a person starts it, then the suite, every file in a process of its own
     runs-on: windows-2025
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
           python-version: "3.13"
-      - name: Every command on Windows' own Python says this version does not read Windows, and makes nothing (G13.4)
+      - name: Every command on Windows' own Python ends as it says and makes nothing but the state folder (G15.2, G15.6)
         run: python -I tests/windows_real.py
+      - name: The owner and access entries a folder made under LOCALAPPDATA gets, beside the token (D76, a sighting)
+        if: ${{ always() }}
+        run: python -I tests/windows_state_real.py
       - name: Every test file in a process of its own, on Windows' own Python (G14.12)
         if: ${{ always() }}
         run: python -I tests/run_all.py
+      - name: Each windows_only test by itself, by its node id, one line each with its outcome (G14.12)
+        if: ${{ always() }}
+        run: python -I tests/windows_alone.py
+      - name: Windows PowerShell 5.1 started by the runner's own shell, not through Python, finds Get-FileHash, yes or no (G14.15, a diagnosis)
+        if: ${{ always() }}
+        shell: cmd
+        run: |
+          powershell.exe -NoProfile -NonInteractive -Command "if (Get-Command Get-FileHash -ErrorAction SilentlyContinue) { 'the runner''s own powershell.exe: Get-Command Get-FileHash found: yes' } else { 'the runner''s own powershell.exe: Get-Command Get-FileHash found: no' }; if ($env:PSModulePath -match '[\\/]PowerShell[\\/]7') { 'its module path holds a PowerShell 7 folder: yes' } else { 'its module path holds a PowerShell 7 folder: no' }; 'started as: ' + (Get-Process -Id $PID).Path"
+      - name: The README's typed lines in Windows PowerShell 5.1 and PowerShell 7, from a home holding a space (G14.15)
+        if: ${{ always() }}
+        env:
+          PR_HEAD_REPO: ${{ github.event.pull_request.head.repo.full_name }}  # read by name in Python, never in a shell line
+        run: python -I tests/typed_lines.py

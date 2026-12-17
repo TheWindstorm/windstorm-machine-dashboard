@@ -4,19 +4,20 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
-import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D75",
-                                          'processes are read from /proc and planted by the user number (os.getuid); '
-                                          'Windows reads its processes its own way'))
+import marks  # noqa: E402  G14.12: a test that cannot run here says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
-ME = os.getuid()
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+ME = 4242
 OTHER = ME + 1
+PLANTED = {"platform": "linux", "uid": ME}
 MARK = "PLANTED-SECRET-4Z9"
 HZ = 100
 UPTIME = 100000.0
@@ -31,6 +32,13 @@ def _hook(event, args):
 
 
 sys.addaudithook(_hook)
+
+
+def planted_units():
+    """The planted Linux machine's clock tick and page size. The collector asks os.sysconf for them, which
+    Windows' Python does not have (seen on GitHub's Windows runner: the processes read "could not be read");
+    here they are the planted machine's own, on every system."""
+    return mock.patch.object(os, "sysconf", {"SC_CLK_TCK": HZ, "SC_PAGE_SIZE": 4096}.__getitem__, create=True)
 
 
 class Planted(unittest.TestCase):
@@ -50,7 +58,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as f:
+        with open(full, "w", encoding="utf-8", newline="\n") as f:  # as a kernel writes it, on Windows too
             f.write(text)
 
     def proc(self, pid, comm, uid, state="S", ppid=50, tty=0, utime=0, stime=0, age=1000.0, rss_pages=256,
@@ -64,7 +72,7 @@ class Planted(unittest.TestCase):
         self.put(f"/proc/{pid}/environ", f"SECRET={MARK}\0")
         os.makedirs(os.path.join(self.root, f"proc/{pid}/fd"), exist_ok=True)
         if exe:
-            os.symlink(f"/opt/{exe}", os.path.join(self.root, f"proc/{pid}/exe"))
+            marks.link(f"/opt/{exe}", os.path.join(self.root, f"proc/{pid}/exe"))
         return f"{pid}:{start}"
 
     def read(self, before=None, seconds=None):
@@ -145,7 +153,7 @@ class NeverRead(Planted):
         self.assertEqual([g["program"] for g in a.value["mine"]], ["python3"])
         self.assertEqual([k.split(":")[0] for k in ticks], ["100"])
         for pid in ("900", "901", "902"):
-            opened = [p for p in OPENED if f"/proc/{pid}/" in p]
+            opened = [p for p in OPENED if f"/proc/{pid}/" in p.replace(os.sep, "/")]  # in this comparison alone
             self.assertEqual([os.path.basename(p) for p in opened], ["status"], pid)
 
     def test_G5_7_no_command_line_environment_or_open_file_is_ever_opened(self):
@@ -165,7 +173,7 @@ class _Refusing:
 
     def __call__(self, path, mode="r", *a, **k):
         for end, err in self.errors.items():
-            if str(path).endswith(end):
+            if str(path).replace(os.sep, "/").endswith(end):
                 raise err
         if mode == "rb":
             return open(path, "rb", *a, **k)
@@ -190,7 +198,7 @@ class HiddenWorlds(Planted):
         self.proc(900, "sshd", OTHER)
         for opts, view in (("rw", "open"), ("rw,hidepid=0", "open"), ("rw,hidepid=off", "open"),
                            ("rw,hidepid=1", "hidden"), ("rw,hidepid=noaccess", "hidden"),
-                           ("rw,hidepid=2", "hidden"), ("rw,hidepid=invisible,gid=4242", "hidden"),
+                           ("rw,hidepid=2", "hidden"), ("rw,hidepid=invisible,gid=4444", "hidden"),
                            ("rw,hidepid=4", "hidden"), ("rw,hidepid=ptraceable", "hidden"),
                            ("rw,hidepid=7", "could not be read"), ("rw,hidepid=", "could not be read")):
             with self.subTest(opts=opts):
@@ -205,8 +213,8 @@ class HiddenWorlds(Planted):
 
     def test_G5_13_a_member_of_the_gid_group_and_root_see_every_process(self):
         self.proc(900, "sshd", OTHER)
-        self.mount("rw,hidepid=invisible,gid=4242")
-        self.assertEqual(self.others((ME, {ME, 4242}))["others"]["view"], "open")
+        self.mount("rw,hidepid=invisible,gid=4444")
+        self.assertEqual(self.others((ME, {ME, 4444}))["others"]["view"], "open")
         self.assertEqual(self.others((0, {0}))["others"]["view"], "open")
         self.assertEqual(self.others((ME, {ME}))["others"]["view"], "hidden")
 
@@ -255,13 +263,16 @@ class Collector(Planted):
     def test_G5_4_the_collector_keeps_ticks_and_says_cpu_now_on_the_next_run(self):
         state = tempfile.mkdtemp()
         self.proc(os.getpid(), "python3", ME)  # a pid number only: the planted root is what is read
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path=""), "written")
+        with planted_units():
+            self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path="", **PLANTED), "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             burning = json.load(f)["panels"]["burning"]
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python3")
         with open(os.path.join(state, "counters.json"), encoding="utf-8") as f:
             self.assertEqual(len(json.load(f)["procs"]), 1)
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True), "written")
+        with planted_units():
+            self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True, **PLANTED),
+                             "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["burning"]["processes"]["value"]["mine"][0]["cpu_now"], 0.0)
 

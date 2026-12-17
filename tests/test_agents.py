@@ -24,7 +24,7 @@ FAKE_COPY = r'''
 import json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, "asked.log"), "a") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or not sys.stdin.isatty() and sys.stdin.read() == ""}) + "\n")
+    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or sys.stdin.read() == ""}) + "\n")
 if os.path.exists(os.path.join(here, "slow")):
     time.sleep(30)
 if os.path.exists(os.path.join(here, "fail")):
@@ -74,7 +74,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text, mode=None):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as f:
+        with open(full, "w", encoding="utf-8", newline="\n") as f:  # as a kernel writes it, on Windows too
             f.write(text)
         if mode is not None:
             os.chmod(full, mode)
@@ -114,9 +114,6 @@ class Planted(unittest.TestCase):
 
 
 class Census(Planted):
-    @marks.not_on_windows_yet("D75",
-                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
-                              "own way")
     def test_G6_1_the_census_is_called_one_way_with_a_time_limit(self):
         folder = self.copy()
         a = self.read()
@@ -242,9 +239,6 @@ class OwnRead(Planted):
         self.assertFalse([p for p in OPENED if p.endswith(("/cmdline", "/environ"))], OPENED)
         self.assertFalse([p for p in OPENED if ".credentials" in p], OPENED)
 
-    @marks.not_on_windows_yet("D75",
-                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
-                              "own way")
     def test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -259,7 +253,11 @@ class OwnRead(Planted):
         finally:
             WATCH[0] = False
         self.assertEqual([s["name"] for s in a.value["sessions"]], ["lane 20"])
-        under = [os.path.basename(p) for p in OPENED if "/.claude/sessions/" in p]
+        # the one path shown is the session's folder, as its record writes it: no separator of this system mixed in
+        self.assertEqual(a.value["sessions"][0]["folder"], f"{HOME}/work/p20")
+        self.assertNotIn("\\", json.dumps(a.as_dict()))
+        # the separator is normalized here, in this test's own comparison of what was opened, and nowhere else
+        under = [os.path.basename(p) for p in OPENED if "/.claude/sessions/" in p.replace(os.sep, "/")]
         self.assertEqual(under, ["20.json"])  # every other file there is passed over by name, never opened
 
 
@@ -335,7 +333,7 @@ class Views(Planted):
         self.assertIn("lane 20", full)
         unread = "\n".join(d.draw(self.snap(answer=d.UNREADABLE, why="the process table could not be listed"),
                                   "full", 160, T0 + 5))
-        self.assertIn("agents could not be read (the process table could not be listed)", unread)
+        self.assertIn("agents could not be read\n          (the process table could not be listed)", unread)  # D110
 
 
 class HiddenWorlds(Planted):
@@ -349,9 +347,6 @@ class HiddenWorlds(Planted):
         finally:
             d._ids = real
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_the_own_read_says_other_accounts_agents_are_hidden_not_zero(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -362,9 +357,6 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["others_view"]["view"], "hidden")
         self.assertEqual(a.value["counts"]["running"], 1)  # the person's own sessions stand
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_a_census_count_of_other_accounts_is_not_taken_where_they_are_hidden(self):
         self.copy()
         self.mount("rw,hidepid=2")
@@ -374,9 +366,6 @@ class HiddenWorlds(Planted):
         self.assertIsNone(a.value["counts"]["other_accounts"])
         self.assertEqual(a.value["others_view"]["view"], "hidden")
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_a_refused_status_is_counted_as_not_read_and_an_ended_one_is_not_counted(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -395,9 +384,6 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["counts"]["other_accounts"], 1)
         self.assertEqual((a.value["others_view"]["view"], a.value["others_view"]["unread"]), ("open", 1))
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_the_words_for_hidden_and_not_read_carry_no_zero_and_no_none(self):
         self.proc(20, "claude", ME)
         self.session_file(20)

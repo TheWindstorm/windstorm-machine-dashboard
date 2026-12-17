@@ -127,9 +127,9 @@ class Server(unittest.TestCase):
         self.addCleanup(s.stop)
         return s
 
-    @marks.not_on_windows_yet("D75",
-                              'whose connection it is is read from /proc/net on Linux; Windows reads its own '
-                              'connection table')
+    @marks.unix_only("whose connection it is is read from /proc/net, Linux's own table; Windows reads its own",
+                     "the table of connections in /proc/net",
+                     windows_twin="test_G9_5_on_windows_another_accounts_program_gets_nothing")
     def test_G9_5_another_accounts_connection_gets_nothing_with_the_key_or_without_it(self):
         s = self.server().start()
         self.assertEqual(self.asked[0][1][1], s.port)  # the start's own check, before any link
@@ -271,9 +271,9 @@ class Server(unittest.TestCase):
         self.assertIn("not promised to be for you only", d.SAID_MAC)
         self.assertIn("terminal view", d.SAID_MAC)
 
-    @marks.not_on_windows_yet("D75",
-                              'whose connection it is is read from /proc/net on Linux; Windows reads its own '
-                              'connection table')
+    @marks.unix_only("whose connection it is is read from /proc/net, Linux's own table; Windows reads its own",
+                     "the table of connections in /proc/net",
+                     windows_twin="test_G9_5_on_windows_the_default_check_is_windows_own_table_read_only_when_a_connection_comes")
     def test_G9_5_on_linux_the_default_check_is_the_table_of_connections(self):
         s = d.PageServer(self.folder, port=0, platform="linux")
         self.assertEqual(s.owner_of.__qualname__, d.table_owner(d.TABLE_ROOT, os.getuid()).__qualname__)

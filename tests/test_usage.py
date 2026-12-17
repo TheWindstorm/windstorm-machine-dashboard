@@ -1,12 +1,14 @@
 """G7.2, G7.4: the transcripts' numbers. From each transcript under the person's Claude Code folder the collector
 takes the usage numbers, the model's id and the time, and nothing else; no message text enters the index, the
 snapshot or a view. It reads only what was added since its last run, a bounded amount per run."""
+import contextlib
 import json
 import os
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -17,6 +19,9 @@ import dashboard as d  # noqa: E402
 
 ME = 4242
 HOME = "/home/me"
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": ME}
 MARK = "PLANTED-TEXT-91c2"
 T0 = 1_800_000_000.0
 
@@ -477,7 +482,7 @@ class Usage(Planted):
         for n in os.listdir(ids):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
-        os.symlink(elsewhere, ids)
+        marks.link(elsewhere, ids)
         os.remove(os.path.join(self.state, d.USAGE_INDEX))
         self.read(now=T0 + 1200)
         self.assertTrue(os.path.exists(kept))
@@ -491,7 +496,7 @@ class Usage(Planted):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
         elsewhere = tempfile.mkdtemp()
-        os.symlink(elsewhere, ids)
+        marks.link(elsewhere, ids)
         self.transcript("-p", "sid-1", [assistant(T0 + 2, out=1, mid="m3")], append=True)
         v = self.read(now=T0 + 600).value
         self.assertEqual(os.listdir(elsewhere), [])  # nothing written where the link pointed
@@ -521,7 +526,15 @@ class Usage(Planted):
         self.assertEqual(sorted(v["sessions"]), ["sid-1", "sid-2"])
         self.assertEqual(v["sessions"]["sid-2"]["context_tokens"], 10 + 300 + 3000)
 
+    def one_look_reads_them_all(self):
+        """For a test of counts over many files, not of the look's time limit (its own tests hold that): the look
+        may take all the time it needs. Seen 2026-12-11 on a Windows 11 laptop: in a whole-suite run one of 61
+        files waited past the 0.25 s limit, and the counts came out one short; alone the same tests passed 3 of 3."""
+        d.USAGE_SECONDS_PER_LOOK, kept = 60.0, d.USAGE_SECONDS_PER_LOOK
+        self.addCleanup(setattr, d, "USAGE_SECONDS_PER_LOOK", kept)
+
     def test_G7_4_past_fifty_sessions_the_answer_says_how_many_more(self):
+        self.one_look_reads_them_all()
         for i in range(53):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
         v = self.read().value
@@ -529,6 +542,7 @@ class Usage(Planted):
         self.assertNotIn("sid-0", v["sessions"])  # the oldest are the ones left out
 
     def test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer(self):
+        self.one_look_reads_them_all()
         self.transcript("-p", "sid-quiet", [assistant(T0 - 5 * 86400, sid="sid-quiet")])
         for i in range(60):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
@@ -606,11 +620,35 @@ class Views(Planted):
         self.assertIn("12 lines not read", text)
         self.assertIn("+3 more sessions in the transcripts not shown", text)
 
+    def test_G7_5_a_session_with_a_record_in_two_folders_is_said(self):
+        """D147: a record copied or moved into another project's folder is counted there too, and the screen says so."""
+        def look(now):
+            v = d.read_usage(self.root, ME, self.state, now).as_dict()
+            return v, "\n".join(d.draw(self.snap(v), "full", 200, now + 2))
+        one = [assistant(T0, inp=1000, out=10, cw=0, cr=0, mid="a"), assistant(T0 + 1, inp=1000, out=10, cw=0, cr=0, mid="b")]
+        two = [assistant(T0 + 2, inp=500, out=10, cw=0, cr=0, sid="sid-2", mid="c")]
+        first = self.transcript("-home-me-work", "sid-1", one)
+        self.transcript("-home-me-work", "sid-2", two)
+        v, full = look(T0 + 60)
+        self.assertEqual(v["value"]["two_folders"], 0)
+        self.assertNotIn("project folder", full)
+        self.transcript("-home-me-other", "sid-1", one)  # copied: the old file stays
+        v, full = look(T0 + 120)
+        self.assertEqual(v["value"]["all"]["claude-opus-5-5"]["input"], 4500)  # 2500, and the copy's 2000 again
+        self.assertEqual(v["value"]["two_folders"], 1)
+        self.assertIn("1 session has its record in more than one project folder: a reply that stands in both is counted twice", full)
+        os.unlink(first)  # moved: what was counted from a file that is gone stays counted
+        self.transcript("-home-me-other", "sid-2", two)
+        v, full = look(T0 + 180)
+        self.assertIn("2 sessions have their records in more than one project folder: a reply that stands in both is counted twice", full)
+        del v["value"]["two_folders"]  # the kept answer of an older version: nothing is said, nothing breaks
+        self.assertNotIn("project folder", "\n".join(d.draw(self.snap(v), "full", 200, T0 + 182)))
+
     def test_G7_5_no_transcripts_lays_out_nothing_and_could_not_be_read_is_said(self):
         none = {"answer": d.NOT_PRESENT, "value": None, "why": "no Claude Code transcripts here", "at": T0}
         self.assertNotIn("Fuel", "\n".join(d.draw(self.snap(none), "full", 200, T0 + 62)))
         bad = {"answer": d.UNREADABLE, "value": None, "why": "the read failed (OSError)", "at": T0}
-        self.assertIn("fuel could not be read (the read failed (OSError))",
+        self.assertIn("fuel could not be read\n          (the read failed (OSError))",  # D110: the reason under
                       "\n".join(d.draw(self.snap(bad), "full", 200, T0 + 62)))
 
     def hundred(self):
@@ -682,9 +720,6 @@ class Account(Planted):
             f.write(raw if raw is not None else json.dumps(doc))
         return path
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G7_1_a_planted_account_file_leaves_only_plan_and_start(self):
         self.account({"firstStartTime": "2026-03-01T12:00:00.000Z", "userID": MARK, "numStartups": 7,
                       "projects": {f"/home/me/{MARK}": {"history": [MARK]}},
@@ -706,11 +741,9 @@ class Account(Planted):
         os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
         with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("5.0 1.0\n")
-        # collect() reads as the running account
-        with open(os.path.join(self.root, "etc/passwd"), "a", encoding="utf-8") as f:
-            f.write(f"me2:x:{os.getuid()}:{os.getuid()}::{HOME}:/bin/bash\n")
+        # collect() reads as the planted account
         folder = os.path.join(tempfile.mkdtemp(), "state")
-        self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written")
+        self.assertEqual(d.collect(self.root, folder, now=T0, path="", **PLANTED), "written")
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             raw = f.read()
         self.assertNotIn(MARK, raw)
@@ -732,9 +765,6 @@ class Account(Planted):
         self.assertEqual(a.kind, d.UNREADABLE)
         self.assertNotIn("not json", a.why)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes(self):
         p = self.account({"oauthAccount": {"planDisplayName": "Pro"}})
         self.assertEqual(d.read_account(self.root, ME, self.state, T0).value["plan"]["value"], "Pro")
@@ -754,20 +784,49 @@ class Account(Planted):
         again = d.read_account(self.root, ME, state, T0 + 60)
         self.assertEqual((again.kind, again.why), (d.UNREADABLE, "the account file is not JSON"))
         self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
-        # a failure that is not a fact of the bytes (a refused read) is believed inside the window only, never by the
-        # file's size and time alone: put right with the same size and time, it is read again after five minutes
-        if os.getuid() != 0:
-            state = os.path.join(tempfile.mkdtemp(), "state")
-            os.makedirs(state, mode=0o700)
-            os.utime(p, (T0 + 2, T0 + 2))
+
+    def refused_read_is_believed_inside_the_window_only(self, refuse):
+        """A failure that is not a fact of the bytes (a refused read) is believed inside the window only, never by
+        the file's size and time alone: put right with the same size and time, it is read again after five minutes."""
+        p = self.account({"oauthAccount": {"planDisplayName": "Max"}})
+        state = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(state, mode=0o700)
+        os.utime(p, (T0 + 2, T0 + 2))
+        with refuse(p):
+            self.assertIn("permission refused", d.read_account(self.root, ME, state, T0).why)
+        self.assertIn("permission refused", d.read_account(self.root, ME, state, T0 + 60).why)
+        self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+
+    @marks.unix_only("a file's 0 mode is a POSIX refusal; on Windows os.chmod sets the read-only flag alone, so the "
+                     "file stays readable",
+                     "a refused read by a file's 0 mode",
+                     windows_twin="test_G15_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only")
+    def test_G7_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only(self):
+        if os.getuid() == 0:
+            self.skipTest("root reads a file of mode 0: the refusal cannot be made as root")
+
+        @contextlib.contextmanager
+        def refuse(p):
             os.chmod(p, 0)
             try:
-                self.assertIn("permission refused", d.read_account(self.root, ME, state, T0).why)
+                yield
             finally:
                 os.chmod(p, 0o600)
-            self.assertIn("permission refused", d.read_account(self.root, ME, state, T0 + 60).why)
-            self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+        self.refused_read_is_believed_inside_the_window_only(refuse)
 
+    def test_G15_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only(self):
+        """The same, on every system: the refusal is a stand-in at the reader's open, as Windows refuses a read."""
+        real = open
+
+        @contextlib.contextmanager
+        def refuse(p):
+            def opener(path, *a, **k):
+                if os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(p)):
+                    raise PermissionError(13, "Access is denied")
+                return real(path, *a, **k)
+            with mock.patch.object(d, "open", opener, create=True):
+                yield
+        self.refused_read_is_believed_inside_the_window_only(refuse)
 
 if __name__ == "__main__":
     import finish

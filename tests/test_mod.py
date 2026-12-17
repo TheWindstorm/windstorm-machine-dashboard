@@ -13,6 +13,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.18: Node, where a test needs it, is asked for in one place
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -28,20 +29,22 @@ def stuck_said(code):
 # Every use of the engine the mod may make, and why. Anything else on `$` is refused by the test below.
 ALLOWED = {
     "plugin.root": "the plugin's own folder: where the collector's fixed path starts",
-    "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on a Mac, PATH: which python3 the start names (G10.17)",
-    "session.usage": "the session's own limit windows, in the plain form that makes no request (G7.7)",
-    "session.info": "the platform: the state folder's place on a Mac, whether the Mac's fence applies (G10.17), and whether this is Windows (G13.4)",
+    "env.get": "HOME and XDG_DATA_HOME: where the state folder is; on Windows LOCALAPPDATA (G15.2); on a Mac, PATH: which python3 the start names (G10.17)",
+    "session.usage": "the session's own limit windows and context, in the two forms that make no request (G7.7, G10.19)",
+    "session.info": "the platform: the state folder's place on a Mac and on Windows, whether the Mac's fence applies (G10.17), whether this is Windows (G13.4) and which Python it starts there (G15.5)",
     "fs.stat": "on a Mac only: where each PATH entry's python3 and the developer tools' two places land (G10.17)",
-    "fs.read": "the rows (views.json), page.json and the mark of failed starts, in the state folder, nothing else",
+    "fs.read": "the rows (views.json), page.json, the mark of failed starts and the person's band_rows (config.json, G10.20), in the state folder, nothing else",
     "fs.write": "the mark of failed starts in the state folder, nothing else (G10.15)",
-    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2)",
+    "fs.exists": "whether the collector's own file is still there, after a start that failed (G13.2); whether the person's config.json is there (G10.20)",
     "ui.panes": "whether the pane is placed: its rows are made only then (G10.14)",
-    "process.run": "the collector, by one fixed line (G10.2)",
+    "process.run": "the collector, by one fixed line (G10.2); on Windows first python, then py -3, by one fixed line that prints its Python's file (G15.5)",
     "clock.every": "the mod's own timer",
+    "clock.after": "one more look, a second after a start that found another run at work (G10.14)",
     "ui.open": "the pane, only when the person asks by the command (D)",
     "ui.close": "the pane, when the person types the command again (D)",
     "command.register": "the one command, /machine-dashboard, that opens and closes the pane (D)",
     "ui.resolve": "the elements to draw with",
+    "ui.invalidate": "the band drawn again after its n or p Button moved its own window (G10.20)",
 }
 
 
@@ -95,17 +98,26 @@ class Mod(unittest.TestCase):
         self.assertEqual(re.findall(r"await look\(\$, (pythonIn\(entry\)|[A-Z_]+)\)", self.code), ["pythonIn(entry)", "TOOLS_LINK", "TOOLS_PYTHON",
                                                                                          "XCODE_PYTHON"])  # D84
         self.assertEqual(re.findall(r"\$\.fs\.exists\((\w+\(\$\))\)", self.code), ["collectorFile($)"])  # it reads, never makes
-        self.assertEqual(self.code.count("$.fs.exists("), 1)
+        self.assertEqual(self.code.count("$.fs.exists("), 3)
+        self.assertIn("await $.fs.exists(`${folder}/views.json`).catch(() => true)", self.code)  # G2.14: the rows' own file
+        self.assertIn("capOf((await $.fs.exists(path)) ? await $.fs.read(path) : null)", self.code)  # G10.20: a read alone
         self.assertEqual(re.findall(r"\$\.fs\.write\((`[^`]*`)", self.code), [f"`${{folder}}/{d.STARTS_FILE}`"])
         self.assertEqual(self.code.count("$.fs.write("), 1)
         self.assertIn("if (step.write) await $.fs.write(", self.code)  # only what the decision says to write
-        self.assertIn("if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe)", self.code)
+        self.assertRegex(self.code, r"if \(typeof exe === 'string'\) \{\s*start\(\$, folder, rowsAt, ours, !seenHere, exe\)\s*if \(drewHere\) return\s*\}")
         # `ours`: rows of this tool were read in that folder at that look; the mod makes no folder (G10.15)
         self.assertIn("const folder = folderKept ?? (folderKept = await stateFolder($))", self.code)  # once a session
         self.assertEqual(self.code.count("await stateFolder($)"), 1)
 
     def test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line(self):
-        self.assertEqual(self.code.count("$.process."), 1)
+        # the collector's line, and on Windows alone the fixed line that asks which Python a name runs (G15.5)
+        self.assertEqual(self.code.count("$.process."), 2)
+        self.assertEqual(len(re.findall(r"\$\.process\.run\(\[\.\.\.name, \.\.\.WIN_PROBE\], \{ cwd: \$\.plugin\.root, "
+                                        r"timeoutMs: WIN_PROBE_LIMIT_MS,\s+env: \{ \.\.\.WIN_PROBE_ENV \} \}\)", self.code)), 1)
+        self.assertIn("const WIN_PROBE_ENV: Readonly<Record<string, string>> = { PYTHON_MANAGER_AUTOMATIC_INSTALL: '0' }",
+                      self.code)  # the probe's own environment: nothing of the snapshot, the layout or the session
+        self.assertIn("const WIN_NAMES: readonly (readonly string[])[] = [['python'], ['py', '-3']]", self.code)
+        self.assertIn("const WIN_PROBE: readonly string[] = ['-I', '-c', 'import sys; print(sys.executable)']", self.code)
         # G13.2: two fixed forms, the first look's and every later look's, each one fixed list
         line = re.search(r"function collectorLine\(\$: EngineInterface, first: boolean, exe: string\): readonly string\[\] \{\s*"
                          r"return first \? (\[[^\]]*\]) : (\[[^\]]*\])\s*\}", self.code)
@@ -115,7 +127,7 @@ class Mod(unittest.TestCase):
         # its first element: python3 by name on Linux, as before; on a Mac the file the fence judged (G10.17)
         self.assertIn("if (pyMac === undefined) pyMac = (await $.session.info()).platform === 'macos'", self.code)
         self.assertIn("if (!pyMac) return (pyKept = 'python3')", self.code)  # Linux: python3 by name, as it was
-        self.assertEqual(re.findall(r"pyKept = ([^)\n]+)\)", self.code), ["'python3'", "macStart(pyFound, tools"])
+        self.assertEqual(re.findall(r"pyKept = ([^)\n]+)\)", self.code), ["await winPython($", "'python3'", "macStart(pyFound, tools"])
         self.assertRegex(self.code, r"function collectorFile\(\$: EngineInterface\): string \{\s*"
                                     r"return `\$\{\$\.plugin\.root\}/scripts/dashboard\.py`\s*\}")
         self.assertIn('if argv[1:2] == ["collect"]:', d.__loader__.get_source("dashboard"))  # the command it names exists
@@ -126,8 +138,8 @@ class Mod(unittest.TestCase):
         self.assertEqual(call.group(1), "void", "the mod waits for the collector")
         chain = self.code[call.end():self.code.index(".finally(", call.end())]
         self.assertIn(".catch(() => undefined)", chain, "a failure of the start, or of its mark, is not caught")
-        self.assertIn("const exe = want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined", self.code)
-        self.assertIn("if (typeof exe === 'string') start($, folder, rowsAt, ours, !seenHere, exe)", self.code)
+        self.assertIn("const exe = !after && want && !started && due(own, mark, now) ? await pythonHere($, now) : undefined", self.code)
+        self.assertRegex(self.code, r"if \(typeof exe === 'string'\) \{\s*start\(\$, folder, rowsAt, ours, !seenHere, exe\)\s*if \(drewHere\) return\s*\}")
         self.assertEqual(self.code.count("start($, folder"), 1)  # the one guarded call
         self.assertIn("const INTERVAL_S = 5", self.code)
         self.assertEqual(d.INTERVAL, 5.0)
@@ -154,8 +166,10 @@ class Mod(unittest.TestCase):
         self.assertIn("const COMMAND = 'machine-dashboard'", self.code)
         body = self.code[self.code.index("async function paneCommand("):self.code.index("export const register")]
         self.assertEqual(sorted(set(re.findall(r"\$\.([a-zA-Z]+\.[a-zA-Z]+)", body))), ["ui.close", "ui.open", "ui.panes"])
-        for bad in ("start(", "$.process", "$.fs", "update(", "tick("):
+        for bad in ("start(", "$.process", "$.fs", "update("):
             self.assertNotIn(bad, body, bad)
+        # an opened pane gets one look, of the kind that starts nothing (tests/test_looks.py runs it)
+        self.assertEqual(re.findall(r".*\btick\(.*", body), ["    if (opened.isPlaced) void tick($, true).catch(missed) "])
         self.assertEqual(self.code.count("$.ui.open("), 1)  # the pane is never opened at a session's start
         self.assertEqual(self.code.count("$.ui.open("), body.count("$.ui.open("))
         for said in ("Machine Dashboard pane open; /${COMMAND} closes it.",
@@ -182,18 +196,20 @@ class Mod(unittest.TestCase):
         said = re.findall(r"[`'\"][^`'\"]*http://[^`'\"]*[`'\"]", self.code)
         self.assertEqual(said, ["`page: http://127.0.0.1:${page.port}/${page.key}/`"])  # drawn as text, never asked
 
-    def test_G10_6_the_mod_reads_only_its_three_files_of_the_state_folder(self):
+    def test_G10_6_the_mod_reads_only_its_four_files_of_the_state_folder(self):
         self.assertEqual(sorted(set(re.findall(r"readJson\(\$, (`[^`]*`)\)", self.code))),
                          ["`${folder}/page.json`", "`${folder}/starts.json`", "`${folder}/views.json`"])
+        self.assertIn("const path = `${folder}/config.json`", self.code)  # G10.20: the person's band_rows, the fourth
         self.assertNotIn("snapshot.json", self.code)  # G10.13: a session reads the small rows file, never the snapshot
-        self.assertEqual(self.code.count("$.fs.read("), 1)  # inside readJson alone
+        self.assertEqual(self.code.count("$.fs.read("), 2)  # inside readJson, and readCap's (G10.20)
         for bad in ("/proc", "/sys", "nvidia", "crontab", "sysctl", "ioreg", "/dev/"):
             self.assertNotIn(bad, self.code, bad)
         self.assertIn("`${home}/Library/Application Support/${NAME}`", self.code)
         self.assertIn("home + '/.local/share'", self.code)
-        self.assertEqual(self.code.count("$.env.get("), 3)
-        self.assertEqual(self.code.count("await $.env.get("), 3)  # it answers a promise: a folder made of one is wrong
+        self.assertEqual(self.code.count("$.env.get("), 4)
+        self.assertEqual(self.code.count("await $.env.get("), 4)  # it answers a promise: a folder made of one is wrong
         self.assertIn("pathEntries((await $.env.get('PATH')) ?? null)", self.code)  # G10.17, on a Mac only
+        self.assertIn("winFolder((await $.env.get('LOCALAPPDATA')) ?? null)", self.code)  # G15.2, on Windows only
         self.assertIn("$.env.get('XDG_DATA_HOME')", self.code)
         self.assertIn('NAME = "windstorm-machine-dashboard"', d.__loader__.get_source("dashboard"))
         self.assertIn("const NAME = 'windstorm-machine-dashboard'", self.code)
@@ -205,22 +221,23 @@ class Mod(unittest.TestCase):
             self.assertLess(body.index(f"if ({text} !== {held})"), body.index(f"await update($, {atom}"))
             self.assertLess(body.index(f"{held} = {text}"), body.index(f"await update($, {atom}"))
         self.assertEqual(self.code.count("await update($"), 2)
-        self.assertIn("const EVERY_MS = 10000", self.code)
-        self.assertIn("Math.max(SLOWEST_FIRST_MS, EVERY_MS)", self.code)
-        self.assertIn("const SLOWEST_FIRST_MS = 2000", self.code)
+        self.assertIn("const EVERY_MS = 30000", self.code)
+        self.assertEqual(re.findall(r"\$\.clock\.every\(([^,]*),", self.code), ["EVERY_MS"])  # one timer, its pace fixed here: no setting
 
-    def test_G10_14_the_band_is_looked_at_every_10_s_and_the_pane_only_while_placed(self):
-        self.assertIn("const EVERY_MS = 10000", self.code)  # one timer: every tick is a look
+    def test_G10_14_the_band_is_looked_at_every_30_s_and_the_pane_only_while_placed(self):
+        self.assertIn("const EVERY_MS = 30000", self.code)  # one timer: every tick is a look
         self.assertNotIn("BAND_EVERY", self.code)
         body = self.code[self.code.index("async function tick("):]
         self.assertIn("const placed = (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced)", body)
         self.assertLess(body.index("if (placed) {"), body.index("await update($, pane"))
         self.assertLess(body.index("await update($, band"), body.index("if (placed) {"))
-        self.assertIn("views.line as Row[]", body)
-        self.assertIn("views.compact as Row[]", body)
+        self.assertIn("withLimits(views.full as Row[], lim, false)", body)  # G10.19: the band draws the full size
+        self.assertIn("withLimits(views.full as Row[], lim, true)", body)  # and the pane the same rows
+        self.assertNotIn("views.line", body)
+        self.assertNotIn("views.compact", body)
         self.assertIn("`last read ${settledAge(age)} ago`", body)  # the age in settled minutes, and only when old
         self.assertIn("ours && age > OLD_AFTER_S ?", body)
-        self.assertIn("const OLD_AFTER_S = 4 * (EVERY_MS / 1000)", self.code)  # four looks, not intervals
+        self.assertIn("const OLD_AFTER_S = 3 * (EVERY_MS / 1000) - INTERVAL_S", self.code)  # at the third look: by 90 s
         self.assertNotIn("humanTime", self.code)
 
     def test_G10_15_a_failed_start_makes_the_next_wait_longer_and_three_say_so(self):
@@ -233,7 +250,7 @@ class Mod(unittest.TestCase):
         self.assertIn(f"const BUSY_EXIT = {d.BUSY_EXIT}", self.code)
         self.assertIn(".then(r => r.exitCode, () => -1)", self.code)  # an exit not 0, or a start that rejected
         tick = self.code[self.code.index("async function tick("):]
-        self.assertIn("own = looked(own, rowsAt, mark, now)", tick)
+        self.assertIn("if (!after) own = looked(own, rowsAt, mark, now)", tick)  # the end of a look counts no failure
         self.assertIn("old: stuckNow ? STUCK_SAID", tick)
         self.assertIn("said: stuckNow ? STUCK_SAID", tick)
         self.assertIn("print(collect_said(word, state_folder()))", d.__loader__.get_source("dashboard"))  # it says why
@@ -259,9 +276,17 @@ class Mod(unittest.TestCase):
             self.assertIn(words, skill)
         # no install line: no command of the text installs anything (the words may name Apple's installer, G10.17)
         self.assertEqual([c for c in re.findall(r"`([^`]*)`", skill.lower()) if re.search(r"\binstall\b", c)], [])
-        # and in the prose: the bare word once only, in the stop sentence for python3's own words (a new install
-        # sentence in plain words turns this red)
-        self.assertEqual(len(re.findall(r"\binstall\b", skill.lower())), 1)
+        # and in the prose: the bare word once only, in the stop sentence for python3's own words, besides the D113
+        # and D115 sentences that name Python's install manager to keep it from installing (a new install sentence in
+        # plain words turns this red)
+        flat = " ".join(skill.split())
+        for d113 in ("Every Windows line here begins with the setting that keeps Python's install manager from putting a "
+                     "Python in by itself, which it does for a launch when it has none:",
+                     "that no runtimes are installed (that is Python's install manager with no Python in it: never run "
+                     "the install it names)"):
+            self.assertEqual(flat.count(d113), 1, d113)
+            flat = flat.replace(d113, "")
+        self.assertEqual(len(re.findall(r"\binstall\b", flat.lower())), 1)
         self.assertIn("words about a licence or an install", skill)
 
     def test_G10_15_the_question_is_shown_whole_or_not_at_all(self):
@@ -294,7 +319,7 @@ class Cost(unittest.TestCase):
         part = readme[readme.index("## What it costs"):readme.index("## How it is built")]
         flat = " ".join(part.split())
         for words in ("its cost is paid once per open session",
-                      "the band costs an open session about what the session costs sitting idle, or less",
+                      "the band costs an open session about what an idle session costs again",
                       "The collector, once for the whole machine", "Memory, each session", "The pane, while it is shown",
                       "against the same number of sessions with no mod, measured before and after"):
             self.assertIn(words, flat)
@@ -317,7 +342,7 @@ class Whole(unittest.TestCase):
         listed = re.search(r"^const STUCK_FORMS = \[(.*)\]$", text, re.M).group(1)
         self.assertTrue(listed.startswith("STUCK_SAID, "), listed)
         forms = [stuck_said(text)] + re.findall(r"'([^']*)'", listed)
-        self.assertEqual(len(forms), 3)
+        self.assertEqual(len(forms), 4)  # D144: one short enough to stand beside the name at 80 columns
         js = os.path.join(tempfile.mkdtemp(), "whole.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(_plain_js(block) + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
@@ -329,7 +354,7 @@ class Whole(unittest.TestCase):
         arg = os.path.join(os.path.dirname(js), "cases.json")
         with open(arg, "w", encoding="utf-8") as f:
             json.dump({"cases": cases, "forms": forms}, f)
-        run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         for (h, its, w), line in zip(cases, json.loads(run.stdout)):
@@ -337,8 +362,8 @@ class Whole(unittest.TestCase):
             whole = [t for t in forms if t in line]
             if w >= len(h) + len(forms[-1]):
                 self.assertTrue(whole, (w, line))  # room for the shortest form: a form is there, whole
-            question = re.search(r'"[^"]+"', forms[0]).group(0)
-            self.assertTrue('"' not in line or question in line, (w, line))  # the question whole or not at all
+            asked = [re.search(r'"[^"]+"', f).group(0) for f in forms[:-1]]
+            self.assertTrue('"' not in line or any(q in line for q in asked), (w, line))  # a question whole or not at all
             if w >= len(h) + len(forms[0]):
                 self.assertIn(forms[0], line, (w, line))  # the items gave way to the whole words
         for w, line in zip(range(10, 161), json.loads(run.stderr)):  # the name gave way: no count stands for it
@@ -377,7 +402,7 @@ class Fit(unittest.TestCase):
         data = os.path.join(os.path.dirname(js), "cases.json")
         with open(data, "w", encoding="utf-8") as f:
             json.dump(cases, f, ensure_ascii=False)
-        out = subprocess.run(["node", js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+        out = subprocess.run([marks.node("the mod's script"), js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
                              encoding="utf-8")
         self.assertEqual(out.returncode, 0, out.stderr)
         got = json.loads(out.stdout)
@@ -385,11 +410,38 @@ class Fit(unittest.TestCase):
         bad = [(c[0], [i[0] for i in c[1]], c[2], c[3], g, w) for c, g, w in zip(cases, got, want) if g != w]
         self.assertEqual(bad[:5], [], f"{len(bad)} of {len(want)} lines differ")
 
+    def test_G8_3_the_mods_lines_dropped_next_to_each_other_are_one_line_as_the_terminal_commands(self):
+        """D109: the band and the pane merge lines dropped next to each other as the terminal command does, and every
+        line comes from fit; lines() hands its fitted lines to that merge."""
+        text = source()
+        block = text[text.index("// fit:start"):text.index("// fit:end")]
+        js = os.path.join(tempfile.mkdtemp(), "merge.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(_plain_js(block) + "\nconst cases = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
+                    "process.stdout.write(JSON.stringify(cases.map(c => mergeDropped(c[0], c[1]))));\n")
+        P, B = "Jobs      ", " " * 10
+        runs = [[], [P + "+1 more on the page"], [P + "+1 more on the page", B + "+1 more on the page", B + "+3 more on the page"],
+                [P + "a · +1 more on the page", B + "+1 more on the page", B + "+1 more on the page", B + "words", B + "+2 more on the page"],
+                ["Disks     +2 more on the page", "Drives    +1 more on the page", B + "+4 more on the page"],
+                [P + "+9 more", B + "+1 more"], [P + "+99 more on the page", B + "+1 more on the page"]]
+        cases = [[r, w] for r in runs for w in range(10, 90)]
+        want = [d.merge_dropped(r, w) for r, w in cases]
+        data = os.path.join(os.path.dirname(js), "cases.json")
+        with open(data, "w", encoding="utf-8") as f:
+            json.dump(cases, f)
+        out = subprocess.run([marks.node("the mod's script"), js, data], capture_output=True, text=True, timeout=60, stdin=subprocess.DEVNULL,
+                             encoding="utf-8")
+        self.assertEqual(out.returncode, 0, out.stderr)
+        got = json.loads(out.stdout)
+        bad = [(c, g, w) for c, g, w in zip(cases, got, want) if g != w]
+        self.assertEqual(bad[:3], [], f"{len(bad)} of {len(want)} differ")
+        self.assertRegex(text, r"const out = mergeDropped\(fitted, width\)")
+
     def test_G10_6_the_snapshot_carries_the_rows_the_terminal_command_draws(self):
         snap = {"tool": d.NAME, "format": d.FORMAT, "at": 1_800_000_000.0, "panels": {
-            "machine": {"uptime": {"answer": d.VALUE, "value": 7200.0},
+            "machine": {"uptime": {"answer": d.VALUE, "value": 7200.0, "at": 1_800_000_000.0},
                         "load": {"answer": d.VALUE, "value": [0.5, 0.4, 0.3]}},
-            "burning": {"processes": {"answer": d.VALUE, "value": {"mine": [{"program": "日本語のプロセス", "count": 1,
+            "burning": {"processes": {"answer": d.VALUE, "at": 1_800_000_000.0, "value": {"mine": [{"program": "日本語のプロセス", "count": 1,
                                                                              "cpu_now": 3.0, "memory": 1, "oldest_s": 5}]}}}}}
         now = snap["at"] + 2
         v = d.views(snap, now)
@@ -557,6 +609,54 @@ files[CLT] = { kind: "file", realPath: CLT }
 """
 
 
+WINPYTHON_RUN = r"""
+const out = {}
+const STANDIN = { exitCode: 9009, stdout: "", stderr: "Python was not found; run without arguments to install from the Microsoft Store, or disable this shortcut from Settings > Apps > Advanced app settings > App execution aliases.\r\n" }
+const ok = file => ({ exitCode: 0, stdout: file + "\r\n", stderr: "" })
+const STORE = "C:\\Users\\a\\AppData\\Local\\Microsoft\\WindowsApps\\PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\python.exe"
+function engine(answers, platform) {
+  const lines = [], envs = []
+  return { lines, envs, $: {
+    plugin: { root: "C:\\Users\\a\\.claude\\plugins\\x" },
+    session: { info: async () => ({ platform }) },
+    env: { get: async k => (k === "LOCALAPPDATA" ? "C:\\Users\\a\\AppData\\Local" : null) },
+    process: { run: async (argv, init) => { lines.push([argv, init.timeoutMs]); envs.push(init.env ?? null); const a = answers[argv[0]];
+      if (a === undefined) throw new Error(`spawn ${argv[0]} ENOENT`); return a } },
+  } }
+}
+;(async () => {
+  out.exe = [winExe(ok("C:\\Python314\\python.exe")), winExe(ok(STORE)), winExe(STANDIN),
+             winExe({ exitCode: 0, stdout: "python.exe\r\n", stderr: "" }),
+             winExe({ exitCode: 0, stdout: "C:\\a\\python.exe\r\nC:\\b\\python.exe\r\n", stderr: "" }),
+             winExe({ exitCode: 0, stdout: "", stderr: "" }), winExe({ exitCode: 0, stdout: "\\\\host\\share\\python.exe", stderr: "" }),
+             winExe(null)]
+  let e = engine({ python: STANDIN, py: ok("C:\\Python314\\python.exe") }, "windows")
+  out.standin = [await winPython(e.$), e.lines]
+  out.envs = e.envs
+  // the install manager with no runtime and its automatic install off: its words and its own exit code
+  const OFF = { exitCode: 2684354566, stdout: "", stderr: 'No runtimes are installed. Try running "py install default" first.\r\nAutomatic installation has been disabled. Please run "py install" directly.\r\n' }
+  out.table = [ok("C:\\Python314\\python.exe"), ok(STORE), STANDIN, OFF, { exitCode: 9009, stdout: "", stderr: "" },
+               { exitCode: 1, stdout: "C:\\Python314\\python.exe\r\n", stderr: "" },
+               { exitCode: 0, stdout: "python.exe\r\n", stderr: "" },
+               { exitCode: 0, stdout: "C:\\a\\python.exe\r\nC:\\b\\python.exe\r\n", stderr: "" },
+               { exitCode: 0, stdout: "C:\\a\\python.exe\r\n\r\n", stderr: "" }, { exitCode: 0, stdout: "", stderr: "" },
+               ok("\\\\host\\share\\python.exe"), null].map(a => [a, winExe(a)])
+  e = engine({ python: OFF, py: OFF }, "windows")
+  out.manager = [await winPython(e.$), e.lines.length, e.envs]
+  out.managerLines = e.lines.map(l => l[0])
+  e = engine({ python: ok("C:\\Python314\\python.exe"), py: ok("C:\\Other\\python.exe") }, "windows")
+  out.first = [await winPython(e.$), e.lines.length]
+  e = engine({ python: ok(STORE) }, "windows")
+  out.store = await winPython(e.$)
+  e = engine({}, "windows")
+  out.none = [await winPython(e.$), e.lines.length]
+  e = engine({ python: { exitCode: 1, stdout: "", stderr: "boom" }, py: STANDIN }, "windows")
+  out.neither = await winPython(e.$)
+  out.folders = [winFolder("C:\\Users\\a\\AppData\\Local"), winFolder("C:\\Users\\a\\AppData\\Local\\"), winFolder(""), winFolder(null)]
+  console.log(JSON.stringify(out))
+})()
+"""
+
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's limits")
 class Limits(unittest.TestCase):
     """G7.7: the mod's limit windows, run as it is in node, on a stand-in of what $.session.usage() gives. A stand-in is
@@ -587,7 +687,7 @@ class Limits(unittest.TestCase):
         }
         with open(arg, "w", encoding="utf-8") as f:
             json.dump(list(cls.cases.values()), f)
-        run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         got, cls.none = json.loads(run.stdout)
@@ -608,22 +708,66 @@ class Limits(unittest.TestCase):
         self.assertEqual((self.out["none"], self.out["not a list"]), ([], []))
         self.assertEqual([i[0] for i in self.none], ["Claude Code gave no limit window in this session"])
 
-    def test_G7_7_an_items_columns_are_its_text_and_the_mod_calls_usage_without_a_breakdown(self):
+    def test_G7_7_an_items_columns_are_its_text_and_the_windows_are_asked_in_the_plain_form(self):
         for name, items in self.out.items():
             for text, cols in items:
                 self.assertEqual(cols, len(text), name)
-        self.assertIn("$.session.usage()).rateLimits", source())  # its plain form: no breakdown, so no request
-        self.assertNotRegex(source(), r"session\.usage\(\{")
+        self.assertIn("const u = await $.session.usage()\n", source())  # its plain form: no breakdown, so no request
+        self.assertIn("return { rateLimits: u.rateLimits, contextShare: await compactShare($, u.context) }", source())
+        self.assertEqual(re.findall(r"session\.usage\(([^)]+)\)", source()), ["{ breakdown: 'summary' }"])  # never 'full': requests
+
+    def test_G10_19_the_context_is_the_share_claude_codes_own_context_screen_gives(self):
+        """D145: the plain figure is the share of the model's whole window; Claude Code's /context counts against the
+        window it compacts at. The numbers here are the ones 2.1.346 gave (a stand-in for the model's API, 2026-12-13)."""
+        text = source()
+        block = text[text.index("// usage:start"):text.index("// usage:end")]
+        block = re.sub(r":\s*(?:Promise<unknown> \| null|Promise<unknown>|EngineInterface|number \| null|number|any)(?=[\s,)={;])", "", block)
+        js = os.path.join(tempfile.mkdtemp(), "share.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(block + """
+let plain = 0, broken = 0, context = {}, breakdown = {}
+const $ = { session: { usage: async a => { a ? broken++ : plain++
+  if (a && breakdown === 'fails') throw new Error('no')
+  return { rateLimits: [], context: a ? { ...context, breakdown } : context } } } }
+;(async () => {
+  const out = []
+  const ask = async (t, c, b) => { context = c; breakdown = b
+    const r = (await sessionWindows($, t)).contextShare; out.push([r.share ?? null, r.percent ?? null, plain, broken]) }
+  await ask(0, { window: 1000000 }, { percentage: 1 })
+  await ask(60, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 9 })
+  await ask(120, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 12 })
+  await ask(150, { window: 1000000, tokens: 35700, percent: 4 }, { percentage: 99 })
+  await ask(180, { window: 1000000, tokens: 360000, percent: 36 }, { percentage: 48 })
+  await ask(240, { window: 1000000, tokens: 370000, percent: 37 }, undefined)
+  await ask(300, { window: 1000000, tokens: 380000, percent: 38 }, 'fails')
+  await ask(360, { window: 1000000, tokens: 380000, percent: 38 }, { percentage: 51 })
+  await ask(420, { window: 1000000 }, { percentage: 1 })
+  process.stdout.write(JSON.stringify(out))
+})()
+""")
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        self.assertEqual(json.loads(run.stdout), [
+            [None, None, 1, 0],  # no reply yet: no figure, and nothing more is asked
+            [9, 4, 2, 1],
+            [12, 4, 3, 2],  # the same tokens, the compaction window moved by the person: the new share within the minute
+            [12, 4, 3, 2],  # and never asked more than once a minute
+            [48, 36, 4, 3],  # the window moves with the session too
+            [None, 37, 5, 4],  # no breakdown, or an ask that fails: the model's share alone, said as that
+            [None, 38, 6, 5],
+            [51, 38, 7, 6],  # and asked again a minute later
+            [None, None, 8, 6]])  # just compacted: no figure until the next reply
 
     def test_G7_7_the_usage_is_asked_at_most_once_in_60_s_and_a_countdown_still_moves(self):
         text = source()
         block = text[text.index("// usage:start"):text.index("// usage:end")]
-        block = re.sub(r":\s*(?:Promise<unknown> \| null|Promise<unknown>|EngineInterface|number)(?=[\s,)={;])", "", block)
+        block = re.sub(r":\s*(?:Promise<unknown> \| null|Promise<unknown>|EngineInterface|number \| null|number|any)(?=[\s,)={;])", "", block)
         js = os.path.join(tempfile.mkdtemp(), "usage.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + """
 let asked = 0, mode = 'ok'
-const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw new Error('no'); return { rateLimits: [asked] } } } }
+const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw new Error('no'); return { rateLimits: [asked], context: { percent: asked } } } } }
 ;(async () => {
   const out = []
   for (const t of [0, 10, 59.9]) out.push([await sessionWindows($, t), asked])
@@ -636,20 +780,26 @@ const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw 
   process.stdout.write(JSON.stringify([out, USAGE_EVERY_S]))
 })()
 """)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         out, every = json.loads(run.stdout)
         self.assertEqual(every, 60)
-        self.assertEqual(out, [[[1], 1], [[1], 1], [[1], 1], [[2], 2],           # 0 s, 10, 59.9: one call; 60: the next
-                              [[], 3], [[], 3],                                 # a failed call: no window, kept 60 s
-                              [[4], 4], [[5], 5], [[[6], [6]], 6]])             # 182: asked; a clock moved back: asked; two looks at once: one ask
-        self.assertIn("limitItems(await sessionWindows($, now), now)", text)  # the countdown is made anew in every look
+        def R(n):
+            return {"rateLimits": [n], "contextShare": {"percent": n}}
+        F = {"rateLimits": [], "contextShare": None}
+        self.assertEqual(out, [[R(1), 1], [R(1), 1], [R(1), 1], [R(2), 2],      # 0 s, 10, 59.9: one call; 60: the next
+                              [F, 3], [F, 3],                                   # a failed call: no window, kept 60 s
+                              [R(4), 4], [R(5), 5], [[R(6), R(6)], 6]])         # 182: asked; a clock moved back: asked; two looks at once: one ask
+        self.assertIn("const usage: any = await sessionWindows($, now)", text)
+        self.assertIn("limitItems(usage?.rateLimits, now)", text)  # the countdown is made anew in every look
 
     def test_G7_7_the_pane_has_a_row_of_its_own_and_the_band_takes_the_windows_after_its_first_item(self):
         text = source()
-        self.assertIn("[...rows.slice(0, 1), { head: 'Limits    ', items: windows.length ? windows : NO_WINDOWS, age: false }, ...rows.slice(1)]", text)
-        self.assertIn("if (!windows.length || !rows.length) return rows", text)
+        self.assertIn("const items = none ? [...NO_WINDOWS, ...lim.items] : lim.items", text)
+        self.assertIn("return [...rows.slice(0, 1), { head: 'Limits    ', items, age: false, marks }, ...rows.slice(1)]", text)
+        self.assertIn("items: [...first.items.slice(0, 1), ...lim.items, ...first.items.slice(1)]", text)
+        self.assertIn("if (!first) return rows", text)
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Mac fence")
@@ -667,7 +817,7 @@ class MacFence(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "fence.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + MACFENCE_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
@@ -726,6 +876,31 @@ class MacFence(unittest.TestCase):
         self.assertIn('when the band says "waiting for Python"', skill.split("---")[1])
         self.assertIn(re.search(r"const MAC_HELD_SAID = '([^']+)'", code).group(1), skill)  # the band's words, quoted
 
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's fit")
+    def test_G10_17_at_80_columns_the_band_still_names_the_question_to_ask(self):
+        """D144: in a terminal of 80 columns, on Windows, the band had fewer cells than the shortest form with a
+        question (74), and said "waiting for Python" with no step (seen 2026-12-13). From 54 cells up, both lines that
+        ask for something carry a whole question, and the skill's own text holds that question's words."""
+        code = source()
+        block = code[code.index("// fit:start"):code.index("// fit:end")]
+        consts = "\n".join(re.findall(r"^const (?:STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", code, re.M))
+        js = os.path.join(tempfile.mkdtemp(), "at80.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(_plain_js(consts + "\n" + block) + "\nprocess.stdout.write(JSON.stringify([STUCK_FORMS, MAC_HELD_FORMS]"
+                    ".map(x => [...Array(60).keys()].map(i => fitNamed(['Machine Dashboard', 17], i + 54, x)))));\n")
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8",
+                             timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        with open(SKILL, encoding="utf-8") as f:
+            skill = " ".join(f.read().split())
+        for drawn, words in zip(json.loads(run.stdout), ("not updating", "waiting for Python")):
+            for w, line in zip(range(54, 114), drawn):
+                self.assertLessEqual(len(line), w, line)
+                question = re.search(r'"([^"]+)"', line)
+                self.assertTrue(question, (w, line))
+                self.assertIn(words, question.group(1))  # what the skill's description names
+                self.assertIn(question.group(0), skill)  # and the skill's text answers to it
+
     def test_G10_17_the_skills_mac_line_starts_no_program(self):
         with open(SKILL, encoding="utf-8") as f:
             skill = f.read()
@@ -776,12 +951,12 @@ class Decide(unittest.TestCase):
         text = source()
         block = text[text.index("// decide:start"):text.index("// decide:end")]
         block = re.sub(r":\s*(Own|Mark|Step|boolean \| null|number \| null|string\[\] \| null|string\[\]|unknown|number|boolean)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT|INTERVAL_S) = \d+|^const VERSION = '[^']*'",
+        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT|INTERVAL_S) = \d+|^const AHEAD_S = INTERVAL_S|^const VERSION = '[^']*'",
                                        text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\nconst PAIRS = " + json.dumps(VERSION_PAIRS) + ";\n" + block + DECIDE_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
@@ -888,7 +1063,7 @@ class NewerLine(unittest.TestCase):
         start = text.index("function newerForms(")
         block = text[start:text.index("\nfunction lines(", start)]
         block = re.sub(r":\s*(string\[\]\s*\|\s*null|string\[\]|string)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS|WINDOWS_SAID|WINDOWS_FORMS) = .*$", text, re.M))
+        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|AHEAD_SAID|AHEAD_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "newer.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\n" + block + """
@@ -898,7 +1073,7 @@ newerNow = out.good; out.picked = forms(out.good[0]); out.other = forms('no snap
 newerNow = null; out.after = forms(out.good[0]);
 process.stdout.write(JSON.stringify(out));
 """)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         self.assertEqual(run.returncode, 0, run.stderr)
         o = json.loads(run.stdout)
@@ -977,98 +1152,489 @@ def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
 
 
+AGED_RUN = r"""
+const NAME = 'windstorm-machine-dashboard', PANE = NAME, PAGE_BEAT_S = 5
+const band = { v: null, name: 'band' }, pane = { v: null, name: 'pane' }
+let own = { off: 0, newer: 0 }, started = false, seenHere = false, pyKept = 'python3', newerNow = null
+let heldBand = '', heldPane = '', folderKept = null
+const onWindows = async () => false, stateFolder = async () => '/planted'
+const wanted = () => false, readMark = async () => ({}), NO_MARK = {}, looked = o => o, sawSetUp = () => true
+const due = () => false, pythonHere = async () => null, start = () => {}, stuck = () => stuckNow, newerForms = () => ['']
+const sessionWindows = async () => null, limitItems = () => [], contextItem = () => ({ item: ['', 0], mark: null })
+const limitMarks = () => [], forms = s => [s, 'as it was'], readCap = async () => ({ rows: 'half' }), withLimits = r => r
+const WINDOWS_SHOWN = null, NO_FOLDER_SHOWN = null
+let newerSince = 0; const BESIDE_S = 86400, newerRows = () => false // row D128 has its own run, BesideNewer
+let clock = 1000000, rowsAt = clock, value = 12, stuckNow = false, fails = '', placed = true, writes = 0, again = 0
+Date.now = () => clock * 1000
+const readJson = async (_, p) => p.endsWith('views.json')
+  ? { tool: NAME, format: 1, version: '0.1.0', at: rowsAt, at_said: 'Dec 12, 3:17 PM', views: { full: [{ head: 'Machine', items: [[`CPU ${value}%`, 7]], age: true }] } } : null
+const $ = { ui: { panes: async () => { if (fails === 'panes') throw new Error('gone'); if (fails === 'hang') await new Promise(() => {}); return [{ id: PANE, isPlaced: placed }] },
+                  invalidate: () => { again++; render() } } }
+const update = async (_, a, f) => { if (fails === 'update') throw new Error('gone'); a.v = f(a.v); writes++; render() }
+let screen = {}
+"""
 
-WINDOWS_RUN = """
-const out = {}
-async function main() {
-  for (const platform of ['windows', 'wsl', 'linux', 'macos', 'unknown', undefined]) {
-    winKept = undefined
-    let asked = 0
-    const $ = { session: { info: async () => { asked += 1; return platform === undefined ? {} : { platform } } } }
-    const first = await onWindows($)
-    const again = await onWindows($)
-    out[String(platform)] = [first, again, asked]
-  }
-  out.shown = WINDOWS_SHOWN
-  process.stdout.write(JSON.stringify(out))
+AGED_DRIVE = r"""
+function render() { // what the two ui.render hooks draw of the state they read: the values and the age's words
+  const now = clock, v = band.v, w = pane.v
+  screen = { band: v && BAND_DRAWS, pane: w && PANE_DRAWS }
 }
-main()
+const said = v => v && [v.rows[0].items[0][0], v.old]
+const rest = () => new Promise(r => setImmediate(r))
+async function look() { const beat = (async () => { TIMER })(); await (fails === 'hang' ? rest() : beat) } // a hung look is left
+async function looks(seconds, fresh) { // a look every 30 s; fresh: the collector writes new rows before each
+  for (let t = 0; t < seconds; t += 30) { clock += 30; if (fresh) rowsAt = clock - 2; await look() }
+}
+const see = () => [said(screen.band), said(screen.pane)]
+;(async () => {
+  const out = {}
+  await tick($); out.first = see()                                  // not caught: a stand-in that lacks a name is an error
+  await looks(3600, true); out.healthy = [see(), writes, again]   // an hour of looks, the same words: one write each
+  value = 13; rowsAt = clock; await look(); out.changed = [see(), writes]
+  fails = 'update'; value = 21; await look(); fails = ''; out['write failed'] = see()
+  await look(); out['write after it'] = see()                        // the same values again: nothing else has changed
+  value = 13; rowsAt = clock; await look()
+  for (const how of ['panes', 'update', 'hang']) {                   // a call of every look fails, or never answers
+    fails = how; value += 1; const o = [], w = writes, i = again
+    for (const s of [30, 60, 210, 3300, 82800]) { await looks(s, true); o.push(see()) }  // what stands, drawn again by nobody here
+    out[how] = [o, writes - w, again - i]
+    fails = ''; await look(); out[how + ' back'] = see()
+  }
+  clock += 7200; render(); out.stopped = see()                       // no look comes at all: any drawing says the age
+  rowsAt = clock; await look(); out['stopped back'] = see()
+  clock += 10; rowsAt = clock - 360; await look(); out['rows old'] = see()
+  out.forms = typeof ageForms === 'function' ? [ageForms(band.v.old), ageForms('')] : null      // the looks work, the rows do not come
+  rowsAt = clock; await look()
+  placed = false; await looks(7200, true); placed = true; render(); out.reopened = see()     // before any look at it
+  await look(); out['reopened back'] = see()
+  if (typeof loadedAt !== 'undefined') { bandAt = paneAt = 0; heldBand = heldPane = ''; loadedAt = wholeAt = clock }  // a load
+  fails = 'panes'; await looks(30, true); out['loaded 30 s'] = see(); await looks(60, true); out.loaded = see(); fails = ''
+  await look(); stuckNow = true; await look(); out.stuck = see(); out['stuck since'] = [band, pane].map(a => a.v.rows[0].items); clock += 7200; render(); out['stuck late'] = see()
+  stuckNow = false; rowsAt = clock; await look(); out['stuck over'] = [band, pane].map(a => a.v.rows[0].items)
+  process.stdout.write(JSON.stringify(out))
+})()
 """
 
 
-class WindowsMod(unittest.TestCase):
-    """G13.4: on Windows outside WSL the mod reads nothing, writes nothing and starts nothing; the band and the pane
-    draw the one line, and the skill's text answers its question. The engine's answers are planted."""
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's look")
+class Aged(unittest.TestCase):
+    """G10.14 (row D127): the mod's own look, run whole in node on a stand-in engine, with the ways its two drawings and
+    its timer are wired read from the source. What the engine itself does with a drawing is not read here."""
+    STALE = ": these values are stale"
+
+    @classmethod
+    def setUpClass(cls):
+        cls.code = text = source()
+        age = text[text.index("function settledAge("):]
+        age = age[:age.index("\n}\n") + 3]
+        look = text[text.index("async function tick("):text.index("// usage:start")]
+        js = re.sub(r"(?<=[\w)$]):\s*(?:Promise<void>|void|string\[\]|EngineInterface|Shown \| null|Shown|string|number|boolean|any|\(\) => Shown)"
+                    r"(?=\s*(?:[,)={]|$))", "", age + look, flags=re.M)
+        js = js.replace(" as Row[]", "")
+        consts = "\n".join(re.findall(r"^const (?:EVERY_MS|INTERVAL_S|OLD_AFTER_S|STUCK_SAID|AHEAD_S|AHEAD_SAID|MAC_HELD_SAID) = .*$", text, re.M))
+        cls.timer = re.search(r"EVERY_MS, async \(\) => \{ (.+) \}\)$", text, re.M).group(1)  # what one beat does
+        band, pane = ("aged(v, bandAt, now)", "aged(w, paneAt, now)") if "function aged(" in text else ("v", "w")
+        path = os.path.join(tempfile.mkdtemp(), "aged.js")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(AGED_RUN + consts + "\n" + js + AGED_DRIVE.replace("BAND_DRAWS", band).replace("PANE_DRAWS", pane)
+                    .replace("TIMER", cls.timer))
+        run = subprocess.run([marks.node("the mod's look"), path], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        assert run.returncode == 0, run.stderr
+        cls.out = json.loads(run.stdout)
+
+    def both(self, value, old):
+        return [[f"CPU {value}%", old]] * 2
+
+    def test_G10_14_where_the_looks_fail_or_do_not_come_the_values_drawn_say_their_own_age(self):
+        for how, value in (("panes", 13), ("update", 14), ("hang", 15)):
+            with self.subTest(how):
+                seen, writes, _ = self.out[how]
+                self.assertEqual(seen, [self.both(value, ""),  # 30 s: inside what the plan promises
+                                        self.both(value, "last read 1 min ago"),
+                                        self.both(value, "last read 5 min ago" + self.STALE),
+                                        self.both(value, "last read 1h 0m ago" + self.STALE),
+                                        self.both(value, "last read 1d 0h ago" + self.STALE)])
+                self.assertEqual(writes, 0)
+                self.assertEqual(self.out[how + " back"], self.both(value + 1, ""))  # one whole look: the new values
+        self.assertEqual(self.out["stopped"], self.both(16, "last read 2h 0m ago" + self.STALE))
+        self.assertEqual(self.out["stopped back"], self.both(16, ""))
+        self.assertEqual(self.out["reopened"], [["CPU 16%", ""], ["CPU 16%", "last read 2h 0m ago" + self.STALE]])
+        self.assertEqual(self.out["reopened back"], self.both(16, ""))
+        self.assertEqual([self.out["loaded 30 s"], self.out["loaded"]],
+                         [self.both(16, ""), self.both(16, "last read 1 min ago")])  # a load, and then no look ends whole
+        self.assertEqual(re.findall(r"void tick\(\$\)(.*)$", self.code, re.M), [re.search(r"await tick\(\$\)(.*)$", self.timer).group(1)])
+        for at in ("band", "pane"):  # each drawing takes the state it read through the same words
+            self.assertEqual(self.code.count(f"aged(held, {at}At, Date.now() / 1000)"), 1, at)
+
+    def test_G10_14_after_a_write_that_failed_the_next_look_that_works_draws_the_newest_values(self):
+        """Row D132: a text is held as drawn only once its write has ended."""
+        self.assertEqual(self.out["write failed"], self.both(13, ""))
+        self.assertEqual(self.out["write after it"], self.both(21, ""))
+
+    def test_G10_14_a_band_whose_looks_work_is_drawn_no_more_often_and_its_other_words_stay(self):
+        self.assertEqual(self.out["first"], self.both(12, ""))
+        self.assertEqual(self.out["healthy"], [self.both(12, ""), 2, 0])  # the band and the pane once each, in an hour
+        self.assertEqual(self.out["changed"], [self.both(13, ""), 4])
+        stuck = re.search(r"^const STUCK_SAID = '([^']*)'", self.code, re.M).group(1)
+        self.assertEqual(self.out["stuck"], self.both(16, stuck))
+        self.assertEqual(self.out["stuck late"], self.both(16, stuck))
+        for how in ("panes", "update", "hang"):  # while it fails: drawn again only as the words change, never at each look
+            self.assertLessEqual(self.out[how][2], 24 * 60 + 2, how)  # of 8640 looks that failed
+
+    def test_G10_15_the_not_updating_line_has_the_last_readings_moment_beside_it(self):
+        """Row D130: an item of its own on the same row, so the question stays whole and both fit a narrow terminal."""
+        self.assertEqual(self.out["stuck since"], [[["CPU 16%", 7], ["last reading Dec 12, 3:17 PM", 28]]] * 2)
+        self.assertEqual(self.out["stuck over"], [[["CPU 16%", 7]]] * 2)
+        self.assertIn("stuckNow || heldNow", self.code)  # the waiting-for-Python line the same
+
+    def test_G10_14_from_5_minutes_the_words_say_the_values_are_stale_and_a_narrow_width_keeps_the_age(self):
+        self.assertIn("const STALE_AFTER_S = 300", self.code)
+        self.assertEqual(self.out["rows old"], self.both(16, "last read 6 min ago" + self.STALE))
+        self.assertEqual(self.out["forms"], [["last read 6 min ago" + self.STALE, "last read 6 min ago"], ["", "as it was"]])
+        self.assertIn("tailFor(ageForms(v.old), width)", self.code)  # the longest whole form that fits
+
+
+BESIDE_DRIVE = r"""
+const said = () => [band.v && band.v.old, pane.v && pane.v.old, band.v && band.v.rows[0].items[0][0]]
+async function days(hours, version) { // a look each hour, the rows fresh and written by that version
+  wrote = version; for (let h = 0; h < hours; h++) { clock += 3600; rowsAt = clock - 2; await tick($) }
+  return said()
+}
+function render() {}
+;(async () => {
+  const out = {}
+  out.own = await days(48, VERSION)                 // its own version's rows for two days: nothing
+  out.first = await days(1, '9.1'); out.almost = await days(23, '9.1')
+  out.night = await days(5, VERSION)                // the newer one closed for the night: this one's own rows again
+  out.day = await days(1, '9.1'); out.week = await days(168, '9.1')
+  out.forms = ageForms(band.v.old)
+  stuckNow = true; out.stuck = await days(1, '9.1'); stuckNow = false
+  rowsAt = clock - 120; clock += 10; await tick($); out.aged = said()
+  out.back = await days(1, VERSION)                 // and beside its own rows it stops
+  out.odd = await days(30, '9.9-evil<x>')           // a word that is no version is not newer
+  process.stdout.write(JSON.stringify(out))
+})()
+"""
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's look")
+class BesideNewer(unittest.TestCase):
+    """G2.12 (row D128): a session that has run beside a newer version for a day says so in one line, on the row its
+    age stands on; the mod's own look run whole in node, its versions and its words its own."""
+
+    def test_G2_12_a_session_beside_a_newer_version_for_a_day_says_so_in_one_line(self):
+        text = source()
+        types = (r"(?<=[\w)$?]):\s*(?:Promise<void>|void|string\[\] \| null|string\[\]|EngineInterface|Shown \| null|Shown|string|number|"
+                 r"boolean|unknown|any|\(\) => Shown)(?=\s*(?:[,)={]|$))")
+
+        def part(start, end):
+            return text[text.index(start):text.index(end, text.index(start))]
+        js = (part("function versionParts(", "\n// ") + "\n" + part("function newerForms(", "\nfunction lines(") + "\n"
+              + part("function settledAge(", "\n}\n") + "\n}\n" + (part("// beside:start", "// beside:end") if "// beside:start" in text else "") + "\n"
+              + part("function compareVersions(", "\n}\n") + "\n}\n" + part("async function tick(", "// usage:start"))
+        js = re.sub(types, "", js, flags=re.M).replace(" as Row[]", "")
+        run_by = AGED_RUN
+        for gone in (", newerForms = () => ['']", ", newerNow = null", "forms = s => [s, 'as it was'], ",
+                     "let newerSince = 0; const BESIDE_S = 86400, newerRows = () => false"):
+            self.assertIn(gone, run_by)
+            run_by = run_by.replace(gone, "")
+        run_by = run_by.replace("version: '0.1.0'", "version: wrote") + "let wrote = ''\n"
+        consts = "\n".join(re.findall(r"^const (?:VERSION|EVERY_MS|INTERVAL_S|OLD_AFTER_S|STUCK_SAID|STUCK_FORMS|AHEAD_S|AHEAD_SAID|AHEAD_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$",
+                                      text, re.M))
+        path = os.path.join(tempfile.mkdtemp(), "beside.js")
+        with open(path, "w", encoding="utf-8") as f:
+            f.write(run_by + consts + "\n" + js + BESIDE_DRIVE)
+        run = subprocess.run([marks.node("the mod's look"), path], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        o = json.loads(run.stdout)
+        line = f"this session's dashboard is version {d.VERSION}; version 9.1 is in use on this machine; restart this session to see it"
+        for quiet in ("own", "first", "almost", "night", "back", "odd"):
+            self.assertEqual(o[quiet], ["", "", "CPU 12%"], quiet)
+        for told in ("day", "week"):
+            self.assertEqual(o[told], [line, line, "CPU 12%"], told)  # the rows stay, the line beside them
+        self.assertEqual(o["forms"][0], line)
+        self.assertEqual(o["forms"][-1], "restart this session")  # whole at any width
+        self.assertEqual(o["stuck"][0], stuck_said(text))  # what stops the dashboard is said first
+        self.assertEqual(o["aged"][0], "last read 2 min ago")  # and the age of old values
+
+
+@unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Windows start")
+class WinPython(unittest.TestCase):
+    """G15.5: on Windows, which Python the start names: python, then py -3, each started once with a fixed line that
+    prints its own file; the Store's stand-in and anything else is passed over; the engine's answers planted."""
 
     @classmethod
     def setUpClass(cls):
         text = source()
-        block = text[text.index("// windows:start"):text.index("// windows:end")]
-        block = block.replace("let winKept: boolean | undefined", "let winKept")
-        block = block.replace("($: EngineInterface): Promise<boolean>", "($)")
-        block = block.replace("const WINDOWS_SHOWN: Shown =", "const WINDOWS_SHOWN =")
-        said = re.search(r"^const WINDOWS_SAID = .*$", text, re.M).group(0)
-        js = os.path.join(tempfile.mkdtemp(), "windows.js")
+        block = text[text.index("// winpython:start"):text.index("// winpython:end")]
+        block = re.sub(r"^type .*$", "", block, flags=re.M)
+        block = re.sub(r":\s*(Readonly<Record<string, string>>|readonly \(readonly string\[\]\)\[\]|readonly string\[\]|ProbeAnswer \| null|EngineInterface|"
+                       r"Promise<string \| null>|string \| null|string|number)(?=[\s,)=;{]|$)", "", block, flags=re.M)
+        js = os.path.join(tempfile.mkdtemp(), "winpython.js")
         with open(js, "w", encoding="utf-8") as f:
-            f.write(said + "\n" + block + WINDOWS_RUN)
-        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+            f.write(f"const NAME = {json.dumps(d.NAME)}\n" + block + WINPYTHON_RUN)
+        run = subprocess.run([marks.node("the mod's script"), js], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
         cls.out = json.loads(run.stdout)
         cls.code = code_of(text)
 
-    def test_G13_4_only_windows_is_windows_wsl_is_linux_and_the_platform_is_read_once(self):
-        self.assertEqual(self.out["windows"], [True, True, 1])
-        for other in ("wsl", "linux", "macos", "unknown", "undefined"):
-            self.assertEqual(self.out[other], [False, False, 1], other)
+    def test_G15_5_the_stores_stand_in_is_passed_over_and_py_3_is_asked_next(self):
+        exe, lines = self.out["standin"]
+        self.assertEqual(exe, "C:\\Python314\\python.exe")  # the file the launcher's Python printed, by its full path
+        probe = ["-I", "-c", "import sys; print(sys.executable)"]
+        self.assertEqual([l[0] for l in lines], [["python"] + probe, ["py", "-3"] + probe])
 
-    def test_G13_4_on_windows_the_look_reads_writes_and_starts_nothing_and_draws_the_one_line(self):
-        tick = self.code[self.code.index("async function tick("):]
-        tick = tick[:tick.index("\n}\n")]
-        guard = tick[:tick.index("\n  }\n") + 4]
-        self.assertTrue(guard.split("{", 1)[1].lstrip().startswith("if (await onWindows($)) {"))  # the look's first act
-        self.assertIn("return draw($, WINDOWS_SHOWN,", guard)
-        for call in ("$.fs.", "$.process.", "$.env.", "stateFolder(", "readJson(", "start(", "pythonHere(", "usage("):
-            self.assertNotIn(call, guard, call)
-        self.assertEqual(self.out["shown"], {"rows": None, "said": re.search(r"const WINDOWS_SAID = '([^']+)'",
-                                                                               self.code).group(1), "old": "", "link": ""})
+    def test_G15_5_the_install_managers_automatic_install_is_off_for_every_probe(self):
+        """Python's install manager (python.org's way from 3.14; its python, py and python3) installs a runtime by
+        itself when a launch finds none, unless PYTHON_MANAGER_AUTOMATIC_INSTALL is false ("0" is, by its own
+        config_bool). The probe must never start an install: each one is started with it at "0", in its own
+        environment only. Its answer then, words and its own code, is passed over as any other."""
+        off = {"PYTHON_MANAGER_AUTOMATIC_INSTALL": "0"}
+        self.assertEqual(self.out["envs"], [off, off])
+        self.assertEqual(self.out["manager"], [None, 2, [off, off]])
 
-    def test_G13_4_the_question_the_band_names_is_the_one_the_skills_text_answers(self):
-        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
-        question = re.search(r'"([^"]+)"', said).group(1)
-        with open(SKILL, encoding="utf-8") as f:
-            skill = f.read()
-        self.assertIn(f"## {question[0].upper()}{question[1:]}", skill)
-        self.assertIn('when the band says "not on Windows yet"', skill.split("---")[1])
-        self.assertIn(said, skill)  # the band's words, quoted
-        part = skill[skill.index(f"## {question[0].upper()}{question[1:]}"):]
-        part = part[:part.index("\n## ", 1)]
-        self.assertIn("run nothing", part)
-        self.assertNotRegex(part, r"(?m)^\s*(python3|pip|winget|choco|curl)\b")  # no command to run
+    def test_G15_5_no_name_is_ever_started_bare_so_the_store_never_opens(self):
+        """The stand-in opens the Store only when started with no arguments; every start here has the fixed probe."""
+        for argv, limit in self.out["standin"][1]:
+            self.assertGreater(len(argv), 3, argv)
+            self.assertEqual(argv[-3:], ["-I", "-c", "import sys; print(sys.executable)"])
+            self.assertLessEqual(limit, 15000)
+        self.assertEqual(self.out["first"], ["C:\\Python314\\python.exe", 1])  # the first that answers ends the asking
 
-    def test_G13_4_on_windows_the_skills_text_runs_no_python3_line_and_never_hands_on_the_stores_words(self):
-        """On Windows the first python3 is the Store's alias: its words send a person to the Store. So the skill's
-        text fences Windows off before its first python3 line, names the Windows answer, and says never to hand those
-        words on (the maintainer's ruling of 2026-12-03)."""
+    def test_G15_5_a_python_installed_from_the_store_is_kept(self):
+        self.assertEqual(self.out["store"], "C:\\Users\\a\\AppData\\Local\\Microsoft\\WindowsApps\\"
+                                            "PythonSoftwareFoundation.Python.3.13_qbz5n2kfra8p0\\python.exe")
+
+    def test_G15_5_an_answer_is_one_absolute_exe_line_or_nothing(self):
+        self.assertEqual(self.out["exe"], ["C:\\Python314\\python.exe", self.out["store"], None, None, None, None,
+                                           "\\\\host\\share\\python.exe", None])
+
+    def test_G15_6_the_text_keeps_a_python_on_the_one_answer_the_band_keeps_and_goes_on_to_py_3_on_any_other(self):
+        """D115: on Windows the skill's text keeps python's answer on the one answer the band keeps (no error, one
+        line, the full path of an .exe file) and goes on to py -3 on anything else: python.org's installer with its
+        defaults can leave python the Store's stand-in, which ends 9009, with py on the PATH. The no-runtimes answer
+        goes on to py -3 too, with the install it names never run. The text's rule, read as words, and the band's
+        winExe give the same answer on every planted answer."""
         with open(SKILL, encoding="utf-8") as f:
             body = f.read().split("---", 2)[2]
-        fence = "On Windows itself (not WSL), run no python3 line of this text"
-        self.assertIn(fence, body)
-        at = body.index(fence)
-        self.assertNotIn("python3", body[:at])  # before the first python3 line, the Mac's own included
-        para = body[at:body.index("\n\n", at)]
-        self.assertIn("answer as under \"What does the machine dashboard do on Windows?\"", para)
-        self.assertIn("never hand on the Store's words", para)
-        self.assertIn("## What does the machine dashboard do on Windows?", body)
+        at = body.index("## On Windows, before any python3 line here")
+        flat = " ".join(body[at:body.index("\n## ", at + 1)].split())
+        keep = "ended with no error and printed one line, the full path of a file ending in `.exe`"
+        self.assertIn(f"If it {keep}, run the Windows lines below as they are written, with `python`.", flat)
+        self.assertIn("If it printed anything else, ask for `py -3`: words about Python not being found or about the "
+                      "Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python "
+                      "in it: never run the install it names), an error code with no words, or the shell saying "
+                      "`python` is not found.", flat)
+        self.assertIn(f"If that {keep}, write `py -3` for `python` in the Windows lines below and change nothing else of "
+                      "them. If it printed anything else, run no more lines:", flat)
+        self.assertEqual(re.findall(r"\b[Ii]f (?:it|that) (\w+ \w+)", flat),
+                         ["ended with", "printed anything", "ended with", "printed anything"])  # no other branch
+        why = " ".join(body[body.index("## Why is the machine dashboard waiting for Python?"):].split())
+        self.assertIn(f"2. If neither probe line {keep}:", why)
+        self.assertIn("3. If one of them did:", why)
 
-    def test_G13_4_the_words_are_whole_or_a_shorter_whole_form(self):
-        forms = re.search(r"const WINDOWS_FORMS = \[WINDOWS_SAID, (.*)\]$", self.code, re.M).group(1)
-        rest = re.findall(r"'([^']+)'", forms)
-        said = re.search(r"const WINDOWS_SAID = '([^']+)'", self.code).group(1)
-        self.assertEqual(rest, ['not on Windows yet: ask "what does the machine dashboard do on Windows?"',
-                                "not on Windows yet"])
-        self.assertTrue(len(said) > len(rest[0]) > len(rest[1]))
-        self.assertIn("if (said === WINDOWS_SAID) return WINDOWS_FORMS", self.code)
+        def text_keeps(a):  # the keep words above, read as a rule
+            if a is None or a["exitCode"] != 0:
+                return None
+            lines = [x for x in a["stdout"].splitlines() if x.strip()]
+            if len(lines) != 1:
+                return None
+            file = lines[0].strip()
+            return file if re.match(r"^([A-Za-z]:\\|\\\\)", file) and file.lower().endswith(".exe") else None
+        for answer, band in self.out["table"]:
+            self.assertEqual(band, text_keeps(answer), answer)
+        # the manager with no runtime behind both names: the two probe lines alone are started, each with the
+        # variable, and nothing is kept (no install line, no other start)
+        probe = ["-I", "-c", "import sys; print(sys.executable)"]
+        self.assertEqual(self.out["managerLines"], [["python"] + probe, ["py", "-3"] + probe])
+        self.assertEqual([band is not None for _, band in self.out["table"]],
+                         [True, True, False, False, False, False, False, False, True, False, True, False])
+
+    def test_G15_5_no_python_is_held_and_names_the_question(self):
+        self.assertEqual(self.out["none"], [None, 2])  # both names asked, neither could be started
+        self.assertIsNone(self.out["neither"])  # one ended with an error, the other is the stand-in
+        tick = self.code[self.code.index("async function tick("):]
+        self.assertIn("const heldNow = want && pyKept === null", tick)
+        self.assertIn("said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID", tick)
+
+    def test_G15_5_the_module_asks_once_and_again_only_while_held_at_most_every_5_minutes(self):
+        here = self.code[self.code.index("async function pythonHere("):]
+        here = here[:here.index("\n}\n")]
+        self.assertIn("if (pyWin === undefined) pyWin = (await $.session.info()).platform === 'windows'", here)
+        self.assertIn("if (pyKept === undefined || pyKept === null) { pyReadAt = now; pyKept = await winPython($) }", here)
+        self.assertTrue(here.index("if (pyWin) {") < here.index("if (!pyMac)"))
+        self.assertIn("if (pyKept === null && !readAgain(pyReadAt, now)) return null", here)  # held: 5 minutes
+
+    def test_G15_2_the_mods_state_folder_on_windows_is_the_collectors(self):
+        import ntpath
+        base = "C:\\Users\\a\\AppData\\Local"
+        self.assertEqual(self.out["folders"][:2], [ntpath.join(base, d.NAME)] * 2)
+        self.assertEqual(self.out["folders"][2:], ["", ""])  # not set: no folder, so nothing is read or started
+        self.assertIn("if (platform === 'windows') return winFolder((await $.env.get('LOCALAPPDATA')) ?? null)",
+                      self.code)
+
+
+# D124: each shell's form of the setting that keeps Python's install manager from putting a Python in, as it begins every
+# Windows line of the texts, in the line's own code span
+WIN_SETS = {"Git Bash": "export PYTHON_MANAGER_AUTOMATIC_INSTALL=0; ",
+            "PowerShell": "$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; ",
+            "cmd": 'set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & '}
+
+
+class WindowsMod(unittest.TestCase):
+    """On Windows from 0.2.0 (D75) the mod reads and starts as anywhere: its Python found by G15.5, its folder by
+    G15.2. 0.1.x's one line on Windows (G13.4, D73) is gone; tests/test_windows.py holds that no road says it."""
+
+    @classmethod
+    def setUpClass(cls):
+        cls.code = code_of(source())
+
+    def test_G15_5_only_windows_is_windows_and_wsl_is_linux(self):
+        """'windows' is the only platform word that takes Windows' roads; 'wsl' is Linux to the mod, as to the tool."""
+        self.assertEqual(re.findall(r"platform === '(\w+)'", self.code).count("windows"), 2)  # its folder, its Python
+        self.assertIn("if (platform === 'windows') return winFolder(", self.code)
+        self.assertIn("if (pyWin === undefined) pyWin = (await $.session.info()).platform === 'windows'", self.code)
+        self.assertNotIn("wsl", self.code.lower())
+        self.assertIsNone(re.search(r"\bonWindows\b", self.code))
+
+    def test_G15_2_a_windows_session_with_no_local_app_data_reads_and_starts_nothing_and_says_not_updating(self):
+        tick = self.code[self.code.index("async function tick("):]
+        tick = tick[:tick.index("\n}\n")]
+        guard = tick[tick.index("if (folder === '') {"):]
+        guard = guard[:guard.index("\n  }\n") + 4]
+        self.assertTrue(tick.index("const folder = folderKept ?? (folderKept = await stateFolder($))")
+                        < tick.index("if (folder === '') {") < tick.index("readJson("))  # before anything is read
+        self.assertIn("return draw($, NO_FOLDER_SHOWN,", guard)
+        for call in ("$.fs.", "$.process.", "readJson(", "start(", "pythonHere(", "usage("):
+            self.assertNotIn(call, guard, call)
+        self.assertIn("const NO_FOLDER_SHOWN: Shown = { rows: null, said: STUCK_SAID, old: STUCK_SAID, link: '' }",
+                      self.code)  # whose question the skill's text answers (G10.15)
+
+    def test_G15_6_on_windows_the_skills_text_finds_python_then_py_3_never_bare_one_command_to_a_line(self):
+        """D80: on Windows python3 is the Store's stand-in. The skill's text finds a Windows Python before its first
+        python3 line, python then py -3, each by the line that prints its file; never a bare start; one command to a
+        line; and never hands on the Store's words."""
+        with open(SKILL, encoding="utf-8") as f:
+            body = f.read().split("---", 2)[2]
+        head = "## On Windows, before any python3 line here"
+        self.assertIn(head, body)
+        at = body.index(head)
+        self.assertNotIn("python3", body[:at])  # before the first python3 line, the Mac's own included
+        part = body[at:body.index("\n## ", at + 1)]
+        flat = " ".join(part.split())
+        lines = re.findall(r"`([^`]+ -I -c [^`]+)`", part)
+        self.assertEqual(lines, [first + name + ' -I -c "import sys; print(sys.executable)"'
+                                 for name in ("python", "py -3") for first in WIN_SETS.values()])
+        self.assertTrue(flat.index("First ask for `python`:") < flat.index("ask for `py -3`:"))
+        self.assertIn("Never start `python`, `python3` or `py` with nothing after it", flat)
+        self.assertIn("never hand on the Store's words", flat)
+        self.assertIn("no `&&` or `||` between commands and no `NAME=value` before one", flat)
+        for line in re.findall(r"`([^`]*PYTHON_MANAGER_AUTOMATIC_INSTALL[^`]*)`", body):  # every Windows line it hands on
+            self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", line), line)
+        why = body[body.index("## Why is the machine dashboard waiting for Python?"):body.index("## Taking")]
+        win = " ".join(why[why.index("On Windows the band says the same words"):].split())
+        for words in ("Run the lines of \"On Windows, before any python3 line here\"", "python.org's installer",
+                      "its first choice puts Python in for their own account, with no administrator",
+                      "Python from the Microsoft Store", "Run nothing for either",
+                      "the band comes back by itself within five minutes", "a fault of the dashboard to report"):
+            self.assertIn(words, win, words)
+
+    def test_G15_6_the_probe_lines_run_with_the_install_managers_automatic_install_off_in_each_shells_own_form(self):
+        """D113: where Python's install manager is there with no runtime, a launch with no script (as the probe lines
+        are) installs one by itself, unasked (seen once, 2026-12-11, in a Windows 11 seat whose state was not read clean
+        first). The skill's text turns that off in each probe line itself, in each shell's own form, each shell named
+        (D124: a setting on a line of its own is lost when one line is lifted); the manager's "no runtimes" words are
+        not found, and the install it names is never run."""
+        with open(SKILL, encoding="utf-8") as f:
+            body = f.read().split("---", 2)[2]
+        at = body.index("## On Windows, before any python3 line here")
+        part = body[at:body.index("\n## ", at + 1)]
+        flat = " ".join(part.split())
+        for name in ("python", "py -3"):
+            for shell, first in WIN_SETS.items():
+                named = "Git Bash (Claude Code's Bash tool on Windows)" if (shell, name) == ("Git Bash", "python") else shell
+                said = f'- {named}: `{first}{name} -I -c "import sys; print(sys.executable)"`\n'
+                self.assertEqual(part.count(said), 1, said)  # one whole line, the shell named beside it
+                self.assertIsNone(re.search(r"&&|\|\||^[A-Z_]+=\S", first), first)  # G15.6 kept
+        self.assertIn("run each line whole, never without that first part", flat)
+        self.assertIn("If it printed anything else, ask for `py -3`: words about Python not being found or about the "
+                      "Microsoft Store, that no runtimes are installed (that is Python's install manager with no Python "
+                      "in it: never run the install it names)", flat)  # D115: it goes on to py -3, the install never run
+        self.assertEqual(body.count("PYTHON_MANAGER_AUTOMATIC_INSTALL"), 18)  # six probe lines, twelve of the commands
+
+    def test_G15_6_every_python_line_for_windows_goes_after_the_install_managers_setting(self):
+        """D121, D124: where Python's install manager has no Python yet, a python3 line can install one by itself, even
+        a line whose file is not there (seen on Windows 11, 2026-12-12), so the first line of the tool's script protects
+        only where the file is found, and no line leans on it. Every python, python3 and py line of the README, the
+        changelog and the skill's text either begins, in its own code span, with the manager's setting in its shell's
+        form, or says in its own sentence that it is for Linux and a Mac. A setting elsewhere in the sentence or the item
+        does not count: one line may be lifted alone. The tool's own printed python line goes without the setting only
+        because python has just answered as a real Python there: the last part holds that."""
+        own = re.compile(r"\bon Linux and on a Mac\b", re.I)
+
+        def bare(text):
+            found = []
+            for block in re.split(r"\n\s*\n|\n(?=\s*(?:\d+\.|-) )", text):
+                for said in re.split(r"(?<=[.:])\s+(?=[A-Z])", " ".join(block.split())):
+                    for m in re.finditer(r"(?<![\w./-])(?:python3?|py)(?:\.exe)? -[^`]*|run them with `python`", said):
+                        line = m.group(0)
+                        if line == "py -3":
+                            continue  # the name alone, no line
+                        if line.startswith("python3") and own.search(said):
+                            continue
+                        if not line.startswith("python3") and said[:m.start()].endswith(
+                                tuple("`" + first for first in WIN_SETS.values())):
+                            continue
+                        found.append(line)
+            return found
+        texts = {}
+        for name in ("README.md", "CHANGELOG.md", os.path.relpath(SKILL, ROOT)):
+            with open(os.path.join(ROOT, name), encoding="utf-8") as f:
+                texts[name] = f.read()
+            self.assertEqual(bare(texts[name]), [], name)
+        skill = texts[os.path.relpath(SKILL, ROOT)]
+        # each of the four commands: its line for Linux and a Mac, then its whole line for each Windows shell
+        tool = "<this skill's base directory>/../../scripts/dashboard.py"
+        self.assertEqual(re.findall(r"`python3 -I [^`]*scripts/dashboard\.py (\w+)`", skill),
+                         ["show", "page", "collect", "uninstall"])  # all read, none lost
+        for command in ("show", "page", "collect", "uninstall"):
+            block = "".join(f'   - {shell}: `{first}python -I "{tool}" {command}`\n' for shell, first in WIN_SETS.items())
+            self.assertEqual(skill.count(block), 1, command)
+            self.assertLess(skill.index(f"`python3 -I {tool} {command}`"), skill.index(block), command)
+        does = "a python3 line can put one in by itself, even a line whose file is not there"
+        head = "## On Windows, before any python3 line here"
+        windows = skill[skill.index(head):]
+        self.assertIn(does, " ".join(windows[:windows.index("\n## ", 1)].split()))
+        part = texts["README.md"][texts["README.md"].index("- **On Windows"):]
+        self.assertIn(does, " ".join(part[:part.index("\n- **", 1)].split()))
+        # the reading itself, on planted lines
+        line = "py -3 -I x.py"
+        self.assertEqual(bare("Run `python -I x.py show`."), ["python -I x.py show"])
+        for first in WIN_SETS.values():
+            alone = first.rstrip(" ;&")
+            self.assertEqual(bare(f"Type `{first}{line}`."), [])
+            self.assertEqual(bare(f"- `{alone}`\n- Run `{line}`."), [line])  # in the item before
+            self.assertEqual(bare(f"First `{alone}`, then `{line}`."), [line])  # in the sentence, not in the span
+            self.assertEqual(bare(f"Type `{line}; {alone}`."), [f"{line}; {alone}"])  # in the span, after the command
+        self.assertEqual(bare(f"Type `{WIN_SETS['cmd']}{line}` or `{line}`."), [line])  # one span has it, the other not
+        self.assertEqual(bare("On Linux and on a Mac, a. Then `python3 -I x.py`."), ["python3 -I x.py"])
+        # the tool's own printed lines: without the setting only where python has just answered as a real Python
+        script = r"C:\Users\a b\x\scripts\dashboard.py"
+        for answer in (d.Answer(d.NOT_PRESENT), d.Answer(d.UNREADABLE, why="python exit 9009"),
+                       d.Answer(d.VALUE, ""), d.Answer(d.VALUE, "C:\\P\\python\n"),
+                       d.Answer(d.VALUE, "C:\\P\\python.exe\nC:\\P\\python.exe\n")):
+            said = d.again_line(script, windows=True, ask=lambda a=answer: a)
+            self.assertTrue(said.startswith("in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "), said)
+        real = d.again_line(script, windows=True, ask=lambda: d.Answer(d.VALUE, "C:\\P\\python.exe\n"))
+        self.assertEqual(real, f'python -I "{script}" uninstall')
+        why = skill[skill.index("## Why is the machine dashboard waiting for Python?"):skill.index("## Taking")]
+        win = " ".join(why[why.index("On Windows the band says the same words"):].split())
+        self.assertIn("1. Run the lines of \"On Windows, before any python3 line here\" as it says: the `python` line for "
+                      "your shell, whole, then, where that is not answered, the `py -3` line.", win)
+        self.assertNotIn("each by itself", win)
 
 
 if __name__ == "__main__":

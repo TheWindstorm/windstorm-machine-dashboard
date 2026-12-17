@@ -15,7 +15,8 @@ body { margin: 0; background: var(--bg); color: var(--ink); font: 14px/1.45 syst
   Roboto, sans-serif; }
 header { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: baseline; padding: 14px 16px 6px; }
 h1 { font-size: 17px; margin: 0; font-weight: 600; }
-#age { color: var(--dim); }
+#age, #beside { color: var(--dim); }
+#beside:empty { display: none; }
 #age.old { color: var(--hot); font-weight: 600; }
 main { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 12px; padding: 8px 16px 24px; }
 section { background: var(--card); border: 1px solid var(--line); border-radius: 10px; padding: 12px 14px; min-width: 0; }
@@ -38,10 +39,11 @@ td.n, th.n { text-align: right; }
 </head>
 <body>
 <header><h1>Machine Dashboard</h1><span id="age">reading…</span></header>
+<p id="beside"></p>
 <main id="panels"></main>
 <script>
 "use strict";
-const EVERY_MS = 3000, OLD_S = 15;
+const EVERY_MS = 3000, OLD_S = 15, AHEAD_S = 5;  // AHEAD_S: the collector's interval (G10.26)
 const $ = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls;
   if (text !== undefined && text !== null) e.textContent = String(text); return e; };
 const bytes = n => { if (typeof n !== "number") return "?"; const u = [["TiB", 2 ** 40], ["GiB", 2 ** 30], ["MiB", 2 ** 20],
@@ -49,6 +51,11 @@ const bytes = n => { if (typeof n !== "number") return "?"; const u = [["TiB", 2
   return n.toFixed(0) + " B"; };
 const ago = s => { s = Math.max(0, Math.floor(s)); const d = Math.floor(s / 86400), h = Math.floor(s % 86400 / 3600),
   m = Math.floor(s % 3600 / 60); return d ? `${d}d ${h}h` : h ? `${h}h ${m}m` : m ? `${m}m ${s % 60}s` : `${s} s`; };
+// G10.23: a moment in this machine's own words, made with the snapshot (its clock map, keyed by the whole second);
+// a moment the map does not hold is said so, never drawn as an age
+let CLOCK = {};
+const clockSaid = t => (CLOCK || {})[String(Math.floor(t))] || "time not said";
+const readAt = w => /^[0-9]/.test(w) ? `at ${w}` : w;
 const pct = (a, b) => b ? Math.round(100 * a / b) : null;
 const fix0 = x => Number(x).toFixed(0);  // G9.9: as the tool draws it, a tie away from zero
 const pctText = (a, b) => b ? fix0(100 * a / b) : null;
@@ -75,7 +82,7 @@ function answer(panel, name, key, fn, sec) {
 function machine(m, sec) {
   answer(m, "identity", "Machine", v => row(sec, "Machine", [v.system, v.kernel].filter(Boolean).join(" · "),
     [v.maker, v.model, v.kind, v.virtual ? "virtual" : ""].filter(Boolean).join(" · ")), sec);
-  answer(m, "uptime", "Up", v => row(sec, "Up", ago(v)), sec);
+  answer(m, "uptime", "Up", (v, r) => row(sec, "Up", `since ${clockSaid(r.at - v)}`), sec);  // G10.23
   answer(m, "cpu_busy", "CPU busy", v => { const c = row(sec, "CPU busy", fix0(v.total) + "%"); c.append(meter(v.total)); }, sec);
   answer(m, "cpu", "CPU", v => row(sec, "CPU", (v.models || []).join(", "), v.logical + " logical"), sec);
   answer(m, "load", "Load", v => row(sec, "Load", v.map(x => x.toFixed(2)).join("  ")), sec);
@@ -88,14 +95,15 @@ function machine(m, sec) {
       c.append(meter(pct(used, f.size))); } } }, sec);
   answer(m, "disk_rates", "Drives", v => { for (const [n, r] of Object.entries(v)) row(sec, n, r ? `read ${bytes(r[0])}/s · write ${bytes(r[1])}/s` : ""); }, sec);
   answer(m, "links", "Network", v => { const nr = m.net_rates || {}, rates = (nr.answer === "value" && nr.value) || {};
-    for (const l of v) { const t = [l.wifi ? "Wi-Fi" : "", l.state, l.speed_mbps ? l.speed_mbps + " Mb/s" : ""].filter(Boolean).join(" · ");
+    for (const l of v) { const t = [l.wifi && !/wi-fi/i.test(l.name) ? "Wi-Fi" : "", l.state, l.speed_mbps ? l.speed_mbps + " Mb/s" : ""].filter(Boolean).join(" · ");
       const r = rates[l.name]; row(sec, l.name, t, r ? `in ${bytes(r[0])}/s · out ${bytes(r[1])}/s` : ""); }
     if (nr.answer === "at the next read") row(sec, "Rates", "at the next read", nr.why || "", "next"); }, sec);
   answer(m, "power", "Power", v => { for (const b of v.batteries || []) row(sec, b.name || "Battery", b.percent + "%" + (b.charging ? " · charging" : ""));
     if (v.mains !== undefined && v.mains !== null) row(sec, "Mains", v.mains ? "on" : "off"); }, sec);
   answer(m, "gpus", "GPUs", (v, r) => { for (const g of v) { const parts = [];
-    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy");
-    if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
+    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy")
+    else if (g.busy_next) parts.push("busy at the next read");
+    if (g.vram_total) parts.push(g.vram_used === null || g.vram_used === undefined ? bytes(g.vram_total) + " memory, in use " + (g.vram_unread ? "could not be read" : "not given") : `${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
     if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
     if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");
     if (g.fan !== null && g.fan !== undefined) parts.push("fan " + fix0(g.fan) + "%");
@@ -113,18 +121,25 @@ function heat(h, sec) {
     const c = row(sec, t.name || t.label || t.chip, ""); c.append($("span", b, `${fix0(t.c)} C ${b}`), $("span", "sub", ` (${whose})`)); }
   answer(h, "fans", "Fans", v => { for (const f of v) if (f.answer === "value") row(sec, f.label, fix0(f.rpm) + " rpm",
     f.share !== null && f.share !== undefined ? fix0(f.share) + "% of its range" : ""); }, sec);
-  answer(h, "throttling", "Throttling", v => row(sec, "Throttling", v.throttled ? "throttled since the last run" : "not throttled since the last run"), sec);
+  answer(h, "throttling", "Throttling", v => row(sec, "Throttling", "limit_now" in v
+    ? (v.limit_now < 100 ? `CPU speed limited to ${v.limit_now}% now` : "CPU speed not limited now")
+    : (v.throttled ? "throttled since the last run" : "not throttled since the last run")), sec);
 }
 
 function burning(b, sec, at) {
-  answer(b, "processes", "Processes", v => { const o = v.others || {};
+  answer(b, "processes", "Processes", (v, r) => { const o = v.others || {};
+    // G15.1: on Windows, read, but whose it is could not be read: said apart, never folded into another account's
+    const nameless = Number.isInteger(o.account_unread) ? o.account_unread : 0;
     // W1: hidden and not read are said in words, never a 0 or none; a snapshot with no view reads open
     const said = o.view === "hidden" ? ["other accounts' processes are hidden on this computer"]
       : o.view && o.view !== "open" ? ["other accounts' processes could not be read"]
-      : o.accounts ? [`${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0)} of ${o.accounts} other accounts`] : [];
+      : o.accounts ? [`${Object.values(o.by_program || {}).reduce((a, x) => a + x, 0) - nameless} of ${o.accounts} other account${o.accounts === 1 ? "" : "s"}`] : [];
     if (Number.isInteger(o.unread) && o.unread > 0) said.push(`${o.unread} process${o.unread === 1 ? "" : "es"} could not be read`);
-    row(sec, "Processes", `${v.total} running` + (v.zombies ? ` · ${v.zombies} defunct` : ""), said.join(" · "));
-    const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["oldest", 1]])
+    if (nameless > 0) said.push(`${nameless} whose account could not be read`);
+    // G5.14: where other accounts are not seen, the total is only what this account sees, and says so
+    const seen = !o.view || o.view === "open";
+    row(sec, "Processes", (seen ? `${v.total} running` : `${v.total} you can see`) + (v.zombies ? ` · ${v.zombies} defunct` : ""), said.join(" · "));
+    const t = $("table"); const hr = $("tr"); for (const [h, n] of [["program", 0], ["count", 1], ["CPU now", 1], ["memory", 1], ["since", 1]])
       hr.append($("th", n ? "n" : "", h)); t.append(hr);
     for (const g of v.mine || []) { const tr = $("tr");
       const name = $("td", "", g.program); const facts = [];
@@ -132,16 +147,18 @@ function burning(b, sec, at) {
       if (g.left_by_starter) facts.push(`${g.left_by_starter} left running by what started them`);
       if (facts.length) name.append($("div", "sub", facts.join(" · ")));
       tr.append(name, $("td", "n", g.count), $("td", "n", g.cpu_now === null ? "not yet" : fix0(g.cpu_now) + "%"),
-        $("td", "n", bytes(g.memory)), $("td", "n", ago(g.oldest_s || 0))); t.append(tr); }
+        $("td", "n", bytes(g.memory)), $("td", "n", clockSaid(r.at - (g.oldest_s || 0)))); t.append(tr); }  // G10.23: the oldest's start
     sec.append(t); if (v.mine_more) sec.append($("div", "sub", `${v.mine_more} more not listed`)); }, sec);
   answer(b, "listening", "Listening", v => { for (const r of v.mine || []) row(sec, String(r.port), r.scope,
-      r.program || r.why || ""); if (v.others) row(sec, "Others", `${v.others} of other accounts`); }, sec);
+      r.program || r.why || ""); if (v.others) row(sec, "Others", `${v.others} of other accounts`);
+    if (v.unread) row(sec, "Not read", `${v.unread} whose account could not be read`); }, sec);
   answer(b, "jobs", "Jobs", v => { for (const j of v.mine || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, yours`);
     for (const j of v.system || []) row(sec, j.program || "?", j.schedule || "schedule not read", `${j.from}, the system's`);
     if (v.others) row(sec, "Others", `${v.others} of other accounts`);
     for (const f of v.unread || []) row(sec, "Not read", `${f} could not be read`);
+    if (v.tasks_unread) row(sec, "Not read", `${v.tasks_unread} scheduled task${v.tasks_unread === 1 ? "" : "s"} whose account could not be read`);
     if (v.lines_not_read) row(sec, "Not read", `${v.lines_not_read} cron line${v.lines_not_read === 1 ? "" : "s"} could not be read`);
-    if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${ago(at - v.crontab_at)} before this snapshot`);
+    if (typeof v.crontab_at === "number") row(sec, "Crontab", `read ${readAt(clockSaid(v.crontab_at))}`);  // G10.23
     if (typeof v.crontab_said === "string") row(sec, "Crontab", v.crontab_said); }, sec);
 }
 
@@ -154,10 +171,11 @@ function drawn(rows, sec) {
 
 function draw(snap) {
   const main = document.getElementById("panels"); main.replaceChildren();
-  const p = snap.panels || {}, rows = snap.page || {};
+  const p = snap.panels || {}, rows = snap.page || {}; CLOCK = snap.clock || {};
   for (const [title, fn, panel] of [["Machine", machine, p.machine], ["Heat", heat, p.heat], ["Burning now", burning, p.burning],
                                     ["Agents", drawn, rows.agents], ["Fuel", drawn, rows.fuel]]) {
-    if (!panel) continue; const sec = $("section"); sec.append($("h2", "", title)); fn(panel, sec, snap.at);
+    if (!panel) continue; const sec = $("section"); sec.append($("h2", "", title));
+    try { fn(panel, sec, snap.at); } catch (e) { sec.replaceChildren($("h2", "", title)); row(sec, "", "could not be drawn from this reading"); }  // D131: said, and the next panel is drawn
     if (title === "Fuel" && sec.childNodes.length > 1) row(sec, "Limits", "shown inside Claude Code, as the session reports them"); // G7.7
     if (sec.childNodes.length > 1) main.append(sec); }
 }
@@ -165,7 +183,9 @@ function draw(snap) {
 let last = null;
 function age() { const el = document.getElementById("age"); if (!last) return;
   const s = Date.now() / 1000 - last.at; el.textContent = `last read ${ago(s)} ago`;
-  el.className = s > OLD_S ? "old" : ""; }
+  if (s > OLD_S) el.textContent += ': ask in a Claude Code session here "why is the machine dashboard not updating?"';  // D130
+  el.className = s > OLD_S ? "old" : "";
+  if (s < -AHEAD_S) { el.textContent = "read at a time ahead of the clock here"; el.className = "old"; } } // G10.26 (D153)
 const TOOL = "windstorm-machine-dashboard";
 let timer = null, beat = null;
 function stopped() {  // G9.1: the first answer that is not this server's snapshot ends the asking for good
@@ -180,11 +200,13 @@ async function tick() {
     if (r.status === 200 && !r.redirected) snap = await r.json();
   } catch (e) { snap = null; }
   if (!snap || typeof snap !== "object" || snap.tool !== TOOL || snap.format !== 1) return stopped();
-  if (Array.isArray(snap.newer)) { last = null; document.getElementById("age").textContent =  // G2.12: what was read
-    `This page's program is version ${String(snap.newer[1])}; version ${String(snap.newer[0])} is in use on this machine. ` +
+  const newer = v => `This page's program is version ${String(v[1])}; version ${String(v[0])} is in use on this machine. ` +
     "To see it here: end this page's program (Ctrl-C where it runs), then ask for the page again in a session " +
-    "started since the update."; }
+    "started since the update.";  // G2.12: what was read
+  document.getElementById("beside").textContent = Array.isArray(snap.beside) ? newer(snap.beside) : "";  // D128: the rows stay
+  if (Array.isArray(snap.newer)) { last = null; document.getElementById("age").textContent = newer(snap.newer); }
   else if (snap["no snapshot"]) document.getElementById("age").textContent = "no snapshot yet";
+  else if (snap["not read"]) document.getElementById("age").textContent = "the snapshot could not be read";  // G2.14
   else { if (!last || snap.at !== last.at) draw(snap); last = snap; age(); }
   timer = setTimeout(tick, EVERY_MS);  // the next request only after this one was answered by this server
 }

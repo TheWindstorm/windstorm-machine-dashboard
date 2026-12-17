@@ -13,9 +13,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D76",
-                                          "the uninstall holds the state folder's lock with fcntl, which Windows' "
-                                          "Python does not have"))
+marks.whole_file(marks.unix_only("the uninstall's lock is held here with fcntl and other accounts' files "
+                                    "are planted by user number", "fcntl's lock",
+                                    windows_twin="test_G15_2_the_lock_is_removed_after_it_is_let_go_and_a_run_that_takes_it_between_is_named"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -34,6 +34,14 @@ def listing(top):
             st = os.lstat(p)
             out[os.path.relpath(p, top)] = (st.st_size, st.st_mtime_ns, st.st_mode)
     return out
+
+
+def PAGE_STOP(n):
+    """D111: the stop's words beside a page whose link was renewed n s ago; the wait is the code's own window."""
+    return [f"stopped: the page renewed its link {n} s ago, so its program may still be running. Nothing was taken away "
+            "and nothing was ended.",
+            "1. If the page's program is still running, end it: Ctrl-C where it runs.",
+            f"2. Ask for the uninstall again in {d.human_time(3 * d.PAGE_BEAT_S)}: {AGAIN}"]
 
 
 class Uninstall(unittest.TestCase):
@@ -82,13 +90,34 @@ class Uninstall(unittest.TestCase):
         self.assertTrue(lines[0].startswith(f"uninstall: took away the dashboard's own {len(d.OWN_FILES) + 10} files "
                                             f"and its state folder {self.folder}."), lines[0])
 
+    def test_G10_20_the_persons_band_rows_setting_is_kept_at_uninstall_and_named_and_the_rest_goes(self):
+        """G10.20, by the family's rule that a foreign file does not stop a leave: config.json, written by the person
+        (the tool never writes it), stays with its folder and is named with why the folder stayed; everything of the
+        dashboard's own goes; no command touches it; the exit is success."""
+        self.every_own_name()
+        setting = self.put("config.json", '{"band_rows": "all"}\n')
+        code, lines = self.run_it()
+        self.assertEqual(code, 0, lines)
+        self.assertEqual(sorted(listing(self.folder)), ["config.json"])  # all of ours gone, the lock last
+        with open(setting, encoding="utf-8") as f:
+            self.assertEqual(f.read(), '{"band_rows": "all"}\n')
+        self.assertIn("Kept, as not the dashboard's own: config.json; the folder stays for them.", lines)
+        self.assertTrue(lines[0].startswith(f"uninstall: took away the dashboard's own {len(d.OWN_FILES) + 10} files "
+                                            f"from {self.folder}."), lines[0])
+        self.assertFalse([ln for ln in lines if "config.json" in ln and ("rm " in ln or "del " in ln or "remove" in ln)])
+        code, again = self.run_it()  # asked again: nothing of ours is left, the setting still stays, still success
+        self.assertEqual(code, 0, again)
+        self.assertEqual(sorted(listing(self.folder)), ["config.json"])
+        self.assertIn("Kept, as not the dashboard's own: config.json; they are yours or another program's, so the folder "
+                      "stays for them.", again)
+
     def test_G13_3_anything_not_its_own_is_kept_and_named_and_a_link_is_never_followed(self):
         self.every_own_name()
         self.put("my-notes.txt", "the person's")
         self.put("usage-ids-2/not-a-hex-name", "the person's")
         target = os.path.join(self.beside, "keep.txt")
         os.unlink(os.path.join(self.folder, "views.json"))
-        os.symlink(target, os.path.join(self.folder, "views.json"))  # one of its names, but a link: not its own
+        marks.link(target, os.path.join(self.folder, "views.json"))  # one of its names, but a link: not its own
         os.mkdir(os.path.join(self.folder, "snapshot.json.d"))
         code, lines = self.run_it()
         self.assertEqual(code, 0, lines)
@@ -126,7 +155,7 @@ class Uninstall(unittest.TestCase):
         self.every_own_name()
         real = os.path.join(self.top, "elsewhere")
         os.rename(self.folder, real)
-        os.symlink(real, self.folder)
+        marks.link(real, self.folder)
         before = listing(real)
         code, lines = self.run_it()
         self.assertEqual((code, listing(real), os.path.islink(self.folder)), (d.REFUSED_EXIT, before, True))
@@ -192,7 +221,7 @@ class Uninstall(unittest.TestCase):
             f.write("x")
         worlds["no folder"] = self.run_it()
         os.unlink(self.folder)
-        real = os.path.join(self.top, "elsewhere"); os.mkdir(real); os.symlink(real, self.folder)
+        real = os.path.join(self.top, "elsewhere"); os.mkdir(real); marks.link(real, self.folder)
         worlds["a link"] = self.run_it()
         os.unlink(self.folder)
         fresh(); owner = d._owner; d._owner = lambda p: os.getuid() + 1
@@ -232,7 +261,7 @@ class Uninstall(unittest.TestCase):
     def test_G13_3_a_run_that_took_nothing_does_not_ask_for_another(self):
         self.every_own_name()
         self.put("my-notes.txt", "the person's")
-        os.symlink(os.path.join(self.beside, "keep.txt"), os.path.join(self.folder, "a-link"))
+        marks.link(os.path.join(self.beside, "keep.txt"), os.path.join(self.folder, "a-link"))
         first = self.run_it()
         self.assertEqual(first[0], 0, first)
         self.assertTrue(first[1][-1].startswith("2. Then run this uninstall once more"), first)  # it took something
@@ -299,6 +328,35 @@ class Uninstall(unittest.TestCase):
         self.assertIn("so it took nothing away", lines[0])
         self.assertTrue(lines[-1].startswith("1. Ask for the uninstall again in a session started since the update"))
 
+    def test_G2_15_beside_a_young_snapshot_it_cannot_read_it_takes_nothing_and_an_older_one_never_blocks_it(self):
+        path = self.put("snapshot.json", '{"tool"')
+        self.put("counters.json")
+        before = listing(self.folder)
+        code, lines = d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + 119)
+        self.assertEqual((code, lines), (1, [
+            "stopped: the snapshot could not be read (JSONDecodeError) and may have been written less than 2 minutes ago, so "
+            "it is not known whether a newer version of this dashboard is at work here. Nothing was taken away.",
+            f"1. Ask for the uninstall again in 2 minutes: {AGAIN}"]))
+        self.assertEqual(listing(self.folder), before)
+        self.assertEqual(d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + 120)[0], 0)
+        self.assertFalse(os.path.exists(self.folder))
+
+    def test_G2_15_a_page_json_it_cannot_read_stops_it_at_any_age_with_the_file_to_remove(self):
+        for age in (0, 10**7):
+            with self.subTest(age=age):
+                path = self.put("page.json", '{"key"')
+                self.put("counters.json")
+                self.put(d.LOCK_NAME)  # the lock's own empty file, which any ask makes
+                before = listing(self.folder)
+                code, lines = d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + age)
+                self.assertEqual((code, lines), (1, [
+                    "stopped: page.json could not be read (JSONDecodeError), so this uninstall cannot say whether the page's "
+                    "program is running. Nothing was taken away and nothing was ended.",
+                    "1. If the page's program is running, end it: Ctrl-C where it runs.",
+                    f"2. Then remove this one file yourself: {path}",
+                    f"3. Ask for the uninstall again: {AGAIN}"]))
+                self.assertEqual(listing(self.folder), before)
+
     def test_G13_3_a_running_page_stops_it_before_anything_and_ends_nothing(self):
         self.every_own_name()
         now = time.time()
@@ -306,10 +364,61 @@ class Uninstall(unittest.TestCase):
         before = listing(self.folder)
         code, lines = self.run_it(now=now)
         self.assertEqual((code, listing(self.folder)), (1, before))
-        self.assertTrue(lines[0].startswith("stopped: the page's program is running"), lines)
-        self.assertIn("nothing was ended", lines[0])
-        self.assertEqual(lines[-1], f"2. Then ask for the uninstall again: {AGAIN}")
+        self.assertEqual(lines, PAGE_STOP(2))  # D111: what is known, never "running" as a fact
         self.put("page.json", json.dumps({"key": "k", "port": 1, "alive_at": now - 60}))  # an old stamp: not running
+        self.assertEqual(self.run_it(now=now)[0], 0)
+
+    def test_G13_3_a_page_ended_by_a_hang_up_is_said_may_still_be_running_and_the_next_ask_after_the_window_works(self):
+        """Seen 2026-12-11: closing the terminal a page runs in (a hang-up) ended the page's program without clearing its
+        key, and the uninstall asked at once said as fact "the page's program is running", sending the person to a
+        Ctrl-C in a window that was gone. A REAL page's program, ended by SIGHUP: the uninstall says only what it knows
+        (the link's renewal and its age), takes nothing away, exits 1; asked again after the window, it takes the
+        files away and exits 0."""
+        import select
+        import signal
+        import subprocess
+        child = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
+                 "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); "
+                 "sys.exit(d.main(['dashboard.py', 'page']))")
+        scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+        env = dict(os.environ, XDG_DATA_HOME=self.parent)
+        p = subprocess.Popen([sys.executable, "-I", "-c", child, scripts], env=env, stdin=subprocess.DEVNULL,
+                             stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        try:
+            ready, _, _ = select.select([p.stdout], [], [], 10.0)
+            self.assertTrue(ready, "the page printed no link within 10 s")
+            self.assertTrue(p.stdout.readline().decode().startswith("The page: http://127.0.0.1:"))
+            p.send_signal(signal.SIGHUP)  # what closing its terminal sends
+            p.wait(timeout=10)
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait(timeout=10)
+            p.stdout.close()
+            p.stderr.close()
+        with open(os.path.join(self.folder, "page.json"), encoding="utf-8") as f:
+            page = json.load(f)
+        self.assertIsInstance(page.get("key"), str)  # its key kept: the case the words are for
+        before = listing(self.folder)
+        now = time.time()
+        code, lines = self.run_it(now=now)
+        after = listing(self.folder)
+        self.assertEqual((code, {k: after.get(k) for k in before}), (1, before))  # exit 1, nothing taken away (its lock
+        self.assertEqual(set(after) - set(before), {d.LOCK_NAME})  # file made to take the lock is the only new name)
+        self.assertEqual(lines, PAGE_STOP(int(d.human_time(now - page["alive_at"]).split()[0])))
+        code, lines = self.run_it(now=page["alive_at"] + 3 * d.PAGE_BEAT_S + 1)  # after the window
+        self.assertEqual(code, 0, lines)
+        self.assertFalse(os.path.exists(self.folder), lines)
+
+    def test_G13_3_the_wait_the_page_stop_names_is_the_codes_own_window(self):
+        self.every_own_name()
+        real = d.PAGE_BEAT_S
+        self.addCleanup(setattr, d, "PAGE_BEAT_S", real)
+        d.PAGE_BEAT_S = 4.0
+        now = time.time()
+        self.put("page.json", json.dumps({"key": "k", "port": 1, "alive_at": now - 2}))
+        self.assertEqual(self.run_it(now=now)[1][-1], f"2. Ask for the uninstall again in 12 s: {AGAIN}")
+        self.put("page.json", json.dumps({"key": "k", "port": 1, "alive_at": now - 13}))  # past 3 beats of 4 s
         self.assertEqual(self.run_it(now=now)[0], 0)
 
     def test_G13_3_a_run_holding_the_lock_is_waited_for_then_it_says_busy_and_takes_nothing(self):
@@ -368,12 +477,11 @@ class Uninstall(unittest.TestCase):
         src = d.__loader__.get_source("dashboard")
         names = set(re.findall(r'os\.path\.join\((?:folder|state|self\.folder), "([^"]+)"\)', src))
         names |= {getattr(d, c) for c in re.findall(r"os\.path\.join\((?:folder|state), ([A-Z_]+)\)", src)}
-        names |= {f"{n}.json" for n in re.findall(r'settle_rows\(folder, "([a-z]+)"', src)}
         self.assertGreater(len(names), 15)
         for n in sorted(names):
             self.assertTrue(d.own_entry(n, os.path.splitext(n)[1] == "" and n.startswith("usage-ids-")), n)
         self.assertEqual(re.findall(r'os\.path\.join\(folder, (f"[^"]*")\)', src),
-                         ['f".{os.path.basename(path)}.{os.getpid()}.tmp"', 'f"{name}.json"'])  # the cut write's, and the pane's
+                         ['f".{os.path.basename(path)}.{os.getpid()}.tmp"'])  # the cut write's
         self.assertTrue(d.own_id("0123456789abcdef") and d.own_id(".0123456789abcdef.12.tmp"))
         for bad in ("0123456789ABCDEF", "0123456789abcde", ".0123456789abcdef", "0123456789abcdef.1.tmp", "x"):
             self.assertFalse(d.own_id(bad), bad)

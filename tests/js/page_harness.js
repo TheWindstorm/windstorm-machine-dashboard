@@ -13,7 +13,7 @@ function el() {
   return { textContent: "", className: "", style: {}, childNodes: [], append(...k) { this.childNodes.push(...k); },
            replaceChildren(...k) { this.childNodes = k; } };
 }
-const byId = { age: el(), panels: el() };
+const byId = { age: el(), beside: el(), panels: el() };
 const timers = [];
 const intervals = new Map();
 let nextId = 1;
@@ -22,6 +22,7 @@ let fetches = 0, badAt = null;
 function answer(kind) {
   if (kind === "reject") return Promise.reject(new TypeError("Failed to fetch"));
   const body = { ok: () => SNAP, nosnap: () => ({ tool: SNAP.tool, format: 1, "no snapshot": true }),
+                 unread: () => ({ tool: SNAP.tool, format: 1, "not read": true }),
                  other: () => ({ hello: "another program" }), format2: () => ({ ...SNAP, format: 2 }),
                  status: () => SNAP }[kind];  // a 500 whose body reads as a snapshot: only the status says it is not one
   const status = kind === "status" ? 500 : 200;
@@ -34,7 +35,7 @@ const sandbox = {
   fetch: (url, init) => {
     const kind = answers[Math.min(fetches, answers.length - 1)];
     fetches += 1;
-    if (badAt === null && !["ok", "nosnap"].includes(kind)) badAt = fetches;
+    if (badAt === null && !["ok", "nosnap", "unread"].includes(kind)) badAt = fetches;
     return answer(kind);
   },
   setTimeout: (fn, ms) => { const id = nextId++; timers.push([id, fn]); return id; },
@@ -58,5 +59,5 @@ vm.runInContext(fs.readFileSync(scriptPath, "utf8"), sandbox);
   const texts = [];
   const walk = n => { if (n && typeof n === "object") { if (n.textContent) texts.push(n.textContent); (n.childNodes || []).forEach(walk); } };
   walk(byId.panels);
-  process.stdout.write(JSON.stringify({ fetches, badAt, age: byId.age.textContent, texts }) + "\n");
+  process.stdout.write(JSON.stringify({ fetches, badAt, age: byId.age.textContent, beside: byId.beside.textContent, texts }) + "\n");
 })();
