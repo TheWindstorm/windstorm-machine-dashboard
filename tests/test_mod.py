@@ -951,7 +951,7 @@ class Decide(unittest.TestCase):
         text = source()
         block = text[text.index("// decide:start"):text.index("// decide:end")]
         block = re.sub(r":\s*(Own|Mark|Step|boolean \| null|number \| null|string\[\] \| null|string\[\]|unknown|number|boolean)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT|INTERVAL_S) = \d+|^const VERSION = '[^']*'",
+        consts = "\n".join(re.findall(r"^const (?:RETRY_FIRST_S|RETRY_MOST_S|STUCK_AFTER|BUSY_EXIT|REFUSED_EXIT|NEWER_EXIT|OFF_EXIT|INTERVAL_S) = \d+|^const AHEAD_S = INTERVAL_S|^const VERSION = '[^']*'",
                                        text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "decide.js")
         with open(js, "w", encoding="utf-8") as f:
@@ -1063,7 +1063,7 @@ class NewerLine(unittest.TestCase):
         start = text.index("function newerForms(")
         block = text[start:text.index("\nfunction lines(", start)]
         block = re.sub(r":\s*(string\[\]\s*\|\s*null|string\[\]|string)(?=[\s,)=;{])", "", block)
-        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", text, re.M))
+        consts = "\n".join(re.findall(r"^const (?:VERSION|STUCK_SAID|STUCK_FORMS|AHEAD_SAID|AHEAD_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$", text, re.M))
         js = os.path.join(tempfile.mkdtemp(), "newer.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(consts + "\n" + block + """
@@ -1231,7 +1231,7 @@ class Aged(unittest.TestCase):
         js = re.sub(r"(?<=[\w)$]):\s*(?:Promise<void>|void|string\[\]|EngineInterface|Shown \| null|Shown|string|number|boolean|any|\(\) => Shown)"
                     r"(?=\s*(?:[,)={]|$))", "", age + look, flags=re.M)
         js = js.replace(" as Row[]", "")
-        consts = "\n".join(re.findall(r"^const (?:EVERY_MS|INTERVAL_S|OLD_AFTER_S|STUCK_SAID|MAC_HELD_SAID) = .*$", text, re.M))
+        consts = "\n".join(re.findall(r"^const (?:EVERY_MS|INTERVAL_S|OLD_AFTER_S|STUCK_SAID|AHEAD_S|AHEAD_SAID|MAC_HELD_SAID) = .*$", text, re.M))
         cls.timer = re.search(r"EVERY_MS, async \(\) => \{ (.+) \}\)$", text, re.M).group(1)  # what one beat does
         band, pane = ("aged(v, bandAt, now)", "aged(w, paneAt, now)") if "function aged(" in text else ("v", "w")
         path = os.path.join(tempfile.mkdtemp(), "aged.js")
@@ -1340,7 +1340,7 @@ class BesideNewer(unittest.TestCase):
             self.assertIn(gone, run_by)
             run_by = run_by.replace(gone, "")
         run_by = run_by.replace("version: '0.1.0'", "version: wrote") + "let wrote = ''\n"
-        consts = "\n".join(re.findall(r"^const (?:VERSION|EVERY_MS|INTERVAL_S|OLD_AFTER_S|STUCK_SAID|STUCK_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$",
+        consts = "\n".join(re.findall(r"^const (?:VERSION|EVERY_MS|INTERVAL_S|OLD_AFTER_S|STUCK_SAID|STUCK_FORMS|AHEAD_S|AHEAD_SAID|AHEAD_FORMS|MAC_HELD_SAID|MAC_HELD_FORMS) = .*$",
                                       text, re.M))
         path = os.path.join(tempfile.mkdtemp(), "beside.js")
         with open(path, "w", encoding="utf-8") as f:

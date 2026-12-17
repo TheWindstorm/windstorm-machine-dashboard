@@ -32,6 +32,11 @@ const STUCK_AFTER = 3 // and after three failed starts in a row the band says it
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
 const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating: ask "why is the dashboard not updating?"', 'not updating']
+// G10.26 (row D153): rows whose time is more than this ahead of the clock (a clock moved forward, a run, the clock put
+// back) are read again at once and said so, never drawn as current; within it they are as fresh rows
+const AHEAD_S = INTERVAL_S
+const AHEAD_SAID = 'read at a time ahead of the clock here'
+const AHEAD_FORMS = [AHEAD_SAID, 'ahead of the clock here', 'ahead of the clock']
 // G10.17: on a Mac whose first python3 cannot be started here, the band names a question the skill's text answers
 const MAC_HELD_SAID = 'waiting for Python: ask here "why is the machine dashboard waiting for Python?"'
 const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python: ask "why waiting for Python?"', 'waiting for Python']
@@ -492,6 +497,7 @@ let newerNow: string[] | null = null // the forms of the newer line while it is 
 
 function forms(said: string): string[] {
   if (said === STUCK_SAID) return STUCK_FORMS
+  if (said === AHEAD_SAID) return AHEAD_FORMS
   if (said === MAC_HELD_SAID) return MAC_HELD_FORMS
   return newerNow !== null && said === newerNow[0] ? newerNow : [said]
 }
@@ -590,7 +596,7 @@ function compareVersions(a: string[], b: string[]): number {
 // a start is wanted when the rows are older than the interval, or were written by an OLDER version than this one, or
 // by one whose version is no version, whatever their age: an older session's timer never holds a newer one out
 function wanted(age: number, version: unknown): boolean {
-  if (age > INTERVAL_S) return true
+  if (age > INTERVAL_S || age < -AHEAD_S) return true // G10.26: rows from ahead of the clock are read again
   const theirs = versionParts(version)
   const mine = versionParts(VERSION)
   return mine !== null && (theirs === null || compareVersions(theirs, mine) < 0)
@@ -841,7 +847,7 @@ async function tick($: EngineInterface, after: boolean = false): Promise<void> {
   const offNow = own.off > 0 && !ours
   const common = {
     said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : !ours && newerNow !== null ? newerNow[0] ?? '' : there ? 'the snapshot could not be read' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
-    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : late && newerNow !== null ? newerNow[0] ?? '' : '',
+    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age < -AHEAD_S ? AHEAD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : late && newerNow !== null ? newerNow[0] ?? '' : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
   const usage: any = await sessionWindows($, now)
