@@ -2099,7 +2099,8 @@
       "ship_in": "0.1.0",
       "test": [
         "test_G10_26_rows_from_ahead_of_the_clock_are_said_and_read_again_never_drawn_as_current",
-        "test_G10_26_the_terminal_view_and_the_page_say_rows_from_ahead_of_the_clock"
+        "test_G10_26_the_terminal_view_and_the_page_say_rows_from_ahead_of_the_clock",
+        "test_G10_26_rows_from_ahead_that_no_run_replaces_wait_as_failed_starts_never_each_look"
       ],
       "proven": "",
       "issue": null,

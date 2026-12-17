@@ -104,6 +104,7 @@ DRIVES = {
             " out.closed = await paneCommand($); await rest(); opens = false; out.no = await paneCommand($); await rest(); out.after = panes.length; out.starts = see().starts",
     "ahead": "await born(-86400); out.first = see(); await go(1); out.run = see()",
     "nearly": "await born(-3); out.first = see(); await go(1); out.run = see()",
+    "aheadfails": "plan = Array(20).fill({ s: 0.2, code: 1 }); await born(-86400); await go(400); out.fails = see(); out.mark = mark",
     "key": "await born(2); see(); const r = reads; last.move(1); await rest(); out.key = see(); last.move(-1); await rest(); out.back = see();"
            " columns = 70; await render(); out.resize = see(); out.reads = reads - r; out.clock = clock - T0",
 }
@@ -240,6 +241,13 @@ class Looks(unittest.TestCase):
         self.assertEqual([x[:3] for x in o["first"]["draws"]], [[0, "kept", ""]])
         self.assertEqual((o["first"]["starts"], o["run"]["starts"], o["run"]["draws"]), ([], [], []))
 
+
+    def test_G10_26_rows_from_ahead_that_no_run_replaces_wait_as_failed_starts_never_each_look(self):
+        o = self.out["aheadfails"]  # row D153: rows from ahead that no run can replace (each start fails)
+        self.assertEqual([x[0] for x in o["fails"]["starts"]], [0, 30, 60, 120, 210, 390])  # 5 s times 2 per failure
+        self.assertEqual(o["mark"]["failed"], 6)  # the mark of failed starts counts them, as for old rows
+        late = {x[2] for x in o["fails"]["draws"] if x[0] >= 60.2}  # from the third failed start: not updating
+        self.assertTrue(late and all(w.startswith("not updating") for w in late), late)
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
