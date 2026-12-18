@@ -2153,6 +2153,26 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D158",
+      "seen": "2026-12-18 (read of the mod's code while answering a status line elsewhere that showed a week-old figure as current): where a limit window's reset time had passed, the band and the pane said \"resets now\" beside it, also hours later, while the session's usage call gave no new reading: words that were FALSE, since the window had reset at a time already gone.",
+      "promise": "A limit window whose reset time has passed is said with the clock time it reset, \"reset at 3:17 PM\", \"reset Tue 3:17 PM\" or \"reset Dec 2\", as the collector's clock words say a moment (G10.23), and \"resets now\" is never said; before its reset the window counts down in the same words as before. The figure and the band's age words stay as built.",
+      "codon": "G7.7",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_7_a_reset_passed_is_said_as_its_clock_time_never_resets_now",
+        "test_G7_7_before_its_reset_a_window_counts_down_as_before",
+        "test_G7_7_a_passed_reset_takes_the_clock_words_at_the_edges_of_the_day_week_and_year",
+        "test_G7_7_a_passed_reset_takes_this_machines_own_clock_by_default"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
