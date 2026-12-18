@@ -2119,7 +2119,7 @@
       "test": [
         "test_G7_8_none_given_is_said_in_the_band_in_short_words_where_the_windows_would_stand"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-18 on a clean Mac test account (macOS 27.2.1 arm64, Claude Code 2.1.341), installed by the README's two lines from walk-0.1.0 at 140d1cb, the session given a made-up token (steered): the band's first row read \"Machine Dashboard · limits: none given this session\", the limit words right after the name, where the windows would stand (result file result-d155-d154-20261218.txt, sha256 9b4866452f824730).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -2136,7 +2136,7 @@
       "test": [
         "test_G3_18_each_measured_file_system_in_the_band_carries_its_type_as_the_page_does"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-18 on a clean Mac test account (macOS 27.2.1 arm64, Claude Code 2.1.341), installed by the README's two lines from walk-0.1.0 at 140d1cb, the session given a made-up token (steered): the band's Disks row read \"/ 91% of 228 GiB, apfs\" and the open pane's Disks line the same (result file result-d155-d154-20261218.txt, sha256 9b4866452f824730).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
