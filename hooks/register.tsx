@@ -296,8 +296,10 @@ function packed(rows: Row[], width: number, tail: string, maxRows: number | null
   }
   return out
 }
+// withlimits:start
 // G7.7, G10.19: the windows and the context drawn: in the band, as items after the first of its first row; in the pane,
-// a row of their own after its first row, with the words for none where the engine gave no window
+// a row of their own after its first row, with the words for none where the engine gave no window (in the band in
+// short words: G7.8, row D154)
 function withLimits(rows: Row[], lim: Limits, pane: boolean): Row[] {
   const none = lim.items.length === 1 // the context item alone: the engine gave no window
   if (pane) {
@@ -308,9 +310,12 @@ function withLimits(rows: Row[], lim: Limits, pane: boolean): Row[] {
   const first = rows[0]
   if (!first) return rows
   const marks = first.marks ?? first.items.map(() => null)
-  return [{ ...first, items: [...first.items.slice(0, 1), ...lim.items, ...first.items.slice(1)],
-    marks: [...marks.slice(0, 1), ...lim.marks, ...marks.slice(1)] }, ...rows.slice(1)]
+  const items = none ? [...NO_WINDOWS_BAND, ...lim.items] : lim.items
+  const its = none ? [null, ...lim.marks] : lim.marks
+  return [{ ...first, items: [...first.items.slice(0, 1), ...items, ...first.items.slice(1)],
+    marks: [...marks.slice(0, 1), ...its, ...marks.slice(1)] }, ...rows.slice(1)]
 }
+// withlimits:end
 // G10.19: each window's share and its colour in our bands, one for each item limitItems makes, in its order
 function limitMarks(raw: unknown): Share[] {
   const out: Share[] = []
@@ -429,6 +434,8 @@ function limitItems(raw: unknown, nowS: number): Item[] {
 }
 // what the pane's Limits row says when the engine gave none: the words, and nothing is drawn as 0
 const NO_WINDOWS: Item[] = [['Claude Code gave no limit window in this session', 48]]
+// G7.8 (row D154): the band's short form of the same words, where the windows would stand
+const NO_WINDOWS_BAND: Item[] = [['limits: none given this session', 31]]
 // limits:end
 
 // G10.14: the age in settled minutes, so a band whose rows are old changes its words once a minute, not each tick

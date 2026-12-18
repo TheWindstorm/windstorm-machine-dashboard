@@ -1,6 +1,7 @@
 """G8: the terminal view, drawn from a planted snapshot only."""
 import json
 import os
+import re
 import sys
 import tempfile
 import unicodedata
@@ -204,6 +205,29 @@ class Show(unittest.TestCase):
             self.assertNotIn("Battery", text)
             self.assertIn("/mnt/locked could not be read", text)
             self.assertIn("/mnt/nas network share, not measured", text)
+
+    def test_G3_18_each_measured_file_system_in_the_band_carries_its_type_as_the_page_does(self):
+        """Row D155: in every signed-in dress since 2026-12-06 the page showed each Linux file system's type (ext4,
+        vfat) and the band and the pane did not; a Mac's band drew "/ 88% of 228 GiB" alone (seen 2026-12-06) while the
+        page draws the type of every measured mount. The band's rows (the pane draws the same) now carry it."""
+        mac = [{"mount": "/", "type": "apfs", "answer": "value", "size": 228 * GiB, "free": 27 * GiB},
+               {"mount": None, "type": "exfat", "answer": "value", "measured": False}]
+        for fs, want, other in ((None, {"/": "ext4", "/data": "xfs"}, ("/mnt/nas network share, not measured",
+                                                                       "/mnt/locked could not be read")),
+                                (mac, {"/": "apfs"}, ("a volume of type exfat, not measured",))):
+            snap = planted(**({"machine__filesystems": row(fs)} if fs else {}))
+            full = d.views(json.loads(json.dumps(snap)), T0 + 2)["full"]
+            at = [k for k, r in enumerate(full) if r["head"].startswith("Disks")][0]
+            end = next((k for k in range(at + 1, len(full)) if full[k]["head"].strip()), len(full))
+            items = [i[0] for r in full[at:end] for i in r["items"]]  # the Disks row and the rows it goes on in
+            for mount, kind in want.items():
+                self.assertTrue([i for i in items if re.fullmatch(re.escape(mount) + r" [0-9.]+% of [0-9.]+ [KMGT]?i?B, "
+                                                                 + kind, i)], (mount, kind, items))
+            for words in other:  # what is not measured keeps its own words, with no second type
+                self.assertIn(words, items)
+        with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
+            page = f.read()
+        self.assertIn("`${pctText(used, f.size)}% of ${bytes(f.size)}`, f.type)", page)  # the page's own type, the same field
 
     def test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read(self):
         """Seen with a stand-in root (2026-12-11): nvidia-smi failing with its own long line, and the full size at 80

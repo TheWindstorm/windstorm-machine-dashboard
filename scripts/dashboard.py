@@ -3725,7 +3725,8 @@ def _machine(m, dr, size, now):
                 items.append(f"{where} could not be read")
             elif f.get("size"):
                 used = f["size"] - f.get("free", 0)
-                items.append(f"{where} {_num(100 * used / f['size'])}% of {human_bytes(f['size'])}")
+                kind = f", {clean(f['type'])}" if f.get("type") else ""  # G3.18 (row D155): its type, as the page shows it
+                items.append(f"{where} {_num(100 * used / f['size'])}% of {human_bytes(f['size'])}{kind}")
         (dr.each if full else dr.add)("Disks", items)
     elif fs and fs["answer"] == UNREADABLE:
         dr.add("Disks", [_said(fs, full, "file systems")])
