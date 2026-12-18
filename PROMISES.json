@@ -455,7 +455,7 @@
     },
     {
       "id": "D26",
-      "seen": "2026-11-28: the plugin cache on one machine held several copies of Tardigrade of different versions; Claude Code removes an old cache folder some time after an update (the maintainer's ruling of 2026-11-28 on the panel list).",
+      "seen": "2026-11-28: the plugin cache on one machine held several copies of Tardigrade of different versions; Claude Code removes an old cache folder some time after an update (the maintainer's ruling of 2026-11-28 on the panel list). Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size, the words that Windstorm Tardigrade is not set up (95 characters) went to the page at 104 columns or fewer, being one line.",
       "promise": "Tardigrade's census is called from the copy its own setup installed, at the path its README names, never a plugin cache folder; as census --json and nothing else, at most once a minute, with a time limit; a slow or failed call is could not be read, and the last good answer is shown with its age. Where the plugin is there and its setup never ran, the tool's own read answers and says so.",
       "codon": "G6.1",
       "owner": "maintainer",
@@ -464,7 +464,8 @@
       "test": [
         "test_G6_1_the_census_is_called_one_way_with_a_time_limit",
         "test_G6_1_a_slow_or_failed_census_is_could_not_be_read_and_the_last_good_answer_shows_its_age",
-        "test_G6_1_only_the_copy_tardigrades_setup_installed_is_called"
+        "test_G6_1_only_the_copy_tardigrades_setup_installed_is_called",
+        "test_G6_1_at_80_and_160_columns_no_tardigrade_is_said_whole_under_agents"
       ],
       "proven": "",
       "issue": null,
@@ -854,7 +855,7 @@
     },
     {
       "id": "D46",
-      "seen": "2026-11-28: the maintainer's ruling on panel 5's words: the band says what is counted and both sides; the context is the last reply's figure, not now's; and a total of all days is shown. 2026-11-28: with many running sessions the context row named every one, a quiet running session could fall out of the answer unsaid, and a token figure drawn while history waited looked final (the maintainer's read of the code).",
+      "seen": "2026-11-28: the maintainer's ruling on panel 5's words: the band says what is counted and both sides; the context is the last reply's figure, not now's; and a total of all days is shown. 2026-11-28: with many running sessions the context row named every one, a quiet running session could fall out of the answer unsaid, and a token figure drawn while history waited looked final (the maintainer's read of the code). Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size, where the tokens come from (118 characters) went to the page at 127 columns or fewer, and the quota line (77) at 86 or fewer, each being one line.",
       "promise": "Panel 5 says today's tokens in and out, marked as still counting while earlier transcripts wait, the context at the last reply of the largest ten running sessions in tokens only with how many more, and in the full size every earlier day, the total since the first day counted, the running sessions with no figure, and what it cannot read.",
       "codon": "G7.5",
       "owner": "maintainer",
@@ -867,7 +868,9 @@
         "test_G7_5_full_says_what_waits_what_was_not_read_and_what_is_not_shown",
         "test_G7_5_no_transcripts_lays_out_nothing_and_could_not_be_read_is_said",
         "test_G7_5_a_hundred_running_sessions_the_largest_that_fit_then_how_many_more",
-        "test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size"
+        "test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size",
+        "test_G7_5_at_80_and_160_columns_where_the_tokens_come_from_is_said_whole_under_fuel",
+        "test_G7_5_at_80_and_160_columns_the_quota_line_is_said_whole_under_fuel"
       ],
       "proven": "",
       "issue": null,
@@ -973,7 +976,7 @@
     },
     {
       "id": "D51",
-      "seen": "the maintainer's ruling of 2026-11-28 on the cost line, after reading one real transcript's key names: every cache write there was the 1-hour kind, so the lower write rate would under-say most writes; model id forms read once in a real session record by the maintainer (2026-11-28, ids only): the bare ids claude-fable-5-2 and claude-opus-5-5, no date ending, no bracket mark, and <synthetic> with null counts",
+      "seen": "the maintainer's ruling of 2026-11-28 on the cost line, after reading one real transcript's key names: every cache write there was the 1-hour kind, so the lower write rate would under-say most writes; model id forms read once in a real session record by the maintainer (2026-11-28, ids only): the bare ids claude-fable-5-2 and claude-opus-5-5, no date ending, no bracket mark, and <synthetic> with null counts Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size each of these went to the page, being one line too long for the width: the not-a-bill sentence (135 characters) at 144 columns or fewer; the reasons of at least at 112 (cache writes), 135 (a dearer speed or place), 92 (a word with no price) and 102 (a model with no price) or fewer; the older-records sentence (118) at 127 or fewer.",
       "promise": "Cost at API rates is said from the tool's own dated price table, every rate and model id written out, never fetched; every figure says \"at API rates (list prices of DATE)\"; what the table has no rate for is said, never priced as if it were standard; a part that is a lower bound is said \"at least\"; \"since\" names the oldest record read; no money owed.",
       "codon": "G7.6",
       "owner": "maintainer",
@@ -997,7 +1000,13 @@
         "test_G7_6_the_full_size_says_once_that_the_figures_are_not_a_bill",
         "test_G7_6_a_reply_carrying_none_of_the_three_words_is_priced_as_standard",
         "test_G7_6_every_cost_figure_says_at_least_and_the_full_size_says_once_why",
-        "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read"
+        "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read",
+        "test_G7_6_at_80_and_160_columns_the_full_size_says_the_figures_are_not_a_bill_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_cache_writes_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_dearer_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_unpriced_word_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_unpriced_model_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_older_records_sentence_is_said_whole_under_cost"
       ],
       "proven": "",
       "issue": null,
@@ -2032,7 +2041,7 @@
     },
     {
       "id": "D146",
-      "seen": "2026-12-14 (UTC) (a FALSE, in every version so far, for every system): an interactive Claude Code session makes requests it does not save in its record, and the tokens and the cost here come from those records alone. Seen on a Windows 11 Pro machine, Claude Code 2.1.346, one short question in a new session: today's tokens here went up by about 36 k in and 103 out, while Claude Code's own /usage for that session gave about 73 k in and 159 out. The cost stood there with no \"at least\", against row D51's promise that a part that is a lower bound is said so. The cause, seen the same night on Linux with Claude Code 2.1.346, no account and no model, the API a stand-in that numbers each request: two short questions made three requests, and two of them were saved.",
+      "seen": "2026-12-14 (UTC) (a FALSE, in every version so far, for every system): an interactive Claude Code session makes requests it does not save in its record, and the tokens and the cost here come from those records alone. Seen on a Windows 11 Pro machine, Claude Code 2.1.346, one short question in a new session: today's tokens here went up by about 36 k in and 103 out, while Claude Code's own /usage for that session gave about 73 k in and 159 out. The cost stood there with no \"at least\", against row D51's promise that a part that is a lower bound is said so. The cause, seen the same night on Linux with Claude Code 2.1.346, no account and no model, the API a stand-in that numbers each request: two short questions made three requests, and two of them were saved. Found 2026-12-18 in a release-walk dress: at 160 columns or fewer the why went to the page, because the sentence was one line of 151 characters.",
       "promise": "Every cost figure says \"at least\", today's, since the oldest record, a day and a month alike; the full size says once why, for the tokens and the cost together, and says it too where the cost could not be read. What is counted, and how, stays as it was.",
       "codon": "G7.6",
       "owner": "maintainer",
@@ -2040,7 +2049,9 @@
       "ship_in": "0.1.0",
       "test": [
         "test_G7_6_every_cost_figure_says_at_least_and_the_full_size_says_once_why",
-        "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read"
+        "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read",
+        "test_G7_6_at_80_and_160_columns_the_full_size_says_why_every_cost_is_at_least_whole_under_fuel",
+        "test_G7_6_a_word_wider_than_the_room_is_handed_to_the_page_whole_and_never_cut"
       ],
       "proven": "Seen once, 2026-12-14 (UTC), on a real Linux machine, in a namespace with loopback alone, Claude Code 2.1.346 never signed in, the API a stand-in, steered (preset first-run choices, a home of the run's own): after two short questions the full view said 5.0 k tokens in and 50 out, the two saved replies exactly; /usage in the same session said 6.0 k in and 60 out, and the difference was the one request that stood in no record. The full view gave the reason once, above the cost, and said \"today at least\" and \"since 2026-12-13 ... at least\" (log sha256 1510ea572053acca). Not seen there: the averages a day and a month (its one cut line said they were on the page), a reply from a real model, and a figure of more than a cent: row D51's signed-in sighting reads those.",
       "issue": 46,
@@ -2069,7 +2080,7 @@
     },
     {
       "id": "D150",
-      "seen": "2026-12-15 and 2026-12-16, read in the code by the maintainer at 4291041 (the reads of 0.1.0) and confirmed by the owner's own read of two of them: six reads of the person's own folders took an error for an absence. The transcripts folder by isdir (\"no Claude Code transcripts here\"), a project folder's listing, a transcript's stat and its open (passed over with no word, so the usage figures looked whole), Tardigrade's copy by isfile (\"Tardigrade's setup has not run here\"), and the band's config.json by the engine's exists (the default, with no word). On Linux and macOS a mode or a loop of links gives that error; on Windows 11 a link the account made gives error 448 (an ssh logon, 2026-12-15). For config.json: seen on Claude Code 2.1.341, steered (planted modes and links), not signed in: $.fs.exists answered false, with no refusal, for a folder it may not enter and for a loop of links, while $.fs.read refused with EACCES or ELOOP (log sha256 8953c92ee0017aea). A display that says none of what it could not read is false (the family's rule of three answers, 2026-11-22).",
+      "seen": "2026-12-15 and 2026-12-16, read in the code by the maintainer at 4291041 (the reads of 0.1.0) and confirmed by the owner's own read of two of them: six reads of the person's own folders took an error for an absence. The transcripts folder by isdir (\"no Claude Code transcripts here\"), a project folder's listing, a transcript's stat and its open (passed over with no word, so the usage figures looked whole), Tardigrade's copy by isfile (\"Tardigrade's setup has not run here\"), and the band's config.json by the engine's exists (the default, with no word). On Linux and macOS a mode or a loop of links gives that error; on Windows 11 a link the account made gives error 448 (an ssh logon, 2026-12-15). For config.json: seen on Claude Code 2.1.341, steered (planted modes and links), not signed in: $.fs.exists answered false, with no refusal, for a folder it may not enter and for a loop of links, while $.fs.read refused with EACCES or ELOOP (log sha256 8953c92ee0017aea). A display that says none of what it could not read is false (the family's rule of three answers, 2026-11-22). Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size, what could not be read (84 characters for one transcript, longer for more) went to the page at 93 columns or fewer, being one line.",
       "promise": "A folder or file of the person's that could not be looked at or read is said as could not be read, with the error's kind, in every view that hangs on it; it is never shown as no transcripts, Tardigrade not set up, the default height, or a figure that looks whole. Only a name that is not there is not present.",
       "codon": "G1.9",
       "owner": "maintainer",
@@ -2081,7 +2092,8 @@
         "test_G1_9_a_transcript_that_cannot_be_looked_at_is_counted_and_said_not_read",
         "test_G1_9_a_transcript_that_cannot_be_opened_is_counted_and_said_not_read",
         "test_G1_9_a_tardigrade_copy_that_cannot_be_looked_at_is_could_not_be_read_never_not_set_up",
-        "test_G1_9_a_config_json_the_engine_cannot_read_is_said_with_its_code_and_an_unknown_refusal_too"
+        "test_G1_9_a_config_json_the_engine_cannot_read_is_said_with_its_code_and_an_unknown_refusal_too",
+        "test_G1_9_at_80_and_160_columns_what_could_not_be_read_is_said_whole_under_fuel"
       ],
       "proven": "",
       "issue": null,
