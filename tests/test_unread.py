@@ -53,6 +53,16 @@ class Transcripts(tu.Planted):
                       self.drawn(a, "full"))
         self.assertIn("10 out" + PART, self.drawn(a, "compact"))  # the figure counted, and never as if whole
 
+    def test_G1_9_at_80_and_160_columns_what_could_not_be_read_is_said_whole_under_fuel(self):
+        path = self.two()
+        with refuse("open", path, open):
+            a = self.read()
+        snap = {"tool": d.NAME, "format": d.FORMAT, "at": tu.T0 + 60, "panels": {"fuel": {"claude_code": a.as_dict()}}}
+        for width in (80, 160):
+            tu.said_whole(self, "\n".join(d.draw(snap, "full", width, tu.T0 + 62)),
+                          "1 transcript or folder could not be read (PermissionError); the figures leave it out",
+                          "Fuel", width)
+
     def test_G1_9_a_transcripts_folder_that_cannot_be_looked_at_is_could_not_be_read_never_none(self):
         self.two()
         with refuse("stat", self.projects(), os.stat):

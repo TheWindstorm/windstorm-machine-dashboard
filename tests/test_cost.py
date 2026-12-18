@@ -10,7 +10,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
-from test_usage import HOME, ME, T0, Planted  # noqa: E402
+from test_usage import HOME, ME, T0, Planted, said_whole  # noqa: E402
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -329,6 +329,62 @@ class Words(Planted):
         full = "\n".join(d.draw(self.snap(fuel), "full", 220, T0 + 86400 + 62))
         self.assertIn("cost at API rates could not be read", full)
         self.assertEqual(full.count(self.UNSAVED), 1)
+
+    def at(self, width, records, account=None):
+        return "\n".join(d.draw(self.snap(self.fuel(records), account), "full", width, T0 + 86400 + 62))
+
+    PRICED = [reply(T0, "a", inp=M, out=M), reply(T0 + 86400, "b", inp=M)]
+    REASONS = [reply(T0 + 86400, "a", cw=M), reply(T0 + 86400 + 1, "b", model="claude-new-9", inp=M),
+               reply(T0 + 86400 + 2, "c", inp=M, speed="fast"),
+               reply(T0 + 86400 + 3, "d", inp=M, service_tier="priority")]
+
+    def test_G7_6_at_80_and_160_columns_the_full_size_says_why_every_cost_is_at_least_whole_under_fuel(self):
+        """D146, found 2026-12-18 in a release-walk dress: at 160 columns or fewer the why went to the page."""
+        for width in (80, 160):
+            said_whole(self, self.at(width, self.PRICED), self.UNSAVED, "Fuel", width)
+            self.setUp()
+
+    def test_G7_6_a_word_wider_than_the_room_is_handed_to_the_page_whole_and_never_cut(self):
+        word = "x" * 75
+        dr = d._Drawing(80, True)
+        dr.add("", [d.Sentence(f"a {word} b")])
+        self.assertEqual(dr.lines({"at": T0}, T0, d.INTERVAL), ["          +1 more on the page"])
+        dr = d._Drawing(160, True)
+        dr.add("", [d.Sentence(f"a {word} b")])
+        self.assertEqual(dr.lines({"at": T0}, T0, d.INTERVAL), [f"          a {word} b"])
+
+    def test_G7_6_at_80_and_160_columns_the_full_size_says_the_figures_are_not_a_bill_whole_under_cost(self):
+        for width in (80, 160):
+            said_whole(self, self.at(width, self.PRICED), d.COST_NOT_A_BILL, "Cost", width)
+            self.setUp()
+
+    def reason_whole(self, key):
+        for width in (80, 160):
+            said_whole(self, self.at(width, self.REASONS), "at least: " + d.COST_WHY[key], "Cost", width)
+            self.setUp()
+
+    def test_G7_6_at_80_and_160_columns_the_cache_writes_reason_of_at_least_is_said_whole_under_cost(self):
+        self.reason_whole("unsplit")
+
+    def test_G7_6_at_80_and_160_columns_the_dearer_reason_of_at_least_is_said_whole_under_cost(self):
+        self.reason_whole("dearer")
+
+    def test_G7_6_at_80_and_160_columns_the_unpriced_word_reason_of_at_least_is_said_whole_under_cost(self):
+        self.reason_whole("no word")
+
+    def test_G7_6_at_80_and_160_columns_the_unpriced_model_reason_of_at_least_is_said_whole_under_cost(self):
+        self.reason_whole("no price")
+
+    def test_G7_6_at_80_and_160_columns_the_older_records_sentence_is_said_whole_under_cost(self):
+        first = T0 - 200 * 86400
+        account = {"answer": d.VALUE, "at": T0, "why": "", "value": {
+            "plan": {"answer": d.VALUE, "value": "Max", "why": "", "at": T0},
+            "first_start": {"answer": d.VALUE, "value": first, "why": "", "at": T0}}}
+        sentence = (f"Claude Code was first started here on {day(first)}; this dashboard found no record older than "
+                    f"{day(T0)} on this machine")
+        for width in (80, 160):
+            said_whole(self, self.at(width, [reply(T0, "a", inp=M)], account), sentence, "Cost", width)
+            self.setUp()
 
     def test_G7_6_web_searches_are_said_only_when_there_were_some(self):
         none = self.text("full", [reply(T0 + 86400, "a", inp=M)])
