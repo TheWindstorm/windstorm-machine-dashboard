@@ -33,6 +33,11 @@
   says "limits: none given this session" where the windows would stand, as the pane says it in its own words; a
   window that was not given is still never drawn and never shown as 0. Built and tested on a stand-in of the session's
   answer; its place in the band not yet read on a real machine.
+- **A limit window whose reset has passed says when it reset.** Where a window's reset time has already gone and no
+  new reading has come, the band and the pane say the clock time it reset, "reset at 3:17 PM", "reset Tue 3:17 PM"
+  or "reset Dec 2", where they said "resets now", also hours later; before its reset a window counts down as before.
+  Built and tested on a stand-in of the session's answer, with the clock's offset handed in; not yet seen on a real
+  machine.
 - **Each disk under the terminal says its file system's type.** The band and the pane now say each measured file
   system's type after its fullness and size ("/ 60% of 1000 GiB, ext4"), as the page already did, on Linux and on a
   Mac. Built and tested on planted snapshots; not yet seen in the band on a real machine.
