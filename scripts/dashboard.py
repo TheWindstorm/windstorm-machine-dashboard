@@ -3498,6 +3498,28 @@ def fit(head, items, width, tail="", more=0):
     return _words_fit(head.strip(), width)
 
 
+class Sentence(str):
+    """G8.3 (row D146): fixed words of the full size a person must read whole. Where its row cannot hold it on one
+    line, the full size carries it on over more lines under the label column, by whole words, never to the page."""
+
+
+def _wrapped(head, text, width):
+    """A Sentence's lines at a width: whole words, the first line after its head, the rest under the label column;
+    [] where one word is wider than the room, so the row is dropped as before and a word is never cut."""
+    room = width - cells(head)
+    out, line = [], ""
+    for w in text.split(" "):
+        if cells(w) > room:
+            return []
+        cand = f"{line} {w}" if line else w
+        if line and cells(cand) > room:
+            out.append(line)
+            cand = w
+        line = cand
+    out.append(line)
+    return [(head if k == 0 else " " * cells(head)) + x for k, x in enumerate(out)]
+
+
 def _fixed(v, digits=0):
     """G9.9: a figure in fixed digits as the page's toFixed draws it: the float's exact value, a tie away from zero."""
     if v != v or v in (float("inf"), float("-inf")):
@@ -3644,7 +3666,16 @@ class _Drawing:
 
     def lines(self, snap, now, interval):
         age = _age(snap, now, interval)
-        out = [fit(r["head"], r["items"], self.width, age if r["age"] else "", r.get("more", 0)) for r in self.rows]
+        out = []
+        for r in self.rows:
+            its = [i for i in r["items"] if i]
+            if (self.full and len(its) == 1 and isinstance(its[0], Sentence) and not r["age"] and not r.get("more")
+                    and cells(r["head"] + its[0]) > self.width):  # D146: a fixed sentence goes on, never to the page
+                wrapped = _wrapped(r["head"], its[0], self.width)
+                if wrapped:
+                    out += wrapped
+                    continue
+            out.append(fit(r["head"], r["items"], self.width, age if r["age"] else "", r.get("more", 0)))
         return [ln for ln in out if ln.strip()]
 
     def each(self, label, items, none=""):
@@ -4015,7 +4046,7 @@ def _agents(a, dr, size, now):
             dr.add("", ["window or not: not read without Windstorm Tardigrade"])
             dr.add("", ["waiting on you: not read without Windstorm Tardigrade"])
         if v.get("census_why"):
-            dr.add("", [clean(v["census_why"])])
+            dr.add("", [Sentence(clean(v["census_why"]))])
         if isinstance(v.get("census_at"), (int, float)) and now - v["census_at"] > 2 * CENSUS_EVERY_S:
             dr.add("", [f"the census answered {human_time(now - v['census_at'])} ago"])
 
@@ -4124,10 +4155,10 @@ def _fuel(panels, dr, size, now):
     if v.get("not_read_lines"):
         dr.add("", [f"{v['not_read_lines']} lines not read"])
     if _unread_said(v):
-        dr.add("", [_unread_said(v)])
-    dr.add("", [FUEL_SAID])
-    dr.add("", [UNSAVED_SAID])
-    dr.add("", [QUOTA_SAID])
+        dr.add("", [Sentence(_unread_said(v))])
+    dr.add("", [Sentence(FUEL_SAID)])
+    dr.add("", [Sentence(UNSAVED_SAID)])
+    dr.add("", [Sentence(QUOTA_SAID)])
 
 
 def money(v):
@@ -4178,12 +4209,12 @@ def _cost(panels, dr, size, now):
     dr.add("Cost", items)
     if not full:
         return
-    dr.add("", [COST_NOT_A_BILL])
+    dr.add("", [Sentence(COST_NOT_A_BILL)])
     for m in v.get("no_price", []):
         dr.add("", [f"no price for {clean(m)} in the table of {v['read_on']}"])
     for w in v["all"]["why"]:
         if w in COST_WHY:
-            dr.add("", [f"at least: {COST_WHY[w]}"])
+            dr.add("", [Sentence(f"at least: {COST_WHY[w]}")])
     if v.get("web_searches"):
         n = v["web_searches"]
         dr.add("", [f"{n} web search{'' if n == 1 else 'es'}, charged apart"])
@@ -4200,8 +4231,8 @@ def _cost(panels, dr, size, now):
             dr.add("", facts)
         # said only once nothing waits, and of what was read, never of what happened to older records
         if first_day and v.get("since") and first_day < v["since"] and not waiting and not part:
-            dr.add("", [f"Claude Code was first started here on {first_day}; this dashboard found no record older "
-                        f"than {v['since']} on this machine"])
+            dr.add("", [Sentence(f"Claude Code was first started here on {first_day}; this dashboard found no record "
+                                 f"older than {v['since']} on this machine")])
 
 
 AHEAD_SAID = "read at a time ahead of the clock here"  # G10.26 (row D153), as the band's own words
