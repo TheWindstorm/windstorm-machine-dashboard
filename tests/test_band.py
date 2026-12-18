@@ -294,7 +294,8 @@ class EveryValue(unittest.TestCase):
         for lim in (LIM, {"items": [["context 42% used", 16]], "marks": [[42, "green"]]}):
             band, pane = _node(src, "process.stdout.write(JSON.stringify([false, true].map(p => withLimits(a.full, a.lim, p)"
                                ".map(r => r.items.map(i => i[0])).flat())));\n", {"full": full, "lim": lim})
-            self.assertEqual([i for i in band if i not in pane], [])
+            said = {"limits: none given this session": "Claude Code gave no limit window in this session"}  # G7.8:
+            self.assertEqual([i for i in band if said.get(i, i) not in pane], [])  # the band's short form of the pane's words
         at = pane.index("CPU busy could not be read")  # D110: the words an item of their own, the reason the next
         self.assertEqual(pane[at + 1], "(/proc/stat: permission denied)")
 

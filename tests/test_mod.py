@@ -874,8 +874,42 @@ const $ = { session: { usage: async () => { asked++; if (mode === 'fail') throw 
         text = source()
         self.assertIn("const items = none ? [...NO_WINDOWS, ...lim.items] : lim.items", text)
         self.assertIn("return [...rows.slice(0, 1), { head: 'Limits    ', items, age: false, marks }, ...rows.slice(1)]", text)
-        self.assertIn("items: [...first.items.slice(0, 1), ...lim.items, ...first.items.slice(1)]", text)
+        self.assertIn("items: [...first.items.slice(0, 1), ...items, ...first.items.slice(1)]", text)  # G7.8: with the words for none
         self.assertIn("if (!first) return rows", text)
+
+    def test_G7_8_none_given_is_said_in_the_band_in_short_words_where_the_windows_would_stand(self):
+        """Row D154: in every signed-in dress since 2026-12-06 the pane said Claude Code gave no limit window and the
+        band drew nothing for it. "None given" is a measured answer, so the band says it too, in short words, where the
+        windows would stand (after its first item); the pane keeps its own words, and a window is never shown as 0."""
+        text = source()
+        block = text[text.index("// limits:start"):text.index("// limits:end")]
+        block += text[text.index("// withlimits:start"):text.index("// withlimits:end")]
+        block = re.sub(r"^type [^\n]*$", "", block, flags=re.M)
+        block = re.sub(r":\s*(?:Record<string, string>|unknown|number|string|boolean|Item\[\]|Row\[\]|Limits)(?=[\s,)={;])",
+                       "", block)
+        js = os.path.join(tempfile.mkdtemp(), "withlimits.js")
+        with open(js, "w", encoding="utf-8") as f:
+            f.write(block + """
+const rows = [{ head: 'Machine   ', items: [['up 2h', 5], ['CPU 3%', 6]], age: true }, { head: 'Disks     ', items: [['/ 9%', 4]], age: true }]
+const ctx = ['context 4%', 10], win = ['5-hour 1% used', 14]
+const cases = { none: { items: [ctx], marks: [null] }, one: { items: [win, ctx], marks: [null, null] } }
+const out = {}
+for (const [k, lim] of Object.entries(cases)) out[k] = [withLimits(rows, lim, false), withLimits(rows, lim, true)]
+process.stdout.write(JSON.stringify(out))
+""")
+        run = subprocess.run(["node", js], capture_output=True, text=True, encoding="utf-8", timeout=60,
+                             stdin=subprocess.DEVNULL)
+        self.assertEqual(run.returncode, 0, run.stderr)
+        out = json.loads(run.stdout)
+        band, pane = out["none"]
+        self.assertEqual(band[0]["items"], [["up 2h", 5], ["limits: none given this session", 31], ["context 4%", 10],
+                                            ["CPU 3%", 6]])
+        self.assertEqual(len(band[0]["marks"]), len(band[0]["items"]))  # a colour for each item, none for the words
+        self.assertEqual(band[1:], [{"head": "Disks     ", "items": [["/ 9%", 4]], "age": True}])  # only the first row
+        self.assertEqual([i[0] for i in pane[1]["items"]], ["Claude Code gave no limit window in this session", "context 4%"])
+        band, pane = out["one"]  # a window given: no words for none, in the band or the pane
+        self.assertEqual([i[0] for i in band[0]["items"]], ["up 2h", "5-hour 1% used", "context 4%", "CPU 3%"])
+        self.assertNotIn("none given", json.dumps(out["one"]))
 
 
 @unittest.skipUnless(shutil.which("node"), "no node program here to run the mod's Mac fence")

@@ -1336,7 +1336,7 @@
     {
       "id": "D66",
       "seen": "2026-12-01: the maintainer's order of 2026-11-28 names the limits and the time to the next 5-hour reset, the README says \"your plan, its limits and resets\", and no part of the tool, the mod or the page read them (seen in the code, before the first signed-in sitting).",
-      "promise": "Inside Claude Code the Fuel part shows each limit window the session reports, by name, part used and time to its reset, from the session's own usage call in the mod; a window the engine did not give is not drawn and never shown as 0, and where it gave none the pane says so in words; the mod makes no request and reads no login, token or Claude Code file for it.",
+      "promise": "Inside Claude Code the Fuel part shows each limit window the session reports, by name, part used and time to its reset, from the session's own usage call in the mod; a window the engine did not give is not drawn and never shown as 0, and where it gave none the pane says so in words and the band in a short form of them (D154); the mod makes no request and reads no login, token or Claude Code file for it.",
       "codon": "G7.7",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1352,7 +1352,7 @@
       ],
       "proven": "",
       "issue": null,
-      "moved_why": "",
+      "moved_why": "changed on 2026-12-18 by the maintainer's ruling (D154): the band says it too",
       "moved_by_person": "",
       "filed": "",
       "stand_in": "the tests' limit windows are our idea of what $.session.usage() answers, read in the engine's type text (2.1.332), not seen in a live session"
@@ -2101,6 +2101,23 @@
         "test_G10_26_rows_from_ahead_of_the_clock_are_said_and_read_again_never_drawn_as_current",
         "test_G10_26_the_terminal_view_and_the_page_say_rows_from_ahead_of_the_clock",
         "test_G10_26_rows_from_ahead_that_no_run_replaces_wait_as_failed_starts_never_each_look"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D154",
+      "seen": "2026-12-06 and every signed-in dress since, last 2026-12-18 (a made-up token, a stock guest): the pane said \"Claude Code gave no limit window in this session\" and the band drew nothing for it, against the skill's owner's ruling of 2026-12-06 that 0.1.0 waits until everything it measures shows under the terminal. The maintainer ruled on 2026-12-18 that \"none given\" is a measured answer, so a blank in the band is what that ruling said no to.",
+      "promise": "Where the session gave no limit window, the band says so in a short form of the pane's words, \"limits: none given this session\", where the windows would stand (after its first item); the pane keeps its own words, and a window the engine did not give is still never drawn and never shown as 0.",
+      "codon": "G7.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_8_none_given_is_said_in_the_band_in_short_words_where_the_windows_would_stand"
       ],
       "proven": "",
       "issue": null,

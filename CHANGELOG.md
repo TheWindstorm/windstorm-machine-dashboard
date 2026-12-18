@@ -29,6 +29,10 @@
   clock (a clock that was wrong and then set right), the band starts a new reading at once, and until it comes the
   band, the pane, the terminal view and the page say "read at a time ahead of the clock here". Built and tested on
   planted clocks; not yet seen on a real machine.
+- **The band says when the session gave no limit window.** Where Claude Code gave no limit window, the band now
+  says "limits: none given this session" where the windows would stand, as the pane says it in its own words; a
+  window that was not given is still never drawn and never shown as 0. Built and tested on a stand-in of the session's
+  answer; its place in the band not yet read on a real machine.
 - **Where other accounts are hidden.** On Linux, where /proc is mounted to hide other accounts' processes
   (hidepid), Burning now and Agents say that other accounts' processes and agents are hidden on this computer, in
   place of a count, never 0 or none; your own are shown as always, and the process total says how many you can see,
