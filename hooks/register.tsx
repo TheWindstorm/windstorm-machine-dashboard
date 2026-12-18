@@ -409,24 +409,47 @@ type Window = { kind: string; percentUsed: number; resetsAt?: string }
 const WINDOW_NAMES: Record<string, string> = { five_hour: '5-hour', seven_day: 'week' }
 
 // the time to a reset in settled steps (5 minutes from an hour up, 1 minute below), so a row's text changes seldom
-function untilReset(iso: unknown, nowS: number): string {
+// G10.23 (row D158): a moment as this machine's clock shows it, the collector's clock_words by hand (no locale): "3:17 PM"
+// today, "Tue 3:17 PM" within the last six days, "Dec 2" before that, with ", 2025" in another year. The clock's offset
+// (minutes east of UTC at that moment) is the engine's own Date unless one is handed in, so no time zone is read here
+const WEEKDAY_WORDS = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const MONTH_WORDS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+function localOffset(s: number): number {
+  return -new Date(s * 1000).getTimezoneOffset()
+}
+
+function clockWords(t: number, now: number, offsetAt = localOffset): string {
+  const lt = new Date((t + offsetAt(t) * 60) * 1000), ln = new Date((now + offsetAt(now) * 60) * 1000)
+  const hour = lt.getUTCHours()
+  const hm = `${hour % 12 || 12}:${String(lt.getUTCMinutes()).padStart(2, '0')} ${hour < 12 ? 'AM' : 'PM'}`
+  const year = lt.getUTCFullYear()
+  if (year === ln.getUTCFullYear() && lt.getUTCMonth() === ln.getUTCMonth() && lt.getUTCDate() === ln.getUTCDate()) return hm
+  if (now - t > 0 && now - t < 6 * 86400) return `${WEEKDAY_WORDS[(lt.getUTCDay() + 6) % 7]} ${hm}`
+  const day = `${MONTH_WORDS[lt.getUTCMonth()]} ${lt.getUTCDate()}`
+  return year === ln.getUTCFullYear() ? day : `${day}, ${year}`
+}
+
+function untilReset(iso: unknown, nowS: number, offsetAt = localOffset): string {
   const at = typeof iso === 'string' ? Date.parse(iso) / 1000 : NaN
   if (!Number.isFinite(at)) return ''
   const s = at - nowS
-  if (s <= 0) return 'resets now'
+  if (s <= 0) { // D158: the window reset at a time already gone: said as that clock time, never "resets now"
+    const words = clockWords(at, nowS, offsetAt)
+    return 'reset ' + (/^[0-9]/.test(words) ? `at ${words}` : words)
+  }
   let m = Math.ceil(s / 60)
   if (m >= 60) m = Math.ceil(m / 5) * 5
   const d = Math.floor(m / 1440), h = Math.floor((m % 1440) / 60), min = m % 60
   return 'resets in ' + (d ? `${d}d ${h}h` : h ? (min ? `${h}h ${min}m` : `${h}h`) : `${m} min`)
 }
 
-function limitItems(raw: unknown, nowS: number): Item[] {
+function limitItems(raw: unknown, nowS: number, offsetAt = localOffset): Item[] {
   const out: Item[] = []
   for (const w of Array.isArray(raw) ? raw : []) {
     if (!w || typeof w.kind !== 'string' || typeof w.percentUsed !== 'number' || !Number.isFinite(w.percentUsed)) continue
     const name = WINDOW_NAMES[w.kind] ?? (/^[a-z0-9_ -]{1,24}$/i.test(w.kind) ? w.kind : 'a limit window')
     const used = Math.round(w.percentUsed * 10) / 10
-    const until = untilReset(w.resetsAt, nowS)
+    const until = untilReset(w.resetsAt, nowS, offsetAt)
     const text = `${name} ${used}% used` + (until ? `, ${until}` : '')
     out.push([text, text.length])
   }
