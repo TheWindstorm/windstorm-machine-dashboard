@@ -2124,6 +2124,23 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D155",
+      "seen": "2026-12-06 and every signed-in dress since, last 2026-12-18 (a stock guest): the page showed each Linux file system's type (ext4, vfat) and the band and the pane did not, against the skill's owner's ruling of 2026-12-06 that 0.1.0 waits until everything it measures shows under the terminal; seen on a Mac on 2026-12-06 too, where the band drew \"/ 88% of 228 GiB\" alone and the page draws the type of every measured mount.",
+      "promise": "Under the terminal, each measured file system's item carries its type, as the page shows it, on Linux and on a Mac: the band and the pane say the type after the mount's fullness and size (\"/ 60% of 1000 GiB, ext4\"); what is not measured keeps its own words.",
+      "codon": "G3.18",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_18_each_measured_file_system_in_the_band_carries_its_type_as_the_page_does"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []
