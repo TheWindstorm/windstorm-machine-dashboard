@@ -790,26 +790,57 @@ class Limits(unittest.TestCase):
         js = os.path.join(tempfile.mkdtemp(), "limits.js")
         with open(js, "w", encoding="utf-8") as f:
             f.write(block + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n"
-                    "process.stdout.write(JSON.stringify([a.map(c => limitItems(c[0], c[1])), NO_WINDOWS]));\n")
+                    "const off = c => c[2] == null ? undefined : Array.isArray(c[2]) ? (s => s < c[2][0] ? c[2][1] : c[2][2]) : (s => c[2]);\n"
+                    # D158: the default road (no offset handed in) against this machine's own Date for the same moment
+                    "const T = 1764600000 - 60, N = 1764600000, dt = new Date(T * 1000), dn = new Date(N * 1000);\n"
+                    "const hm = `${dt.getHours() % 12 || 12}:${String(dt.getMinutes()).padStart(2, '0')} ${dt.getHours() < 12 ? 'AM' : 'PM'}`;\n"
+                    "const same = dt.getFullYear() === dn.getFullYear() && dt.getMonth() === dn.getMonth() && dt.getDate() === dn.getDate();\n"
+                    "const byDate = '5-hour 10% used, reset ' + (same ? 'at ' + hm : ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'][dt.getDay()] + ' ' + hm);\n"
+                    "process.stdout.write(JSON.stringify([a.map(c => limitItems(c[0], c[1], off(c))), NO_WINDOWS, byDate]));\n")
         arg = os.path.join(os.path.dirname(js), "cases.json")
         now = 1764600000.0  # 2025-12-01T14:40:00Z
-        iso = lambda s: __import__("datetime").datetime.fromtimestamp(now + s, __import__("datetime").timezone.utc).isoformat()
+        dt = __import__("datetime")
+        iso = lambda s: dt.datetime.fromtimestamp(now + s, dt.timezone.utc).isoformat()
+        at = lambda text: dt.datetime.fromisoformat(text).timestamp()  # a moment written in UTC
+        five = lambda when: [{"kind": "five_hour", "percentUsed": 10, "resetsAt": when}]
+        # every case hands in its clock's offset (minutes east of UTC): no TZ is read or set, on any leg (D158)
         cls.cases = {
             "both": ([{"kind": "five_hour", "percentUsed": 23.5, "resetsAt": iso(2 * 3600 + 5 * 60)},
-                      {"kind": "seven_day", "percentUsed": 7, "resetsAt": iso(3 * 86400 + 3600)}], now),
+                      {"kind": "seven_day", "percentUsed": 7, "resetsAt": iso(3 * 86400 + 3600)}], now, 0),
             "other": ([{"kind": "spend_limit", "percentUsed": 112, "resetsAt": iso(40 * 60)},
                        {"kind": "five_hour", "percentUsed": 0, "resetsAt": iso(-1)},
-                       {"kind": "seven_day", "percentUsed": 1}], now),
+                       {"kind": "seven_day", "percentUsed": 1}], now, 0),
             "junk": ([{"kind": "five_hour"}, {"percentUsed": 3}, None, {"kind": "five_hour", "percentUsed": "9"},
-                      {"kind": "x" * 60, "percentUsed": 1}], now),
-            "none": ([], now), "not a list": ("", now),
+                      {"kind": "x" * 60, "percentUsed": 1}], now, 0),
+            "none": ([], now, 0), "not a list": ("", now, 0),
         }
+        # D158: before its reset, the words 6671738 printed (run there, node 22.24.0), held as they are
+        for s in (1, 59, 60, 61, 3600, 5 * 3600):
+            cls.cases[f"in {s} s"] = (five(iso(s)), now, 0)
+        # D158: at and after the reset, its clock time, at the edges of the day, the week, the year and a DST change
+        dst = [at("2025-11-02T06:00:00+00:00"), -240, -300]  # the offset changes between the reset and now
+        for name, reset, then, off in (
+                ("same day", "2025-12-01T13:40:00", "2025-12-01T14:40:00", 0),
+                ("past by 1 s", "2025-12-01T14:39:59", "2025-12-01T14:40:00", 0),
+                ("at the reset", "2025-12-01T14:40:00", "2025-12-01T14:40:00", 0),
+                ("after midnight", "2025-12-01T00:05:00", "2025-12-01T14:40:00", 0),
+                ("yesterday across midnight", "2025-12-01T23:50:00", "2025-12-02T00:10:00", 0),
+                ("six days less a minute", "2025-12-02T12:01:00", "2025-12-08T12:00:00", 0),
+                ("six days exactly", "2025-12-02T12:00:00", "2025-12-08T12:00:00", 0),
+                ("seven days", "2025-12-01T12:00:00", "2025-12-08T12:00:00", 0),
+                ("yesterday in the last year", "2025-12-31T23:00:00", "2026-01-01T10:00:00", 0),
+                ("before the year boundary", "2025-12-20T09:00:00", "2026-01-01T10:00:00", 0),
+                ("east of UTC", "2025-12-01T13:40:00", "2025-12-01T14:40:00", 330),
+                ("across a DST change, days", "2025-11-01T13:00:00", "2025-11-03T14:00:00", dst),
+                ("across a DST change, same day", "2025-11-02T05:30:00", "2025-11-02T12:00:00", dst)):
+            cls.cases[name] = (five(reset + "+00:00"), at(then + "+00:00"), off)
+        cls.cases["default road"] = (five(iso(-60)), now, None)
         with open(arg, "w", encoding="utf-8") as f:
             json.dump(list(cls.cases.values()), f)
         run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
                              stdin=subprocess.DEVNULL)
         assert run.returncode == 0, run.stderr
-        got, cls.none = json.loads(run.stdout)
+        got, cls.none, cls.by_date = json.loads(run.stdout)
         cls.out = dict(zip(cls.cases, got))
 
     def test_G7_7_each_window_the_session_reports_is_named_with_its_part_used_and_its_reset(self):
@@ -818,7 +849,39 @@ class Limits(unittest.TestCase):
 
     def test_G7_7_a_reset_past_or_absent_is_said_as_it_stands_and_a_count_past_100_is_kept(self):
         self.assertEqual([i[0] for i in self.out["other"]],
-                         ["spend_limit 112% used, resets in 40 min", "5-hour 0% used, resets now", "week 1% used"])
+                         ["spend_limit 112% used, resets in 40 min", "5-hour 0% used, reset at 2:39 PM", "week 1% used"])
+
+    def test_G7_7_a_reset_passed_is_said_as_its_clock_time_never_resets_now(self):
+        """D158: a window whose reset has passed was said to reset now, hours later too: FALSE. Its reset is said as the
+        clock time it was, and "resets now" is never said."""
+        self.assertEqual([self.out[n][0][0] for n in ("same day", "past by 1 s", "at the reset")],
+                         ["5-hour 10% used, reset at 1:40 PM", "5-hour 10% used, reset at 2:39 PM",
+                          "5-hour 10% used, reset at 2:40 PM"])
+        self.assertFalse([t for items in self.out.values() for t, _ in items if "resets now" in t])
+
+    def test_G7_7_before_its_reset_a_window_counts_down_as_before(self):
+        """D158: the side before the reset is held: the words 6671738 printed, run there, not typed from memory."""
+        self.assertEqual({s: self.out[f"in {s} s"][0][0] for s in (1, 59, 60, 61, 3600, 5 * 3600)},
+                         {1: "5-hour 10% used, resets in 1 min", 59: "5-hour 10% used, resets in 1 min",
+                          60: "5-hour 10% used, resets in 1 min", 61: "5-hour 10% used, resets in 2 min",
+                          3600: "5-hour 10% used, resets in 1h", 18000: "5-hour 10% used, resets in 5h"})
+
+    def test_G7_7_a_passed_reset_takes_the_clock_words_at_the_edges_of_the_day_week_and_year(self):
+        """D158: the collector's clock words (G10.23), ported: today a time; within six days a weekday and a time; before
+        that a month and day, with the year when it is another; the clock's offset handed in, so no TZ is read."""
+        self.assertEqual({n: self.out[n][0][0][len("5-hour 10% used, "):] for n in (
+            "after midnight", "yesterday across midnight", "six days less a minute", "six days exactly", "seven days",
+            "yesterday in the last year", "before the year boundary", "east of UTC", "across a DST change, days",
+            "across a DST change, same day")},
+            {"after midnight": "reset at 12:05 AM", "yesterday across midnight": "reset Mon 11:50 PM",
+             "six days less a minute": "reset Tue 12:01 PM", "six days exactly": "reset Dec 2", "seven days": "reset Dec 1",
+             "yesterday in the last year": "reset Wed 11:00 PM", "before the year boundary": "reset Dec 20, 2025",
+             "east of UTC": "reset at 7:10 PM", "across a DST change, days": "reset Sat 9:00 AM",
+             "across a DST change, same day": "reset at 1:30 AM"})
+
+    def test_G7_7_a_passed_reset_takes_this_machines_own_clock_by_default(self):
+        """D158: with no offset handed in, the words are this machine's own Date for that moment, on any leg's zone."""
+        self.assertEqual(self.out["default road"][0][0], self.by_date)
 
     def test_G7_7_a_window_without_a_number_is_not_drawn_and_never_a_0(self):
         self.assertEqual([i[0] for i in self.out["junk"]], ["a limit window 1% used"])
