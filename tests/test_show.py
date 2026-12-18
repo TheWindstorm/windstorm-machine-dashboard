@@ -225,7 +225,8 @@ class Show(unittest.TestCase):
                                                                  + kind, i)], (mount, kind, items))
             for words in other:  # what is not measured keeps its own words, with no second type
                 self.assertIn(words, items)
-        page = open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8").read()
+        with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
+            page = f.read()
         self.assertIn("`${pctText(used, f.size)}% of ${bytes(f.size)}`, f.type)", page)  # the page's own type, the same field
 
     def test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read(self):
