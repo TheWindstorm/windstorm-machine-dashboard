@@ -2173,6 +2173,56 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D159",
+      "seen": "2026-12-19, read before the 0.1.0 tag (the skill's owner's question for the second leg of a Windows walk, after a person's own steps from the README): the README's Windows words said the dashboard \"needs a Python on the machine\" and what a line with none prints, and named no step for a person with no Python.",
+      "promise": "The README's Windows words say what a person with no Python does: with Python or without it, the dashboard makes nothing on Windows to take away (in Claude Code its band and pane read no file, write none and start nothing, read in the mod's code), so no Python is needed to take it off; no install of Python is asked for a version that only answers its version there.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_the_readme_says_what_a_windows_reader_does_with_no_python_and_the_two_lines_that_take_it_off"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D160",
+      "seen": "2026-12-19, read in the code for row D159: on Windows no road named the line that takes the plugin off. The README had no such line; the skill's take-off ran the tool's uninstall on Linux and on a Mac only and named the plugin's line only from what that printed; so a Windows person who asked was told how by nothing of ours.",
+      "promise": "On Windows the README's words and the skill's take-off name the two lines that take it off, in the order the install made them, each on its own line as typed: `claude plugin uninstall windstorm-machine-dashboard` (the tool's own plugin line), then `claude plugin marketplace remove windstorm-machine-dashboard` (the catalog's own name); the skill runs nothing there and tells the person to type them in a terminal of their own.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_the_readme_says_what_a_windows_reader_does_with_no_python_and_the_two_lines_that_take_it_off",
+        "test_G13_4_on_windows_the_skill_runs_nothing_and_names_the_two_lines_that_take_it_off"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D161",
+      "seen": "2026-12-19, read with row D160: on Windows the tool's own uninstall ends \"Next: nothing to do now; reading Windows comes in v0.2.0.\" (exit 8), also when the person asked to take the dashboard off, while the plugin and its band are still there: a next step that is FALSE for that person.",
+      "promise": "On Windows the tool's own uninstall names the plugin's line (and its catalog's) as its next step, never \"nothing to do now\".",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

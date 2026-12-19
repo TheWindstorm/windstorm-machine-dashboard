@@ -126,6 +126,31 @@ class Windows(unittest.TestCase):
         self.assertEqual((out.returncode, out.stderr), (0, ""))
         self.assertRegex(out.stdout, r"^windstorm-machine-dashboard [0-9.]+\s")
 
+    def test_G13_4_the_readme_says_what_a_windows_reader_does_with_no_python_and_the_two_lines_that_take_it_off(self):
+        """D159, D160: the Windows words say what a reader with no Python does (nothing to take away, read in the mod's
+        code: on Windows it reads no file, writes none and starts nothing), and the two lines that take it off, there in
+        the words, in the order the install made them: the plugin (the tool's own PLUGIN_LINE), then its catalog (the
+        catalog's own name, read from marketplace.json)."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            text = f.read()
+        part = text.split("- **On Windows, in ", 1)[1].split("\n- **", 1)[0]
+        with open(TOOL, encoding="utf-8") as f:
+            tool = f.read()
+        name = re.search(r'^NAME = "([^"]+)"$', tool, re.M).group(1)
+        self.assertIn('PLUGIN_LINE = f"claude plugin uninstall {NAME}"', tool)
+        with open(os.path.join(root, ".claude-plugin", "marketplace.json"), encoding="utf-8") as f:
+            catalog = __import__("json").load(f)["name"]
+        lines = [f"claude plugin uninstall {name}", f"claude plugin marketplace remove {catalog}"]
+        flat = " ".join(part.split())
+        said = ("With Python or without it, the dashboard makes nothing on Windows to take away: in Claude Code its band "
+                "and pane read no file, write none and start nothing. To take it off, type these two lines in a terminal, "
+                "the plugin first, then its catalog:")
+        self.assertIn(said, flat)
+        after = part[part.index("then its catalog:"):]
+        self.assertEqual(re.findall(r"^\s*`([^`]+)`\s*$", after, re.M)[:2], lines)  # each on its own line, as typed
+        self.assertLess(flat.index("and nothing is installed."), flat.index(said))  # after what no Python prints
+
 
 if __name__ == "__main__":
     import finish

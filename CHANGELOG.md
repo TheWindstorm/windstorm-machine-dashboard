@@ -10,7 +10,8 @@
   command lines, and nothing it reads leaves the machine. Linux and macOS; Python 3.9 or newer, standard library only.
   On Windows itself (outside WSL) it reads nothing yet: every command but `--version` says so in its own words and
   makes nothing, and the band and the pane say the same line; reading Windows comes in v0.2.0. Under WSL it is on
-  Linux.
+  Linux. On Windows, with Python or without it, there is nothing of the dashboard's to take away, and the README and
+  the skill name the two lines that take the plugin off, the plugin first, then its catalog.
   Inside Claude Code, the Fuel part also shows each limit window the session reports, with its part used and its
   reset, asked of Claude Code at most once a minute in a session; seen so far only in a session that reported none.
   The band shows every value under the terminal, packed across its width and never dropped for width; where its rows
