@@ -135,8 +135,8 @@ class ClosedReader(unittest.TestCase):
         self.said(["show", "--line"], d.WINDOWS_EXIT if WINDOWS else 0)
 
     def test_G13_5_a_stop_line_into_a_closed_reader_ends_with_its_code(self):
-        self.said(["no-such-command"], d.WINDOWS_EXIT if WINDOWS else 2)
-        self.said(["show", "--width", "x"], d.WINDOWS_EXIT if WINDOWS else 2)
+        self.said(["no-such-command"], 2)  # on Windows too: G13.7 answers before the Windows line
+        self.said(["show", "--width", "x"], 2)
 
     def test_G13_5_a_line_that_needs_the_person_into_a_closed_reader_ends_with_its_code(self):
         """collect beside a newer version at work: its numbered block asks the person to start a new session; the
@@ -220,8 +220,8 @@ class ClosedReader(unittest.TestCase):
                        "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN)\n"
                        "sys.exit(d.main(['dashboard.py', 'page']))\n")
         win = d.WINDOWS_EXIT if WINDOWS else None
-        cases = (("stop", main, ["no-such-command"], None, win or 2),
-                 ("stop, a wrong width", main, ["show", "--width", "x"], None, win or 2),
+        cases = (("stop", main, ["no-such-command"], None, 2),
+                 ("stop, a wrong width", main, ["show", "--width", "x"], None, 2),
                  ("needs the person", main, ["collect"], {"version": "9.9.9"}, win or d.NEWER_EXIT),
                  ("success", main, ["--version"], None, 0),
                  ("floor", (GUARD, OLD + RUN), ["collect"], None, 7),

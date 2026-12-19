@@ -3,6 +3,7 @@ takes the usage numbers, the model's id and the time, and nothing else; no messa
 snapshot or a view. It reads only what was added since its last run, a bounded amount per run."""
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -36,6 +37,28 @@ def assistant(t, model="claude-opus-5-5", inp=10, out=20, cw=300, cr=4000, sid="
 def user(t, sid="sid-1"):
     return {"type": "user", "timestamp": stamp(t), "sessionId": sid, "message": {"role": "user", "content": MARK}}
 
+
+
+def said_whole(test, text, sentence, label, width):
+    """G8.3 (row D146's cure): a fixed sentence of the full size stands whole, its words in order over lines of their
+    own under the label column, in its section's label; no line is wider than the width, and no line of its own says
+    "+N more on the page" for it."""
+    lines = text.split("\n")
+    for ln in lines:
+        test.assertLessEqual(d.cells(ln), width, (width, ln))
+        test.assertIsNone(re.fullmatch(r" *\+[0-9]+ more on the page", ln), (width, sentence))
+    words, pad = sentence.split(" "), " " * 10
+    for i in range(len(lines)):
+        got, j = [], i
+        while (j < len(lines) and len(got) < len(words) and lines[j].startswith(pad)
+               and lines[j][10:11] not in ("", " ")):
+            got += lines[j][10:].split(" ")
+            j += 1
+        if got == words:
+            heads = [x for x in lines[:i] if x[:1] not in ("", " ")]
+            test.assertTrue(heads and heads[-1].startswith(label), (width, label, heads[-1:]))
+            return
+    test.fail(f"not whole at {width} columns under {label}: {sentence!r}")
 
 class Planted(unittest.TestCase):
     def setUp(self):
@@ -521,7 +544,15 @@ class Usage(Planted):
         self.assertEqual(sorted(v["sessions"]), ["sid-1", "sid-2"])
         self.assertEqual(v["sessions"]["sid-2"]["context_tokens"], 10 + 300 + 3000)
 
+    def one_look_reads_them_all(self):
+        """For a test of counts over many files, not of the look's time limit (its own tests hold that): the look
+        may take all the time it needs. Seen 2026-12-11 on a Windows 11 laptop: in a whole-suite run one of 61
+        files waited past the 0.25 s limit, and the counts came out one short; alone the same tests passed 3 of 3."""
+        d.USAGE_SECONDS_PER_LOOK, kept = 60.0, d.USAGE_SECONDS_PER_LOOK
+        self.addCleanup(setattr, d, "USAGE_SECONDS_PER_LOOK", kept)
+
     def test_G7_4_past_fifty_sessions_the_answer_says_how_many_more(self):
+        self.one_look_reads_them_all()
         for i in range(53):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
         v = self.read().value
@@ -529,6 +560,7 @@ class Usage(Planted):
         self.assertNotIn("sid-0", v["sessions"])  # the oldest are the ones left out
 
     def test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer(self):
+        self.one_look_reads_them_all()
         self.transcript("-p", "sid-quiet", [assistant(T0 - 5 * 86400, sid="sid-quiet")])
         for i in range(60):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
@@ -598,6 +630,16 @@ class Views(Planted):
                       "the web is not here.", text)
         self.assertIn("quota left: not readable without your login token; this tool does not read it", text)
 
+    def test_G7_5_at_80_and_160_columns_where_the_tokens_come_from_is_said_whole_under_fuel(self):
+        for width in (80, 160):
+            text = "\n".join(d.draw(self.snap(self.planted()), "full", width, T0 + 62))
+            said_whole(self, text, d.FUEL_SAID, "Fuel", width)
+
+    def test_G7_5_at_80_and_160_columns_the_quota_line_is_said_whole_under_fuel(self):
+        for width in (80, 160):
+            text = "\n".join(d.draw(self.snap(self.planted()), "full", width, T0 + 62))
+            said_whole(self, text, d.QUOTA_SAID, "Fuel", width)
+
     def test_G7_5_full_says_what_waits_what_was_not_read_and_what_is_not_shown(self):
         v = self.planted()
         v["value"].update(behind_bytes=3 * 2 ** 30 // 2, not_read_lines=12, sessions_more=3)
@@ -610,7 +652,7 @@ class Views(Planted):
         none = {"answer": d.NOT_PRESENT, "value": None, "why": "no Claude Code transcripts here", "at": T0}
         self.assertNotIn("Fuel", "\n".join(d.draw(self.snap(none), "full", 200, T0 + 62)))
         bad = {"answer": d.UNREADABLE, "value": None, "why": "the read failed (OSError)", "at": T0}
-        self.assertIn("fuel could not be read (the read failed (OSError))",
+        self.assertIn("fuel could not be read\n          (the read failed (OSError))",  # D110: the reason under
                       "\n".join(d.draw(self.snap(bad), "full", 200, T0 + 62)))
 
     def hundred(self):

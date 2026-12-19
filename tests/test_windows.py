@@ -6,6 +6,7 @@ have are taken away (the person's user number, the system's counters, the lock c
 import. It is not Windows' own Python: the tool is seen on a real Windows before its release (the maintainer's ruling
 of 2026-12-03)."""
 import os
+import re
 import shutil
 import sys
 import tempfile
@@ -24,7 +25,7 @@ WINDOWS = ("sys.modules['fcntl'] = None\n"
            "    if hasattr(os, _n):\n"
            "        delattr(os, _n)\n")
 COMMANDS = (["collect"], ["collect", "--now"], ["collect", "--if-made"], ["show"], ["show", "--full"], ["page"],
-            ["uninstall"], [], ["no-such-command"])
+            ["uninstall"], [])
 
 
 def run(args, home, tool=TOOL):
@@ -54,6 +55,22 @@ class Windows(unittest.TestCase):
             finally:
                 shutil.rmtree(home)
 
+    def test_G13_7_on_windows_help_and_an_unknown_word_are_answered_before_the_windows_line(self):
+        for args, code in ((["--help"], 0), (["-h"], 0), (["collect", "--help"], 0), (["uninstall", "-h"], 0),
+                           (["page", "--help"], 0), (["no-such-command"], 2), (["uninstall", "--dry-run"], 2),
+                           (["collect", "nosuch"], 2), (["show", "--width"], 2), (["--version", "nosuch"], 2)):
+            home = tempfile.mkdtemp()
+            try:
+                out = run(args, home)
+                self.assertEqual((out.returncode, out.stderr), (code, ""), (args, out.stdout))
+                self.assertIn("\n  uninstall\n", out.stdout, args)
+                # the list names commands that do not run there yet: the answer to help says that too
+                self.assertEqual("does not read a Windows machine yet" in out.stdout, code == 0, args)
+                self.assertEqual("nothing was read or changed" in out.stdout, code == 2, args)
+                self.assertEqual(made(home), [], args)
+            finally:
+                shutil.rmtree(home)
+
     def test_G13_4_on_windows_the_version_still_answers(self):
         home = tempfile.mkdtemp()
         try:
@@ -74,6 +91,85 @@ class Windows(unittest.TestCase):
         part = part[:part.index("\n- **", 1)]
         for feature in ("--version", "band", "pane", "/machine-dashboard", "collect", "show", "page", "uninstall", "WSL"):
             self.assertIn(feature, part, feature)
+
+    def test_G13_4_the_version_line_the_readme_hands_a_windows_reader_answers_as_typed(self):
+        """D123: typed on Windows, the bare `dashboard.py --version` ran nothing (seen on Windows 11, 2026-12-12), so
+        no Windows reader is handed it. The Windows words hand one whole line for each shell, the setting that keeps
+        Python's own manager from putting a Python in first, in the same code span as the command, and the command,
+        its path filled in, is run here."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            text = f.read()
+        bare = "`dashboard.py --version`"
+        rest, part = text.split("- **On Windows, in ", 1)
+        part, after = part.split("\n- **", 1)
+        self.assertNotIn(bare, part)
+        command = 'py -3 -I "FULL PATH\\scripts\\dashboard.py" --version'  # D162: the launcher python.org's default answers to
+        lines = {"PowerShell": "`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; " + command + "`",
+                 "cmd": '`set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & ' + command + "`"}
+        self.assertEqual(re.findall(r"`[^`]* --version`", part), list(lines.values()))  # these two, each on one line
+        part = " ".join(part.split())
+        for shell, line in lines.items():
+            self.assertIn(f"in {shell} {line}", part)
+        need = "it needs a Python on the machine"  # what the reader needs, said before the lines
+        self.assertIn(need, part)
+        self.assertLess(part.index(need), part.index(command))
+        # anywhere else the bare form says where it is for, and sends a Windows reader to those lines
+        elsewhere = " ".join((rest + "\n- **" + after).split())
+        self.assertEqual(elsewhere.count(bare), 1)
+        self.assertIn(bare + ' on Linux and on a Mac; on Windows, the line for your shell under "On Windows, in 0.1.0" '
+                      'above)', elsewhere)
+        # the command as handed, its path filled in, this Python in py -3's place: it answers with the version
+        words = re.fullmatch(r'py -3 (-I) "FULL PATH\\scripts\\dashboard\.py" (--version)', command)
+        out = subprocess.run([sys.executable, words.group(1), TOOL, words.group(2)], capture_output=True, text=True,
+                             encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+        self.assertEqual((out.returncode, out.stderr), (0, ""))
+        self.assertRegex(out.stdout, r"^windstorm-machine-dashboard [0-9.]+\s")
+
+    def test_G13_4_the_readme_says_what_a_windows_reader_does_with_no_python_and_the_two_lines_that_take_it_off(self):
+        """D159, D160: the Windows words say what a reader with no Python does (nothing to take away, read in the mod's
+        code: on Windows it reads no file, writes none and starts nothing), and the two lines that take it off, there in
+        the words, in the order the install made them: the plugin (the tool's own PLUGIN_LINE), then its catalog (the
+        catalog's own name, read from marketplace.json)."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            text = f.read()
+        part = text.split("- **On Windows, in ", 1)[1].split("\n- **", 1)[0]
+        with open(TOOL, encoding="utf-8") as f:
+            tool = f.read()
+        name = re.search(r'^NAME = "([^"]+)"$', tool, re.M).group(1)
+        self.assertIn('PLUGIN_LINE = f"claude plugin uninstall {NAME}"', tool)
+        with open(os.path.join(root, ".claude-plugin", "marketplace.json"), encoding="utf-8") as f:
+            catalog = __import__("json").load(f)["name"]
+        lines = [f"claude plugin uninstall {name}", f"claude plugin marketplace remove {catalog}"]
+        flat = " ".join(part.split())
+        said = ("With Python or without it, the dashboard makes nothing on Windows to take away: in Claude Code its band "
+                "and pane read no file, write none and start nothing. To take it off, type these two lines in a terminal, "
+                "the plugin first, then its catalog:")
+        self.assertIn(said, flat)
+        after = part[part.index("then its catalog:"):]
+        self.assertEqual(re.findall(r"^\s*`([^`]+)`\s*$", after, re.M)[:2], lines)  # each on its own line, as typed
+        self.assertLess(flat.index("and nothing is installed."), flat.index(said))  # after what no Python prints
+
+    def test_G13_4_on_windows_the_skill_runs_nothing_and_names_the_two_lines_that_take_it_off(self):
+        """D160: on Windows the skill's take-off runs nothing (the tool's uninstall is a Linux and Mac line) and tells
+        the person the two lines, in a terminal of their own: the plugin (the tool's PLUGIN_LINE), then its catalog."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(TOOL, encoding="utf-8") as f:
+            tool = f.read()
+        name = re.search(r'^NAME = "([^"]+)"$', tool, re.M).group(1)
+        self.assertIn('PLUGIN_LINE = f"claude plugin uninstall {NAME}"', tool)
+        with open(os.path.join(root, "skills", name, "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        with open(os.path.join(root, ".claude-plugin", "marketplace.json"), encoding="utf-8") as f:
+            catalog = __import__("json").load(f)["name"]
+        part = text[text.index("## Taking the machine dashboard off"):]
+        self.assertIn("On Windows itself (not WSL)", part)  # said, so its absence fails here and is never an error
+        win = part[part.index("On Windows itself (not WSL)"):part.index("1. On Linux and on a Mac only")]
+        self.assertIn("run nothing", " ".join(win.split()))
+        self.assertIn("in a terminal of their own", " ".join(win.split()))
+        self.assertEqual(re.findall(r"^\s*`([^`]+)`\s*$", win, re.M),
+                         [f"claude plugin uninstall {name}", f"claude plugin marketplace remove {catalog}"])
 
 
 if __name__ == "__main__":

@@ -10,6 +10,7 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import test_usage as tu  # noqa: E402  G8.3: said_whole, a fixed sentence whole at a width
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -290,6 +291,13 @@ class Views(Planted):
                               "are read", text)
                 self.assertNotIn("cache folder", text)
 
+    def test_G6_1_at_80_and_160_columns_no_tardigrade_is_said_whole_under_agents(self):
+        self.proc(20, "claude", ME)
+        self.session_file(20)
+        snap = self.snap(self.read().value)
+        for width in (80, 160):
+            tu.said_whole(self, "\n".join(d.draw(snap, "full", width, T0 + 5)), d.NO_TARDIGRADE, "Agents", width)
+
     def test_G6_5_the_views_say_the_sessions_and_who_answered(self):
         self.copy()
         v = self.read().value
@@ -335,7 +343,7 @@ class Views(Planted):
         self.assertIn("lane 20", full)
         unread = "\n".join(d.draw(self.snap(answer=d.UNREADABLE, why="the process table could not be listed"),
                                   "full", 160, T0 + 5))
-        self.assertIn("agents could not be read (the process table could not be listed)", unread)
+        self.assertIn("agents could not be read\n          (the process table could not be listed)", unread)  # D110
 
 
 class HiddenWorlds(Planted):
