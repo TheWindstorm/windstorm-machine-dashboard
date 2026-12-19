@@ -10,7 +10,8 @@
   command lines, and nothing it reads leaves the machine. Linux and macOS; Python 3.9 or newer, standard library only.
   On Windows itself (outside WSL) it reads nothing yet: every command but `--version` says so in its own words and
   makes nothing, and the band and the pane say the same line; reading Windows comes in v0.2.0. Under WSL it is on
-  Linux.
+  Linux. On Windows, with Python or without it, there is nothing of the dashboard's to take away, and the README and
+  the skill name the two lines that take the plugin off, the plugin first, then its catalog.
   Inside Claude Code, the Fuel part also shows each limit window the session reports, with its part used and its
   reset, asked of Claude Code at most once a minute in a session; seen so far only in a session that reported none.
   The band shows every value under the terminal, packed across its width and never dropped for width; where its rows
@@ -32,10 +33,12 @@
 - **The band says when the session gave no limit window.** Where Claude Code gave no limit window, the band now
   says "limits: none given this session" where the windows would stand, as the pane says it in its own words; a
   window that was not given is still never drawn and never shown as 0. Built and tested on a stand-in of the session's
-  answer; its place in the band not yet read on a real machine.
+  answer. Seen in the band's first row on a Mac test account on 2026-12-18 (a made-up token, steered) and on
+  stock Ubuntu guests in the release walks of 2026-12-18 (never signed in); not yet seen on Windows, where 0.1.0 reads
+  nothing, nor with a real account whose session gave no limit window.
 - **A limit window whose reset has passed says when it reset.** Where a window's reset time has already gone and no
   new reading has come, the band and the pane say the clock time it reset, "reset at 3:17 PM", "reset Tue 3:17 PM"
-  or "reset Dec 2", where they said "resets now", also hours later; before its reset a window counts down as before.
+  or "reset Dec 2"; before its reset a window counts down as before.
   Built and tested on a stand-in of the session's answer, with the clock's offset handed in; not yet seen on a real
   machine.
 - **Each disk under the terminal says its file system's type.** The band and the pane now say each measured file

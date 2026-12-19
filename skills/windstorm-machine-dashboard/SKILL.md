@@ -96,6 +96,11 @@ run nothing:
 
 Only when the person asks, in their own words, to take the machine dashboard off:
 
+On Windows itself (not WSL), run nothing: this version made nothing there to take away. Tell the person to type
+these two lines in a terminal of their own, the plugin first, then its catalog, and stop there:
+`claude plugin uninstall windstorm-machine-dashboard`
+`claude plugin marketplace remove windstorm-machine-dashboard`
+
 1. On Linux and on a Mac only, run this one command, as it is:
    `python3 -I <this skill's base directory>/../../scripts/dashboard.py uninstall`
    It takes away only the dashboard's own files from its state folder, keeps and names anything else, and ends

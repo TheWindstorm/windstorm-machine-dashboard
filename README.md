@@ -139,12 +139,17 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   tables; not yet seen on a real machine.
 - **On Windows, in 0.1.0: nothing is read yet.** On Windows itself (outside WSL) this version reads nothing and makes
   nothing. Only its version answers there, and it needs a Python on the machine. Type one line: in PowerShell
-  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "FULL PATH\scripts\dashboard.py" --version`
+  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "FULL PATH\scripts\dashboard.py" --version`
   or in cmd
-  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "FULL PATH\scripts\dashboard.py" --version`
+  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & py -3 -I "FULL PATH\scripts\dashboard.py" --version`
   with the full path of the dashboard's folder in place of FULL PATH. The line's first part keeps Python's own manager
   for Windows from putting a Python in by itself: with no Python there, the line ends in words that are not the
-  dashboard's, and nothing is installed. `collect`, `show`, `page` and `uninstall` each say, in
+  dashboard's, and nothing is installed. With Python or without it, the dashboard makes nothing on Windows to take
+  away: in Claude Code its band and pane read no file, write none and start nothing. To take it off, type these two
+  lines in a terminal, the plugin first, then its catalog:
+  `claude plugin uninstall windstorm-machine-dashboard`
+  `claude plugin marketplace remove windstorm-machine-dashboard`
+  `collect`, `show`, `page` and `uninstall` each say, in
   the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
   the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
   pane says the same line. Run no `python3` line of this README there: where Python's own manager for Windows has no
