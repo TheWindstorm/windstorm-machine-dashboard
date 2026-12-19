@@ -151,6 +151,26 @@ class Windows(unittest.TestCase):
         self.assertEqual(re.findall(r"^\s*`([^`]+)`\s*$", after, re.M)[:2], lines)  # each on its own line, as typed
         self.assertLess(flat.index("and nothing is installed."), flat.index(said))  # after what no Python prints
 
+    def test_G13_4_on_windows_the_skill_runs_nothing_and_names_the_two_lines_that_take_it_off(self):
+        """D160: on Windows the skill's take-off runs nothing (the tool's uninstall is a Linux and Mac line) and tells
+        the person the two lines, in a terminal of their own: the plugin (the tool's PLUGIN_LINE), then its catalog."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(TOOL, encoding="utf-8") as f:
+            tool = f.read()
+        name = re.search(r'^NAME = "([^"]+)"$', tool, re.M).group(1)
+        self.assertIn('PLUGIN_LINE = f"claude plugin uninstall {NAME}"', tool)
+        with open(os.path.join(root, "skills", name, "SKILL.md"), encoding="utf-8") as f:
+            text = f.read()
+        with open(os.path.join(root, ".claude-plugin", "marketplace.json"), encoding="utf-8") as f:
+            catalog = __import__("json").load(f)["name"]
+        part = text[text.index("## Taking the machine dashboard off"):]
+        self.assertIn("On Windows itself (not WSL)", part)  # said, so its absence fails here and is never an error
+        win = part[part.index("On Windows itself (not WSL)"):part.index("1. On Linux and on a Mac only")]
+        self.assertIn("run nothing", " ".join(win.split()))
+        self.assertIn("in a terminal of their own", " ".join(win.split()))
+        self.assertEqual(re.findall(r"^\s*`([^`]+)`\s*$", win, re.M),
+                         [f"claude plugin uninstall {name}", f"claude plugin marketplace remove {catalog}"])
+
 
 if __name__ == "__main__":
     import finish

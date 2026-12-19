@@ -475,23 +475,6 @@ class SkillText(unittest.TestCase):
         for bad in ("rm -", "rmdir", "shutil", "delete the folder"):
             self.assertNotIn(bad, part, bad)
 
-    def test_G13_4_on_windows_the_skill_runs_nothing_and_names_the_two_lines_that_take_it_off(self):
-        """D160: on Windows the skill's take-off runs nothing (the tool's uninstall is a Linux and Mac line) and tells
-        the person the two lines, in a terminal of their own: the plugin (PLUGIN_LINE), then its catalog."""
-        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-        with open(os.path.join(root, "skills", d.NAME, "SKILL.md"), encoding="utf-8") as f:
-            text = f.read()
-        with open(os.path.join(root, ".claude-plugin", "marketplace.json"), encoding="utf-8") as f:
-            catalog = json.load(f)["name"]
-        part = text[text.index("## Taking the machine dashboard off"):]
-        part = part[:part.index("\n## ", 3)] if "\n## " in part[3:] else part
-        self.assertIn("On Windows itself (not WSL)", part)  # said, so its absence fails here and is never an error
-        win = part[part.index("On Windows itself (not WSL)"):part.index("1. On Linux and on a Mac only")]
-        self.assertIn("run nothing", " ".join(win.split()))
-        self.assertIn("in a terminal of their own", " ".join(win.split()))
-        self.assertEqual(re.findall(r"^\s*`([^`]+)`\s*$", win, re.M),
-                         [d.PLUGIN_LINE, f"claude plugin marketplace remove {catalog}"])
-
 
 if __name__ == "__main__":
     import finish
