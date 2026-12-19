@@ -104,7 +104,7 @@ class Windows(unittest.TestCase):
         rest, part = text.split("- **On Windows, in ", 1)
         part, after = part.split("\n- **", 1)
         self.assertNotIn(bare, part)
-        command = 'python -I "FULL PATH\\scripts\\dashboard.py" --version'
+        command = 'py -3 -I "FULL PATH\\scripts\\dashboard.py" --version'  # D162: the launcher python.org's default answers to
         lines = {"PowerShell": "`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; " + command + "`",
                  "cmd": '`set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & ' + command + "`"}
         self.assertEqual(re.findall(r"`[^`]* --version`", part), list(lines.values()))  # these two, each on one line
@@ -119,8 +119,8 @@ class Windows(unittest.TestCase):
         self.assertEqual(elsewhere.count(bare), 1)
         self.assertIn(bare + ' on Linux and on a Mac; on Windows, the line for your shell under "On Windows, in 0.1.0" '
                       'above)', elsewhere)
-        # the command as handed, its path filled in, this Python in python's place: it answers with the version
-        words = re.fullmatch(r'python (-I) "FULL PATH\\scripts\\dashboard\.py" (--version)', command)
+        # the command as handed, its path filled in, this Python in py -3's place: it answers with the version
+        words = re.fullmatch(r'py -3 (-I) "FULL PATH\\scripts\\dashboard\.py" (--version)', command)
         out = subprocess.run([sys.executable, words.group(1), TOOL, words.group(2)], capture_output=True, text=True,
                              encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
         self.assertEqual((out.returncode, out.stderr), (0, ""))

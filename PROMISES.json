@@ -1903,7 +1903,7 @@
     {
       "id": "D123",
       "seen": "2026-12-12 (a FALSE, in this version's README): it said that on Windows `dashboard.py --version` answers as it does anywhere, and its report line asked for the version by the same bare words; this is the one thing this version's README says works on Windows. Seen 2026-12-12 in a Windows 11 Pro seat over ssh read clean first, with Python's install manager 26.5, no runtime and no setting, in the folder that holds the script: PowerShell answered that the term dashboard.py is not recognized, .\\dashboard.py in PowerShell and dashboard.py in cmd printed nothing, and nothing was installed; python -I on the script's path ended in the manager's no-runtimes error, nothing installed; py -3 -I on it installed Python 3.14.11 by itself and then answered. That PowerShell never runs a file of the current folder by its bare name holds on any Windows by how PowerShell finds commands: read, not seen. Not seen at a desktop logon, where a .py file opened by its file type may do something else, nor on Windows 11 Home or Windows 10.",
-      "promise": "Every place this version's README hands a Windows reader the dashboard's version gives a line that answers as typed or sends them to it: it says that a Python is needed on the machine, and hands one whole line for PowerShell and one for cmd, each in one code span that begins with the setting that keeps Python's own manager from putting a Python in by itself, in that shell's form, then python -I on the script's full path with --version. With no Python there the line ends in words that are not the dashboard's, and nothing is installed, also where the path was not filled in. The report line gives the bare form for Linux and a Mac and names that line for Windows. Seen with each span cut whole from the README and typed into its shell, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, the install manager 26.5 there: with no runtime, the span as it stands and the span with its path filled in (a folder with a space in its name) both ended in the manager's no-runtimes words, nothing installed, in both shells; with one runtime (3.14.11), the filled-in span answered with the version, in both. Words only: no code changes.",
+      "promise": "Every place this version's README hands a Windows reader the dashboard's version gives a line that answers as typed or sends them to it: it says that a Python is needed on the machine, and hands one whole line for PowerShell and one for cmd, each in one code span that begins with the setting that keeps Python's own manager from putting a Python in by itself, in that shell's form, then py -3 -I on the script's full path with --version (row D162: the launcher python.org's default install answers to; the line was python -I until 2026-12-19). With no Python there the line ends in words that are not the dashboard's, and nothing is installed, also where the path was not filled in. The report line gives the bare form for Linux and a Mac and names that line for Windows. Seen with each span cut whole from the README and typed into its shell, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, the install manager 26.5 there: with no runtime, the span as it stands and the span with its path filled in (a folder with a space in its name) both ended in the manager's no-runtimes words, nothing installed, in both shells; with one runtime (3.14.11), the filled-in span answered with the version, in both. Words only: no code changes.",
       "codon": "G13.4",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -2213,6 +2213,38 @@
       "id": "D161",
       "seen": "2026-12-19, read with row D160: on Windows the tool's own uninstall ends \"Next: nothing to do now; reading Windows comes in v0.2.0.\" (exit 8), also when the person asked to take the dashboard off, while the plugin and its band are still there: a next step that is FALSE for that person.",
       "promise": "On Windows the tool's own uninstall names the plugin's line (and its catalog's) as its next step, never \"nothing to do now\".",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D162",
+      "seen": "2026-12-19, read for the second leg of a Windows walk from the 0.2.0 pair walk of 2026-12-12 (a Windows 11 seat read clean first, python.org's classic installer 3.14.11, Install Now with every default: its first screen left \"Add python.exe to PATH\" unticked): after it, python and python3 were not found and only py answered. The README's Windows lines began python -I, so a person who has Python by python.org's own default road got the same error as one with none, while the README said the line needs a Python on the machine: FALSE (the skill's owner's sort, 2026-12-18 11:23 PM ET).",
+      "promise": "The README's Windows lines start the tool with the launcher, py -3 -I on the script's full path, the setting that keeps Python's own manager from putting a Python in by itself first in the same code span, in that shell's form: the form python.org's default install answers to. One line for each shell, never two forms.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_the_version_line_the_readme_hands_a_windows_reader_answers_as_typed"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D163",
+      "seen": "2026-12-12, on the first screen of python.org's classic Windows installer (3.14.11): \"This installer is being retired and will no longer be available after Python 3.15\". Python's install manager (an MSIX, python.org's first offer for 3.14) is the road that stays; on a test laptop two accounts on it at once gave \"Access is denied\" (seen 2026-12-14). 0.1.0 walks only the classic installer.",
+      "promise": "The Windows road of 0.2.0 is walked on Python's install manager as well as on the classic installer, every screen named, on Windows 11 and Windows 10, and the README's Windows words hold on both.",
       "codon": "G13.4",
       "owner": "maintainer",
       "first_ship_in": "0.2.0",

@@ -139,9 +139,9 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   tables; not yet seen on a real machine.
 - **On Windows, in 0.1.0: nothing is read yet.** On Windows itself (outside WSL) this version reads nothing and makes
   nothing. Only its version answers there, and it needs a Python on the machine. Type one line: in PowerShell
-  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I "FULL PATH\scripts\dashboard.py" --version`
+  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "FULL PATH\scripts\dashboard.py" --version`
   or in cmd
-  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I "FULL PATH\scripts\dashboard.py" --version`
+  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & py -3 -I "FULL PATH\scripts\dashboard.py" --version`
   with the full path of the dashboard's folder in place of FULL PATH. The line's first part keeps Python's own manager
   for Windows from putting a Python in by itself: with no Python there, the line ends in words that are not the
   dashboard's, and nothing is installed. With Python or without it, the dashboard makes nothing on Windows to take
