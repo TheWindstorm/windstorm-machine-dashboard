@@ -27,7 +27,8 @@ PINNED_MAC = {
     "sysctl": ("/usr/sbin/sysctl", ("hw.model", "hw.memsize", "hw.logicalcpu", "machdep.cpu.brand_string",
                                     "kern.osrelease", "kern.boottime", "kern.hv_vmm_present", "vm.loadavg",
                                     "vm.swapusage", "kern.memorystatus_vm_pressure_level")),
-    "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu")),
+    "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu",
+                                        "hw.perflevel0.name", "hw.perflevel1.name")),
     "sw_vers": ("/usr/bin/sw_vers", ()),
     "vm_stat": ("/usr/bin/vm_stat", ()),
     "mount": ("/sbin/mount", ()),
@@ -53,7 +54,8 @@ vm.loadavg: {{ 1.50 2.25 3.00 }}
 vm.swapusage: total = 2048.00M  used = 512.50M  free = 1535.50M  (encrypted)
 kern.memorystatus_vm_pressure_level: 2
 """
-PERF = "hw.nperflevels: 2\nhw.perflevel0.logicalcpu: 8\nhw.perflevel1.logicalcpu: 2\n"
+PERF = ("hw.nperflevels: 2\nhw.perflevel0.logicalcpu: 8\nhw.perflevel1.logicalcpu: 2\n"
+        "hw.perflevel0.name: Performance\nhw.perflevel1.name: Efficiency\n")
 SW_VERS = "ProductName:\t\tmacOS\nProductVersion:\t\t15.7.9\nBuildVersion:\t\t24G830\n"
 VM_STAT = """Mach Virtual Memory Statistics: (page size of 16384 bytes)
 Pages free:                               100000.
@@ -224,11 +226,42 @@ class Machine(PlantedMac):
         self.sysctl(perf="", perf_code=1)  # an Intel Mac, or a system that does not list the levels
         cpu = self.collect()["cpu"]
         self.assertEqual(cpu.value, {"models": ["Apple M1 Pro"], "logical": 10, "split": None})
-        self.sysctl(perf="hw.nperflevels: 2\nhw.perflevel0.logicalcpu: 8\n")
+        self.sysctl(perf=PERF.replace("hw.perflevel1.logicalcpu: 2\n", ""))
         self.assertIsNone(self.collect()["cpu"].value["split"])  # a level missing: never guessed from the count
         self.sysctl(main=SYSCTL.replace("hw.logicalcpu: 10\n", ""))
         cpu = self.collect()["cpu"]
         self.assertEqual((cpu.kind, cpu.why), (d.UNREADABLE, "sysctl: no hw.logicalcpu"))
+
+    def test_G3_12_a_mac_core_kinds_are_said_only_where_the_system_names_those_two(self):
+        self.laptop()
+
+        def perf(*levels):
+            return f"hw.nperflevels: {len(levels)}\n" + "".join(
+                f"hw.perflevel{i}.logicalcpu: {count}\n" + (f"hw.perflevel{i}.name: {name}\n" if name else "")
+                for i, (name, count) in enumerate(levels))
+
+        m4 = perf(("Performance", 4), ("Efficiency", 6))
+        for what, text, code, split in (
+                ("M4", m4, 0, {"performance": 4, "efficiency": 6}),
+                ("M5 Max: Super, Performance", perf(("Super", 6), ("Performance", 12)), 0, None),
+                ("M5: Super, Efficiency", perf(("Super", 4), ("Efficiency", 6)), 0, None),
+                ("the first name missing", perf((None, 4), ("Efficiency", 6)), 0, None),
+                ("the second name missing", perf(("Performance", 4), (None, 6)), 0, None),
+                ("the two the other way round", perf(("Efficiency", 6), ("Performance", 4)), 0, None),
+                ("a name unknown: sysctl ends with 1", m4, 1, None),
+                ("M6: three levels", perf(("Super", 2), ("Performance", 4), ("Efficiency", 6)), 0, None)):
+            with self.subTest(what):
+                self.sysctl(perf=text, perf_code=code)
+                rows = self.collect()
+                self.assertEqual((rows["cpu"].kind, rows["cpu"].value["split"]), (d.VALUE, split))
+                snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                        "panels": {"machine": {k: v.as_dict() for k, v in rows.items()}}}
+                full = "\n".join(d.draw(snap, size="full", width=100, now=T0 + 2))
+                self.assertIn("10 logical", full)  # the count stands, with the kinds or without
+                self.assertEqual("4 performance, 6 efficiency" in full, split is not None)
+                if split is None:
+                    for word in ("performance", "efficiency", "super"):
+                        self.assertNotIn(word, full.lower())
 
     def test_G3_13_mac_memory_swap_and_pressure_level(self):
         self.laptop()

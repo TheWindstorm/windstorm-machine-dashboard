@@ -2255,6 +2255,38 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D164",
+      "seen": "2026-12-20, read in the code after a Mac with an M6 answered three core levels (Super 2, Performance 4, Efficiency 6): where a Mac listed two levels the tool called the first \"performance\" and the second \"efficiency\" by their place and never asked their names. Read in public dumps, not seen by us (other people's sysctl output, April 2026): Super 6 and Performance 12 on an M5 Max and on an M5 Pro with 18 cores, Super 5 and Performance 10 on an M5 Pro with 15, Super 4 and Efficiency 6 on an M5. There the line would have been FALSE. On an M4 of the maintainer's the two names are the ones the line says.",
+      "promise": "On a Mac the count of performance and of efficiency cores is shown only where the system lists exactly two kinds and names the first Performance and the second Efficiency; with any other name, a name missing or another number of kinds, the count of cores stands without the kinds.",
+      "codon": "G3.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_12_a_mac_core_kinds_are_said_only_where_the_system_names_those_two"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D165",
+      "seen": "2026-12-20, the same read as D164: 0.1.0 leaves the kinds out on a Mac whose kinds are not performance and efficiency, so a person with an M5 or an M6 sees only the count.",
+      "promise": "On a Mac the count of cores of each kind is shown in the system's own name for each kind, with two kinds or three; a kind the system does not name is given without a name, never guessed.",
+      "codon": "G3.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.1.1",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

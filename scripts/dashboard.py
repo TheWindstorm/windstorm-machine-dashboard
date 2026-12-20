@@ -603,7 +603,8 @@ MAC_ASKS = {
     "sysctl": ("/usr/sbin/sysctl", ("hw.model", "hw.memsize", "hw.logicalcpu", "machdep.cpu.brand_string",
                                     "kern.osrelease", "kern.boottime", "kern.hv_vmm_present", "vm.loadavg",
                                     "vm.swapusage", "kern.memorystatus_vm_pressure_level")),
-    "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu")),
+    "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu",
+                                        "hw.perflevel0.name", "hw.perflevel1.name")),
     "sw_vers": ("/usr/bin/sw_vers", ()),
     "vm_stat": ("/usr/bin/vm_stat", ()),
     "mount": ("/sbin/mount", ()),
@@ -750,10 +751,11 @@ def mac_machine_rows(root, now):
             return Answer(UNREADABLE, why="sysctl: no hw.logicalcpu")
         split = None
         p = mac_ask(root, "perflevels")
-        if p.kind == VALUE:  # G3.1: only where the system lists both levels; never guessed from the count
+        if p.kind == VALUE:  # G3.1, D164: only where the system names these two; never by place or count
             pk = _mac_keys(p.value)
             perf, eff = _mac_int(pk.get("hw.perflevel0.logicalcpu")), _mac_int(pk.get("hw.perflevel1.logicalcpu"))
-            if pk.get("hw.nperflevels") == "2" and perf and eff:
+            names = (pk.get("hw.perflevel0.name"), pk.get("hw.perflevel1.name"))
+            if pk.get("hw.nperflevels") == "2" and names == ("Performance", "Efficiency") and perf and eff:
                 split = {"performance": perf, "efficiency": eff}
         brand = k.get("machdep.cpu.brand_string")
         return Answer(VALUE, {"models": [brand] if brand else [], "logical": logical, "split": split})

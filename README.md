@@ -100,7 +100,8 @@ their command lines, it never reads your browser's tabs, and nothing it reads le
   programs by name (on a Mac a program's name is the system's short name for it, at most 16 characters), your
   listening servers by port and scope (not by program), and your launch agents and the system's launch agents and
   daemons by schedule and program. Agents and Fuel: as on Linux. Not read on a Mac in 0.1.0: a map of every core, the
-  GPU, drive rates, fans, throttling and your crontab.
+  GPU, drive rates, fans, throttling and your crontab. Where a Mac's core kinds are not exactly performance and
+  efficiency (an M5 or an M6, for example), the line gives the count of cores without the kinds.
 - **macmon** is your own choice: the dashboard never installs it. Where it is at one of its three usual places
   (`/opt/homebrew/bin/macmon`, `/usr/local/bin/macmon`, `/opt/local/bin/macmon`) and the file is yours or the
   system's, and no account but yours and this computer's administrators can change it, the dashboard asks it for two
