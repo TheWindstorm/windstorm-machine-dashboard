@@ -126,6 +126,22 @@ class Windows(unittest.TestCase):
         self.assertEqual((out.returncode, out.stderr), (0, ""))
         self.assertRegex(out.stdout, r"^windstorm-machine-dashboard [0-9.]+\s")
 
+    def test_G13_4_where_py_is_not_there_the_readme_sends_a_windows_reader_to_python_before_it_says_there_is_none(self):
+        """D189: a Windows with a real python and no py (seen on three, 2026-12-22) was given only lines that start py."""
+        root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+        with open(os.path.join(root, "README.md"), encoding="utf-8") as f:
+            part = " ".join(f.read().split("- **On Windows, in ", 1)[1].split("\n- **", 1)[0].split())
+        look = ["`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I -V`", '`set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I -V`']
+        with open(TOOL, encoding="utf-8") as f:
+            floor = re.search(r"Python (3\.[0-9]+) or newer", f.read()).group(1)  # the tool's own words
+        said = ["Where `py` is not recognized, a Python can still be there under the name `python`", *look,
+                f"If it prints Python {floor} or newer, type the line above with `python` in place of `py`, and without the `-3`",
+                "Where neither gives you one, there is none here that this version can use"]
+        places = [part.find(w) for w in said]
+        self.assertNotIn(-1, places, [w for w in said if w not in part])
+        self.assertEqual(places, sorted(places))
+        self.assertLess(part.index("py -3 -I"), places[0])
+
     def test_G13_4_the_readme_says_what_a_windows_reader_does_with_no_python_and_the_two_lines_that_take_it_off(self):
         """D159, D160: the Windows words say what a reader with no Python does (nothing to take away, read in the mod's
         code: on Windows it reads no file, writes none and starts nothing), and the two lines that take it off, there in

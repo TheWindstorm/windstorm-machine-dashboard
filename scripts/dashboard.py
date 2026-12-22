@@ -4434,19 +4434,19 @@ TABLE_READ_CAP = 32 << 20  # bytes: a table is about 150 bytes a row, so past RE
 PEER_OWN, PEER_OTHER, PEER_UNREAD = "own", "other", "unread"
 SAID_OTHER = ("The page answered nothing to a connection from another account on this machine, with its key or without "
               "it. If that was your own browser reaching the page through another account's program (a proxy, a "
-              "forward), it gets nothing here; the terminal view shows the same: dashboard.py show.")
+              "forward), it gets nothing here; the terminal view needs no page: dashboard.py show --full.")
 SAID_UNREAD = ("The page answered nothing to a connection whose account could not be read from the system's table of "
-               "connections. The terminal view shows the same: dashboard.py show.")
+               "connections. The terminal view needs no page: dashboard.py show --full.")
 SAID_COUNTS = ("Answered nothing this run: {other} connection(s) from another account, {unread} whose account could "
                "not be read.")
 SAID_NOT_STARTED = ("The page did not start: the page's program could not read its own connection as yours, so the "
-                    "page cannot be kept for you only. Nothing is listening. The terminal view shows the same: "
-                    "dashboard.py show.")
+                    "page cannot be kept for you only. Nothing is listening. The terminal view needs no page: "
+                    "dashboard.py show --full.")
 SAID_PAGE_TAKEN = ("Another start of the page's program now holds the link the band shows; this one keeps answering the tab "
                    "it opened and renews that link again only once no other start holds it. End it with Ctrl-C when that "
                    "tab is closed.")
 SAID_MAC = ("On a Mac that other people also log in to, the page is not promised to be for you only; the terminal view "
-            "(dashboard.py show) shows the same.")
+            "(dashboard.py show --full) needs no page.")
 
 
 class PageNotForYou(Exception):
