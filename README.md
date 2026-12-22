@@ -102,6 +102,10 @@ to your agent's model with the rest of it.
   question: about 36 k tokens in here, about 73 k in Claude Code's own `/usage`.
   A session whose record file was copied by hand into another project's folder is counted twice for the part that
   stands in both.
+- **Some things it leaves out without saying so, in 0.1.0.** Not every reading that could not be read is said: the start
+  time, the CPU's model, the load, the pressure, drive and network rates, the network links, the fans, the thermal zones and
+  throttling are then missing under the terminal, in the band and in the pane, and so are your plan and the day you first
+  started Claude Code. The one-line view (`dashboard.py show --line`) names only the CPU's share and the memory.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts. The terminal view (`dashboard.py show --full`) needs no page.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
@@ -215,8 +219,8 @@ time divided by the sessions open. The figures are in % of one CPU core, for eac
   its place. That is of what is read at every run; some is read less often: your crontab once an hour, drive and
   macmon temperatures every two minutes, a Tardigrade list, your jobs and your session's limits once a minute.
 
-How these were measured, on 2026-12-14, at commit c7f84ef (the code has changed since: what could not be read is now
-said as such; its cost was not measured again): a stock Ubuntu 24.04 virtual machine with
+How these were measured, on 2026-12-14, at commit c7f84ef (the code has changed since: more of what could not be
+read is now said; its cost was not measured again): a stock Ubuntu 24.04 virtual machine with
 4 cores and 8 GB, Claude Code 2.1.332 with no account signed in and its first-run choices preset, sessions at 120 columns (the
 pane's at 160); each set over 5 minutes, against the same number of sessions with no mod, measured before and after. The band's
 figures are the mean of 4 sets with two sessions, 2 with five and 3 with forty. The machine that ran the virtual machine was busy with
