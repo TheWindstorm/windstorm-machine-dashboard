@@ -2383,6 +2383,23 @@
       "filed": ""
     },
     {
+      "id": "D206",
+      "seen": "2026-12-22, by reading the README's first screen (a miss): it told a Windows reader that the install needs Git, and only far below, under the limits, that this version reads nothing on Windows.",
+      "promise": "Inside the README's first 25 lines and above the install part, one line that begins \"On Windows:\" says what works on Windows in this version, what does not and what it needs, only as seen; and the catalog's one line says \"Not on Windows yet\" where nothing is read there.",
+      "codon": "G14.23",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_23_the_readmes_first_25_lines_say_what_works_on_windows_today_and_what_it_needs"
+      ],
+      "proven": "Cured by words: the line held against the logs of the walks of 2026-12-19 in new accounts with Git and no Python on Windows 11 and Windows 10 (sha256 c472d0716ff25a85 and f92411d257f0eadc).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
       "id": "D83",
       "seen": "2026-12-04: on a test account on a Mac of ours (Apple silicon, macOS 27) at the 0.1.0 release head, lsof gave exit 1, nothing on its standard output and only such warnings, and the panel said could not be read (the maintainer's ruling of 2026-12-04: a MISS, the cure for 0.1.1).",
       "promise": "On a Mac whose lsof warns that it could not look at some drives, and says nothing else, the listening servers read as none listed, not as could not be read; any other warning, or any other failure, still reads could not be read, and nothing of those warnings is kept or shown.",

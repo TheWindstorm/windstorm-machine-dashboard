@@ -4,6 +4,10 @@
 
 **Status: 0.1.0, the first release.** What was seen on a real machine, and what was not, is said under Limits below.
 
+**On Windows:** nothing is read there yet. The plugin installs and comes off, and its band and pane only say "not on
+Windows yet". The install needs Git for Windows; a Python adds nothing there yet. Seen on Windows 11 and Windows 10.
+This version is for Linux and macOS.
+
 **Built for a person's own Claude Code.** It has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or
 any agent a person reaches through a chat app), and nothing of it should be installed into one, by that agent or by
 a session installing it for someone else.

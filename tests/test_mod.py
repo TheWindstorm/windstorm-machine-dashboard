@@ -1289,9 +1289,13 @@ class SkillText(unittest.TestCase):
         reader = py[start:end]
         self.assertNotRegex(reader, r"open\(|write_whole\(rel|os\.replace|os\.rename")  # read through read_text only
 
+    # the one point that may name such a run: a limit, that 0.1.0 reads the machine in it with nobody there to see it (row D92)
+    A_LIMIT = ("- **a `claude -p` run reads the machine too, in 0.1.0.** with nobody there to see it, the dashboard still reads "
+               "this computer on its timer while such a run lasts, and keeps its files in its folder. 0.2.0 does not.")
+
     def test_G10_8_no_text_claims_print_mode(self):
         for name, text in (("SKILL.md", self.skill), ("README.md", self.readme)):
-            low = " ".join(text.lower().split())
+            low = " ".join(text.lower().split()).replace(self.A_LIMIT, "", 1)
             for claim in ("print mode", "--print", "claude -p", "headless"):
                 self.assertNotIn(claim, low, f"{name} speaks of {claim}")
 

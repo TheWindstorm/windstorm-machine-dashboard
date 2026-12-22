@@ -700,6 +700,25 @@ class OpeningLines(unittest.TestCase):
         self.assertEqual(head.count(self.SENTENCE), 1)
 
 
+class WindowsFirst(unittest.TestCase):
+    """G14.23 (row D206): the first screen of the README says what works on Windows today and what it needs, and so does
+    the catalog's one line. The words are held to the code: a build that reads Windows cannot keep this line."""
+    LINE = ("**On Windows:** nothing is read there yet. The plugin installs and comes off, and its band and pane only say \"not "
+            "on Windows yet\". The install needs Git for Windows; a Python adds nothing there yet. Seen on Windows 11 and "
+            "Windows 10. This version is for Linux and macOS.")
+
+    def test_G14_23_the_readmes_first_25_lines_say_what_works_on_windows_today_and_what_it_needs(self):
+        readme = fread(os.path.join(ROOT, "README.md"))
+        self.assertEqual(sum(1 for x in readme.splitlines() if x.startswith("**On Windows:**")), 1)
+        head = readme.split("\n## Install\n", 1)[0].splitlines()[:25]
+        self.assertIn(self.LINE, " ".join(" ".join(head).split()))
+        mod, tool = (fread(os.path.join(ROOT, *p)) for p in (("hooks", "register.tsx"), ("scripts", "dashboard.py")))
+        self.assertIn("const WINDOWS_SAID = 'not on Windows yet:", mod)  # what the band and the pane say there
+        self.assertIn("does not read a Windows machine yet", tool)       # and what every command says
+        entry = jload(os.path.join(ROOT, ".claude-plugin", "marketplace.json"))["plugins"][0]
+        self.assertTrue(entry["description"].endswith("Not on Windows yet."), entry["description"])
+
+
 class Sightings(unittest.TestCase):
     def test_G14_20_the_readme_says_of_the_page_on_a_mac_only_what_was_seen(self):
         flat = " ".join(fread(os.path.join(ROOT, "README.md")).split())
