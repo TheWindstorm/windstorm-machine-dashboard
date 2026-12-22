@@ -107,6 +107,8 @@ to your agent's model with the rest of it.
   throttling are then missing under the terminal, in the band and in the pane, and so are your plan and the day you first
   started Claude Code. The one-line view (`dashboard.py show --line`) names only the CPU's share and the memory. And a
   Claude Code session whose own file is there but could not be read is counted as one "with no session file".
+- **A `claude -p` run reads the machine too, in 0.1.0.** With nobody there to see it, the dashboard still reads this
+  computer on its timer while such a run lasts, and keeps its files in its folder; this version does not mend that.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts. The terminal view (`dashboard.py show --full`) needs no page.
 - **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
