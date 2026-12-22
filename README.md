@@ -129,11 +129,14 @@ to your agent's model with the rest of it.
   was never chosen with xcode-select, or one chosen with DEVELOPER_DIR, is not read, and where such an Xcode is all the Mac has of Apple's developer tools,
   the band waits for Python as if there were none.
 - **Seen on a Mac.** On a test account on a Mac of ours (Apple silicon, macOS 27), never signed in: every program the
-  dashboard asks answered at its fixed place, the band and the page drew, the snapshot held no name of the machine,
-  its links or its volumes, and, with both Xcode and the command line tools there, Apple's python3 was started (it ran
-  Xcode's); macmon v0.12.1 there gave the CPU average and no GPU average. There your listening servers read as could
-  not be read, because lsof also warned of drives that account cannot look at; this version does not mend that. An Intel Mac has
-  been seen only on GitHub's hosted macOS machines.
+  dashboard asks answered at its fixed place, the band and the pane drew, the page's program started and ended (no
+  browser opened the page there), the snapshot held no name of the machine, its links or its volumes, and, with both
+  Xcode and the command line tools there, Apple's python3 was started (it ran Xcode's); macmon v0.12.1 there gave the
+  CPU average and no GPU average. There your listening servers read as could not be read, because lsof also warned of
+  drives that account cannot look at; this version does not mend that. On an Intel iMac (macOS 13.7.8, a test account,
+  never signed in) 0.1.0 was seen on 2026-12-20, before its release: installed from the test branch walk-0.1.0, not by
+  the install lines above as they stand; the band, the page and the uninstall. The page was read in Google Chrome
+  without a window; not seen in Safari.
 - **Seen on real Linux hardware: in part.** The Machine and Heat rows were read and drawn once on one desktop with an
   NVIDIA GPU, by the dashboard's own readers called on their own. A battery, an AMD GPU and a laptop: not tried there.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one

@@ -700,6 +700,15 @@ class OpeningLines(unittest.TestCase):
         self.assertEqual(head.count(self.SENTENCE), 1)
 
 
+class Sightings(unittest.TestCase):
+    def test_G14_20_the_readme_says_of_the_page_on_a_mac_only_what_was_seen(self):
+        flat = " ".join(fread(os.path.join(ROOT, "README.md")).split())
+        part = flat[flat.index("- **Seen on a Mac.**"):].split(" - **")[0]  # by its words, to the next point whatever it says
+        self.assertNotIn("the page drew", part)
+        for words in ("no browser opened the page there", "before its release", "the test branch walk-0.1.0", "not seen in Safari"):
+            self.assertEqual(part.count(words), 1, words)
+
+
 class Strand(unittest.TestCase):
     def test_every_proof_named_in_the_plan_is_a_real_test_and_every_test_has_a_codon(self):
         plan = plan_text()
