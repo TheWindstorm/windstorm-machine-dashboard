@@ -156,6 +156,9 @@ to your agent's model with the rest of it.
 - **The page can be ahead of the band.** The band looks every 30 seconds and the open page every few seconds, so a number
   can differ between them, and a program that has just started can stand on the page up to about half a minute before
   the band shows it.
+- **The command `dashboard.py collect` speaks of a band also where none shows.** In a folder you have not trusted, or in a
+  terminal of your own, no band shows, though its answer says that the band shows the snapshot at its next look. The
+  snapshot is written all the same.
 - **On Linux, where /proc hides other accounts' processes** (it is mounted with hidepid, as on some shared or
   hardened machines), Burning now and Agents say "other accounts' processes are hidden on this computer" and "other
   accounts' agents are hidden on this computer" in place of a count, never 0 or none; your own processes and
