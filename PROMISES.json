@@ -213,7 +213,8 @@
     {
       "id": "D12",
       "seen": "The mod stays thin: it runs nothing of anyone else's and holds no logic; a band drawing a snapshot nobody renews would show stale figures (the maintainer's rulings of 2026-11-28 on the mod trial's log, ruling 2 as amended that day).",
-      "promise": "The mod starts no process but the skill's own collector, by one fixed line (fixed path, fixed arguments, nothing from the snapshot, the layout or the session, but that on a Mac its first element is the python3 file G10.17's reads judged, a file named python3 in an absolute entry of the session's PATH), only when the snapshot is older than the interval, and never waits for it: no look is held open, and the run's own end draws its rows.",
+      "promise": "The mod starts no process but the skill's own collector, by one fixed line (fixed path, fixed arguments: collect, and collect --if-made once the session has seen the dashboard set up here; nothing from the snapshot, the layout or the session, but that on a Mac its first element is the python3 file G10.17's reads judged, a file named python3 in an absolute entry of the session's PATH), only when the snapshot is older than the interval, and never waits for it: no look is held open, and the run's own end draws its rows.",
+      "promise_changed": "Until 2026-12-22 its words were: by one fixed line (fixed path, fixed arguments, nothing from the snapshot, the layout or the session. The second form, collect --if-made (G13.2: a folder the uninstall took away is not made again), came into the code on 2026-11-28, hours after the words; no code changed with this.",
       "codon": "G10.2",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -628,7 +629,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "By the maintainer's word, 2026-11-28: waits for a real report. Built and tested; not seen by us on a real machine: its world needs a file system where taking a lock fails for another reason than another run."
+      "filed": "By the maintainer's word, 2026-11-28: waits for a real report. Built and tested; not seen by us on a real machine: its world needs a file system where taking a lock fails for another reason than another run. On 2026-12-23 a lock file that the account may not open was steered on a Linux guest and was said with its class; a lock call that itself fails was not met."
     },
     {
       "id": "D36",
