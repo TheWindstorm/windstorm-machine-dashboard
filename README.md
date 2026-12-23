@@ -144,7 +144,8 @@ to your agent's model with the rest of it.
   drives that account cannot look at; this version does not mend that. On an Intel iMac (macOS 13.7.8, a test account,
   never signed in) 0.1.0 was seen on 2026-12-20, before its release: installed from the test branch walk-0.1.0, not by
   the install lines above as they stand; the band, the page and the uninstall. The page was read in Google Chrome
-  without a window; not seen in Safari.
+  without a window. On 2026-12-23, again before the release, the page was seen in Safari 27.2, in a window on a virtual
+  Mac (macOS 27.2, Apple M4): drawn, and renewing itself.
 - **Seen on real Linux hardware: in part.** The Machine and Heat rows were read and drawn once on one desktop with an
   NVIDIA GPU, by the dashboard's own readers called on their own. A battery, an AMD GPU and a laptop: not tried there.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one

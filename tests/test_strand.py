@@ -724,7 +724,8 @@ class Sightings(unittest.TestCase):
         flat = " ".join(fread(os.path.join(ROOT, "README.md")).split())
         part = flat[flat.index("- **Seen on a Mac.**"):].split(" - **")[0]  # by its words, to the next point whatever it says
         self.assertNotIn("the page drew", part)
-        for words in ("no browser opened the page there", "before its release", "the test branch walk-0.1.0", "not seen in Safari"):
+        self.assertNotIn("not seen in Safari", part)  # seen since (row D166)
+        for words in ("no browser opened the page there", "before its release", "the test branch walk-0.1.0", "seen in Safari 27.2, in a window on a virtual Mac"):
             self.assertEqual(part.count(words), 1, words)
 
 
