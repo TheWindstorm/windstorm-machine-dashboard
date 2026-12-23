@@ -109,8 +109,9 @@ to your agent's model with the rest of it.
 - **Some things it leaves out without saying so, in 0.1.0.** Not every reading that could not be read is said: the start
   time, the CPU's model, the load, the pressure, drive and network rates, the network links, the fans, the thermal zones and
   throttling are then missing under the terminal, in the band and in the pane, and so are your plan and the day you first
-  started Claude Code. The one-line view (`dashboard.py show --line`) names only the CPU's share and the memory. And a
-  Claude Code session whose own file is there but could not be read is counted as one "with no session file".
+  started Claude Code. The one-line view (`dashboard.py show --line`) names only the CPU's share and the memory, and it
+  can say "agents 0" while a Claude Code session it could not count is running. And a session whose own file is there but
+  could not be read is counted as one "with no session file".
 - **A `claude -p` run reads the machine too, in 0.1.0.** With nobody there to see it, the dashboard still reads this
   computer on its timer while such a run lasts, and keeps its files in its folder. 0.2.0 does not.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
