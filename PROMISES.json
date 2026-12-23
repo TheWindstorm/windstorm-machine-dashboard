@@ -2423,11 +2423,13 @@
       "codon": "G9.3",
       "owner": "maintainer",
       "first_ship_in": "0.3.0",
-      "ship_in": "0.3.0",
-      "test": [],
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_20_the_readme_says_of_the_page_on_a_mac_only_what_was_seen"
+      ],
       "proven": "",
       "issue": null,
-      "moved_why": "",
+      "moved_why": "Seen earlier than planned: on 2026-12-23, before the first release.",
       "moved_by_person": "",
       "filed": ""
     },
