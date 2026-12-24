@@ -134,7 +134,7 @@ class FirstRows(unittest.TestCase):
         self.assertEqual(heads[:7], ["CPU", "Memory", "GPUs", "Heat", "Cost", "Fuel", "Agents"])
         at = [r["head"].strip() for r in rows].index("All")
         first = [i for r in rows[:at] for i in r["items"]]
-        for words in ("RTX 5090", "Core 37 97 C", "today at least $3,414", "93 Claude Code sessions", "+90 more sessions"):
+        for words in ("RTX 5090", "Core 37 97 C", "today at least $1,234", "93 Claude Code sessions", "+90 more sessions"):
             self.assertTrue(any(words in i for i in first), words)
         self.assertEqual(sorted(heads[:cut]), sorted({r["head"].strip() for r in d._rows(snap, "compact", test_show.T0 + 2)} - {""}))
         self.assertEqual(rows[at + 1:], d._rows(snap, "full", test_show.T0 + 2)[1:])  # nothing is left out

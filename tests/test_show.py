@@ -230,8 +230,8 @@ class Show(unittest.TestCase):
         sessions = [{"name": f"Session number {i}", "status": states[i % 3], "window": True, "folder": "/home/me/work",
                      "started_at": T0 - 9000, "session_id": f"sid-{i}"} for i in range(93)]
         days = {time.strftime("%Y-%m-%d", time.localtime(T0 + 2)):
-                {"claude-opus-5-6": {"input": 10 ** 6, "output": 34 * 10 ** 6, "cache_write": 0, "cache_read": 68 * 10 ** 8}}}
-        price = {"usd": 3414.4, "at_least": True, "why": ["not saved"], "priced": 1, "unpriced": {}}
+                {"claude-opus-5-6": {"input": 10 ** 6, "output": 12 * 10 ** 6, "cache_write": 0, "cache_read": 50 * 10 ** 8}}}
+        price = {"usd": 1234.4, "at_least": True, "why": ["not saved"], "priced": 1, "unpriced": {}}
         snap = planted(
             machine__identity=row({"system": "Ubuntu 24.04.5 LTS", "kernel": "6.8.0-111-generic", "kind": "desktop",
                                    "maker": "Micro-Star International Co., Ltd.", "model": "MS-7E54", "virtual": False}),
@@ -273,7 +273,7 @@ class Show(unittest.TestCase):
         text = "\n".join(draw(snap, "compact", 80))
         self.assertIn("GPUs      NVIDIA GeForce RTX 5090 7% 22.0 GiB of 32.0 GiB 53 C\n", text)
         self.assertRegex(text, r"\nHeat      Core 37 97 C [a-z ]+")
-        self.assertIn("\nCost      today at least $3,414 · at API rates", text)
+        self.assertIn("\nCost      today at least $1,234 · at API rates", text)
         self.assertIn("+90 more sessions", text)
         self.assertIn("+129 more programs of yours", text)
         self.assertRegex(text, r"31 idle · 31 busy · 31 shell")
@@ -290,7 +290,7 @@ class Show(unittest.TestCase):
                 self.assertIn("not on this low screen (show --full has it)", text)
             else:
                 self.assertEqual(lines, draw(snap, "compact", 80))
-            for words in ("RTX 5090", "Core 37 97 C", "today at least $3,414", "Memory ", "CPU ", "93 Claude Code sessions"):
+            for words in ("RTX 5090", "Core 37 97 C", "today at least $1,234", "Memory ", "CPU ", "93 Claude Code sessions"):
                 self.assertIn(words, text, height)
             for label in ("Listening", "Jobs", "Drives", "Network"):
                 self.assertIn(label, text, height)  # drawn, or named as left out

@@ -441,7 +441,7 @@ class Usage(Planted):
             setattr(d, k, v)
 
     def test_G7_4_today_is_whole_at_the_first_look_while_weeks_before_it_still_wait(self):
-        """Order of 2026-12-24: a machine really used had 25 GiB in transcripts written to today, 2.3 GiB of them today's.
+        """Order of 2026-12-24: on a machine really used the transcripts written to today were more than ten times today's part.
         Read from their beginnings, today's figure took hours to be right."""
         self._today_first()
         now = time.mktime((2026, 11, 20, 15, 0, 0, 0, 0, -1))

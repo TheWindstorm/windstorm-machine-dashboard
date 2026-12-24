@@ -100,7 +100,8 @@ to your agent's model with the rest of it.
   it gives the first three and says how many more there are, and on a low window its last line names what it left out.
 - **The first look** can take some seconds: it reads twice, a second apart, and today's part of your Claude Code
   transcripts to its end (4 to 5 seconds on four Linux machines of ours and on an Intel iMac, 15 seconds on a busy workstation with 93
-  sessions, 2026-12-24). Older days follow in the next looks; until they are read it says so and gives no sum of them.
+  sessions, 2026-12-24; once, with four times the work that workstation can do at a time, a minute, and today's figures then said
+  "still counting" until the next look). Older days follow in the next looks; until they are read it says so and gives no sum of them.
 - **A band or a pane too narrow for the page's link leaves it out and does not say so.** The link is then only in the
   terminal the page was started in.
 - **The context percent is the one Claude Code hands to a plugin.** Claude Code's own `/context` can show a higher one
@@ -108,7 +109,7 @@ to your agent's model with the rest of it.
   not warn you before a compaction: type `/context` to see how near one is.
 - **Tokens and cost come from the records Claude Code saves.** An interactive session also makes requests it does not
   save there. They are in neither figure, so every cost here says "at least". Seen once, in a session with one short
-  question: about 36 k tokens in here, about 73 k in Claude Code's own `/usage`.
+  question: about half of the tokens in that Claude Code's own `/usage` gave.
   A session whose record file was copied by hand into another project's folder is counted twice for the part that
   stands in both.
 - **Some things it leaves out without saying so, in 0.1.0.** Not every reading that could not be read is said: the start
@@ -151,8 +152,12 @@ to your agent's model with the rest of it.
   the install lines above as they stand; the band, the page and the uninstall. The page was read in Google Chrome
   without a window. On 2026-12-23, again before the release, the page was seen in Safari 27.2, in a window on a virtual
   Mac (macOS 27.2, Apple M4): drawn, and renewing itself.
-- **Seen on real Linux hardware: in part.** The Machine and Heat rows were read and drawn once on one desktop with an
-  NVIDIA GPU, by the dashboard's own readers called on their own. A battery, an AMD GPU and a laptop: not tried there.
+- **Seen on real Linux hardware.** On 2026-12-24 the terminal view was held against the machine's own tools (`df`, `free`,
+  `ps`, `ss`, the sensors, `nvidia-smi`, a separate count of the tokens) on five Linux machines in use, three of them laptops and
+  one a workstation with an NVIDIA GPU and 93 Claude Code sessions, and on an Intel iMac, one reading of each: 109 of 111 figures agreed;
+  the other two had moved between the two reads (a port that opened, the graphics card's heat). The laptops' batteries were shown, all
+  three on mains power, and the graphics part of an AMD processor on one of them; neither was compared. An AMD graphics
+  card of its own: not tried there.
 - **On Linux, your crontab** is listed at most once an hour: each listing makes your system's cron program write one
   line to its log. The band says when it was read ("your crontab read at 3:17 PM").
 - **Times are clock times.** When the machine, a program or a session started and when your crontab was read are shown
@@ -164,6 +169,10 @@ to your agent's model with the rest of it.
 - **The command `dashboard.py collect` speaks of a band also where none shows.** In a folder you have not trusted, or in a
   terminal of your own, no band shows, though its answer says that the band shows the snapshot at its next look. The
   snapshot is written all the same.
+- **The uninstall's printed line does not name its folder.** On Linux, if XDG_DATA_HOME is set in one terminal and not
+  in another, type the line the uninstall prints in the terminal where you ran the uninstall. In the other one it takes
+  the dashboard's own files from your ordinary folder instead; token and cost history of days whose transcripts Claude
+  Code has already deleted cannot be counted again. Your `config.json` stays.
 - **On Linux, where /proc hides other accounts' processes** (it is mounted with hidepid, as on some shared or
   hardened machines), Burning now and Agents say "other accounts' processes are hidden on this computer" and "other
   accounts' agents are hidden on this computer" in place of a count, never 0 or none; your own processes and
@@ -205,8 +214,11 @@ to your agent's model with the rest of it.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one; where Windstorm Tardigrade is
   set up, the dashboard runs that skill's own list of sessions instead, at most once a minute. The oldest Claude Code
   version this was seen with is 2.1.332.
-- **The band and the pane** were seen once, on a stock test machine, in a Claude Code never signed in, with its
-  first-run choices set before it started; a signed-in session has not shown them yet.
+- **The band and the pane** were seen on stock test machines in a Claude Code never signed in, with its first-run
+  choices set before it started. In a signed-in session both were seen on 2026-12-24 (Claude Code 2.1.358, on a
+  Linux workstation, no prompt sent): the values that matter stood in the first rows, and the week's limit read one point
+  apart from Claude Code's own usage screen 23 seconds later, with the same reset. The 5-hour window, and the cost of a session beside
+  Claude Code's own figure for it, have not been seen beside each other yet.
 - **Python 3.9 or newer.** Under a real Python 3.8 every command says which Python it found and that the dashboard
   stays off until python3 here is 3.9 or newer, and ends, making nothing. The file is kept to Python 3.6's grammar as
   far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by us. A Python too old

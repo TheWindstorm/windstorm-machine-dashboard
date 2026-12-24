@@ -314,7 +314,7 @@ class Words(Planted):
 
     def test_G7_6_a_model_with_no_price_is_never_zero_dollars(self):
         """Seen on 2026-12-24: every reply of the day was of a model a month newer than the price list, and the panel
-        said "today at least $0.00" beside 63 M tokens."""
+        said "today at least $0.00" beside a day's worth of tokens."""
         for size in ("compact", "full"):
             text = self.text(size, [reply(T0 + 86400, "a", model="claude-new-9", inp=M, out=M)])
             self.assertIn("no price known for claude-new-9 yet: its 2.0 M tokens of today are in no amount here", text)
