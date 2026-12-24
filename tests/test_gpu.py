@@ -49,7 +49,7 @@ class Gpus(unittest.TestCase):
                 f.write(text)
         p = os.path.join(self.bin, "nvidia-smi")
         with open(p, "w", encoding="utf-8") as f:
-            f.write(f'#!/bin/sh\necho "$1" >> "{self.calls}"\n{body}\n')
+            f.write(f'#!/bin/sh\necho "$*" >> "{self.calls}"\n{body}\n')
         os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
 
     def put(self, path, text):
@@ -93,9 +93,9 @@ class Gpus(unittest.TestCase):
         self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
         for t in (T0, T0 + 60, T0 + 3599):
             d.read_gpus(self.root, self.state, t, path=self.bin)
-        self.assertEqual(self.ncalls("-q"), 1)
+        self.assertEqual(self.ncalls("-q -d TEMPERATURE"), 1)
         d.read_gpus(self.root, self.state, T0 + 3600, path=self.bin)
-        self.assertEqual(self.ncalls("-q"), 2)
+        self.assertEqual(self.ncalls("-q -d TEMPERATURE"), 2)
 
     @marks.not_on_windows_yet("D75",
                               'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
@@ -180,6 +180,34 @@ class Gpus(unittest.TestCase):
                     self.assertIn(kind, v["page"])
                 for name, text in v.items():
                     self.assertNotIn("Planted words", text, name)
+
+    @marks.not_on_windows_yet("D75",
+                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
+                              'own way')
+    def test_G3_9_the_busy_share_is_the_drivers_own_average_not_one_instant(self):
+        """Seen on 2026-12-24: "0%" beside a card that drew 334 W. utilization.gpu is less than a second long, and one
+        read in ten of a card at work gave 10% or less; the driver keeps the average of the last 14 seconds itself."""
+        def said(*parts):
+            return "Attached GPUs                    : 2\n" + "".join(
+                f"GPU 00000000:0{i}:00.0\n    Utilization\n        GPU                      : 12 %\n    GPU Utilization Samples\n{p}"
+                "    Memory Utilization Samples\n        Duration                 : 14.00 sec\n        Avg                      : 29 %\n"
+                for i, p in enumerate(parts, 2))
+        whole = "        Duration                 : 14.00 sec\n        Number of Samples        : 71\n        Max                      : 81 %\n        Min                      : 14 %\n        Avg                      : 59 %\n"
+        none = "        Duration                 : N/A\n        Number of Samples        : N/A\n        Avg                      : N/A\n"
+        self.assertEqual(d.nvidia_busy(said(whole, none)), [(59.0, 14.0), (None, None)])
+        self.assertEqual(d.nvidia_busy("not of that shape"), [])
+        with open(os.path.join(self.bin, "busy.txt"), "w", encoding="utf-8") as f:
+            f.write(said(whole, none))
+        self.stand_in(f'case "$*" in *UTILIZATION*) cat "{self.bin}/busy.txt";; -q*) cat "{self.bin}/limits.txt";; '
+                      f'*) cat "{self.bin}/query.txt";; esac')
+        a = d.read_gpus(self.root, self.state, T0, path=self.bin)
+        by = {g["name"]: (g["busy"], g.get("busy_s")) for g in a.value}
+        self.assertEqual(by, {"Planted GPU 90": (59.0, 14.0), "Planted GPU 10": (0.0, None)})  # no average: the instant
+        v = self.views(a, T0)
+        self.assertIn("Planted GPU 90 59%", v["compact"])
+        self.assertIn("59% busy over 14 s", v["full"])
+        if "page" in v:
+            self.assertIn("59% busy over 14 s", v["page"])
 
     def test_G3_9_the_strongest_card_stands_first_and_one_with_no_figure_last(self):
         """Seen on 2026-12-24 beside an RTX 5090: a graphics part of the processor, of which the kernel gives nothing.

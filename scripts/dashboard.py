@@ -557,8 +557,9 @@ CRONTAB_ASK = ("-l",)  # the listing of the person's own table, and nothing else
 NVIDIA_QUERY = ("--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,fan.speed,"
                 "clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits")
 NVIDIA_LIMITS_ASK = ("-q", "-d", "TEMPERATURE")
+NVIDIA_BUSY_ASK = ("-q", "-d", "UTILIZATION")  # the driver's own average of the last seconds, not one instant
 CENSUS_ASK = ("census", "--json")  # G6.1: Tardigrade's census, nothing else (never --save, never another command)
-HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK),
+HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK, NVIDIA_BUSY_ASK),
                 "tardigrade": (CENSUS_ASK,)}
 
 
@@ -1101,6 +1102,26 @@ def nvidia_limits(text):
     return gpus
 
 
+def nvidia_busy(text):
+    """[(the average busy share, over how many seconds)] a GPU, from `nvidia-smi -q -d UTILIZATION`: the driver keeps
+    samples of the last seconds itself. utilization.gpu is under one second long: a card at work reads 0% now and
+    then. (None, None) where the driver gives no average."""
+    out, part, seconds = [], "", None
+    for line in text.split("\n"):
+        if line.startswith("GPU "):
+            out.append((None, None))
+        name, sep, x = line.partition(":")
+        if not sep:
+            part = line.strip()
+        elif part == "GPU Utilization Samples" and out:
+            word = x.split()
+            if name.strip() == "Duration":
+                seconds = float(word[0]) if word and word[0].replace(".", "", 1).isdigit() else None
+            elif name.strip() == "Avg" and seconds and word and word[0].isdigit():
+                out[-1] = (float(word[0]), seconds)
+    return out
+
+
 def read_gpus(root, state=None, now=None, path=None):
     """G3.9: each GPU's busy share, memory, temperature with its own limits, power, fan and clock. NVIDIA's from
     nvidia-smi, the driver's own tool, when it is on the PATH; AMD's and Intel's from the kernel's own files. The
@@ -1122,6 +1143,8 @@ def read_gpus(root, state=None, now=None, path=None):
             limits = nvidia_limits(q.value) if q.kind == VALUE else []
             if cache and q.kind == VALUE and now is not None:
                 write_whole(cache, json.dumps({"at": now, "gpus": limits}))
+        q = helper("nvidia-smi", NVIDIA_BUSY_ASK, path)
+        average = nvidia_busy(q.value) if q.kind == VALUE else []
         for line in smi.value.strip().split("\n"):
             f = [x.strip() for x in line.split(",")]
             if len(f) != len(NVIDIA_FIELDS):
@@ -1136,6 +1159,8 @@ def read_gpus(root, state=None, now=None, path=None):
                  "temp_c": v["temperature.gpu"], "power_w": v["power.draw"], "fan": v["fan.speed"],
                  "clock_mhz": v["clocks.sm"], "clock_max_mhz": v["clocks.max.sm"]}
             g.update(limits[i] if i < len(limits) else {})
+            if i < len(average) and average[i][0] is not None:
+                g["busy"], g["busy_s"] = average[i]
             gpus.append(g)
     cards = list_dir(root, "/sys/class/drm") or []
     for c in cards:
@@ -3979,7 +4004,7 @@ def _machine(m, dr, size, now):
         for g in gpus["value"]:
             t = clean(g.get("name") or g.get("vendor") or "GPU")
             if g.get("busy") is not None:
-                t += f" {_num(g['busy'])}%"
+                t += f" {_num(g['busy'])}%" + (f" busy over {_num(g['busy_s'])} s" if full and g.get("busy_s") else "")
             if g.get("vram_total"):
                 t += f" {human_bytes(g.get('vram_used'))} of {human_bytes(g['vram_total'])}"
             if g.get("temp_c") is not None:
@@ -4390,6 +4415,7 @@ COST_NOT_A_BILL = ("These figures are list prices times the tokens counted on th
                    "a subscription plan is billed differently.")
 
 
+OLDER_WAIT = "older days are still being read; their sum comes when it is whole"
 PRICES_OLD_DAYS = 45  # from here on the cost says how old its price list is, not its date alone
 
 
@@ -4409,7 +4435,7 @@ def _cost(panels, dr, size, now):
     # history half read is no average)
     waiting = bool(r["value"].get("behind_bytes"))
     part = bool(r["value"].get("not_read_paths"))  # G1.9: a part could not be read, so no figure stands as whole
-    more = (STILL_COUNTING if waiting else "") + (PART_UNREAD if part else "")
+    more = PART_UNREAD if part else ""
     at_least = lambda x: "at least " if x["at_least"] else ""  # noqa: E731
     today, facts = time.strftime("%Y-%m-%d", time.localtime(now)), []
     old = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["read_on"])).days
@@ -4425,11 +4451,13 @@ def _cost(panels, dr, size, now):
             facts.append(f"today {amount(day, words)}")
         for m, n in sorted((day.get("unpriced") or {}).items(), key=lambda x: -x[1]):
             facts.append(f"no price known for {clean(m)} yet: its {human_count(n)} tokens of today are in no amount here")
-    if v.get("since") and amount(v["all"], more):
+    if v.get("since") and waiting:  # the owner's word of 2026-12-24: weeks half read beside a day are a false sum
+        facts.append(OLDER_WAIT)
+    elif v.get("since") and amount(v["all"], more):
         a = v["all"]
         facts.append(f"since {v['since']}, the oldest record this dashboard has read: {amount(a, more)}")
         span = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["since"])).days + 1
-        if span > 0 and not waiting and not part:
+        if span > 0 and not part:
             per = a["usd"] / span
             facts.append(f"{at_least(a)}{money(per)} a day, {at_least(a)}{money(per * MONTH_DAYS)} a month on average")
     items = facts[:1] + [said] + facts[1:]  # today's amount stands first, beside the words that say what it is

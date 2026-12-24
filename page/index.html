@@ -90,7 +90,7 @@ function machine(m, sec) {
   answer(m, "memory", "Memory", v => { const c = row(sec, "Memory", `${bytes(v.used)} of ${bytes(v.total)} (${pctText(v.used, v.total)}%)`,
     v.swap_total ? `swap ${bytes(v.swap_used)} of ${bytes(v.swap_total)}` : ""); c.append(meter(pct(v.used, v.total))); }, sec);
   answer(m, "gpus", "GPUs", (v, r) => { for (const g of v) { const parts = [];
-    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy");
+    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy" + (g.busy_s ? ` over ${fix0(g.busy_s)} s` : ""));
     if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
     if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
     if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");

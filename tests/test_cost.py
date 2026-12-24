@@ -449,13 +449,16 @@ class Words(Planted):
             text = "\n".join(d.draw(self.snap(fuel, account), size, 400, now + 2))
             line = [x for x in text.split("\n") if x.startswith("Cost")][0]
             self.assertRegex(line, r"today at least \$[0-9.,]+ \(still counting\)")
-            self.assertRegex(line, r"the oldest record this dashboard has read: at least \$[0-9.,]+ \(still counting\)")
+            self.assertIn("older days are still being read; their sum comes when it is whole", line)
+            self.assertNotIn("the oldest record this dashboard has read", line)  # a sum half read says nothing true
             self.assertNotIn("on average", text)
             self.assertNotIn("this dashboard found no record older", text)
         while fuel["value"]["behind_bytes"]:
             now += 1
             fuel = d.read_usage(self.root, ME, self.state, now).as_dict()
         text = "\n".join(d.draw(self.snap(fuel, account), "full", 400, now + 2))
+        self.assertNotIn("still being read", text)
+        self.assertIn("the oldest record this dashboard has read: at least $", text)
         self.assertNotIn("still counting", text)
         self.assertIn("a month on average", text)
         self.assertIn(f"Claude Code was first started here on {day(first)}; this dashboard found no record older "

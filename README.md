@@ -100,7 +100,7 @@ to your agent's model with the rest of it.
   it gives the first three and says how many more there are, and on a low window its last line names what it left out.
 - **The first look** can take some seconds: it reads twice, a second apart, and today's part of your Claude Code
   transcripts to its end (4 to 5 seconds on four Linux machines of ours and on an Intel iMac, 15 seconds on a busy workstation with 93
-  sessions, 2026-12-24). Older days follow in the next looks, and until they are read their figures say "still counting".
+  sessions, 2026-12-24). Older days follow in the next looks; until they are read it says so and gives no sum of them.
 - **A band or a pane too narrow for the page's link leaves it out and does not say so.** The link is then only in the
   terminal the page was started in.
 - **The context percent is the one Claude Code hands to a plugin.** Claude Code's own `/context` can show a higher one

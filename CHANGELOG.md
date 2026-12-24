@@ -24,7 +24,8 @@
   or silent where it matters most, and is mended: today's tokens and cost are read before older days, so they are
   whole at the first look; the newest models have their prices, and a model without one is named with its tokens,
   never "$0.00"; in a window of 80 columns nothing is dropped (the graphics card, the heat and the cost had been); the
-  strongest card stands first; long lists give three names and a count; the first look takes its second reading
+  strongest card stands first, and an NVIDIA card's busy share is the driver's own average over its last seconds, not one
+  instant; while older days are still being read no sum of them is shown; long lists give three names and a count; the first look takes its second reading
   itself; the band and the page open with what matters (processor, memory, card, heat, cost, tokens, agents, programs)
   and every other value follows; a disk is as full as `df` says, and a Mac's memory is Activity Monitor's. Seen on five Linux machines and an
   Intel iMac, each beside `df`, `ps`, `free`, the sensors and a separate count of the tokens; Windows is not read in 0.1.0.
