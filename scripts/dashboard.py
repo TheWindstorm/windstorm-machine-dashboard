@@ -3918,6 +3918,10 @@ def _machine(m, dr, size, now):
                 items.append(f"{where} {disk_pct(f)}% of {human_bytes(f['size'])}{kind}")
         if unread:
             items.append(f"{unread} more could not be read")
+        if not full:  # volumes only their type is known of (a Mac's others) say the same words: once, with their number
+            same = {i: items.count(i) for i in items}
+            items = [i.replace("a volume ", f"{n} volumes ", 1).replace("a network share ", f"{n} network shares ", 1)
+                     if n > 1 else i for i, n in same.items()]
         (dr.each if full else dr.add)("Disks", items)
     elif fs and fs["answer"] == UNREADABLE:
         dr.add("Disks", [_said(fs, full, "file systems")])
@@ -4605,8 +4609,11 @@ def _needs_more(snap):
     if not isinstance(snap, dict) or snap.get("format") != FORMAT:
         return False
     panels = snap.get("panels", {})
-    busy, fuel = _row(panels.get("machine", {}), "cpu_busy"), _row(panels.get("fuel", {}), "claude_code")
-    return bool((busy and busy["answer"] == NEXT_READ)
+    fuel, procs = _row(panels.get("fuel", {}), "claude_code"), _row(panels.get("burning", {}), "processes")
+    twice = [_row(panels.get("machine", {}), k) for k in ("cpu_busy", "net_rates", "disk_rates")]
+    mine = procs["value"].get("mine") if procs and procs["answer"] == VALUE else None
+    return bool(any(r and r["answer"] == NEXT_READ for r in twice)
+                or (mine and all(g.get("cpu_now") is None for g in mine))  # a Mac: CPU busy at once, each program's not
                 or (fuel and fuel["answer"] == VALUE and fuel["value"].get("today_waits")))
 
 

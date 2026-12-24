@@ -141,10 +141,13 @@ class Show(unittest.TestCase):
         folder = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(folder)
         first = planted(machine__cpu_busy=dict(row(None, "at the next read", "one reading"), window_s=None))
+        mac = planted(machine__net_rates=dict(row(None, "at the next read", "one reading"), window_s=None))
+        for g in mac["panels"]["burning"]["processes"]["value"]["mine"]:
+            g["cpu_now"] = None  # as a Mac's first look: CPU busy at once, each program's share not
         waits = planted()
         waits["panels"]["fuel"] = {"claude_code": row({"today_waits": 2, "days": {}, "sessions": {}})}
         real = d.collect, d.time.sleep, d.SHOW_WAITS_S
-        for snaps, want in (([first, waits, planted()], 3), ([planted()], 1), ([first], None)):
+        for snaps, want in (([first, waits, planted()], 3), ([mac, planted()], 2), ([planted()], 1), ([first], None)):
             left, looks, slept = list(snaps), [], []
 
             def collect(root, folder, interval=0, now=None, path=None):
@@ -349,6 +352,9 @@ class Show(unittest.TestCase):
             for mount, kind in want.items():
                 self.assertTrue([i for i in items if re.fullmatch(re.escape(mount) + r" [0-9.]+% of [0-9.]+ [KMGT]?i?B, "
                                                                  + kind, i)], (mount, kind, items))
+            if fs:  # two of a type: one item with their number, in the first screen
+                two = planted(machine__filesystems=row(fs + [dict(fs[-1])]))
+                self.assertIn("2 volumes of type exfat, not measured", "\n".join(draw(two, "compact", 120)))
             for words in other:  # what is not measured keeps its own words, with no second type
                 self.assertIn(words, items)
         with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
