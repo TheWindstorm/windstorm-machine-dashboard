@@ -2052,7 +2052,7 @@
         "test_G7_6_every_cost_figure_says_at_least_and_the_full_size_says_once_why",
         "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read",
         "test_G7_6_at_80_and_160_columns_the_full_size_says_why_every_cost_is_at_least_whole_under_fuel",
-        "test_G7_6_a_word_wider_than_the_room_is_handed_to_the_page_whole_and_never_cut"
+        "test_G7_6_a_word_wider_than_the_room_goes_on_and_nothing_of_it_is_lost"
       ],
       "proven": "Seen once, 2026-12-14 (UTC), on a real Linux machine, in a namespace with loopback alone, Claude Code 2.1.346 never signed in, the API a stand-in, steered (preset first-run choices, a home of the run's own): after two short questions the full view said 5.0 k tokens in and 50 out, the two saved replies exactly; /usage in the same session said 6.0 k in and 60 out, and the difference was the one request that stood in no record. The full view gave the reason once, above the cost, and said \"today at least\" and \"since 2026-12-13 ... at least\" (log sha256 1510ea572053acca). Not seen there: the averages a day and a month (its one cut line said they were on the page), a reply from a real model, and a figure of more than a cent: row D51's signed-in sighting reads those.",
       "issue": 46,
