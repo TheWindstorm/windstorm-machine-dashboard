@@ -37,6 +37,10 @@ def reply(t, mid, model="claude-opus-5-5", inp=0, out=0, cr=0, w5=None, w1=None,
             "message": {"model": model, "id": mid, "role": "assistant", "usage": u, "content": []}}
 
 
+with open(d.PRICES_PATH, encoding="utf-8") as _f:
+    READ_ON = json.load(_f)["read_on"]
+
+
 def day(t):
     return time.strftime("%Y-%m-%d", time.localtime(t))
 
@@ -117,7 +121,7 @@ class Cost(Planted):
         self.assertTrue(c["value"]["all"]["at_least"])
         self.assertEqual(c["value"]["no_price"], ["claude-new-9"])
         self.assertEqual(c["value"]["web_searches"], 3)
-        self.assertEqual(c["value"]["read_on"], "2026-11-29")
+        self.assertEqual(c["value"]["read_on"], READ_ON)
         self.assertEqual(c["value"]["since"], day(T0))
         # the tokens are counted as before, whatever the price: only the four top-level counts, never iterations
         self.assertEqual(v["days"][day(T0)]["claude-opus-5-5"],
@@ -284,12 +288,12 @@ class Words(Planted):
         recs = [reply(T0, "a", inp=M, out=M), reply(T0 + 86400, "b", inp=M)]
         compact = self.text("compact", recs)
         line = [x for x in compact.split("\n") if x.startswith("Cost")][0]
-        self.assertIn("at API rates (list prices of 2026-11-29)", line)
+        self.assertIn(f"at API rates (list prices of {READ_ON}", line)
         self.assertIn("today at least $4.00", line)
         self.assertIn(f"since {day(T0)}, the oldest record this dashboard has read: at least $28.00", line)
         self.assertIn("at least $14.00 a day, at least $426 a month on average", line)
         for n in re.findall(r"\$[0-9][0-9,.]*", compact):
-            self.assertIn("at API rates (list prices of 2026-11-29)", line, n)  # every figure on the line that says it
+            self.assertIn(f"at API rates (list prices of {READ_ON}", line, n)  # every figure on the line that says it
         self.assertNotIn("owe", compact.lower())
         self.assertNotIn("$", self.text("line", recs))  # the band says no cost
 
@@ -299,12 +303,31 @@ class Words(Planted):
         compact = self.text("compact", recs)
         self.assertIn("today at least $9.00", compact)
         full = self.text("full", recs)
-        self.assertIn("no price for claude-new-9 in the table of 2026-11-29", full)
+        self.assertIn(f"no price known for claude-new-9 yet: not in the price list of {READ_ON}", full)
+        for text in (compact, full):
+            self.assertIn("no price known for claude-new-9 yet: its 1.0 M tokens of today are in no amount here", text)
         self.assertIn("at least: some cache writes do not say how long they were kept, so they are priced at the "
                       "5-minute rate", full)
         self.assertIn("at least: some replies ran at a speed or a place the page prices above the standard rate; "
                       "they are priced at the standard rate", full)
         self.assertIn("at least: some replies carry a word the table has no price for; they are not priced", full)
+
+    def test_G7_6_a_model_with_no_price_is_never_zero_dollars(self):
+        """Seen on 2026-12-24: every reply of the day was of a model a month newer than the price list, and the panel
+        said "today at least $0.00" beside 63 M tokens."""
+        for size in ("compact", "full"):
+            text = self.text(size, [reply(T0 + 86400, "a", model="claude-new-9", inp=M, out=M)])
+            self.assertIn("no price known for claude-new-9 yet: its 2.0 M tokens of today are in no amount here", text)
+            self.assertNotIn("$", text)
+            self.setUp()
+
+    def test_G7_6_a_price_list_from_long_ago_says_how_old_it_is(self):
+        fuel = self.fuel([reply(T0 + 86400, "a", inp=M)])
+        read = time.mktime(time.strptime(READ_ON, "%Y-%m-%d"))
+        for days, said in ((10, False), (d.PRICES_OLD_DAYS + 20, True)):
+            now = read + days * 86400 + 3600 * 12
+            text = "\n".join(d.draw(dict(self.snap(fuel), at=now), "compact", 220, now))
+            self.assertEqual(f"(list prices of {READ_ON}, {days} days old: newer prices are not in it)" in text, said, text)
 
     UNSAVED = ("not in these tokens or in the cost: requests an interactive Claude Code session makes and does not save "
                "in its record, so every cost here says at least")
@@ -344,11 +367,13 @@ class Words(Planted):
             said_whole(self, self.at(width, self.PRICED), self.UNSAVED, "Fuel", width)
             self.setUp()
 
-    def test_G7_6_a_word_wider_than_the_room_is_handed_to_the_page_whole_and_never_cut(self):
+    def test_G7_6_a_word_wider_than_the_room_goes_on_and_nothing_of_it_is_lost(self):
         word = "x" * 75
         dr = d._Drawing(80, True)
         dr.add("", [d.Sentence(f"a {word} b")])
-        self.assertEqual(dr.lines({"at": T0}, T0, d.INTERVAL), ["          +1 more on the page"])
+        lines = dr.lines({"at": T0}, T0, d.INTERVAL)
+        self.assertEqual("".join("".join(lines).split()), f"a{word}b")
+        self.assertTrue(all(len(ln) <= 80 for ln in lines), lines)
         dr = d._Drawing(160, True)
         dr.add("", [d.Sentence(f"a {word} b")])
         self.assertEqual(dr.lines({"at": T0}, T0, d.INTERVAL), [f"          a {word} b"])
@@ -417,6 +442,9 @@ class Words(Planted):
         now = T0 + 86400 + 60
         fuel = d.read_usage(self.root, ME, self.state, now).as_dict()
         self.assertGreater(fuel["value"]["behind_bytes"], 0)
+        self.assertRegex("\n".join(d.draw(self.snap(dict(fuel, value=dict(fuel["value"], today_waits=0)), account), "compact",
+                                          400, now + 2)), r"today at least \$[0-9.,]+ · ")  # today is whole: its figure stands
+        fuel["value"]["today_waits"] = 1
         for size in ("compact", "full"):
             text = "\n".join(d.draw(self.snap(fuel, account), size, 400, now + 2))
             line = [x for x in text.split("\n") if x.startswith("Cost")][0]

@@ -392,7 +392,7 @@ class Usage(Planted):
         paths = self._plant_interleaved()
         self._bounded(int(os.path.getsize(paths[0]) * 2.5))  # a look reads about two and a half files
         parsed = self._parsed()
-        v, looks = self._until_caught_up(T0 + 60)
+        v, looks = self._until_caught_up(T0 + 2 * 86400)  # two days on: history, not today
         self.assertIsNotNone(looks, "the first catch-up did not end")
         self.assertGreater(looks, 3)
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 240)
@@ -405,7 +405,7 @@ class Usage(Planted):
         self.transcript("-a", "sid-a0", [assistant(T0, out=10, mid="m-a0x", sid="sid-a0")])  # one reply shorter
         self._bounded(int(os.path.getsize(paths[1]) * 1.5))  # a look reads less than the folder
         parsed = self._parsed()
-        v, looks = self._until_caught_up(T0 + 600)
+        v, looks = self._until_caught_up(T0 + 2 * 86400)
         self.assertIsNotNone(looks, "the recount did not end")
         self.assertGreater(looks, 2)
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 230)
@@ -434,6 +434,78 @@ class Usage(Planted):
         v, looks = self._until_caught_up(T0 + 1200)
         self.assertIsNotNone(looks)
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 230)
+
+    def _today_first(self, jump=2000, seconds=60.0):
+        for k, v in (("USAGE_TODAY_JUMP", jump), ("USAGE_TODAY_SECONDS", seconds)):
+            self.addCleanup(setattr, d, k, getattr(d, k))
+            setattr(d, k, v)
+
+    def test_G7_4_today_is_whole_at_the_first_look_while_weeks_before_it_still_wait(self):
+        """Order of 2026-12-24: a machine really used had 25 GiB in transcripts written to today, 2.3 GiB of them today's.
+        Read from their beginnings, today's figure took hours to be right."""
+        self._today_first()
+        now = time.mktime((2026, 11, 20, 15, 0, 0, 0, 0, -1))
+        today, old = time.strftime("%Y-%m-%d", time.localtime(now)), now - 9 * 86400
+        for k in range(3):
+            sid = f"sid-{k}"
+            path = self.transcript("-p", sid, [assistant(old + i, out=1, mid=f"o{k}-{i}", sid=sid) for i in range(300)]
+                                   + [assistant(now - 3600 + i, out=100, mid=f"t{k}-{i}", sid=sid) for i in range(5)])
+            os.utime(path, (now - 60, now - 60))
+        self._bounded(20_000)
+        parsed = self._parsed()
+        v = self.read(now=now).value
+        self.assertEqual((v["days"][today]["claude-opus-5-5"]["output"], v["today_waits"]), (1500, 0))
+        self.assertGreater(v["behind_bytes"], 0)
+        self.assertEqual(sorted(v["sessions"]), ["sid-0", "sid-1", "sid-2"])  # and each session's context is there at once
+        self.transcript("-p", "sid-1", [assistant(now + 1, out=7, mid="late", sid="sid-1")], append=True)
+        v = self.read(now=now + 5).value  # what is added meanwhile is counted at the next look
+        self.assertEqual(v["days"][today]["claude-opus-5-5"]["output"], 1507)
+        v, looks = self._until_caught_up(now + 10)
+        self.assertIsNotNone(looks, "the history did not end")
+        self.assertEqual(v["all"]["claude-opus-5-5"]["output"], 1507 + 900)
+        self.assertEqual(len(parsed), 916)  # every reply's line parsed once, whichever part it stood in
+
+    def test_G7_4_today_first_counts_what_one_look_over_all_counts_whatever_the_limits(self):
+        """Made histories, copies of replies among them, read under many small limits while they grow, against the plain
+        count: each reply id once."""
+        import random
+        now = time.mktime((2026, 11, 20, 15, 0, 0, 0, 0, -1))
+        for seed in range(25):
+            r = random.Random(seed)
+            self.tearDown_state()
+            self._today_first(jump=r.choice((0, 500, 3000)), seconds=r.choice((60.0, 0.002)))
+            made, seen = {}, {}
+
+            def grow(at, n):
+                f = r.randrange(4)
+                sid, recs = f"s{f}", []
+                for i in range(n):
+                    if seen and r.random() < 0.1:
+                        recs.append(r.choice(list(seen.values())))  # a reply written again, here or in another file
+                        continue
+                    mid = f"m{len(seen)}"
+                    seen[mid] = assistant(at + i, out=r.randrange(1, 50), mid=mid, sid=sid)
+                    recs.append(seen[mid])
+                made[sid] = self.transcript("-p", sid, recs, append=True)
+            for back in range(6, -1, -1):
+                for _ in range(3):
+                    grow(now - back * 86400 - 7200 + r.randrange(3000), r.randrange(1, 60))
+            for path in made.values():
+                os.utime(path, (now, now))
+            d.USAGE_BYTES_PER_RUN = r.choice((1500, 6000, 40_000))
+            for k in range(4):
+                self.read(now=now + 5 * k)
+                grow(now + 5 * k, r.randrange(1, 9))
+            v, looks = self._until_caught_up(now + 60, 400)
+            self.assertIsNotNone(looks, seed)
+            self.assertEqual(sum(m["output"] for m in v["all"].values()),
+                             sum(x["message"]["usage"]["output_tokens"] for x in seen.values()), seed)
+
+    def tearDown_state(self):
+        """The next made history: another home and another state folder, the limits as they were."""
+        self.doCleanups()
+        self.setUp()
+        self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", d.USAGE_BYTES_PER_RUN)
 
     def test_G7_4_a_file_seen_empty_that_grows_recounts_nothing(self):
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
@@ -465,7 +537,7 @@ class Usage(Planted):
         self.assertEqual(self.read().value["days"][day]["claude-opus-5-5"]["output"], 240)
         lose(os.path.join(self.state, d.USAGE_INDEX))
         self._bounded(int(os.path.getsize(paths[0]) * 2.5))
-        v, looks = self._until_caught_up(T0 + 600)
+        v, looks = self._until_caught_up(T0 + 2 * 86400)
         self.assertIsNotNone(looks)
         self.assertGreater(looks, 2)
         return v["days"][day]["claude-opus-5-5"]["output"]
@@ -667,13 +739,13 @@ class Views(Planted):
     def test_G7_5_a_hundred_running_sessions_the_largest_that_fit_then_how_many_more(self):
         snap = self.hundred()
         for size, width in (("compact", 80), ("compact", 200), ("full", 200), ("full", 2000)):
-            row = [ln for ln in d.draw(snap, size, width, T0 + 62) if "context at last reply" in ln]
-            self.assertEqual(len(row), 1, (size, width))
-            names = [p.split()[0] for p in row[0].split("context at last reply: ")[1].split(" · ") if p[0] == "s"]
+            text = " ".join("\n".join(d.draw(snap, size, width, T0 + 62)).split())
+            self.assertEqual(text.count("context at last reply: "), 1, (size, width))
+            names = re.findall(r"\bs[0-9]{3}\b", text.split("context at last reply: ")[1])
             self.assertEqual(names, [f"s{i:03d}" for i in range(96, 96 - len(names), -1)])  # the largest first
-            self.assertLessEqual(len(names), 10)
-            self.assertTrue(row[0].endswith(f"+{97 - len(names)} more"), row[0])  # never "on the page": not shown there
-        self.assertEqual(len(d.views(snap, T0 + 62)["compact"][-1]["items"]), 10)  # the snapshot carries ten, not 97
+            self.assertEqual(len(names), 3 if size == "compact" else 10)
+            self.assertIn(f"+{97 - len(names)} more sessions", text)  # counted, and said what they are
+        self.assertEqual(len(d.views(snap, T0 + 62)["compact"][-1]["items"]), 4)  # the snapshot carries four items, not 97
         full = "\n".join(d.draw(snap, "full", 200, T0 + 62))
         self.assertIn("3 running sessions with no context figure yet", full)
         snap["panels"]["fuel"]["claude_code"]["value"]["sessions"].update(
@@ -683,13 +755,16 @@ class Views(Planted):
 
     def test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size(self):
         v = self.planted()
-        v["value"]["behind_bytes"] = 2 ** 30
+        v["value"].update(behind_bytes=2 ** 30, today_waits=0)
+        for size in ("line", "compact", "full"):  # weeks of history wait, today is whole: today's own figure stands
+            self.assertNotIn("out (still counting)", "\n".join(d.draw(self.snap(v), size, 300, T0 + 62)), size)
+        v["value"]["today_waits"] = 3
         snap = self.snap(v)
         self.assertIn("tokens today 5.1 M in · 52 k out (still counting)", d.draw(snap, "line", 300, T0 + 62)[0])
         for size in ("compact", "full"):
             self.assertIn("today 5.1 M tokens in · 52 k out (still counting) ·",
                           "\n".join(d.draw(snap, size, 300, T0 + 62)), size)
-        v["value"]["behind_bytes"] = 0
+        v["value"].update(behind_bytes=0, today_waits=0)
         for size in ("line", "compact", "full"):
             self.assertNotIn("still counting", "\n".join(d.draw(self.snap(v), size, 300, T0 + 62)), size)
 

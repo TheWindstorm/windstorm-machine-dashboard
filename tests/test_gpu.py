@@ -181,6 +181,16 @@ class Gpus(unittest.TestCase):
                 for name, text in v.items():
                     self.assertNotIn("Planted words", text, name)
 
+    def test_G3_9_the_strongest_card_stands_first_and_one_with_no_figure_last(self):
+        """Seen on 2026-12-24 beside an RTX 5090: a graphics part of the processor, of which the kernel gives nothing.
+        The card with the most memory stands first, whatever order the machine names them in."""
+        self.put("/sys/class/drm/card0/device/vendor", "0x8086\n")  # no figure at all
+        for card, total in (("card1", 4), ("card2", 24)):
+            self.put(f"/sys/class/drm/{card}/device/vendor", "0x1002\n")
+            self.put(f"/sys/class/drm/{card}/device/mem_info_vram_total", f"{total * 2 ** 30}\n")
+        a = d.read_gpus(self.root, self.state, T0, path=tempfile.mkdtemp())
+        self.assertEqual([g["card"] for g in a.value], ["card2", "card1", "card0"])
+
     def test_G3_9_every_figure_the_gpu_row_read_is_drawn_and_a_gpu_with_none_says_so(self):
         gpus = [{"source": "nvidia-smi", "vendor": "NVIDIA", "name": "Planted GPU 90", "busy": 82.0,
                  "vram_used": 2.0 * 2**30, "vram_total": 32.0 * 2**30, "temp_c": 50.0, "power_w": 120.0, "fan": 41.0,

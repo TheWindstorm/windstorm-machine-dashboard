@@ -6,6 +6,7 @@ import sys
 import tempfile
 import unicodedata
 import shutil
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -133,6 +134,38 @@ class Show(unittest.TestCase):
         finally:
             d.collect = real
 
+    def test_G8_1_the_first_look_takes_its_second_reading_itself(self):
+        """Seen on 2026-12-24: the first command on a machine drew "CPU busy at the next read"; a share needs two
+        readings, and a person looks once. The look reads again a second later, also while today's part of the
+        transcripts waits, and stops after SHOW_WAITS_S whatever is still missing."""
+        folder = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(folder)
+        first = planted(machine__cpu_busy=dict(row(None, "at the next read", "one reading"), window_s=None))
+        waits = planted()
+        waits["panels"]["fuel"] = {"claude_code": row({"today_waits": 2, "days": {}, "sessions": {}})}
+        real = d.collect, d.time.sleep, d.SHOW_WAITS_S
+        for snaps, want in (([first, waits, planted()], 3), ([planted()], 1), ([first], None)):
+            left, looks, slept = list(snaps), [], []
+
+            def collect(root, folder, interval=0, now=None, path=None):
+                looks.append(interval)
+                with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+                    json.dump(left.pop(0) if len(left) > 1 or want else left[0], f)
+                return "written"
+            try:
+                d.collect, d.time.sleep = collect, slept.append
+                if want is None:
+                    d.SHOW_WAITS_S = 0.05
+                code, lines = d.show(tempfile.mkdtemp(), folder, width=80)
+            finally:
+                d.collect, d.time.sleep, d.SHOW_WAITS_S = real
+            self.assertEqual(code, 0)
+            if want:
+                self.assertEqual((len(looks), slept), (want, [1.0] * (want - 1)))
+                self.assertIn("13% busy", "\n".join(lines))
+            else:
+                self.assertIn("at the next read", "\n".join(lines))  # the time is over: drawn as it is
+
     @marks.not_on_windows_yet("D76",
                               "the state folder's owner is checked by the person's user number (os.getuid), which "
                               "Windows' Python does not have")
@@ -157,8 +190,9 @@ class Show(unittest.TestCase):
         self.assertTrue(4 < len(compact) < 30, len(compact))
         self.assertGreater(len(full), len(compact))
         c, f = "\n".join(compact), "\n".join(full)
-        for i in range(5):
+        for i in range(3):
             self.assertIn(f"prog{i}", c)  # the busiest first
+        self.assertRegex(c, r"\+[0-9]+ more programs of yours")  # the rest counted, and said what they are
         self.assertNotIn("prog11", c)
         for name in ("prog11", "/data", "Core 0", "fan 2", "logrotate", "8080", "9000", "nvme0n1"):
             self.assertIn(name, f)
@@ -179,10 +213,102 @@ class Show(unittest.TestCase):
                     for word in line.split():
                         self.assertTrue(word in whole or word in ("more", "on", "the", "page") or
                                         (word.startswith("+") and word[1:].isdigit()), (size, width, word))
-        narrow = "\n".join(draw(snap, "compact", 40))
+        narrow = "\n".join(draw(snap, "compact", 30))
         self.assertRegex(narrow, r"\+[0-9]+ more")
         self.assertEqual(d.fit("a head of many words", [], 11), "a head of")  # whole words only, never "a head of m"
         self.assertEqual(d.fit("", ["one item"], 4), "+1")  # an item wider than the line is dropped and counted
+
+    def busy_machine(self):
+        """The rows of a machine really used, as seen on 2026-12-24 (names and numbers planted): six file systems, two
+        graphics cards, 38 sensors, 132 programs, 93 sessions, a cost."""
+        gpu = {"name": "NVIDIA GeForce RTX 5090", "vendor": "NVIDIA", "busy": 7.0, "vram_used": 22 * GiB,
+               "vram_total": 32 * GiB, "temp_c": 53.0, "limit_c": 90.0, "source": "nvidia-smi"}
+        states = ("idle", "busy", "shell")
+        sessions = [{"name": f"Session number {i}", "status": states[i % 3], "window": True, "folder": "/home/me/work",
+                     "started_at": T0 - 9000, "session_id": f"sid-{i}"} for i in range(93)]
+        days = {time.strftime("%Y-%m-%d", time.localtime(T0 + 2)):
+                {"claude-opus-5-6": {"input": 10 ** 6, "output": 34 * 10 ** 6, "cache_write": 0, "cache_read": 68 * 10 ** 8}}}
+        price = {"usd": 3414.4, "at_least": True, "why": ["not saved"], "priced": 1, "unpriced": {}}
+        snap = planted(
+            machine__identity=row({"system": "Ubuntu 24.04.5 LTS", "kernel": "6.8.0-111-generic", "kind": "desktop",
+                                   "maker": "Micro-Star International Co., Ltd.", "model": "MS-7E54", "virtual": False}),
+            machine__filesystems=row(
+                [{"mount": "/", "type": "ext4", "answer": "value", "size": 3600 * GiB, "free": 220 * GiB, "used": 3280 * GiB}]
+                + [{"mount": f"/mnt/data{i}", "type": "ext4", "answer": "value", "size": 7000 * GiB, "free": 2000 * GiB,
+                    "used": 4700 * GiB} for i in (1, 2, 3)]
+                + [{"mount": "/var/lib/box/" + "7216e5be77da99d96fe787ef7060a7b0" * 2, "type": "x", "answer": "could not be read"}]),
+            machine__gpus=row([gpu, {"name": "", "vendor": "Intel", "source": "kernel", "nothing": True}]),
+            heat__temperatures=row([{"label": f"Core {i}", "chip": "coretemp", "answer": "value", "c": 60.0 + i, "max": 80.0,
+                                     "crit": 100.0} for i in range(38)]),
+            burning__processes=row({"total": 4012, "zombies": 1, "others": {"accounts": 38, "by_program": {"sshd": 2512}},
+                                    "mine": [{"program": f"a-program-of-some-length-{i}", "count": 93 - i, "cpu_now": 154.0 - i,
+                                              "memory": 24 * GiB, "oldest_s": 90000, "left_by_starter": 1,
+                                              "long_with_no_terminal": 2} for i in range(64)], "mine_more": 68}))
+        snap["panels"]["agents"] = {"claude_code": row({"sessions": sessions, "down": [], "answered_by": "a census",
+                                                        "counts": {"running": 93, "down": 19, "other_accounts": 11},
+                                                        "census_at": None, "census_why": ""})}
+        snap["panels"]["fuel"] = {"claude_code": row({
+            "days": days, "all": {}, "first_at": T0 - 86400, "behind_bytes": 0,
+            "sessions": {f"sid-{i}": {"context_tokens": 1000 * (i + 1)} for i in range(93)},
+            "cost": row({"read_on": "2026-12-24", "days": {k: price for k in days}, "all": price, "no_price": [],
+                         "web_searches": 0, "since": time.strftime("%Y-%m-%d", time.localtime(T0 - 86400))})})}
+        return snap
+
+    def test_G8_3_at_80_columns_a_busy_machine_keeps_its_card_its_heat_and_its_cost_and_drops_nothing(self):
+        """Seen on 2026-12-24 on the first machine really used: at 80 columns the terminal view drew "GPUs +2 more on
+        the page" and "Cost ... +2 more on the page"; the strongest card, the hottest sensor and the money were on no line."""
+        snap = self.busy_machine()
+        rows = d.views(json.loads(json.dumps(snap)), T0 + 2)["compact"]
+        for width in (40, 60, 80, 100, 160):
+            lines = draw(snap, "compact", width)
+            said = "".join("".join(lines).split())
+            for r in rows:
+                for item, _ in r["items"]:
+                    self.assertIn("".join(item.split()), said, (width, item))
+            self.assertTrue(all(cells(ln) <= width for ln in lines), width)
+            self.assertNotIn("on the page", "\n".join(lines))
+        text = "\n".join(draw(snap, "compact", 80))
+        self.assertIn("GPUs      NVIDIA GeForce RTX 5090 7% 22.0 GiB of 32.0 GiB 53 C\n", text)
+        self.assertRegex(text, r"\nHeat      Core 37 97 C [a-z ]+")
+        self.assertIn("\nCost      today at least $3,414 · at API rates", text)
+        self.assertIn("+90 more sessions", text)
+        self.assertIn("+129 more programs of yours", text)
+        self.assertRegex(text, r"31 idle · 31 busy · 31 shell")
+        self.assertIn("1 more could not be read", text)
+        self.assertLess(len(text.split("\n")), 45)  # one screen
+
+    def test_G8_3_a_low_screen_leaves_whole_rows_out_and_names_them_never_the_cost_the_heat_the_card(self):
+        snap = self.busy_machine()
+        for height in (24, 30, 40, 200):
+            lines = d.fitted(lambda left: d._low(snap, 80, T0 + 2, d.INTERVAL, left), height - 1)
+            text = "\n".join(lines)
+            if height < 200:
+                self.assertLess(len(lines), height, text)
+                self.assertIn("not on this low screen (show --full has it)", text)
+            else:
+                self.assertEqual(lines, draw(snap, "compact", 80))
+            for words in ("RTX 5090", "Core 37 97 C", "today at least $3,414", "Memory ", "CPU ", "93 Claude Code sessions"):
+                self.assertIn(words, text, height)
+            for label in ("Listening", "Jobs", "Drives", "Network"):
+                self.assertIn(label, text, height)  # drawn, or named as left out
+
+    def test_G5_7_the_full_size_gives_the_first_of_a_long_list_and_counts_the_rest(self):
+        """Seen on 2026-12-24: 512 of 913 lines were jobs. The page has them all."""
+        jobs = [{"schedule": "daily", "program": f"job{i}", "label": None, "from": "cron", "why": ""} for i in range(100)]
+        ports = [{"port": 3000 + i, "scope": "loopback", "program": "p", "why": ""} for i in range(100)]
+        snap = planted(burning__jobs=row({"mine": jobs, "system": [], "others": 0}),
+                       burning__listening=row({"mine": ports, "others": 0}))
+        text = "\n".join(draw(snap, "full", 100))
+        self.assertEqual(text.count("daily job"), d.FULL_LIST)
+        self.assertIn("+60 more jobs of yours on the page", text)
+        self.assertIn("+60 more of yours on the page", text)
+
+    def test_G3_5_a_file_systems_share_is_the_one_df_gives(self):
+        """2026-12-24: 72% and 85% beside df's 71% and 84%: the part kept for the system had been counted as used."""
+        f = {"size": 7000 * GiB, "free": 2000 * GiB, "used": 4700 * GiB}
+        self.assertEqual(d.disk_pct(f), 71)  # 4700 of 6700 is 70.15: rounded up, as df does
+        self.assertEqual(d.disk_pct({"size": 100, "free": 0, "used": 0}), 0)
+        self.assertEqual(d.disk_pct({"size": 200, "free": 100}), 50)  # a Mac's row: what is not free
 
     def test_G8_4_could_not_be_read_is_drawn_in_words_and_not_present_is_not_laid_out(self):
         snap = planted(machine__memory=row(None, "could not be read", "/proc/meminfo: permission refused"),
@@ -227,7 +353,7 @@ class Show(unittest.TestCase):
                 self.assertIn(words, items)
         with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
             page = f.read()
-        self.assertIn("`${pctText(used, f.size)}% of ${bytes(f.size)}`, f.type)", page)  # the page's own type, the same field
+        self.assertIn("`${full}% of ${bytes(f.size)}`, f.type)", page)  # the page's own type, the same field
 
     def test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read(self):
         """Seen with a stand-in root (2026-12-11): nvidia-smi failing with its own long line, and the full size at 80
@@ -248,13 +374,12 @@ class Show(unittest.TestCase):
                 self.assertEqual(len(at), 1, (width, words, lines))  # a line of its own
                 under = lines[at[0] + 1]
                 self.assertTrue(under.startswith(" " * 10), (width, lines))
-                self.assertTrue(under.strip() == "+1 more on the page" or under.strip().startswith("("), (width, under))
+                self.assertTrue(under.strip().startswith("("), (width, under))
             self.assertEqual(sum(ln.startswith("Heat ") for ln in lines), 1, (width, lines))
             self.assertEqual(sum(ln.startswith("GPUs ") for ln in lines), 1, (width, lines))
             self.assertTrue(all(cells(ln) <= width for ln in lines), width)
-            if width == 400:  # where it fits, the reason is drawn whole under its words
-                self.assertIn(f"({smi})", text)
-                self.assertIn(f"({hot})", text)
+            for why in (smi, hot):  # the reason is drawn whole under its words, over as many lines as it takes
+                self.assertIn(f"({why})", " ".join(text.split()))
         self.assertIn("GPUs could not be read", "\n".join(draw(snap, "compact", 80)))
         plist = "/Library/LaunchDaemons/com.vendor.updater.helper.plist"  # a Mac's job file refused (G5.10)
         jobs = planted(burning__jobs=row({"mine": [], "others": 0, "system": [
@@ -266,7 +391,7 @@ class Show(unittest.TestCase):
                   if ln.rstrip().endswith("a job file of launch daemons could not be read (the system's)")]
             self.assertEqual(len(at), 1, (width, lines))
             self.assertTrue(all(cells(ln) <= width for ln in lines), width)
-            self.assertIn(lines[at[0] + 1].strip(), ("+1 more on the page", f"({plist}: permission refused)"))
+            self.assertIn(f"({plist}: permission refused)", " ".join(" ".join(lines[at[0] + 1:]).split()))
 
     def test_G8_8_a_rate_left_out_is_drawn_as_its_name_alone_and_never_fails_the_drawing(self):
         """Seen on a fresh desktop while its links were set up: a link (or a drive) new since the last reading, or

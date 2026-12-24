@@ -182,7 +182,7 @@ class Commands(unittest.TestCase):
         if d.on_windows():
             return
         self.made()
-        self.assertEqual(self.run_it("show", "--width", "80", "--full"), (0, "shown [('size', 'full'), ('width', 80)]\n"))
+        self.assertEqual(self.run_it("show", "--width", "80", "--full"), (0, "shown [('height', None), ('size', 'full'), ('width', 80)]\n"))
 
     def test_G13_7_every_line_the_mod_the_skill_and_the_readme_give_is_one_the_tool_knows(self):
         lines = []

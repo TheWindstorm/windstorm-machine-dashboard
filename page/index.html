@@ -56,6 +56,9 @@ const clockSaid = t => (CLOCK || {})[String(Math.floor(t))] || "time not said";
 const readAt = w => /^[0-9]/.test(w) ? `at ${w}` : w;
 const pct = (a, b) => b ? Math.round(100 * a / b) : null;
 const fix0 = x => Number(x).toFixed(0);  // G9.9: as the tool draws it, a tie away from zero
+// how full a file system is, as `df` says it (disk_pct in the tool): of what a person's files can take, rounded up
+const diskPct = f => typeof f.used !== "number" ? Number(fix0(100 * (f.size - (f.free || 0)) / f.size))
+  : f.used + (f.free || 0) ? Math.ceil(100 * f.used / (f.used + (f.free || 0))) : 0;
 const pctText = (a, b) => b ? fix0(100 * a / b) : null;
 const band = (c, max, crit) => { const lim = max || crit; if (lim) { if (crit && c >= crit) return ["critical", "its own limit"];
   if (c >= lim) return ["hot", "its own limit"]; return [c >= lim - 10 ? "warm" : "ok", "its own limit"]; }
@@ -89,8 +92,8 @@ function machine(m, sec) {
   answer(m, "filesystems", "Disks", v => { for (const f of v) {
     if (f.network) row(sec, f.mount, "network share, not measured");
     else if (f.answer !== "value") row(sec, f.mount, "could not be read", "", "unread");
-    else if (f.size) { const used = f.size - (f.free || 0); const c = row(sec, f.mount, `${pctText(used, f.size)}% of ${bytes(f.size)}`, f.type);
-      c.append(meter(pct(used, f.size))); } } }, sec);
+    else if (f.size) { const full = diskPct(f); const c = row(sec, f.mount, `${full}% of ${bytes(f.size)}`, f.type);
+      c.append(meter(full)); } } }, sec);
   answer(m, "disk_rates", "Drives", v => { for (const [n, r] of Object.entries(v)) row(sec, n, r ? `read ${bytes(r[0])}/s · write ${bytes(r[1])}/s` : ""); }, sec);
   answer(m, "links", "Network", v => { const nr = m.net_rates || {}, rates = (nr.answer === "value" && nr.value) || {};
     for (const l of v) { const t = [l.wifi ? "Wi-Fi" : "", l.state, l.speed_mbps ? l.speed_mbps + " Mb/s" : ""].filter(Boolean).join(" · ");

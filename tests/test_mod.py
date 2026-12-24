@@ -615,8 +615,10 @@ class Fit(unittest.TestCase):
         self.assertEqual(sorted(v), ["compact", "full", "line"])
         for size in v:
             for w in (20, 40, 80, 120):
-                again = [d.fit(r["head"], [i[0] for i in r["items"]], w, d._age(snap, now, d.INTERVAL) if r["age"] else "",
-                               r.get("more", 0)) for r in v[size]]
+                again = []
+                for r in v[size]:
+                    row = (r["head"], [i[0] for i in r["items"]], w, d._age(snap, now, d.INTERVAL) if r["age"] else "")
+                    again += d._laid(*row) if size != "line" and w >= d.WRAP_FROM else [d.fit(*row)]
                 self.assertEqual([ln for ln in again if ln.strip()], d.draw(snap, size, w, now), (size, w))
             for r in v[size]:
                 for text, n in r["items"]:
