@@ -89,6 +89,15 @@ function machine(m, sec) {
   answer(m, "load", "Load", v => row(sec, "Load", v.map(x => x.toFixed(2)).join("  ")), sec);
   answer(m, "memory", "Memory", v => { const c = row(sec, "Memory", `${bytes(v.used)} of ${bytes(v.total)} (${pctText(v.used, v.total)}%)`,
     v.swap_total ? `swap ${bytes(v.swap_used)} of ${bytes(v.swap_total)}` : ""); c.append(meter(pct(v.used, v.total))); }, sec);
+  answer(m, "gpus", "GPUs", (v, r) => { for (const g of v) { const parts = [];
+    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy");
+    if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
+    if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
+    if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");
+    if (g.fan !== null && g.fan !== undefined) parts.push("fan " + fix0(g.fan) + "%");
+    if (g.source === "kernel" && g.nothing) parts.push("no figure from the kernel");
+    row(sec, g.name || g.vendor || "GPU", parts.join(" · "), "from " + g.source); }
+    for (const x of (r.why || "").split("; ")) if (x) row(sec, "Not read", `part could not be read (${x})`); }, sec);
   answer(m, "filesystems", "Disks", v => { for (const f of v) {
     if (f.network) row(sec, f.mount, "network share, not measured");
     else if (f.answer !== "value") row(sec, f.mount, "could not be read", "", "unread");
@@ -101,15 +110,6 @@ function machine(m, sec) {
     if (nr.answer === "at the next read") row(sec, "Rates", "at the next read", nr.why || "", "next"); }, sec);
   answer(m, "power", "Power", v => { for (const b of v.batteries || []) row(sec, b.name || "Battery", b.percent + "%" + (b.charging ? " · charging" : ""));
     if (v.mains !== undefined && v.mains !== null) row(sec, "Mains", v.mains ? "on" : "off"); }, sec);
-  answer(m, "gpus", "GPUs", (v, r) => { for (const g of v) { const parts = [];
-    if (g.busy !== null && g.busy !== undefined) parts.push(fix0(g.busy) + "% busy");
-    if (g.vram_total) parts.push(`${bytes(g.vram_used)} of ${bytes(g.vram_total)}`);
-    if (g.temp_c !== null && g.temp_c !== undefined) parts.push(fix0(g.temp_c) + " C");
-    if (g.power_w !== null && g.power_w !== undefined) parts.push(fix0(g.power_w) + " W");
-    if (g.fan !== null && g.fan !== undefined) parts.push("fan " + fix0(g.fan) + "%");
-    if (g.source === "kernel" && g.nothing) parts.push("no figure from the kernel");
-    row(sec, g.name || g.vendor || "GPU", parts.join(" · "), "from " + g.source); }
-    for (const x of (r.why || "").split("; ")) if (x) row(sec, "Not read", `part could not be read (${x})`); }, sec);
 }
 
 function heat(h, sec) {

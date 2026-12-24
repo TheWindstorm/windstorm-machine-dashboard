@@ -510,7 +510,7 @@ class PanelsFourAndFive(unittest.TestCase):
     def test_G9_7_the_pages_agents_and_fuel_are_the_full_sizes_own_rows(self):
         rows = d._rows(self.full, "full", T0 + 62)
         start = next(i for i, r in enumerate(rows) if r["head"].strip() == "Agents")
-        fuel_at = next(i for i, r in enumerate(rows) if r["head"].strip() == "Fuel")
+        fuel_at = next(i for i, r in enumerate(rows) if r["head"].strip() == "Cost")  # the money first, then the tokens
         def text(rs):
             return [(r["head"].strip(), r["items"]) for r in rs if r["head"].strip() or r["items"]]
         page = self.full["page"]

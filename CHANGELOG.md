@@ -25,7 +25,8 @@
   whole at the first look; the newest models have their prices, and a model without one is named with its tokens,
   never "$0.00"; in a window of 80 columns nothing is dropped (the graphics card, the heat and the cost had been); the
   strongest card stands first; long lists give three names and a count; the first look takes its second reading
-  itself; a disk is as full as `df` says, and a Mac's memory is Activity Monitor's. Seen on five Linux machines and an
+  itself; the band and the page open with what matters (processor, memory, card, heat, cost, tokens, agents, programs)
+  and every other value follows; a disk is as full as `df` says, and a Mac's memory is Activity Monitor's. Seen on five Linux machines and an
   Intel iMac, each beside `df`, `ps`, `free`, the sensors and a separate count of the tokens; Windows is not read in 0.1.0.
 - **What could not be read is never shown as none.** A folder or file of yours that the dashboard could not look at
   or read (a mode, a link it may not follow) is said as could not be read, with the error's kind: never "no Claude

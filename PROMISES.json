@@ -2691,6 +2691,23 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D233",
+      "seen": "2026-12-24, the first signed-in session on a machine of ours really used: 19 of the band's 217 rows stood under the prompt and ended in the heat of 38 sensors; no program, session, token or cost was on the screen. On the page the money stood below the first screen, and Claude Code's own processes stood there as a program named \"2.1.358\".",
+      "promise": "Under the prompt and at the top of the page stand the values that matter: processor, memory, graphics card, heat, cost, tokens, agents, programs; every other value follows, and none is left out. A process named by a version is said by its program's name.",
+      "codon": "G10.19",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_19_the_first_rows_are_the_ones_that_matter_and_every_value_follows"
+      ],
+      "proven": "The same machine and account, Claude Code 2.1.358 signed in, 160 columns and 50 rows, no prompt sent, 2026-12-24: all of them in the first 19 rows; the page in Chromium at 1920 by 1080 with all of them on the first screen, its values changing over a minute.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

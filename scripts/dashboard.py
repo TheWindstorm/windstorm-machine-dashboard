@@ -1522,7 +1522,15 @@ def proc_view(root):
 
 def _program_name(root, pid, comm):
     """G5.1: the short name; the program file's name only where the short name was cut at 15 bytes and the file's
-    name begins with it (a program file named by its version, such as "2.1.332", never replaces its name)."""
+    name begins with it (a program file named by its version, such as "2.1.332", never replaces its name). A process
+    whose short name IS a version (Claude Code starts some of its own so) is named by the folder its versions are in:
+    ".../claude/versions/2.1.358" is claude."""
+    if comm.replace(".", "").isdigit() and "." in comm:
+        try:
+            parts = os.readlink(os.path.join(root, f"proc/{pid}/exe")).split("/")
+        except OSError:
+            return comm
+        return parts[-3] if len(parts) > 3 and parts[-2] == "versions" and parts[-3] else comm
     if len(comm.encode()) < COMM_LIMIT:
         return comm
     try:
@@ -2597,8 +2605,9 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                                     "account": fenced(read_account, root, os.getuid(), folder, now).as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
+        band = None
         try:
-            snap["views"] = views(snap, now)
+            snap["views"], band = views(snap, now), _carried(band_rows(snap, now))
         except Exception as e:  # a drawing that fails costs the band its rows, never the snapshot (G2.9)
             snap["views"] = None
             log(folder, f"the views could not be drawn ({type(e).__name__})")
@@ -2615,10 +2624,10 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
-        # G10.13: the rows alone, small, for the mod: a session reads this file, never the whole snapshot
+        # G10.13: the band's rows alone (G10.19), small, for the mod: a session reads this file, never the whole snapshot
         views_path = os.path.join(folder, "views.json")
         clear_litter(views_path)
-        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {"full": snap["views"]["full"]} if snap["views"] else None},
+        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {"full": band} if band else None},
                                            ensure_ascii=False, separators=(",", ":")))
         try:
             os.unlink(os.path.join(folder, STARTS_FILE))  # G10.15: a good run clears the mark of failed starts
@@ -4519,8 +4528,8 @@ def _rows(snap, size, now):
     _heat(panels.get("heat", {}), dr, size)
     _burning(panels.get("burning", {}), dr, size, now)
     _agents(panels.get("agents", {}), dr, size, now)
-    _fuel(panels, dr, size, now)
-    _cost(panels, dr, size, now)
+    for part in (_cost, _fuel) if size == "full" else (_fuel, _cost):  # the money first where the rows are many
+        part(panels, dr, size, now)
     return dr.rows
 
 
@@ -4566,16 +4575,37 @@ def _low(snap, width, now, interval, left):
     return dr.lines(snap, now, interval)
 
 
+# Under the prompt the first rows are the ones a person sees without a key: the short form, the most important first
+# (2026-12-24: on a machine with 38 sensors the first 19 of 217 rows ended in the heat; no program, agent or cost showed)
+BAND_ORDER = ("CPU", "Memory", "GPUs", "Heat", "Cost", "Fuel", "Agents", "Burning", "Disks", "Network", "Power", "Listening",
+              "Jobs", "Drives", "Machine")
+BAND_ALL = ["every value this machine gave, panel by panel"]
+
+
+def band_rows(snap, now):
+    """G10.19: the band's and the pane's rows: the short form's panels in BAND_ORDER, then every row of the full size."""
+    first, parts, head = [], {}, None
+    for r in _rows(snap, "compact", now):
+        head = r["head"].strip() or head
+        (first if head is None else parts.setdefault(head, [])).append(r)
+    full = _rows(snap, "full", now)[1:]
+    ordered = [n for n in BAND_ORDER if n in parts] + [n for n in parts if n not in BAND_ORDER]
+    return (first + [r for n in ordered for r in parts[n]]
+            + ([{"head": f"{'All':<10}", "items": list(BAND_ALL), "age": False}] + full if full else []))
+
+
 def views(snap, now):
     """G10.6: the rows of the three sizes as the snapshot carries them for the band and the pane, each item with the
     columns it takes in a terminal, so the mod fits a row to its width with no reading and no table of characters."""
-    out = {"line": None, "compact": None, "full": None}
-    for size in out:
-        out[size] = [dict({"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]},
-                          **({"marks": [[i.pct, i.colour] if isinstance(i, Marked) else None for i in r["items"]]}
-                             if any(isinstance(i, Marked) for i in r["items"]) else {}))
-                     for r in _rows(snap, size, now) if r["head"].strip() or r["items"]]
-    return out
+    return {size: _carried(_rows(snap, size, now)) for size in ("line", "compact", "full")}
+
+
+def _carried(rows):
+    """Rows as a file carries them for the mod: each item with its columns, and its share and colour where it has one."""
+    return [dict({"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]},
+                 **({"marks": [[i.pct, i.colour] if isinstance(i, Marked) else None for i in r["items"]]}
+                    if any(isinstance(i, Marked) for i in r["items"]) else {}))
+            for r in rows if r["head"].strip() or r["items"]]
 
 
 def page_rows(snap, now):
@@ -4583,7 +4613,7 @@ def page_rows(snap, now):
     its items as text; the page draws them and the panels' values never reach it (served_snapshot)."""
     panels, out = snap.get("panels", {}), {}
     for name, draw_into in (("agents", lambda dr: _agents(panels.get("agents", {}), dr, "full", now)),
-                            ("fuel", lambda dr: (_fuel(panels, dr, "full", now), _cost(panels, dr, "full", now)))):
+                            ("fuel", lambda dr: (_cost(panels, dr, "full", now), _fuel(panels, dr, "full", now)))):
         dr = _Drawing(80, True)
         draw_into(dr)
         out[name] = [{"head": r["head"].strip(), "items": r["items"]} for r in dr.rows if r["head"].strip() or r["items"]]

@@ -74,7 +74,8 @@ bands where it names none, and a GPU takes the worse of its share's colour and i
 read has neither a bar nor a colour. Where the rows are more than the space Claude Code gives the band, its first row
 says so and how to read the rest.
 
-Every row is under the terminal; a small window shows them a page at a time (n and p). The band takes at most half
+Every row is under the terminal; a small window shows them a page at a time (n and p). The first rows are the ones that matter most:
+processor, memory, graphics card, heat, cost, tokens, agents, programs; every other value follows them. The band takes at most half
 your terminal's rows; the conversation, your prompt and an open pane share the others. When there are more rows, its first row says which
 ones show, of how many, and names the keys: press ctrl+x tab, then n for the next rows and p for the previous ones
 (Escape gives the keys back to your prompt); in fullscreen, a click on "n: next rows" or "p: previous rows" does the
@@ -97,6 +98,9 @@ to your agent's model with the rest of it.
   reaching the page through another account's program (a proxy, a forward) gets nothing too. The terminal view
   (`dashboard.py show --full`) needs no page; without `--full` it is a short form made for one screen: of a long list
   it gives the first three and says how many more there are, and on a low window its last line names what it left out.
+- **The first look** can take some seconds: it reads twice, a second apart, and today's part of your Claude Code
+  transcripts to its end (4 to 5 seconds on four Linux machines of ours and on an Intel iMac, 15 seconds on a busy workstation with 93
+  sessions, 2026-12-24). Older days follow in the next looks, and until they are read their figures say "still counting".
 - **A band or a pane too narrow for the page's link leaves it out and does not say so.** The link is then only in the
   terminal the page was started in.
 - **The context percent is the one Claude Code hands to a plugin.** Claude Code's own `/context` can show a higher one
@@ -231,9 +235,6 @@ time divided by the sessions open. The figures are in % of one CPU core, for eac
   a mod that does nothing took about 31.5 MiB (measured once, with ten sessions, on 2026-11-28); the rest is this one's own.
 - **The pane, while it is shown** (after you typed `/machine-dashboard`) adds to each session's CPU, with
   five sessions open: 0.13% more than the band alone (a session with the pane open used 0.52% of one core, the band alone 0.39%).
-- **The first look** can take some seconds: it reads twice, a second apart, and today's part of your Claude Code
-  transcripts to its end (4 to 5 seconds on four Linux machines of ours and on an Intel iMac, 15 seconds on a busy workstation with 93
-  sessions, 2026-12-24). Older days follow in the next looks, and until they are read their figures say "still counting".
 - **How old a number gets:** while all works, the oldest number seen on a screen was 31.5 seconds old when the next one took
   its place. That is of what is read at every run; some is read less often: your crontab once an hour, drive and
   macmon temperatures every two minutes, a Tardigrade list, your jobs and your session's limits once a minute.

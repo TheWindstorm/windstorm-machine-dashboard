@@ -51,7 +51,7 @@ class Views(Planted):
         v, snap = self.load("views.json"), self.load("snapshot.json")
         self.assertEqual(sorted(v), ["at", "format", "tool", "version", "views"])  # version: G2.12
         self.assertEqual((v["tool"], v["format"], v["at"]), (d.NAME, d.FORMAT, T0))
-        self.assertEqual(v["views"], {"full": snap["views"]["full"]})
+        self.assertEqual(v["views"], {"full": json.loads(json.dumps(d._carried(d.band_rows(snap, snap["at"]))))})
         self.assertLess(os.path.getsize(os.path.join(self.folder, "views.json")),
                         os.path.getsize(os.path.join(self.folder, "snapshot.json")))
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, "views.json")).st_mode), 0o600)
@@ -121,6 +121,23 @@ def _pack_js(src):
     lim = re.sub(r":\s*(?:Record<string, string>|unknown|number|string|Item\[\])(?=[\s,)={;])", "", lim)
     pack = re.sub(r":\s*" + _TYPES + r"(?:\s*\|\s*" + _TYPES + r")*(?=\s*[,)=;{])", "", _section(src, "pack"))
     return fit + lim + pack
+
+
+class FirstRows(unittest.TestCase):
+    def test_G10_19_the_first_rows_are_the_ones_that_matter_and_every_value_follows(self):
+        """Seen on 2026-12-24 in the first signed-in session on a machine really used: 19 rows of 217 stood under the
+        prompt and ended in the heat of 38 sensors; no program, no session, no token and no cost was on the screen."""
+        snap = test_show.Show().busy_machine()
+        rows = d.band_rows(snap, test_show.T0 + 2)
+        heads = [r["head"].strip() for r in rows if r["head"].strip()]
+        cut = heads.index("All")
+        self.assertEqual(heads[:7], ["CPU", "Memory", "GPUs", "Heat", "Cost", "Fuel", "Agents"])
+        at = [r["head"].strip() for r in rows].index("All")
+        first = [i for r in rows[:at] for i in r["items"]]
+        for words in ("RTX 5090", "Core 37 97 C", "today at least $3,414", "93 Claude Code sessions", "+90 more sessions"):
+            self.assertTrue(any(words in i for i in first), words)
+        self.assertEqual(sorted(heads[:cut]), sorted({r["head"].strip() for r in d._rows(snap, "compact", test_show.T0 + 2)} - {""}))
+        self.assertEqual(rows[at + 1:], d._rows(snap, "full", test_show.T0 + 2)[1:])  # nothing is left out
 
 
 def _mod():
