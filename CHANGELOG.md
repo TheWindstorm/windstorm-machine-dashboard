@@ -20,6 +20,13 @@
   its week. The pane shows the same rows, never fewer. A moment (when the machine, a program or a session started,
   when your crontab was read) is shown as a clock time in the machine's own time, so it stays true between redraws.
   What was and was not seen on a real machine is on the release page.
+- **The numbers held against the machine's own tools (2026-12-24).** On machines really used the short form was wrong
+  or silent where it matters most, and is mended: today's tokens and cost are read before older days, so they are
+  whole at the first look; the newest models have their prices, and a model without one is named with its tokens,
+  never "$0.00"; in a window of 80 columns nothing is dropped (the graphics card, the heat and the cost had been); the
+  strongest card stands first; long lists give three names and a count; the first look takes its second reading
+  itself; a disk is as full as `df` says, and a Mac's memory is Activity Monitor's. Seen on five Linux machines and an
+  Intel iMac, each beside `df`, `ps`, `free`, the sensors and a separate count of the tokens; Windows is not read in 0.1.0.
 - **What could not be read is never shown as none.** A folder or file of yours that the dashboard could not look at
   or read (a mode, a link it may not follow) is said as could not be read, with the error's kind: never "no Claude
   Code transcripts here", "Tardigrade's setup has not run here", or a token or cost figure that looks whole (those say

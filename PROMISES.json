@@ -2569,6 +2569,128 @@
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
+    },
+    {
+      "id": "D226",
+      "seen": "2026-12-24, on machines of ours really used: every reply of the day was of a model a month newer than the price list, and the Cost row said \"today at least $0.00\" beside 63 M tokens (a FALSE).",
+      "promise": "A model with no price is never $0.00: it is named with its tokens, and where nothing of the day has a price no amount is drawn. The price list holds the maker's newest models on the day of the release, carries the day it was read, and past 45 days says how old it is.",
+      "codon": "G7.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_6_a_model_with_no_price_is_never_zero_dollars",
+        "test_G7_6_a_price_list_from_long_ago_says_how_old_it_is"
+      ],
+      "proven": "The day's cost beside a count of its own, with prices typed from the maker's page: $3,470 and $3,485 on an Ubuntu 24.04 workstation with 93 sessions (the count ended minutes later and had no price for one small model); equal to the 10 cents it was printed in on three other Linux machines and an Intel iMac, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D227",
+      "seen": "2026-12-24, on machines of ours really used: on one with 93 sessions and weeks of transcripts the day's tokens stood at 63 M hours into the day; they were 6.8 G. The oldest waiting parts were read in the order of the files, not today's first (a FALSE).",
+      "promise": "Today's part of every transcript is read before anything older, so the day's tokens and cost are whole within a minute of the first look, also on a machine with a hundred sessions; until then they say \"(still counting)\".",
+      "codon": "G7.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_4_today_is_whole_at_the_first_look_while_weeks_before_it_still_wait",
+        "test_G7_4_today_first_counts_what_one_look_over_all_counts_whatever_the_limits"
+      ],
+      "proven": "The first look of a state never used, on that workstation at load 84: today whole after 14.7 s, 7.2 G tokens in; beside a plain count of its own 7,050 M and 7,082 M in, the count ending some minutes later, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D228",
+      "seen": "2026-12-24, on machines of ours really used: the graphics part of the processor, of which the kernel gives no figure, stood beside an RTX 5090, in the order the machine named them.",
+      "promise": "The card with the most memory stands first, one with no figure last.",
+      "codon": "G3.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_9_the_strongest_card_stands_first_and_one_with_no_figure_last"
+      ],
+      "proven": "The RTX 5090 first on that workstation, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D229",
+      "seen": "2026-12-24, on machines of ours really used: the first command drew \"CPU busy at the next read\", and on a Mac \"CPU now not yet read\" beside every program.",
+      "promise": "The first look takes its second reading itself, a second later, so a person who looks once sees every share.",
+      "codon": "G8.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G8_1_the_first_look_takes_its_second_reading_itself"
+      ],
+      "proven": "First looks of 3.7 to 4.9 s with every share drawn on four Linux machines and an Intel iMac, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D230",
+      "seen": "2026-12-24, on machines of ours really used: the short form took 48 lines, and 512 of the full size's 913 lines were jobs.",
+      "promise": "The short form is made for one screen: a long list gives its first three and a count that says what it counts. The full size gives the first 40 jobs and listening servers and how many more the page has.",
+      "codon": "G8.2",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_7_the_full_size_gives_the_first_of_a_long_list_and_counts_the_rest"
+      ],
+      "proven": "41 lines at 80 columns on that workstation, 28 to 33 on five others, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D231",
+      "seen": "2026-12-24, on machines of ours really used: at 80 columns the terminal view drew \"GPUs +2 more on the page\" and \"Cost ... +2 more on the page\": the strongest card, the hottest sensor and the money were on no line.",
+      "promise": "From 40 columns the terminal view drops nothing for width: a row goes on over more lines. On a terminal lower than the drawing, what is left out is named, and it is never the cost, the heat, the graphics cards, the processor or the memory.",
+      "codon": "G8.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G8_3_at_80_columns_a_busy_machine_keeps_its_card_its_heat_and_its_cost_and_drops_nothing",
+        "test_G8_3_a_low_screen_leaves_whole_rows_out_and_names_them_never_the_cost_the_heat_the_card"
+      ],
+      "proven": "Drawn at 80 columns on that workstation, four other Linux machines and an Intel iMac, and on the workstation in a terminal of 24 rows, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D232",
+      "seen": "2026-12-24, on machines of ours really used: two disks read 72% and 85% where df says 71% and 84%, and on a Mac the memory in use read 14.3 GiB where Activity Monitor's sum gives 12.6.",
+      "promise": "How full a disk is, is what df says; a Mac's memory in use is Activity Monitor's Memory Used.",
+      "codon": "G3.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_5_a_file_systems_share_is_the_one_df_gives"
+      ],
+      "proven": "Every disk equal to df on five Linux machines, and memory and disk equal to vm_stat's sum and diskutil on an Intel iMac, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
     }
   ],
   "declined": []

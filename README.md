@@ -95,7 +95,8 @@ to your agent's model with the rest of it.
   account, read from the system's table of connections; another account's connection gets nothing, with the key or
   without it; this computer's administrators can still act as you and see it. What that costs you: your own browser
   reaching the page through another account's program (a proxy, a forward) gets nothing too. The terminal view
-  (`dashboard.py show --full`) needs no page; without `--full` it is a short form.
+  (`dashboard.py show --full`) needs no page; without `--full` it is a short form made for one screen: of a long list
+  it gives the first three and says how many more there are, and on a low window its last line names what it left out.
 - **A band or a pane too narrow for the page's link leaves it out and does not say so.** The link is then only in the
   terminal the page was started in.
 - **The context percent is the one Claude Code hands to a plugin.** Claude Code's own `/context` can show a higher one
@@ -230,6 +231,9 @@ time divided by the sessions open. The figures are in % of one CPU core, for eac
   a mod that does nothing took about 31.5 MiB (measured once, with ten sessions, on 2026-11-28); the rest is this one's own.
 - **The pane, while it is shown** (after you typed `/machine-dashboard`) adds to each session's CPU, with
   five sessions open: 0.13% more than the band alone (a session with the pane open used 0.52% of one core, the band alone 0.39%).
+- **The first look** can take some seconds: it reads twice, a second apart, and today's part of your Claude Code
+  transcripts to its end (4 to 5 seconds on four Linux machines of ours and on an Intel iMac, 15 seconds on a busy workstation with 93
+  sessions, 2026-12-24). Older days follow in the next looks, and until they are read their figures say "still counting".
 - **How old a number gets:** while all works, the oldest number seen on a screen was 31.5 seconds old when the next one took
   its place. That is of what is read at every run; some is read less often: your crontab once an hour, drive and
   macmon temperatures every two minutes, a Tardigrade list, your jobs and your session's limits once a minute.
