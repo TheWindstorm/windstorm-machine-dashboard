@@ -787,8 +787,13 @@ def mac_machine_rows(root, now):
                 pages[n.strip()] = int(x)
         if not all(w in pages for w in ("Pages free", "Pages inactive", "Pages speculative")):
             return Answer(UNREADABLE, why="vm_stat: no free, inactive or speculative line")
-        avail = (pages["Pages free"] + pages["Pages inactive"] + pages["Pages speculative"]) * int(m.group(1))
-        out = {"total": total, "used": max(0, total - avail)}
+        page = int(m.group(1))
+        parts = [pages.get(w) for w in ("Anonymous pages", "Pages wired down", "Pages occupied by compressor", "Pages purgeable")]
+        if None not in parts:  # "Memory Used" as Activity Monitor counts it: apps, wired and compressed
+            used = (parts[0] + parts[1] + parts[2] - parts[3]) * page
+        else:
+            used = total - (pages["Pages free"] + pages["Pages inactive"] + pages["Pages speculative"]) * page
+        out = {"total": total, "used": min(total, max(0, used))}
         sw = dict(re.findall(r"(total|used) = ([\d.]+[KMG])", k.get("vm.swapusage", "")))
         st, su = _mac_bytes(sw.get("total")), _mac_bytes(sw.get("used"))
         if st is not None and su is not None:

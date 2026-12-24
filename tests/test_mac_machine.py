@@ -276,6 +276,11 @@ class Machine(PlantedMac):
         self.sysctl(main=SYSCTL.replace("pressure_level: 2", "pressure_level: 9"))
         p = self.collect()["pressure"]
         self.assertEqual((p.kind, p.why), (d.UNREADABLE, "sysctl: a pressure level of 9 is not one of the three"))
+        # as a Mac writes it: apps (anonymous, less what can be thrown away), wired and compressed, the "Memory Used" of
+        # Activity Monitor; on a Mac really used it was 12.6 GiB where the row said 14.3 (2026-12-24)
+        self.program("/usr/bin/vm_stat", VM_STAT + "Anonymous pages:                          300000.\n"
+                                                   "Pages occupied by compressor:              40000.\n")
+        self.assertEqual(self.collect()["memory"].value["used"], (300000 - 10000 + 200000 + 40000) * 16384)
         self.program("/usr/bin/vm_stat", VM_STAT.replace("page size of 16384", "page size of many"))
         m = self.collect()["memory"]
         self.assertEqual((m.kind, m.why), (d.UNREADABLE, "vm_stat: no page size"))
