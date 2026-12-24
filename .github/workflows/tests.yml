@@ -17,7 +17,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        python: ["3.9", "3.13"]
+        python: ["3.9", "3.13", "3.15"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
@@ -53,11 +53,15 @@ jobs:
     # G14.12: GitHub's hosted Windows, by Windows' own Python (native, not WSL): first the tool's own words on Windows
     # (G13.4), then the suite, every file in a process of its own, read for what does not run there yet
     runs-on: windows-2025
+    strategy:
+      fail-fast: false
+      matrix:
+        python: ["3.13", "3.15"]
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-python@v5
         with:
-          python-version: "3.13"
+          python-version: ${{ matrix.python }}
       - name: Every command on Windows' own Python says this version does not read Windows, and makes nothing (G13.4)
         run: python -I tests/windows_real.py
       - name: Every test file in a process of its own, on Windows' own Python (G14.12)

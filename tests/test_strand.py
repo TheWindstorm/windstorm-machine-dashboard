@@ -864,7 +864,7 @@ class Strand(unittest.TestCase):
         self.assertTrue(runs_on, "no job in the workflow")
         for image in runs_on:
             self.assertRegex(image, r"^(ubuntu-\d\d\.\d\d|macos-\d+(-intel)?|windows-\d{4})$", "a named standard image only")
-        self.assertIn('python: ["3.9", "3.13"]', wf)
+        self.assertIn('python: ["3.9", "3.13", "3.15"]', wf)
         self.assertRegex(wf, r"(?m)^\s*run: python -I tests/run_all\.py\s*$")
         self.assertRegex(wf, r"(?m)^\s*pull_request:\s*$")
         self.assertRegex(wf, r"(?m)^\s*branches: \[main\]\s*$")
@@ -893,6 +893,8 @@ class Strand(unittest.TestCase):
         steps = "\n".join(l for l in job.group(1).splitlines() if not l.strip().startswith("#"))
         self.assertNotIn("wsl", steps.lower())  # Windows' own Python, never WSL
         self.assertIn("actions/setup-python", job.group(1))
+        self.assertIn('python: ["3.13", "3.15"]', job.group(1))  # 3.15: what Python's own install manager offers a person today
+        self.assertRegex(job.group(1), r"(?m)^\s*python-version: \$\{\{ matrix\.python \}\}\s*$")
         runs = re.findall(r"(?m)^\s*run: (.+?)\s*$", job.group(1))
         self.assertEqual(runs, ["python -I tests/windows_real.py", "python -I tests/run_all.py", "|",
                                 "python -I tests/typed_lines.py"])  # "|": the diagnosis below, a block of one line
