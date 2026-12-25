@@ -6,6 +6,7 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -25,7 +26,7 @@ FAKE_COPY = r'''
 import json, os, sys, time
 here = os.path.dirname(os.path.abspath(__file__))
 with open(os.path.join(here, "asked.log"), "a") as f:
-    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or not sys.stdin.isatty() and sys.stdin.read() == ""}) + "\n")
+    f.write(json.dumps({"argv": sys.argv[1:], "stdin_closed": sys.stdin is None or sys.stdin.read() == ""}) + "\n")
 if os.path.exists(os.path.join(here, "slow")):
     time.sleep(30)
 if os.path.exists(os.path.join(here, "fail")):
@@ -75,7 +76,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text, mode=None):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as f:
+        with open(full, "w", encoding="utf-8", newline="\n") as f:  # as a kernel writes it, on Windows too
             f.write(text)
         if mode is not None:
             os.chmod(full, mode)
@@ -115,9 +116,6 @@ class Planted(unittest.TestCase):
 
 
 class Census(Planted):
-    @marks.not_on_windows_yet("D75",
-                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
-                              "own way")
     def test_G6_1_the_census_is_called_one_way_with_a_time_limit(self):
         folder = self.copy()
         a = self.read()
@@ -224,9 +222,38 @@ class OwnRead(Planted):
         self.assertEqual(v["sessions"][0]["folder"], "/home/me/work/p20")
         self.assertEqual(v["sessions"][0]["started_at"], int(T0 - 7200))
         self.assertEqual(v["counts"], {"running": 2, "with_window": None, "hidden": None, "down": None,
-                                       "waiting": None, "other_accounts": 1, "no_session_file": 1})
+                                       "waiting": None, "other_accounts": 1, "no_session_file": 1, "session_file_unread": 0})
         # the word once counted was carried by no session file read (2026-11-28): waiting is not read without Tardigrade
         self.assertNotIn(MARK, self.snapshot_text(a))
+
+    def test_G6_4_a_session_file_that_is_there_and_not_read_is_never_said_to_be_missing(self):
+        """Row D151: refused, half written, or of another form, the file is there; only one that is not there is missing."""
+        for pid in (20, 21, 22, 23, 24):
+            self.proc(pid, "claude", ME)
+        self.session_file(20)
+        for pid, text in ((21, '{"sessionId": "s-2'), (22, "[]"), (23, '{"name": "no id"}')):
+            self.put(f"{HOME}/.claude/sessions/{pid}.json", text)
+        a = self.read()
+        c = a.value["counts"]
+        self.assertEqual((c["running"], c["no_session_file"], c["session_file_unread"]), (1, 1, 3))
+        plain = lambda p: os.path.normcase(os.path.normpath(p))  # Windows writes one path with either slash
+        refused, met = plain(os.path.join(self.root, f"{HOME.lstrip('/')}/.claude/sessions/20.json")), []
+        real = open
+
+        def opener(path, *x, **k):
+            if isinstance(path, (str, os.PathLike)) and plain(os.fspath(path)) == refused:
+                met.append(1)
+                raise PermissionError(13, "planted")
+            return real(path, *x, **k)
+        with mock.patch("builtins.open", opener):
+            c = self.read().value["counts"]
+        self.assertTrue(met, "the planted refusal was never met")
+        self.assertEqual((c["running"], c["no_session_file"], c["session_file_unread"]), (0, 1, 4))
+        snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
+                "panels": {"agents": {"claude_code": a.as_dict()}}}
+        for size in ("compact", "full"):
+            said = "\n".join(d.draw(snap, size, 300, T0 + 2))
+            self.assertIn("1 with no session file · 3 whose session file could not be read", said)
 
     def test_G6_4_the_own_read_never_opens_a_processs_arguments_or_environment(self):
         self.proc(20, "claude", ME)
@@ -243,9 +270,6 @@ class OwnRead(Planted):
         self.assertFalse([p for p in OPENED if p.endswith(("/cmdline", "/environ"))], OPENED)
         self.assertFalse([p for p in OPENED if ".credentials" in p], OPENED)
 
-    @marks.not_on_windows_yet("D75",
-                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
-                              "own way")
     def test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -260,7 +284,11 @@ class OwnRead(Planted):
         finally:
             WATCH[0] = False
         self.assertEqual([s["name"] for s in a.value["sessions"]], ["lane 20"])
-        under = [os.path.basename(p) for p in OPENED if "/.claude/sessions/" in p]
+        # the one path shown is the session's folder, as its record writes it: no separator of this system mixed in
+        self.assertEqual(a.value["sessions"][0]["folder"], f"{HOME}/work/p20")
+        self.assertNotIn("\\", json.dumps(a.as_dict()))
+        # the separator is normalized here, in this test's own comparison of what was opened, and nowhere else
+        under = [os.path.basename(p) for p in OPENED if "/.claude/sessions/" in p.replace(os.sep, "/")]
         self.assertEqual(under, ["20.json"])  # every other file there is passed over by name, never opened
 
 
@@ -357,9 +385,6 @@ class HiddenWorlds(Planted):
         finally:
             d._ids = real
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_the_own_read_says_other_accounts_agents_are_hidden_not_zero(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -370,9 +395,6 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["others_view"]["view"], "hidden")
         self.assertEqual(a.value["counts"]["running"], 1)  # the person's own sessions stand
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_a_census_count_of_other_accounts_is_not_taken_where_they_are_hidden(self):
         self.copy()
         self.mount("rw,hidepid=2")
@@ -382,9 +404,6 @@ class HiddenWorlds(Planted):
         self.assertIsNone(a.value["counts"]["other_accounts"])
         self.assertEqual(a.value["others_view"]["view"], "hidden")
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_a_refused_status_is_counted_as_not_read_and_an_ended_one_is_not_counted(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -403,9 +422,6 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["counts"]["other_accounts"], 1)
         self.assertEqual((a.value["others_view"]["view"], a.value["others_view"]["unread"]), ("open", 1))
 
-    @marks.not_on_windows_yet("D75",
-                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
-                              "Windows reads its processes its own way")
     def test_G6_6_the_words_for_hidden_and_not_read_carry_no_zero_and_no_none(self):
         self.proc(20, "claude", ME)
         self.session_file(20)

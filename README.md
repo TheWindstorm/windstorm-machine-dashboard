@@ -4,9 +4,9 @@
 
 **Status: 0.1.0, the first release.** What was seen on a real machine, and what was not, is said under Limits below.
 
-**On Windows:** nothing is read there yet. The plugin installs and comes off, and its band and pane only say "not on
-Windows yet". The install needs Git for Windows; a Python adds nothing there yet. Seen on Windows 11 and Windows 10.
-This version is for Linux and macOS.
+**On Windows:** all five panels are read there: under the terminal, on the page, and in Claude Code's band and
+pane. Not read there: fans, drive temperatures, a load average and pressure figures. It needs Python 3.9 or newer, and
+Git for Windows for the install. Seen on Windows 11; on Windows 10 the pane was not seen yet.
 
 **Built for a person's own Claude Code.** It has not been tried inside a chat-gateway agent (OpenClaw, Hermes, or
 any agent a person reaches through a chat app), and nothing of it should be installed into one, by that agent or by
@@ -27,85 +27,127 @@ PowerShell window, type `$env:Path += ';C:\Program Files\Git\cmd'`, then the two
 folder, type the folder that holds `git.exe`. That lasts for that window only, and a later update of the catalog needs
 Git too: to keep it, look in Windows' Environment Variables and add that folder to the PATH there.
 
+**On Windows, `claude` may not be found by its name yet:** Claude Code's installer may leave its folder off the PATH
+(seen with Claude Code 2.1.346). Where `claude` is not found after installing it, do the step its installer printed and
+open a new terminal, then type the two lines.
+
 In a terminal, with Claude Code installed:
 
 ```bash
-claude plugin marketplace add TheWindstorm/windstorm-machine-dashboard
-claude plugin install windstorm-machine-dashboard@windstorm-machine-dashboard
+claude plugin marketplace add TheWindstorm/windstorm-pit-stop
+claude plugin install windstorm-machine-dashboard@thewindstorm
 ```
 
+The first line adds the one catalog of all Windstorm plugins; the second installs this one from it and nothing else.
+Did you install 0.1.0 from this repository's own catalog? Then see "Moving over from 0.1.0" first.
+
 **Then switch its updates on, if you want them:** Claude Code does not update this plugin by itself until you do. In Claude
-Code, type `/plugin`, open the Marketplaces tab, choose `windstorm-machine-dashboard`, and choose
-"Turn on auto-update" (the words of Claude Code 2.1.355).
+Code, type `/plugin`, open the Marketplaces tab, choose `thewindstorm`, and choose
+"Turn on auto-update" (the words of Claude Code 2.1.355). That holds for every plugin you have from that catalog.
 
 Then start a new Claude Code session. The band shows above the prompt; type `/machine-dashboard` to open the pane,
 and the same command to close it. For the page in a browser tab, ask your agent for the machine
 dashboard's page, or type its line yourself (next part). Your agent gives you the line that starts the page; while the page runs, its link stands in that terminal, and
-in the band under the first row, where the band is at least 74 columns wide; with the pane open beside the chat it can
-be narrower, and the link is then in that terminal alone.
+in the band under the first row; a band or a pane too narrow for it says there that the page is on and where its link is.
+
+## Moving over from 0.1.0
+
+0.1.0 could be installed from this repository's own catalog, named `windstorm-machine-dashboard`. From 0.2.0 the plugin
+comes from the family's catalog, `thewindstorm`. So that you never have it twice, take the old one off first, in a terminal:
+
+- `claude plugin uninstall windstorm-machine-dashboard@windstorm-machine-dashboard`
+- `claude plugin marketplace remove windstorm-machine-dashboard`
+
+Then type the two lines under Install, and start a new Claude Code session. Your `config.json` and what was counted so far stay.
 
 ## The lines to type yourself
 
 Your agent can do all of this when you ask it. These are the same steps by hand, in a terminal. The path holds the
-version's number: after an update, put the new one in place of 0.1.0.
+version's number: after an update, put the new one in place of 0.2.0.
+
+On Linux and on a Mac:
 
 - **The page in a browser tab:** on Linux and on a Mac only, type
-  `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py page`
-  and open the link it prints in your browser. The link works while that line runs; Ctrl-C ends it.
-- **Every row in the terminal:** on Linux and on a Mac only, type
-  `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py show --full`
-- **The version:** on Linux and on a Mac only, type
-  `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py --version`
-- **Taking it off, in this order** (on Windows the second and third line are all there is):
-  first, on Linux and on a Mac only, `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py uninstall`
-  then `claude plugin uninstall windstorm-machine-dashboard`
-  then `claude plugin marketplace remove windstorm-machine-dashboard`
-  and last the first line once more, for what a session still open may have made again.
-  The first line comes first because taking the plugin off does not take the dashboard's own files with it. A
-  `config.json` you made stays, with its folder: it is yours to delete.
+  `python3 -I ~/.claude/plugins/cache/thewindstorm/windstorm-machine-dashboard/0.2.0/scripts/dashboard.py page`
+  Open the link it prints in your browser. The link works while that line runs; Ctrl-C ends it.
+- **Every row in the terminal:** the same line with `show --full` in place of `page`.
+- **The version, and whether its updates are on:** the same line with `--version` in place of `page`.
 
-Seen on 2026-12-24 on Ubuntu 24.04 with Claude Code 2.1.356: each command typed there with this path, and the taking
-off in this order.
+On Windows, in PowerShell:
+
+- **The page in a browser tab:**
+  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "$HOME\.claude\plugins\cache\thewindstorm\windstorm-machine-dashboard\0.2.0\scripts\dashboard.py" page`
+  Open the link it prints in your browser. The link works while that line runs; Ctrl-C ends it.
+- **Every row in the terminal** and **the version**: as above, with `show --full` or `--version` in place of `page`.
+
+The first part of that line keeps Python's install manager from putting a Python in by itself where there is none. If Windows
+says that `py` was not found, write `python` for `py -3`.
+
+**Taking it off, in this order:**
+
+1. The same line once more, with `uninstall` in place of `page`. It comes first because taking the plugin off does not take
+   the dashboard's own files with it. A `config.json` you made stays, with its folder: it is yours to delete.
+2. `claude plugin uninstall windstorm-machine-dashboard`
+3. Line 1 again, for what a session still open may have made in between.
+4. Only if you use no other Windstorm plugin: `claude plugin marketplace remove thewindstorm`. It takes off every plugin you
+   have from that catalog, not this one alone.
+
+Seen on 2026-12-24 on Ubuntu 24.04 with Claude Code 2.1.356, for 0.1.0 with the path it had then: each command typed there,
+and the taking off. The lines above, with 0.2.0's path, were not typed yet.
 
 ## What it is
 
 You point Claude Code at this repository (any other agent: not tried). It looks at what your machine has and what is
 running on it, and builds you a dashboard of exactly that: under your terminal, packed across the terminal's width,
 and on a page in a browser tab you can keep open on another screen. Only what your machine answers is shown. In
-Claude Code, a pane shows the same rows in a space of its own; the pane opens only when you type `/machine-dashboard`, and the same command
+Claude Code, each panel also has one short line below the prompt, under any line already there (your own status line
+command's, another plugin's). Claude Code keeps that place to five rows at most; where it leaves fewer, two or more
+panels share a row. Nothing is written to your settings for them, and taking the plugin off takes them away.
+Seen with Claude Code 2.1.356 on Ubuntu 24.04, not signed in, in terminals of 120x45, 120x24 and 80x24, with the
+band's height as it ships: the lines stood below the prompt, and from the first screen on, band and lines together
+took at most half the terminal's rows. At 120x24 they also stood below another plugin's own line, whether that plugin
+was loaded before ours or after it. A pane shows the same rows in a space of its own; the pane opens only when you type `/machine-dashboard`, and the same command
 closes it. Seen with Claude Code 2.1.332, in terminals 120 and 160 columns wide: the pane stood under the chat across
 the terminal's width, was given 6 lines in a 24-line terminal and 13 in a 45-line one, and showed its rows from the
-top; Agents and Fuel and money were not among them in either. The panels:
+top; Agents and Fuel and money were not among them in either. From 0.2.0 a pane too short for every row begins with the
+five short lines, so every panel is in it. With Claude Code 2.1.346 on Windows 11, in Windows Terminal,
+it stood beside the chat at 120 and 160 columns and in a box under the prompt at 80. The panels:
 
 - **Machine**: CPU (how busy each core is stands under the terminal, as a row of numbers, and not on the page), GPU, memory, swap, disks, network, battery, and since when it has been up ("up since 11:15 AM").
 - **Heat**: the temperatures your machine reports, each against that part's own limit, or against our own bands (warm
   from 70 C, hot from 85 C) where it names none, and which of the two it was; fans; throttling. A sensor that could
-  not be read is left out, and this version does not say so.
+  not be read is named, with those words.
 - **Burning now**: which of your programs use your CPU and memory (the 40 busiest), with when each program's oldest
   process started, and other accounts' programs as a count; and what can run without your seeing it: your programs that
   have run a day or more with no terminal, servers listening, jobs on a timer. It does not say which program uses the GPU.
 - **Agents**: your Claude Code sessions, since when each has run and what it is doing; which of them have no window
   is said only where Windstorm Tardigrade, another skill of ours, is set up. Other kinds of agent are not looked for.
 - **Fuel and money**: your plan, and what your use would cost at API rates, at least (see Limits); inside Claude
-  Code, also the limits and resets your session reports (seen so far only in a session that reported none, and the
-  pane said so; the page and the terminal command show none).
+  Code, also the limits and resets your session reports (seen before this version's release, on one Windows laptop: the
+  week's share and its reset agreed with Claude Code's own `/usage`; the page and the terminal command show none).
 
 Under the terminal, CPU, GPU, memory, swap, your session's limit windows and its context each have a bar of 10 cells
 and a colour in our bands: green under 70%, yellow from 70%, red from 90%. These bands are ours, not your machine's
 or Claude Code's, and the band says so. A temperature is coloured against that part's own limit, or our own
-bands where it names none, and a GPU takes the worse of its share's colour and its heat's. A value that could not be
-read has neither a bar nor a colour. Where the rows are more than the space Claude Code gives the band, its first row
-says so and how to read the rest.
+bands where it names none, and a GPU takes the worse of its share's colour and its heat's. A value that
+could not be read has neither a bar nor a colour. The context is the share Claude Code's own `/context` gives, counted
+against the window it compacts at; Claude Code compacts a little before 100%. Where the rows are more than the space
+Claude Code gives the band, its first row says so and how to read the rest.
 
 Every row is under the terminal; a small window shows them a page at a time (n and p). The first rows are the ones that matter most:
-processor, memory, graphics card, heat, cost, tokens, agents, programs; every other value follows them. The band takes at most half
-your terminal's rows; the conversation, your prompt and an open pane share the others. When there are more rows, its first row says which
+processor, memory, graphics card, heat, cost, tokens, agents, programs; every other value follows them. The band and the short lines below
+the prompt together take at most half your terminal's rows. The conversation shares the other half with your prompt and
+Claude Code's own lines: in a window of 24 rows it kept 12 rows where Claude Code drew in fullscreen, and 6 or fewer where
+it did not (seen 2026-12-23 on Linux, Claude Code 2.1.356). In a terminal under
+14 lines the short lines take fewer rows for it. When the band has more rows than it shows, its first row says which
 ones show, of how many, and names the keys: press ctrl+x tab, then n for the next rows and p for the previous ones
 (Escape gives the keys back to your prompt); in fullscreen, a click on "n: next rows" or "p: previous rows" does the
-same. To change the height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the
+same. To change the band's height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the
 dashboard's own `config.json`, for example `{"band_rows": "all"}` (make the file if it is not there; no restart is needed), in `~/.local/share/windstorm-machine-dashboard/` on
-Linux (or in that folder's place under `XDG_DATA_HOME`, where that is set) or `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. With `"all"`, the band can take your
-whole terminal, and on a small one its first rows can be above the top of the screen. It is not a Claude Code setting.
+Linux (or in that folder's place under `XDG_DATA_HOME`, where that is set), or `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. On Windows the uninstall finds and
+keeps that file in `%LOCALAPPDATA%\windstorm-machine-dashboard\`; the band following it there has not been seen in a
+session yet. With `"all"`, the band can take your whole terminal, and on a small one its first rows can be above the top
+of the screen. Beside a height of your own the short lines take what the band leaves of the half, or no row at all. It is not a Claude Code setting.
 
 It only looks. It never ends or restarts anything, and it changes nothing on your machine but its own folder and the one log
 line each reading of your crontab leaves (see Limits); it shows
@@ -118,47 +160,42 @@ to your agent's model with the rest of it.
 - **The page is for you.** On Linux, the page answers only a connection whose other end belongs to the person's own
   account, read from the system's table of connections; another account's connection gets nothing, with the key or
   without it; this computer's administrators can still act as you and see it. What that costs you: your own browser
-  reaching the page through another account's program (a proxy, a forward) gets nothing too. The terminal view
-  (`dashboard.py show --full`, its whole line is under "The lines to type yourself") needs no page; without `--full` it is a short form made for one screen: of a long list
-  it gives the first three and says how many more there are, and on a low window its last line names what it left out.
+  reaching the page through another account's program (a proxy, a forward) gets nothing too.
+- **The page is for you on Windows too.** There it answers only a connection whose program runs as the person's own
+  account, read from Windows' own table of connections and that program's account; another account's program gets nothing, and so does
+  one whose account this account may not read, with the key or without it. This computer's administrators can still
+  act as you and see it.
+- **The terminal view needs no page** (`dashboard.py show --full`, its whole line is under "The lines to type yourself"). Without `--full` it is a short form made for one
+  screen: of a long list it gives the first three and says how many more there are, and on a low window its last line
+  names what it left out.
 - **The first look** can take some seconds: it reads twice, a second apart, and today's part of your Claude Code
   transcripts to its end (4 to 5 seconds on four Linux machines of ours and on an Intel iMac, 15 seconds on a busy workstation with 93
   sessions, 2026-12-24; once, with four times the work that workstation can do at a time, a minute, and today's figures then said
   "still counting" until the next look). Older days follow in the next looks; until they are read it says so and gives no sum of them.
-- **A band or a pane too narrow for the page's link leaves it out and does not say so.** The link is then only in the
-  terminal the page was started in.
-- **The context percent is the one Claude Code hands to a plugin.** Claude Code's own `/context` can show a higher one
-  (seen: 4% here, 9% there), and Claude Code can compact a session while this one is still low. The bar's colour does
-  not warn you before a compaction: type `/context` to see how near one is.
 - **Tokens and cost come from the records Claude Code saves.** An interactive session also makes requests it does not
   save there. They are in neither figure, so every cost here says "at least". Seen once, in a session with one short
   question: about half of the tokens in that Claude Code's own `/usage` gave.
   A session whose record file was copied by hand into another project's folder is counted twice for the part that
   stands in both.
-- **Some things it leaves out without saying so, in 0.1.0.** Not every reading that could not be read is said: the start
-  time, the CPU's model, the load, the pressure, drive and network rates, the network links, the fans, the thermal zones and
-  throttling are then missing under the terminal, in the band and in the pane, and so are your plan and the day you first
-  started Claude Code. The one-line view (`dashboard.py show --line`) names only the CPU's share and the memory, and it
-  can say "agents 0" while a Claude Code session it could not count is running. And a session whose own file is there but
-  could not be read is counted as one "with no session file".
-- **A `claude -p` run reads the machine too, in 0.1.0.** With nobody there to see it, the dashboard still reads this
-  computer on its timer while such a run lasts, and keeps its files in its folder. 0.2.0 does not.
 - **On a Mac** that other people also log in to, the page is not promised to be for you only; the page's program
   says so when it starts. The terminal view (`dashboard.py show --full`) needs no page.
-- **On a Mac, what it shows in 0.1.0.** Machine: the machine, its CPU and load, memory with the system's pressure
+- **On a Mac, what it shows in 0.2.0.** Machine: the machine, its CPU and load, memory with the system's pressure
   word, the startup disk (another volume by its type only, never by its name, never measured), each network
   link the system names en0, en1 and so on, with "down" where the system marks it and no state word otherwise, the battery. Heat: the system's own thermal
-  state. The pressure word, the other volumes' types and the thermal state are not on the page. Temperatures only on Apple silicon, and only from macmon, a program you may already have. Burning now: your
-  programs by name (on a Mac a program's name is the system's short name for it), your
+  state; temperatures only on Apple silicon, and only from macmon, a program you may already have. Burning now: your
+  programs by name (on a Mac a program's name is the system's short name for it, at most 16 characters; Claude
+  Code's own, which its installer names by its version, is shown as claude), your
   listening servers by port and scope (not by program), and by schedule and program your launch agents and those
-  launch agents and daemons that stand in the system's /Library (macOS's own, in /System/Library, are not read). Agents and Fuel: as on Linux. Not read on a Mac in 0.1.0: a map of every core, the
-  GPU, drive rates, fans, throttling and your crontab. Where a Mac's core kinds are not exactly performance and
-  efficiency (an M5 or an M6, for example), the line gives the count of cores without the kinds.
+  launch agents and daemons that stand in the system's /Library (macOS's own, in /System/Library, are not read). Agents and Fuel: as on Linux. Not read on a Mac in 0.2.0: a map of every core, how
+  memory is split, the GPU, drive rates, watts, the size of any other volume, drive temperatures, fans, throttling and
+  your crontab, and on an Intel Mac any temperature; the panels say so too. Under the terminal and in the pane, on
+  every system, 0.2.0 does not show the session's model, its start, its cost so far or its folder's branch. The count of
+  cores is given by kind, in the system's own name for each (super, performance, efficiency), where the Mac lists two kinds or three.
 - **macmon** is your own choice: the dashboard never installs it. Where it is at one of its three usual places
   (`/opt/homebrew/bin/macmon`, `/usr/local/bin/macmon`, `/opt/local/bin/macmon`) and the file is yours or the
   system's and closed to other accounts' changes (the folders above it are not checked), the dashboard asks it for two
   temperatures at most every two minutes. Its own page says it needs no admin rights. On some Macs macmon gives no
-  GPU average; the panel then shows the CPU's alone and does not say that the GPU's is missing.
+  GPU average; the panel then says that the GPU's could not be read.
 - **Python on a Mac.** On a Mac the dashboard starts Apple's own python3 only where Apple's developer tools (Xcode, or
   the command line tools) are there; where they are not, and no other python3 comes first on the PATH, it starts
   nothing and the band says it is waiting for Python. Ask your agent why, and it says the two ways; either is yours to
@@ -169,12 +206,12 @@ to your agent's model with the rest of it.
   dashboard asks answered at its fixed place, the band and the pane drew, the page's program started and ended (no
   browser opened the page there), the snapshot held no name of the machine, its links or its volumes, and, with both
   Xcode and the command line tools there, Apple's python3 was started (it ran Xcode's); macmon v0.12.1 there gave the
-  CPU average and no GPU average. There your listening servers read as could not be read, because lsof also warned of
-  drives that account cannot look at; this version does not mend that. On an Intel iMac (macOS 13.7.8, a test account,
-  never signed in) 0.1.0 was seen on 2026-12-20, before its release: installed from the test branch walk-0.1.0, not by
-  the install lines above as they stand; the band, the page and the uninstall. The page was read in Google Chrome
-  without a window. On 2026-12-23, again before the release, the page was seen in Safari 27.2, in a window on a virtual
-  Mac (macOS 27.2, Apple M4): drawn, and renewing itself.
+  CPU average and no GPU average. There, with 0.1.0, your listening servers read as could not be read, because lsof also
+  warned of drives that account cannot look at; from 0.2.0 such warnings alone read as none listed (seen on a Mac on 2026-12-23). On an
+  Intel iMac (macOS 13.7.8, a test account, never signed in) 0.1.0 was seen on 2026-12-20, before its release: installed from the test branch
+  walk-0.1.0, not by the install lines above as they stand; the band, the page and the uninstall. The page was read in
+  Google Chrome without a window. On 2026-12-23, again before the release, the page was seen in Safari 27.2, in a window
+  on a virtual Mac (macOS 27.2, Apple M4): drawn, and renewing itself. The page of 0.2.0 was seen there the same way.
 - **Seen on real Linux hardware.** On 2026-12-24 the terminal view was held against the machine's own tools (`df`, `free`,
   `ps`, `ss`, the sensors, `nvidia-smi`, a separate count of the tokens) on five Linux machines in use, three of them laptops and
   one a workstation with an NVIDIA GPU and 93 Claude Code sessions, and on an Intel iMac, one reading of each: 109 of 111 figures agreed;
@@ -192,10 +229,6 @@ to your agent's model with the rest of it.
 - **The command `dashboard.py collect` speaks of a band also where none shows.** In a folder you have not trusted, or in a
   terminal of your own, no band shows, though its answer says that the band shows the snapshot at its next look. The
   snapshot is written all the same.
-- **The uninstall's printed line does not name its folder.** On Linux, if XDG_DATA_HOME is set in one terminal and not
-  in another, type the line the uninstall prints in the terminal where you ran the uninstall. In the other one it takes
-  the dashboard's own files from your ordinary folder instead; token and cost history of days whose transcripts Claude
-  Code has already deleted cannot be counted again. Your `config.json` stays.
 - **On Linux, where /proc hides other accounts' processes** (it is mounted with hidepid, as on some shared or
   hardened machines), Burning now and Agents say "other accounts' processes are hidden on this computer" and "other
   accounts' agents are hidden on this computer" in place of a count, never 0 or none; your own processes and
@@ -204,48 +237,83 @@ to your agent's model with the rest of it.
   count. Where /proc's mount options cannot be read, the count of other accounts says it could not be read. A process
   the system refuses to show is counted as could not be read, never as one that ended. Built and tested on made mount
   tables; not yet seen on a real machine.
-- **On Windows, in 0.1.0: nothing is read yet.** On Windows itself (outside WSL) this version reads nothing and makes
-  nothing. Only its version and its help answer there, and it needs a Python on the machine. Type one line: in PowerShell
-  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "FULL PATH\scripts\dashboard.py" --version`
+- **On Windows: read by Windows' own means, from 0.2.0.** On Windows itself (outside WSL) the dashboard reads the
+  machine with Windows' own calls and counters, by Python's standard library alone: no PowerShell, no WMI, no
+  administrator. `collect`, `show`, `page`, `uninstall` and `--version` work as on Linux. Type one whole line: in
+  PowerShell
+  `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I "FULL PATH\scripts\dashboard.py" show`
   or in cmd
-  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & py -3 -I "FULL PATH\scripts\dashboard.py" --version`
-  with the full path of the dashboard's folder in place of FULL PATH. Where `py` is not recognized, a Python can still
+  `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & py -3 -I "FULL PATH\scripts\dashboard.py" show`
+  with the full path of the dashboard's folder in place of FULL PATH, another command in place of `show`,
+  and `python` in place of `py -3` where the launcher does not answer. Where `py` is not recognized, a Python can still
   be there under the name `python`: type in PowerShell
   `$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python -I -V`
   or in cmd
   `set "PYTHON_MANAGER_AUTOMATIC_INSTALL=0" & python -I -V`
   If it prints Python 3.9 or newer, type the line above with `python` in place of `py`, and without the `-3`. Where
-  neither gives you one, there is none here that this version can use; do not install one for it: it reads nothing on
-  Windows. Each line's first part keeps Python's own manager for Windows from putting a Python in by itself: with no
-  Python there, the line ends in words that are not the dashboard's, and nothing is installed. With Python or without
-  it, the dashboard makes nothing on Windows to take away: in Claude Code its band and pane read no file, write none
-  and start nothing. To take it off, type these two lines in a terminal, the plugin first, then its catalog:
-  `claude plugin uninstall windstorm-machine-dashboard`
-  `claude plugin marketplace remove windstorm-machine-dashboard`
-  `collect`, `show`, `page` and `uninstall` each say, in
-  the dashboard's own words, that it does not read a Windows machine yet, and end, making nothing. Inside Claude Code
-  the band says the same in one line, and starts nothing; `/machine-dashboard` still opens and closes the pane, and the
-  pane says the same line. Run no `python3` line of this README there: where Python's own manager for Windows has no
-  Python yet, a python3 line can put one in by itself, even a line whose file is not there (seen 2026-12-12 on
-  Windows 11). Under WSL the dashboard is on Linux, and what this README says for Linux is meant to hold there; it was not tried there.
-  Reading Windows comes in v0.2.0. Seen on Windows 11 (a test account on a laptop, Python 3.14.2, Claude Code
-  2.1.336) 2026-12-03: before, the tool on main (no version released yet) ran `collect`, `show` and `page`, and
-  each made the state folder under the person's home and then stopped with Python's own error words (os has no
-  getuid); with the code of this version (its last line then still said "a later version"), every command but
-  `--version` printed the four lines and ended with exit 8, nothing made, and the band and the pane showed the
-  not-on-Windows words. GitHub's stock Windows 2025 runner runs every command at this version in CI.
+  neither gives you one, there is none here that this version can use. The line's first part keeps Python's own manager for Windows
+  from putting a Python in by itself: where it has none yet, a python3 line can put one in by itself, even a line whose
+  file is not there. On the screen every sign comes out right. Put into a variable or, with `>`, into a file by the
+  PowerShell that comes with Windows (5.1), a dot such as the one in "81% · on mains" turns into two wrong signs; this
+  line, typed first in the same window, cures it until the window is closed:
+  `[Console]::OutputEncoding = [System.Text.Encoding]::UTF8`
+  Inside Claude Code the band, the pane
+  and `/machine-dashboard` work as on Linux; the band starts a real Python on the PATH (`python`, then `py -3`), never
+  the Microsoft Store's stand-in, and where there is none it says it is waiting for Python. Feature by feature:
+  Machine (name, Windows build, CPU and its busy share, memory, drives' space, drive and network rates, GPUs by
+  Windows' own list, battery and mains); Heat (the firmware's thermal zones, each by its own name, never called the
+  CPU's temperature, and whether the CPU speed is limited now); Burning now (programs, their CPU and memory, other
+  accounts' programs counted by name only, servers listening, scheduled tasks); Agents and Fuel (Claude Code's own
+  files in your profile). Not read on Windows, and said so in words, never a zero: fans, drive temperatures, a load
+  average and pressure figures (Windows keeps none). Over ssh, Windows 10 and 11 did not give a standard account the
+  temperatures, the throttling or a GPU's busy share and memory (seen 2026-12); a desktop sign-in did, and so did
+  ssh as an administrator on the one Windows 11 where that was tried, for the temperatures and the throttling. A
+  desktop sign-in that was locked or disconnected kept giving the throttling and the GPU's figures on both, and the
+  temperature on Windows 10; the Windows 11 laptop tried for that lists no thermal zone. The dashboard says which.
+  Under WSL the dashboard is on Linux, and what this README says for Linux holds there. In 0.1.x nothing was read on
+  Windows: every command but `--version` said so and ended with exit 8; that code is never given
+  again. Seen on Windows 11 (a test account on a laptop of ours, Python 3.14) 2026-12-11, each by the dashboard's own
+  readers: the thermal zones and throttling at the keyboard, the drive and network rates over ssh as a standard
+  account, the GPU, and the page answered only to the person's own Edge and Chrome. Seen on 2026-12-13 in a Claude Code
+  session signed in there (Claude Code 2.1.346, Windows Terminal, Python 3.13): the band at 80, 120 and 160 columns, the
+  pane, and the page opened in Edge. Seen on 2026-12-23 on Windows 10 (build 19045), over ssh, with nobody signed in
+  (Claude Code 2.1.356): the band, the lines under the prompt, the page in Edge without a window, and the uninstall.
+  Not seen yet: a whole run on a freshly installed Windows, the pane on Windows 10, and any run under WSL.
+  On Windows 10, python.org's classic installer was walked on 2026-12-20 with 0.1.0's lines; 0.2.0's lines were not typed
+  after it. Python's install manager was installed on Windows 10 without a desktop, so its screens were not seen there.
+- **A junction in place of its own folder.** On Windows the dashboard does not work where its own folder is a junction
+  to another place: it refuses, and nothing is written or taken. Its words then say that the folder is not yours or
+  could not be read; what it means is the junction.
+- **Not checked on Windows by the tests.** The test suite runs on Windows too; what it does not run there is said
+  here, and never counted as passed. 3 files run only on Linux and on a Mac, each with a Windows test of its own in
+  its place: `tests/test_jobs.py` (crontab and systemd timers), `tests/test_mac_machine.py` (the Mac's readers) and
+  `tests/test_uninstall.py` (fcntl's lock). 22 single tests run only there too, each naming the Windows test that
+  holds the same promise. 4 have no Windows form: in
+  `tests/test_burning.py` (a process named by a version number; on Windows Claude Code's own program is claude.exe), a
+  home folder that is a link; in `tests/test_floor.py` (/var), a copy of the tool under /var; in
+  `tests/test_heat.py` (a refusal planted by a mode), a refused read made by a file's mode; in `tests/test_page.py`
+  (a page ended by a signal), a page stopped by a signal, which Windows does not send.
+- **The tests need Node; the dashboard never does.** The tests run the page's and the mod's own scripts with Node.
+  Where there is none, each test that does so is named as not run here, with that reason, and is never counted as
+  passed. One test of the page needs Chrome or Chromium in the same way.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one; where Windstorm Tardigrade is
   set up, the dashboard runs that skill's own list of sessions instead, at most once a minute. The oldest Claude Code
-  version this was seen with is 2.1.332; the newest is 2.1.358, on 2026-12-24.
+  version this was seen with is 2.1.332 on Linux and 2.1.346 on Windows; the newest is 2.1.358, on 2026-12-24.
 - **The band and the pane** were seen on stock test machines in a Claude Code never signed in, with its first-run
   choices set before it started. In a signed-in session both were seen on 2026-12-24 (Claude Code 2.1.358, on a
   Linux workstation, no prompt sent): the values that matter stood in the first rows, and the week's limit read one point
-  apart from Claude Code's own usage screen 23 seconds later, with the same reset. The 5-hour window, and the cost of a session beside
-  Claude Code's own figure for it, have not been seen beside each other yet.
+  apart from Claude Code's own usage screen 23 seconds later, with the same reset. The 5-hour window was not given in that
+  session and has not been seen by us, nor has the cost of a session beside Claude Code's own figure for it. That screen also
+  lists a week's window for one model; a session does not give that one to a plugin, so it is not shown here. Not seen by us
+  either: what the pane says of the limits in a session signed in by a long-lived token, and in one before its first answer.
+- **Whether its updates are on** is said in the second line of `--version`, from Claude Code's own files.
+  Settings that a company gives Claude Code stand above yours: where such a file bears on updates, or could not be read,
+  the line says "could not be read" and where Claude Code shows the answer. Two other roads for a company's settings are
+  not read at all: a profile on a Mac, and Windows' registry. No company's computer has been seen with this yet.
 - **Python 3.9 or newer.** Under a real Python 3.8 every command says which Python it found and that the dashboard
-  stays off until python3 here is 3.9 or newer, and ends, making nothing. The file is kept to Python 3.6's grammar as
-  far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by us. A Python too old
-  to read the file stops with its own error.
+  stays off until python3 here (on Windows, python) is 3.9 or newer, and ends, making nothing. The file is kept to
+  Python 3.6's grammar as far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by
+  us. A Python too old to read the file stops with its own error.
 - **Taking it off.** Ask your agent to take the machine dashboard off, or type the lines under "The lines to type yourself". Its own uninstall takes away only the
   dashboard's own files and then its folder, keeps anything else and names it (20 names at most, then "and N more"), and ends with the steps left: taking
   the plugin off, then, where it took something away, running the uninstall once more. A Claude Code session started or resumed before the plugin is
@@ -291,10 +359,13 @@ lesson as a gate: a version is refused while a promise due in it is not built an
 
 Open an issue on [the repository's issues page](https://github.com/TheWindstorm/windstorm-machine-dashboard/issues).
 Put in it what was run, what it printed and its exit code, the system and its version, the Python
-(`python3 --version`, on Linux and on a Mac only), the Claude Code version (`claude --version`) and the dashboard's
-version (`dashboard.py --version` on Linux and on a Mac; on Windows, the line for your shell under "On Windows, in
-0.1.0" above). On Linux and on a Mac the whole line stands under "The lines to type yourself". An issue is public:
-leave out keys, paths to keys and private names.
+(`python3 --version` on Linux and on a Mac; on Windows, in PowerShell,
+`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py --version`, or
+`$env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; python --version` where there is no `py`, and if the answer speaks of the
+Microsoft Store, paste those words as they are: that is the answer), the Claude Code version (`claude --version`) and
+the dashboard's version
+(`dashboard.py --version` on Linux and on a Mac; on Windows, the line for your shell under "On Windows" above, with
+`--version` in place of `show`). On Linux and on a Mac the whole line stands under "The lines to type yourself". An issue is public: leave out keys, paths to keys and private names.
 
 ## License
 

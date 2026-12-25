@@ -9,9 +9,11 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D75",
-                                          'jobs on a timer are read from crontab and systemd timers; on Windows they '
-                                          'come from the Task Scheduler'))
+marks.whole_file(marks.unix_only("jobs on a timer are read from crontab, through a POSIX shell stand-in, and "
+                                  "systemd timers; on Windows they come from the Task Scheduler",
+                                  "crontab and systemd timers",
+                                  windows_twin="test_G15_1_this_accounts_tasks_by_name_schedule_and_program_the_systems_"
+                                               "shown_anothers_counted"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -78,7 +80,7 @@ class Jobs(unittest.TestCase):
         self.put("/lib/systemd/system/fstrim.timer", "[Timer]\nOnCalendar=weekly\nPersistent=true\n")
         self.put("/lib/systemd/system/fstrim.service", f"[Service]\nExecStart=/sbin/fstrim --listed-in {MARK}\n")
         wants = self.put("/etc/systemd/system/timers.target.wants/.keep", "")
-        os.symlink("/lib/systemd/system/fstrim.timer", os.path.join(os.path.dirname(wants), "fstrim.timer"))
+        marks.link("/lib/systemd/system/fstrim.timer", os.path.join(os.path.dirname(wants), "fstrim.timer"))
         u = "/home/me/.config/systemd/user"
         self.put(f"{u}/note.timer", "[Timer]\nOnCalendar=*-*-* 06:00:00 America/New_York\nUnit=note-run.service\n")
         self.put(f"{u}/note-run.service", f"[Service]\nExecStart=-/home/me/bin/note.sh --to {MARK}\n")
@@ -88,7 +90,7 @@ class Jobs(unittest.TestCase):
         self.put(f"{u}/odd.service", "[Service]\nExecStart=/bin/true\n")
         os.makedirs(os.path.join(self.root, f"{u.lstrip('/')}/timers.target.wants"))
         for n in ("note.timer", "poll.timer", "odd.timer", "gone.timer"):
-            os.symlink(f"{u}/{n}", os.path.join(self.root, f"{u.lstrip('/')}/timers.target.wants/{n}"))
+            marks.link(f"{u}/{n}", os.path.join(self.root, f"{u.lstrip('/')}/timers.target.wants/{n}"))
         self.crontab(f'cat "{self.bin}/tab.txt"')
 
     def test_G5_2_a_jobs_line_is_dropped_at_the_read(self):
@@ -188,7 +190,7 @@ class Jobs(unittest.TestCase):
             f.write(f"[Timer]\nOnCalendar={MARK}\n")
         wants = os.path.join(self.root, "etc/systemd/system/timers.target.wants")
         os.makedirs(wants)
-        os.symlink(outside, os.path.join(wants, "real.timer"))  # its target is outside the planted root
+        marks.link(outside, os.path.join(wants, "real.timer"))  # its target is outside the planted root
         v = d.read_jobs(self.root, ME, path="").value
         self.assertEqual(v["system"], [{"schedule": None, "program": None, "from": "timer",
                                         "why": "its unit file is not found"}])
@@ -208,25 +210,24 @@ class NeverReadWhereNotRead(unittest.TestCase):
     def views(self, a, now):
         snap = {"tool": d.NAME, "format": d.FORMAT, "at": now, "panels": {"burning": {"jobs": a.as_dict()}}}
         out = {size: "\n".join(d.draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")}
-        import shutil
         import subprocess
-        if shutil.which("node"):  # the page's own script, run as the page test runs it
-            with open(os.path.join(os.path.dirname(self.HARNESS), "..", "..", "page", "index.html"),
-            encoding="utf-8") as f:
-                html = f.read()
-            folder = tempfile.mkdtemp()
-            script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
-            with open(script, "w", encoding="utf-8") as f:
-                f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(d.served_snapshot(snap), f)
-            r = subprocess.run(["node", self.HARNESS, script, json.dumps(["ok"]), path], capture_output=True,
-                               text=True, encoding="utf-8",
-                               timeout=30, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            out["page"] = "\n".join(json.loads(r.stdout)["texts"])
+        with open(os.path.join(os.path.dirname(self.HARNESS), "..", "..", "page", "index.html"),
+        encoding="utf-8") as f:
+            html = f.read()
+        folder = tempfile.mkdtemp()
+        script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d.served_snapshot(snap), f)
+        r = subprocess.run([marks.node("the page's script"), self.HARNESS, script, json.dumps(["ok"]), path], capture_output=True,
+                           text=True, encoding="utf-8",
+                           timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out["page"] = "\n".join(json.loads(r.stdout)["texts"])
         return out
 
+    @marks.needs_node("the page's script")
     def test_G5_11_a_crontab_that_did_not_answer_is_never_said_read(self):
         cases = {"no crontab program": ("", None),
                  "refused": ('echo "crontab: your account is not allowed" >&2; exit 1', 1),
@@ -262,6 +263,7 @@ class NeverReadWhereNotRead(unittest.TestCase):
                     with open(self.calls, encoding="utf-8") as f:
                         self.assertEqual(f.read().split("\n"), ["-l", ""], name)  # asked once in the hour (D39)
 
+    @marks.needs_node("the page's script")
     def test_G5_11_a_system_file_and_lines_that_could_not_be_read_are_said(self):
         self.crontab('echo "no crontab for me" >&2; exit 1')  # none: read, and nothing in it
         self.put("/etc/crontab", "0 5 * * * root /usr/bin/ok\nthis is no cron line\n")
@@ -269,9 +271,8 @@ class NeverReadWhereNotRead(unittest.TestCase):
         a = d.read_jobs(self.root, ME, self.state, T0, path=self.bin)
         seen = self.views(a, T0 + 12)
         for where in ("full", "page"):
-            if where in seen:
-                self.assertIn("/etc/cron.d/broken could not be read", seen[where], where)
-                self.assertIn("1 cron line could not be read", seen[where], where)
+            self.assertIn("/etc/cron.d/broken could not be read", seen[where], where)
+            self.assertIn("1 cron line could not be read", seen[where], where)
         jobs = next(x for x in seen["compact"].split("\n") if x.startswith("Jobs"))
         self.assertIn("part could not be read", jobs)
         self.assertIn(f"your crontab read {d._read_at(d.clock_words(T0, T0 + 12))}", seen["compact"])  # "none" was read

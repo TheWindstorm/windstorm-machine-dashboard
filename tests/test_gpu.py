@@ -1,13 +1,17 @@
 """G3.9: GPUs, from nvidia-smi (a stand-in of the test's own, never this machine's) and from the kernel's files."""
+import json
 import os
-import stat
 import sys
+import subprocess
 import tempfile
+import time
 import unittest
+import unittest.mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import standin  # noqa: E402  G1.7: one program of a test's own, on every system
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -45,12 +49,14 @@ class Gpus(unittest.TestCase):
     def stand_in(self, body):
         """An nvidia-smi of the test's own, in the test's own folder: it logs its arguments and answers as told."""
         for name, text in (("query.txt", QUERY), ("limits.txt", LIMITS)):
-            with open(os.path.join(self.bin, name), "w", encoding="utf-8") as f:
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8", newline="") as f:
                 f.write(text)
-        p = os.path.join(self.bin, "nvidia-smi")
-        with open(p, "w", encoding="utf-8") as f:
-            f.write(f'#!/bin/sh\necho "$*" >> "{self.calls}"\n{body}\n')
-        os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
+        standin.program(self.bin, "nvidia-smi", body, self.calls)
+
+    def answers(self):
+        """A body that says the limits to -q and the query to the rest."""
+        limits, query = os.path.join(self.bin, "limits.txt"), os.path.join(self.bin, "query.txt")
+        return f"with open({limits!r} if argv[:1] == ['-q'] else {query!r}, 'rb') as f:\n    say(f.read())"
 
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
@@ -59,16 +65,10 @@ class Gpus(unittest.TestCase):
             f.write(text)
 
     def ncalls(self, first):
-        if not os.path.exists(self.calls):
-            return 0
-        with open(self.calls, encoding="utf-8") as f:
-            return sum(1 for line in f if line.strip() == first)
+        return sum(1 for c in standin.calls(self.calls) if " ".join(c["argv"]).startswith(first))
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G3_9_nvidia_gpus_from_the_drivers_own_tool_with_their_own_limits(self):
-        self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
+        self.stand_in(self.answers())
         a = d.read_gpus(self.root, self.state, T0, path=self.bin)
         self.assertEqual(a.kind, d.VALUE)
         g0, g1 = a.value
@@ -86,22 +86,29 @@ class Gpus(unittest.TestCase):
         self.assertEqual(d.gpu_band(dict(g1, temp_c=90.0)), ("hot", "its own"))
         self.assertEqual(d.gpu_band({"temp_c": 90.0}), (None, None))  # no limit named: no band of ours on a GPU
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
+    def test_G3_9_an_answer_whose_lines_end_crlf_is_read_as_the_same_answer(self):
+        """Windows' nvidia-smi.exe may end its lines with CR LF: the same answer with those ends reads the same, both
+        the query and the limits, never a value with a CR in it or a value lost."""
+        self.stand_in(self.answers())
+        plain = d.read_gpus(self.root, tempfile.mkdtemp(), T0, path=self.bin)
+        for name, text in (("query.txt", QUERY), ("limits.txt", LIMITS)):
+            with open(os.path.join(self.bin, name), "w", encoding="utf-8", newline="") as f:
+                f.write(text.replace("\n", "\r\n"))
+        crlf = d.read_gpus(self.root, tempfile.mkdtemp(), T0, path=self.bin)
+        self.assertEqual(plain.kind, d.VALUE)
+        self.assertEqual(dict(crlf.as_dict(), at=None), dict(plain.as_dict(), at=None))  # the time of each read aside
+        self.assertNotIn("\\r", json.dumps(crlf.as_dict()))
+
     def test_G3_9_the_limits_are_asked_at_most_hourly(self):
-        self.stand_in(f'if [ "$1" = "-q" ]; then cat "{self.bin}/limits.txt"; else cat "{self.bin}/query.txt"; fi')
+        self.stand_in(self.answers())
         for t in (T0, T0 + 60, T0 + 3599):
             d.read_gpus(self.root, self.state, t, path=self.bin)
         self.assertEqual(self.ncalls("-q -d TEMPERATURE"), 1)
         d.read_gpus(self.root, self.state, T0 + 3600, path=self.bin)
         self.assertEqual(self.ncalls("-q -d TEMPERATURE"), 2)
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G3_9_a_failing_tool_is_could_not_be_read_in_its_own_words(self):
-        self.stand_in('echo "Failed to initialize NVML: Driver/library version mismatch"; exit 9')
+        self.stand_in('say("Failed to initialize NVML: Driver/library version mismatch\\n"); sys.exit(9)')
         a = d.read_gpus(self.root, self.state, T0, path=self.bin)
         self.assertEqual(a.kind, d.UNREADABLE)
         self.assertEqual(a.why, "nvidia-smi exit 9: Failed to initialize NVML: Driver/library version mismatch")
@@ -110,13 +117,15 @@ class Gpus(unittest.TestCase):
         self.assertEqual((b.kind, b.value[0]["vendor"], b.value[0]["busy"]), (d.VALUE, "NVIDIA", None))
         self.assertEqual(b.why, "nvidia-smi exit 9")  # beside a GPU that answered, the kind alone (G5.11)
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G3_9_a_tool_that_does_not_answer_is_stopped_at_its_time_limit(self):
-        self.stand_in("sleep 5")
+        """The stand-in is a launcher whose child sleeps 5 s (on Windows a .cmd, which starts Python as its child):
+        at a limit of 0.5 s the tool says so and stops waiting well before the child would end (D88)."""
+        self.stand_in("time.sleep(5)")
+        t = time.monotonic()
         a = d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=0.5)
+        waited = time.monotonic() - t
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
+        self.assertLess(waited, 2.0, f"waited {waited:.1f} s at a limit of 0.5 s")
 
     def test_G3_9_amd_and_intel_gpus_from_the_kernels_own_files(self):
         for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
@@ -133,35 +142,31 @@ class Gpus(unittest.TestCase):
     def views(self, a, now):
         """The line, compact and full sizes, and the page as its own script draws it (node, as the page test runs it)."""
         import json
-        import shutil
         import subprocess
         snap = {"tool": d.NAME, "format": d.FORMAT, "at": now, "panels": {"machine": {"gpus": a.as_dict()}}}
         out = {size: "\n".join(d.draw(snap, size, 200, now=now)) for size in ("line", "compact", "full")}
         here = os.path.dirname(os.path.abspath(__file__))
-        if shutil.which("node"):
-            with open(os.path.join(here, "..", "page", "index.html"), encoding="utf-8") as f:
-                html = f.read()
-            folder = tempfile.mkdtemp()
-            script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
-            with open(script, "w", encoding="utf-8") as f:
-                f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
-            with open(path, "w", encoding="utf-8") as f:
-                json.dump(d.served_snapshot(snap), f)
-            r = subprocess.run(["node", os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
-                               capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
-            self.assertEqual(r.returncode, 0, r.stderr)
-            out["page"] = "\n".join(json.loads(r.stdout)["texts"])
+        with open(os.path.join(here, "..", "page", "index.html"), encoding="utf-8") as f:
+            html = f.read()
+        folder = tempfile.mkdtemp()
+        script, path = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(html.split("<script>", 1)[1].split("</script>", 1)[0])
+        with open(path, "w", encoding="utf-8") as f:
+            json.dump(d.served_snapshot(snap), f)
+        r = subprocess.run([marks.node("the page's script"), os.path.join(here, "js", "page_harness.js"), script, json.dumps(["ok"]), path],
+                           capture_output=True, text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        out["page"] = "\n".join(json.loads(r.stdout)["texts"])
         return out
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
+    @marks.needs_node("the page's script")
     def test_G5_11_a_gpu_that_could_not_be_read_is_said_beside_the_ones_that_were(self):
         for k, v in (("vendor", "0x1002"), ("gpu_busy_percent", "37"), ("mem_info_vram_used", "1073741824"),
                      ("mem_info_vram_total", "8589934592")):
             self.put(f"/sys/class/drm/card1/device/{k}", v + "\n")
         self.put("/sys/class/drm/card0/device/vendor", "0x10de\n")  # an NVIDIA card the kernel sees
-        cases = {"fails": ('echo "Failed to initialize NVML: Planted words"; exit 9', "nvidia-smi exit 9"),
+        cases = {"fails": ('say("Failed to initialize NVML: Planted words\\n"); sys.exit(9)', "nvidia-smi exit 9"),
                  "absent": (None, "an NVIDIA GPU, and no nvidia-smi to read it")}
         for case, (body, kind) in cases.items():
             with self.subTest(case=case):
@@ -175,15 +180,11 @@ class Gpus(unittest.TestCase):
                 self.assertEqual(a.why, kind)  # the error's kind and the tool's fixed texts, never the tool's words
                 v = self.views(a, T0)
                 self.assertIn("part could not be read", v["compact"])
-                self.assertIn(f"part could not be read ({kind})", v["full"])
-                if "page" in v:
-                    self.assertIn(kind, v["page"])
+                self.assertIn(f"part could not be read\n          ({kind})", v["full"])  # D110: the reason under
+                self.assertIn(kind, v["page"])
                 for name, text in v.items():
                     self.assertNotIn("Planted words", text, name)
 
-    @marks.not_on_windows_yet("D75",
-                              'the GPU tool here is a POSIX shell stand-in; on Windows nvidia-smi.exe is started its '
-                              'own way')
     def test_G3_9_the_busy_share_is_the_drivers_own_average_not_one_instant(self):
         """Seen on 2026-12-24: "0%" beside a card that drew 334 W. utilization.gpu is less than a second long, and one
         read in ten of a card at work gave 10% or less; the driver keeps the average of the last 14 seconds itself."""
@@ -196,10 +197,12 @@ class Gpus(unittest.TestCase):
         none = "        Duration                 : N/A\n        Number of Samples        : N/A\n        Avg                      : N/A\n"
         self.assertEqual(d.nvidia_busy(said(whole, none)), [(59.0, 14.0), (None, None)])
         self.assertEqual(d.nvidia_busy("not of that shape"), [])
-        with open(os.path.join(self.bin, "busy.txt"), "w", encoding="utf-8") as f:
+        self.assertEqual(d.nvidia_busy(said(whole, none).replace("\n", "\r\n")), [(59.0, 14.0), (None, None)])  # Windows' line ends
+        busy = os.path.join(self.bin, "busy.txt")
+        with open(busy, "w", encoding="utf-8") as f:
             f.write(said(whole, none))
-        self.stand_in(f'case "$*" in *UTILIZATION*) cat "{self.bin}/busy.txt";; -q*) cat "{self.bin}/limits.txt";; '
-                      f'*) cat "{self.bin}/query.txt";; esac')
+        self.stand_in(f"if argv[-1:] == ['UTILIZATION']:\n    with open({busy!r}, 'rb') as f:\n        say(f.read())\n"
+                      "    sys.exit(0)\n" + self.answers())
         a = d.read_gpus(self.root, self.state, T0, path=self.bin)
         by = {g["name"]: (g["busy"], g.get("busy_s")) for g in a.value}
         self.assertEqual(by, {"Planted GPU 90": (59.0, 14.0), "Planted GPU 10": (0.0, None)})  # no average: the instant
@@ -219,6 +222,7 @@ class Gpus(unittest.TestCase):
         a = d.read_gpus(self.root, self.state, T0, path=tempfile.mkdtemp())
         self.assertEqual([g["card"] for g in a.value], ["card2", "card1", "card0"])
 
+    @marks.needs_node("the page's script")
     def test_G3_9_every_figure_the_gpu_row_read_is_drawn_and_a_gpu_with_none_says_so(self):
         gpus = [{"source": "nvidia-smi", "vendor": "NVIDIA", "name": "Planted GPU 90", "busy": 82.0,
                  "vram_used": 2.0 * 2**30, "vram_total": 32.0 * 2**30, "temp_c": 50.0, "power_w": 120.0, "fan": 41.0,
@@ -229,9 +233,8 @@ class Gpus(unittest.TestCase):
         self.assertIn("fan 41%", v["full"])
         for size in ("compact", "full"):
             self.assertIn("Intel (no figure from the kernel)", v[size], size)
-        if "page" in v:
-            self.assertIn("fan 41%", v["page"])
-            self.assertIn("no figure from the kernel", v["page"])
+        self.assertIn("fan 41%", v["page"])
+        self.assertIn("no figure from the kernel", v["page"])
         # a figure file that is there and refuses its read is could not be read, never "no figure from the kernel"
         self.put("/sys/class/drm/card1/device/vendor", "0x8086\n")
         os.makedirs(os.path.join(self.root, "sys/class/drm/card1/device/gpu_busy_percent"))  # there; its read fails
@@ -239,9 +242,166 @@ class Gpus(unittest.TestCase):
         self.assertEqual((a.kind, a.why), (d.VALUE, "card1 gpu_busy_percent could not be read"))
         v = self.views(a, T0)
         self.assertIn("part could not be read", v["compact"])
-        self.assertIn("part could not be read (card1 gpu_busy_percent could not be read)", v["full"])
+        self.assertIn("part could not be read\n          (card1 gpu_busy_percent could not be read)", v["full"])  # D110
         for name, text in v.items():
             self.assertNotIn("no figure from the kernel", text, name)
+
+
+
+class Layer:
+    """The Windows layer's job, as a stand-in: what the tool asked of it, and a hold that may be refused."""
+
+    def __init__(self, refuse=None):
+        self.refuse, self.asked = refuse, []
+
+    def job(self, process):
+        self.asked.append("job")
+        if self.refuse:
+            raise self.refuse
+        return "the-job"
+
+    def end_job(self, h):
+        self.asked.append(("end_job", h))
+        return True
+
+    def close(self, h):
+        self.asked.append(("close", h))
+
+
+class HeldTree(unittest.TestCase):
+    """D88: on Windows the helper's started tree is held by a job: ended at the limit, closed after the answer, and
+    a hold that cannot be taken is said in the log and never stops the read. The road is held on every system by a
+    stand-in for the layer; the real job is held on Windows by the time-limit test above and the test of the
+    tool's own end below."""
+
+    def setUp(self):
+        self.bin, self.state = tempfile.mkdtemp(), tempfile.mkdtemp()
+        self.calls = os.path.join(self.bin, "calls.log")
+
+    def ask(self, layer, body, timeout=3.0):
+        standin.program(self.bin, "nvidia-smi", body, self.calls)
+        with unittest.mock.patch.object(d, "IS_WINDOWS", True), unittest.mock.patch.object(d, "WIN", layer):
+            return d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=timeout, log_to=self.state)
+
+    def logged(self):
+        path = os.path.join(self.state, "collector.log")
+        if not os.path.exists(path):
+            return ""
+        with open(path, encoding="utf-8") as f:
+            return f.read()
+
+    def test_G3_9_at_the_limit_the_held_tree_is_ended_and_the_hold_let_go(self):
+        layer = Layer()
+        a = self.ask(layer, "time.sleep(5)", timeout=0.5)
+        self.assertEqual((a.kind, a.why), (d.UNREADABLE, "nvidia-smi did not answer in 0.5 s"))
+        self.assertEqual(layer.asked, ["job", ("end_job", "the-job"), ("close", "the-job")])
+
+    def test_G3_9_after_an_answer_the_helpers_own_process_is_not_ended_and_the_hold_is_let_go(self):
+        layer = Layer()
+        a = self.ask(layer, 'say("GPU 0 answered\\n")')
+        self.assertEqual((a.kind, a.value), (d.VALUE, "GPU 0 answered\n"))
+        self.assertEqual(layer.asked, ["job", ("close", "the-job")])
+        self.assertEqual(self.logged(), "")
+
+    def test_G3_9_a_hold_that_cannot_be_taken_is_said_in_the_log_and_the_read_goes_on(self):
+        refused = OSError(13, "Access is denied")
+        refused.winerror = 5
+        layer = Layer(refuse=refused)
+        a = self.ask(layer, 'say("GPU 0 answered\\n")')
+        self.assertEqual((a.kind, a.value), (d.VALUE, "GPU 0 answered\n"))
+        self.assertEqual(layer.asked, ["job"])  # nothing to end or let go
+        said = self.logged()
+        self.assertIn("nvidia-smi: its started tree could not be held (PermissionError, Windows error 5)", said)  # errno 13 makes a PermissionError, as WinError(5) does
+        self.assertIn("a child it starts is not ended at the time limit", said)
+
+    @marks.windows_only("a child a helper leaves running is ended when the tool lets go of the job: the job is "
+                        "Windows' own", "a job object, kill on close")
+    def test_G3_9_a_child_the_helper_leaves_running_is_ended_when_the_hold_is_let_go_on_windows(self):
+        """The helper answers and ends, leaving a child of its own that beats into a file, its output not held by the
+        tool. helper() answers at once, and when it lets go of the job the child is ended with it (the maintainer's
+        ruling of 2026-12-05: the tool leaves nothing of its own running)."""
+        beat = os.path.join(self.bin, "left.txt")
+        child = (f"import time\nn = 0\nwhile n < 600:\n    open({beat!r}, 'w', encoding='utf-8').write(str(n))\n"
+                 "    n += 1\n    time.sleep(0.1)\n")
+        standin.program(self.bin, "nvidia-smi",
+                        "import subprocess\n"
+                        f"subprocess.Popen([sys.executable, '-I', '-c', {child!r}], stdin=subprocess.DEVNULL, "
+                        "stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)\n"
+                        f"while not __import__('os').path.exists({beat!r}):\n    time.sleep(0.05)\n"
+                        "say('GPU 0 answered\\n')", self.calls)
+
+        def beats():
+            try:
+                with open(beat, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return None
+        t = time.monotonic()
+        a = d.helper("nvidia-smi", d.NVIDIA_LIMITS_ASK, path=self.bin, timeout=20)
+        self.assertEqual((a.kind, a.value), (d.VALUE, "GPU 0 answered\n"))
+        self.assertLess(time.monotonic() - t, 10.0, "helper() waited on the child it left")
+        time.sleep(1.0)
+        after = beats()
+        time.sleep(1.0)
+        self.assertEqual(beats(), after, "the child the helper left still beats after helper() returned")
+
+    @marks.windows_only("a tool that is ended ends the tree its helper started: the job is Windows' own",
+                        "a job object, kill on close")
+    def test_G3_9_the_tools_own_end_ends_the_helpers_tree_on_windows(self):
+        """A tool that ends mid-wait (here: a Python that runs helper() and is ended) ends the tree it started: the
+        launcher's child stops beating within a second (KILL_ON_JOB_CLOSE)."""
+        beat = os.path.join(self.bin, "beat.txt")
+        standin.program(self.bin, "nvidia-smi", f"n = 0\nwhile n < 600:\n    with open({beat!r}, 'w') as f:\n"
+                        "        f.write(str(n))\n    n += 1\n    time.sleep(0.1)", self.calls)
+        tool = os.path.join(self.bin, "tool.py")
+        with open(tool, "w", encoding="utf-8") as f:
+            f.write(f"import sys\nsys.path.insert(0, {os.path.dirname(os.path.abspath(__file__))!r})\n"
+                    "import machine_guard\n"
+                    f"sys.path.insert(0, {os.path.dirname(os.path.abspath(d.__file__))!r})\n"
+                    "import dashboard as d\n"
+                    f"d.helper('nvidia-smi', d.NVIDIA_LIMITS_ASK, path={self.bin!r}, timeout=60)\n")
+
+        def beats():
+            try:
+                with open(beat, encoding="utf-8") as f:
+                    return f.read()
+            except OSError:
+                return None
+        said = os.path.join(self.bin, "tool-stderr.txt")
+        err = open(said, "wb")  # closed in the cleanup below, after the tool has ended
+        p = subprocess.Popen([sys.executable, "-I", tool], stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL,
+                             stderr=err)
+
+        def end_tool():  # the test ends the tool it started, by its own handle, whatever happened
+            if p.poll() is None:
+                p.kill()
+            try:
+                p.wait(10)
+            finally:
+                err.close()
+        self.addCleanup(end_tool)
+
+        def why():
+            """What the failure carries: the tool's state and exit code, its stderr's last lines, the stand-in's log."""
+            code = p.poll()
+            err.flush()
+            with open(said, encoding="utf-8", errors="backslashreplace") as f:
+                tail = f.read().splitlines()[-15:]
+            started = "\n".join(json.dumps(c) for c in standin.calls(self.calls)) or "(no start)"
+            return (f"\nthe tool: {'still running' if code is None else f'ended, exit {code}'}"
+                    "\nits stderr, last lines:\n" + ("\n".join(tail) or "(nothing)") +
+                    "\nthe stand-in's calls.log:\n" + started)
+        t = time.monotonic()
+        while beats() in (None, "", "0", "1") and time.monotonic() - t < 20:
+            time.sleep(0.1)
+        if beats() in (None, ""):
+            self.fail("the launcher's child never beat" + why())
+        p.kill()
+        p.wait(10)
+        time.sleep(1.0)
+        after_end = beats()
+        time.sleep(1.0)
+        self.assertEqual(beats(), after_end, "the launcher's child still beats after the tool's end")
 
 
 def tearDownModule():

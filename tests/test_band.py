@@ -19,6 +19,9 @@ import test_show  # noqa: E402  its planted snapshot, every panel filled (G10.19
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 T0 = 1_800_000_000.0
 
@@ -43,31 +46,32 @@ class Planted(unittest.TestCase):
 
 
 class Views(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file(self):
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         v, snap = self.load("views.json"), self.load("snapshot.json")
-        self.assertEqual(sorted(v), ["at", "format", "tool", "version", "views"])  # version: G2.12
+        self.assertEqual(sorted(v), ["at", "at_said", "format", "tool", "version", "views"])  # version: G2.12; at_said: D130
         self.assertEqual((v["tool"], v["format"], v["at"]), (d.NAME, d.FORMAT, T0))
-        self.assertEqual(v["views"], {"full": json.loads(json.dumps(d._carried(d.band_rows(snap, snap["at"]))))})
+        self.assertEqual(v["views"], {"full": json.loads(json.dumps(d._carried(d.band_rows(snap, snap["at"])))),
+                                      "short": snap["views"]["short"]})
         self.assertLess(os.path.getsize(os.path.join(self.folder, "views.json")),
                         os.path.getsize(os.path.join(self.folder, "snapshot.json")))
+
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
+    def test_G10_13_the_small_file_is_600(self):
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, **PLANTED), "written")
         self.assertEqual(stat.S_IMODE(os.stat(os.path.join(self.folder, "views.json")).st_mode), 0o600)
 
 
 class Newest(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G10_14_the_rows_are_the_newest_runs_own_and_no_number_is_held(self):
-        d.collect(self.root, self.folder, path="", now=T0)  # the first run: CPU busy at the next read (words)
+        d.collect(self.root, self.folder, path="", now=T0, **PLANTED)  # the first run: CPU busy at the next read (words)
         for at, idle, load in ((10, 1400, "0.42"), (20, 2100, "0.99"), (30, 2800, "1.07")):  # numbers alone change, run after run
             busy = 100 + at * 10
             self.put("/proc/stat", f"cpu  {busy} 0 {busy} {idle} 100 0 0 0\ncpu0 {busy} 0 {busy} {idle} 100 0 0 0\n")
             self.put("/proc/loadavg", f"{load} 0.30 0.20 1/100 999\n")
-            d.collect(self.root, self.folder, path="", now=T0 + at)
+            d.collect(self.root, self.folder, path="", now=T0 + at, **PLANTED)
             drawn = [i[0] for r in self.load("views.json")["views"]["full"] for i in r["items"]]
             self.assertIn(f"load {load} 0.30 0.20", drawn)
         self.assertNotIn("band.json", os.listdir(self.folder))  # no kept rows to draw from
@@ -75,26 +79,20 @@ class Newest(Planted):
 
 
 class Pane(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G10_13_the_small_file_carries_the_rows_alone_and_no_panel(self):
-        d.collect(self.root, self.folder, path="", now=T0)
-        self.assertEqual(sorted(self.load("views.json")["views"]), ["full"])  # G10.19: the band and the pane draw it
+        d.collect(self.root, self.folder, path="", now=T0, **PLANTED)
+        self.assertEqual(sorted(self.load("views.json")["views"]), ["full", "short"])  # G10.19: the band and the pane draw the first; G10.18
         self.assertNotIn("panels", self.load("views.json"))
-        self.assertEqual(sorted(self.load("snapshot.json")["views"]), ["compact", "full", "line"])
+        self.assertEqual(sorted(self.load("snapshot.json")["views"]), ["compact", "full", "line", "short"])
 
 
 class Starts(Planted):
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G10_15_a_good_run_clears_the_mark_of_failed_starts(self):
         os.makedirs(self.folder, mode=0o700)
         mark = os.path.join(self.folder, "starts.json")
         with open(mark, "w", encoding="utf-8") as f:
             json.dump({"failed": 3, "next_at": T0 + 300}, f)
-        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, force=True), "written")
+        self.assertEqual(d.collect(self.root, self.folder, path="", now=T0, force=True, **PLANTED), "written")
         self.assertFalse(os.path.exists(mark))
         self.assertEqual(d.STARTS_FILE, "starts.json")
 
@@ -109,7 +107,7 @@ def _section(src, name):
     return src[src.index(f"// {name}:start"):src.index(f"// {name}:end")]
 
 
-_TYPES = r"(?:Seg|Token|Item|Row|Share|Limits|Context|Cap|CapRows|Win|Windowed|string|number|boolean|null|undefined|any|unknown)(?:\[\])*"
+_TYPES = r"(?:\(Share \| null\)|Seg|Token|Item|Row|Share|Limits|Context|Cap|CapRows|Win|Windowed|string|number|boolean|null|undefined|any|unknown)(?:\[\])*"
 
 
 def _pack_js(src):
@@ -118,7 +116,7 @@ def _pack_js(src):
     fit = re.sub(r":\s*(\[string, number\]\[\]|Item\[\]|Item|string\[\]|string|number|boolean)(?=[\s,)=;{])", "",
                  _section(src, "fit"))
     lim = re.sub(r"^type [^\n]*$", "", _section(src, "limits"), flags=re.M)
-    lim = re.sub(r":\s*(?:Record<string, string>|unknown|number|string|Item\[\])(?=[\s,)={;])", "", lim)
+    lim = re.sub(r":\s*(?:Record<string, string>|unknown|number|string|boolean|Item\[\])(?=[\s,)={;])", "", lim)
     pack = re.sub(r":\s*" + _TYPES + r"(?:\s*\|\s*" + _TYPES + r")*(?=\s*[,)=;{])", "", _section(src, "pack"))
     return fit + lim + pack
 
@@ -153,8 +151,8 @@ def _node(src, body, data):
         f.write(_pack_js(src) + "\nconst a = JSON.parse(require('fs').readFileSync(process.argv[2], 'utf8'));\n" + body)
     with open(arg, "w", encoding="utf-8") as f:
         json.dump(data, f, ensure_ascii=False)
-    run = subprocess.run(["node", js, arg], capture_output=True, text=True, encoding="utf-8", timeout=60,
-                         stdin=subprocess.DEVNULL)
+    run = subprocess.run([marks.node("the mod's script"), js, arg], capture_output=True, text=True, encoding="utf-8",
+                         timeout=60, stdin=subprocess.DEVNULL)
     if run.returncode != 0:
         raise AssertionError(run.stderr[-2000:])
     return json.loads(run.stdout)
@@ -290,9 +288,11 @@ class EveryValue(unittest.TestCase):
 
     def test_G10_19_the_context_stands_beside_the_week_and_is_said_in_words_where_unread(self):
         ctx = _node(_mod(), "process.stdout.write(JSON.stringify(a.map(contextItem)));\n",
-                    [{"percent": 42.4, "window": 200000}, {"window": 200000}, None, {"percent": "x"}])
+                    [{"share": 42.4, "percent": 17, "window": 1000000}, {"share": 91, "percent": 36},
+                     {"window": 200000}, None, {"percent": "x"}, {"share": None, "percent": None}])
         self.assertEqual(ctx[0], {"item": ["context 42% used", 16], "mark": [42, "green"]})
-        for c in ctx[1:]:
+        self.assertEqual(ctx[1], {"item": ["context 91% used", 16], "mark": [91, "red"]})
+        for c in ctx[2:]:
             self.assertEqual(c, {"item": ["context not read yet: Claude Code gave no figure", 48], "mark": None})
         first = _node(_mod(), "process.stdout.write(JSON.stringify(withLimits(a.full, a.lim, false)[0]));\n",
                       {"full": _full(), "lim": LIM})
@@ -300,7 +300,14 @@ class EveryValue(unittest.TestCase):
         self.assertEqual(first["marks"][:3], [None, [47, "green"], [42, "green"]])
         src = _mod()
         self.assertIn("const ctx = contextItem(usage?.contextShare)", src)
-        self.assertIn("return { rateLimits: u.rateLimits, contextShare: u.context }", src)
+        self.assertIn("return { rateLimits: u.rateLimits, contextShare: await compactShare($, u.context) }", src)
+
+    def test_G10_19_the_models_share_alone_is_said_as_that_with_no_bar_and_no_colour(self):
+        """D145: where the engine gives only the share of the model's whole window, our bands would stay green up to the
+        compaction: the words say what it is a share of, and it has neither bar nor colour."""
+        words = "context 36% of the model's window"
+        ctx = _node(_mod(), "process.stdout.write(JSON.stringify(a.map(contextItem)));\n", [{"percent": 36, "window": 1000000}])
+        self.assertEqual(ctx, [{"item": [words, len(words)], "mark": None}])
 
     def test_G10_19_the_pane_never_shows_less_than_the_band_and_says_why_a_row_could_not_be_read(self):
         src = _mod()
@@ -311,7 +318,8 @@ class EveryValue(unittest.TestCase):
         for lim in (LIM, {"items": [["context 42% used", 16]], "marks": [[42, "green"]]}):
             band, pane = _node(src, "process.stdout.write(JSON.stringify([false, true].map(p => withLimits(a.full, a.lim, p)"
                                ".map(r => r.items.map(i => i[0])).flat())));\n", {"full": full, "lim": lim})
-            said = {"limits: none given this session": "Claude Code gave no limit window in this session"}  # G7.8:
+            said = {"limits: none given this session": "No limit window given. Claude Code gives them on a "
+                                                       "subscription plan, after its first answer."}  # G7.8, D203:
             self.assertEqual([i for i in band if said.get(i, i) not in pane], [])  # the band's short form of the pane's words
         at = pane.index("CPU busy could not be read")  # D110: the words an item of their own, the reason the next
         self.assertEqual(pane[at + 1], "(/proc/stat: permission denied)")
@@ -377,8 +385,8 @@ class Height(unittest.TestCase):
                     {"full": _full(), "lim": LIM, "link": link, "tail": "last read 2 minutes ago"})
         for g in got:
             self.assertEqual(g["none"], g["plain"], g["w"])  # no page: nothing is moved
-            if g["w"] < len(link):
-                self.assertEqual(g["with"], g["plain"], g["w"])  # whole or not at all
+            if g["w"] < len(link):  # never cut: the row says where the link is (D143)
+                self.assertNotIn("http", " ".join(g["with"]), g["w"])
                 continue
             self.assertEqual(g["with"].count(link), 1, g["w"])  # a row of its own
             at = g["with"].index(link)
@@ -395,6 +403,30 @@ class Height(unittest.TestCase):
         src = _mod()
         body = src[src.index("function rowsOf("):]
         self.assertEqual(body[:body.index("\n}\n")].count("v.link"), 2)  # both roads hand it to the packing
+
+    def test_G10_12_a_link_too_wide_for_its_row_is_said_in_words_with_where_it_is_never_left_out_in_silence(self):
+        """D143: beside the chat, the pane and the band are narrower than the link's 73 cells, and a link left out
+        whole left no word of the page. At every width the link's own row is the link whole, or one whole line that
+        says the page is on and, from 42 cells, where its link is; no part of a link, and no other row changed."""
+        link = "page: http://127.0.0.1:43043/" + "k" * 43 + "/"
+        got = _node(_mod(), _TEXT + "const rows = withLimits(a.full, a.lim, true);\n"
+                    "process.stdout.write(JSON.stringify([...Array(120).keys()].map(i => i + 10).map(w => ({ w,\n"
+                    "  with: packed(rows, w, '', null, a.link).map(text), none: packed(rows, w, '', null, '').map(text) }))));\n",
+                    {"full": _full(), "lim": LIM, "link": link})
+        self.assertEqual(len(link), 73)
+        for g in got:
+            extra = [r for r in g["with"] if r.startswith("page: ")]
+            self.assertEqual(len(extra), 1, g["w"])
+            self.assertLessEqual(len(extra[0]), g["w"])
+            if g["w"] >= 73:
+                self.assertEqual(extra[0], link)
+            else:
+                self.assertNotIn("http", extra[0])
+                self.assertTrue(extra[0].startswith("page: on"), extra[0])
+                if g["w"] >= 42:
+                    self.assertIn("its link is", extra[0], g["w"])
+            words = lambda rows: re.sub(r"[│·\s]+", " ", " ".join(rows))
+            self.assertEqual(words([r for r in g["with"] if r != extra[0]]), words(g["none"]), g["w"])
 
     def test_G10_12_with_no_page_every_row_is_drawn_as_before_the_link_moved(self):
         """D137: with no link the drawing is the one of the code before the link moved (3602c71), cell for cell: the
@@ -447,8 +479,8 @@ class Height(unittest.TestCase):
         self.assertIn("hotkey={x.press > 0 ? 'n' : 'p'}", src)
         self.assertIn("const to = bandPage(bandWin, dir)", src)
         self.assertIn("$.ui.invalidate('ui.render')", src)
-        self.assertIn("const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)", src)
-        self.assertIn("return drawn(Box, Text, Button, rowsOf(v, width, null, null, 0).rows, null)", src)  # the pane: never cut
+        self.assertIn("const out = rowsOf(v, width, maxRows, termRows, bandWin.offset, underTakes(underPlace,", src)
+        self.assertIn("const all = rowsOf(v, width, null, null, 0).rows", src)  # the pane: never cut
 
     def test_G10_20_the_readme_names_the_setting_the_keys_and_the_limit_of_all(self):
         with open(os.path.join(ROOT, "README.md"), encoding="utf-8") as f:
