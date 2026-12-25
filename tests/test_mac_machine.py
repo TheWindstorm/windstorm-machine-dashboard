@@ -32,7 +32,7 @@ PINNED_MAC = {
     "sw_vers": ("/usr/bin/sw_vers", ()),
     "vm_stat": ("/usr/bin/vm_stat", ()),
     "mount": ("/sbin/mount", ()),
-    "netstat": ("/usr/sbin/netstat", ("-ib",)),
+    "netstat": ("/usr/sbin/netstat", ("-ibn",)),
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),

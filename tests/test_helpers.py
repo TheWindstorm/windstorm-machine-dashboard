@@ -1,6 +1,8 @@
 """G1.7: a helper is only ever started with an argument list written in the tool, its standard input closed."""
 import ast
 import os
+import re
+import shutil
 import stat
 import subprocess
 import sys
@@ -100,6 +102,68 @@ class Helpers(unittest.TestCase):
 
 def tearDownModule():
     machine_guard.check()  # G14.3: a test that reached this machine fails the run
+
+# G1.10 (row D234): every program the tool can start, judged once for whether it asks for the name of an address. A
+# pattern: it does so by itself, and one of its arguments must match, which keeps it from it. Words: why it cannot.
+NAMES = {
+    "netstat": r"-[A-Za-z]*n[A-Za-z]*",  # n: network addresses as numbers
+    "lsof": r"-nP",                      # n: no host names; P: no port names
+    "crontab": "prints the person's own table of jobs",
+    "nvidia-smi": "asks the graphics driver",
+    "tardigrade": "lists Claude Code's sessions; its one lsof asks for a program's folder, never for a connection",
+    "sysctl": "asks the kernel", "sw_vers": "prints the system's version", "vm_stat": "prints memory counters",
+    "mount": "prints the mounts as the kernel holds them", "pmset": "asks for power and heat",
+    "iostat": "prints processor counters (its -n is a number of drives)", "ps": "lists processes; accounts are asked as numbers",
+    "macmon": "reads the chip's sensors",
+}
+ASKS_BY_ITSELF = ("netstat", "lsof")
+
+
+def looks_up(program, args):
+    """True where this program, with these arguments, may ask for the name of an address; an unjudged one raises."""
+    said = NAMES[program]
+    return program in ASKS_BY_ITSELF and not any(re.fullmatch(said, a) for a in args)
+
+
+class NoNamesOfAddresses(unittest.TestCase):
+    def test_G1_10_no_program_the_tool_starts_asks_for_the_name_of_an_address(self):
+        """Row D234: netstat was asked without its n on a Mac, so the system looked for names of the Mac's own addresses."""
+        lists = [(n, tuple(a)) for n, ls in d.HELPER_LISTS.items() for a in ls]                        # Linux and a Mac
+        lists += [(os.path.basename(p), tuple(a)) for p, a in d.MAC_ASKS.values()]                     # a Mac
+        self.assertEqual({n for n, _ in lists}, set(NAMES), "a program nobody judged, or a judged one that is gone")
+        for n, a in lists:
+            self.assertFalse(looks_up(n, a), (n, a))
+        for n, a in (("netstat", ("-ib",)), ("netstat", ()), ("lsof", ("-iTCP",)), ("lsof", ("-n", "-iTCP"))):
+            self.assertTrue(looks_up(n, a), (n, a))  # the check sees the fault it is for
+        # the tool itself: no call that asks for a name, and no server of Python's that does so when it starts
+        with open(SOURCE, encoding="utf-8") as f:
+            tree = ast.parse(f.read())
+        words = {n.attr for n in ast.walk(tree) if isinstance(n, ast.Attribute)} | {n.id for n in ast.walk(tree) if isinstance(n, ast.Name)}
+        self.assertEqual(words & {"getfqdn", "gethostbyname", "gethostbyname_ex", "gethostbyaddr", "getaddrinfo",
+                                  "getnameinfo", "urlopen", "HTTPServer"}, set())
+        to = [n.args[0] for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "attr", "") == "create_connection"]
+        self.assertEqual([getattr(getattr(t, "elts", [None])[0], "value", None) for t in to], ["127.0.0.1"])  # the page's own, by number
+        mods = {a.name for n in ast.walk(tree) if isinstance(n, ast.Import) for a in n.names}
+        mods |= {n.module for n in ast.walk(tree) if isinstance(n, ast.ImportFrom)}
+        self.assertEqual({m for m in mods if m.split(".")[0] in ("http", "urllib", "ftplib", "smtplib", "ssl")} - {"urllib.parse"}, set())
+        # the mod starts one thing: the tool
+        with open(os.path.join(os.path.dirname(os.path.dirname(SOURCE)), "hooks", "register.tsx"), encoding="utf-8") as f:
+            self.assertEqual(re.findall(r"\$\.process\.\w+\(\w*", f.read()), ["$.process.run(collectorLine"])
+
+    def test_G1_10_on_windows_no_program_is_started_at_all(self):
+        import test_windows as w  # its stand-in: this Python told it is Windows
+        none = ("import subprocess as _s\n"
+                "def _no(*a, **k):\n    raise RuntimeError('a program was started')\n"
+                "_s.run = _s.Popen = _no\n")
+        for args in w.COMMANDS + (["--version"],):
+            home = tempfile.mkdtemp()
+            try:
+                out = subprocess.run([sys.executable, "-I", "-c", w.GUARD + w.WINDOWS + none + w.RUN, w.TOOL] + args,
+                                     capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL,
+                                     env=dict(os.environ, HOME=home, USERPROFILE=home))
+                self.assertEqual((out.returncode, out.stderr), (0 if args == ["--version"] else 8, ""), (args, out.stdout))
+            finally:
+                shutil.rmtree(home)
 
 
 if __name__ == "__main__":

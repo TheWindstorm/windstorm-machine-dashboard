@@ -610,7 +610,7 @@ MAC_ASKS = {
     "sw_vers": ("/usr/bin/sw_vers", ()),
     "vm_stat": ("/usr/bin/vm_stat", ()),
     "mount": ("/sbin/mount", ()),
-    "netstat": ("/usr/sbin/netstat", ("-ib",)),
+    "netstat": ("/usr/sbin/netstat", ("-ibn",)),  # n: addresses as numbers, so no name server is asked
     "pmset": ("/usr/bin/pmset", ("-g", "batt")),
     "iostat": ("/usr/sbin/iostat", ("-n", "0", "-c", "2", "-w", "1")),
     "therm": ("/usr/bin/pmset", ("-g", "therm")),

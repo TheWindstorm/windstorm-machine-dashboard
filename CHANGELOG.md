@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (not yet tagged)
+## 0.1.0
 
 - **The first release.** A band above the prompt and a pane in Claude Code, a page in a browser tab on this
   machine, and a terminal command, all drawn from one snapshot the dashboard's own collector writes. Five

@@ -2071,12 +2071,12 @@
       "test": [
         "test_G13_4_on_windows_every_command_says_so_in_our_words_and_makes_nothing"
       ],
-      "proven": "Seen 2026-12-25 over ssh on a Windows 11 Pro laptop of ours (build 26300.10253; no stock virtual machine), outside WSL, Python 3.14.2, from the tree 148dd2ca13a0: the trial merge of the release into the default branch, and the release commit's own tree there. collect, show, page, uninstall and the call with no command each said that 0.1.0 does not read a Windows machine yet and that nothing was read, made or changed (exit 8); --version answered. Read before and after: the three places a state folder could be, all absent; the names in the home, the temp folder, the scheduled tasks this account can list and the Run keys, all the same; no process left (log sha256 b79c23e37b8a72bf). The tag goes on the commit right after the release commit; that commit carries this line and nothing else.",
+      "proven": "",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "",
+      "proof_owed": "the default branch holds 0.1.0, and a run on Windows outside WSL from it says the words and makes nothing, the state folder's place under the home read as well (no folder there). Taken in this order, between the merge and the tag (the tag goes on the release's merge commit into the default branch): (1) a trial merge of the release into the default branch on a fresh clone, its tree id noted; (2) a Windows run from that trial merge's tree: the words, nothing made, the folder's place read; that is the proof, and its line names the tree id; (3) after the real merge, the merge commit's tree id read equal to (2)'s; then the proven line is written and the tag goes on. If the two tree ids differ, the proof is taken again on the merge commit before the tag.",
       "proof_due": "0.1.0"
     },
     {
@@ -2704,6 +2704,24 @@
         "test_G10_19_the_first_rows_are_the_ones_that_matter_and_every_value_follows"
       ],
       "proven": "The same machine and account, Claude Code 2.1.358 signed in, 160 columns and 50 rows, no prompt sent, 2026-12-24: all of them in the first 19 rows; the page in Chromium at 1920 by 1080 with all of them on the first screen, its values changing over a minute.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D234",
+      "seen": "2026-12-24, on a Mac with Apple silicon, macOS 27.3, from a test account with no way to a name server: netstat, asked without its n, took 5.18 s where it takes 0.01 s with it. It was looking for the names of that Mac's own addresses. The dashboard stops it after 3 s, so the network line was missing. Whether such a question leaves a Mac that has a name server was not measured.",
+      "promise": "No program the dashboard starts asks for the name of an address, on Linux, on a Mac or on Windows.",
+      "codon": "G1.10",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G1_10_no_program_the_tool_starts_asks_for_the_name_of_an_address",
+        "test_G1_10_on_windows_no_program_is_started_at_all"
+      ],
+      "proven": "The same Mac and account, 2026-12-24, with this cure: netstat with its n answered in 0.01 s, a whole reading took 1.09 s where it took 4.09 s, and the network line stood in the full view with its rates (log sha256 8f2569dc46a55bae). Every program the tool can start was judged by name on that day; none is started on Windows in this version.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
