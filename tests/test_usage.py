@@ -1,6 +1,7 @@
 """G7.2, G7.4: the transcripts' numbers. From each transcript under the person's Claude Code folder the collector
 takes the usage numbers, the model's id and the time, and nothing else; no message text enters the index, the
 snapshot or a view. It reads only what was added since its last run, a bounded amount per run."""
+import contextlib
 import json
 import os
 import re
@@ -8,6 +9,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -18,6 +20,9 @@ import dashboard as d  # noqa: E402
 
 ME = 4242
 HOME = "/home/me"
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": ME}
 MARK = "PLANTED-TEXT-91c2"
 T0 = 1_800_000_000.0
 
@@ -572,7 +577,7 @@ class Usage(Planted):
         for n in os.listdir(ids):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
-        os.symlink(elsewhere, ids)
+        marks.link(elsewhere, ids)
         os.remove(os.path.join(self.state, d.USAGE_INDEX))
         self.read(now=T0 + 1200)
         self.assertTrue(os.path.exists(kept))
@@ -586,12 +591,96 @@ class Usage(Planted):
             os.remove(os.path.join(ids, n))
         os.rmdir(ids)
         elsewhere = tempfile.mkdtemp()
-        os.symlink(elsewhere, ids)
+        marks.link(elsewhere, ids)
         self.transcript("-p", "sid-1", [assistant(T0 + 2, out=1, mid="m3")], append=True)
         v = self.read(now=T0 + 600).value
         self.assertEqual(os.listdir(elsewhere), [])  # nothing written where the link pointed
         self.assertFalse(os.path.islink(ids))
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 16)  # counted again from the start, once
+
+    def junction_world(self, lost_index):
+        """D156: usage-ids with a person's files in it, the folder a junction would lead to; the count's own files
+        taken out first. Returns the folder and the person's files by name with their text."""
+        self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1"), assistant(T0 + 1, out=5, mid="m2")])
+        self.read()
+        ids = os.path.join(self.state, d.USAGE_IDS)
+        for n in os.listdir(ids):
+            os.remove(os.path.join(ids, n))
+        theirs = {"0123456789abcdef": "a person's file whose name has the count's form", "notes.txt": "keep these"}
+        for n, text in theirs.items():
+            with open(os.path.join(ids, n), "w", encoding="utf-8") as f:
+                f.write(text)
+        if lost_index:
+            os.remove(os.path.join(self.state, d.USAGE_INDEX))
+        self.transcript("-p", "sid-1", [assistant(T0 + 2, out=1, mid="m3")], append=True)
+        return ids, theirs
+
+    def test_G15_2_a_usage_ids_that_is_a_junction_is_never_written_through_and_the_count_starts_over(self):
+        """D156: Windows gives a junction a reparse tag that is a name surrogate, and os.path.islink says no to it.
+        Here usage-ids is a real folder whose lstat carries a junction's marks; taking a junction away removes its
+        entry and leaves the folder it led to whole, which a rename stands for here."""
+        junction = 0xA0000003  # IO_REPARSE_TAG_MOUNT_POINT
+        for lost_index in (False, True):
+            with self.subTest(lost_index=lost_index):
+                self.state = os.path.join(tempfile.mkdtemp(), "state")
+                os.makedirs(self.state, mode=0o700)
+                ids, theirs = self.junction_world(lost_index)
+                led_to = os.path.join(tempfile.mkdtemp(), "where-it-led")
+                real_lstat, real_unlink, key = os.lstat, os.unlink, os.path.normcase(ids)
+
+                class St:
+                    def __init__(self, st):
+                        self._st = st
+
+                    def __getattr__(self, name):
+                        if name == "st_file_attributes":
+                            return getattr(self._st, name, 0) | d.FILE_ATTRIBUTE_REPARSE_POINT
+                        if name == "st_reparse_tag":
+                            return junction
+                        return getattr(self._st, name)
+
+                def lstat(path, *a, **k):
+                    st = real_lstat(path, *a, **k)
+                    return St(st) if os.path.normcase(os.fspath(path)) == key else st
+
+                def unlink(path, *a, **k):  # a junction's own removal: the entry goes, what it led to stays
+                    if os.path.normcase(os.fspath(path)) == key and os.path.isdir(path):
+                        return os.rename(path, led_to)
+                    return real_unlink(path, *a, **k)
+                with mock.patch("os.lstat", lstat), mock.patch("os.unlink", unlink):
+                    v = self.read(now=T0 + 600).value
+                self.assertTrue(os.path.isdir(led_to), "the junction was not taken away")
+                left = {}
+                for n in os.listdir(led_to):
+                    with open(os.path.join(led_to, n), encoding="utf-8") as f:
+                        left[n] = f.read()
+                self.assertEqual(left, theirs)  # nothing written there, nothing taken away
+                day = time.strftime("%Y-%m-%d", time.localtime(T0))
+                self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 16)  # counted again from the start, once
+
+    @marks.windows_only("a directory junction is made by Windows' own call, which no other system has",
+                        "a real directory junction (no privilege needed)",
+                        unix_twin="test_G15_2_a_usage_ids_that_is_a_junction_is_never_written_through_and_the_count_starts_over")
+    def test_G15_2_a_real_junction_at_usage_ids_is_taken_away_and_what_it_leads_to_stays_whole(self):
+        """D156, on Windows itself: usage-ids made a real junction, as any standard account may."""
+        import _winapi
+        for lost_index in (False, True):
+            with self.subTest(lost_index=lost_index):
+                self.state = os.path.join(tempfile.mkdtemp(), "state")
+                os.makedirs(self.state, mode=0o700)
+                ids, theirs = self.junction_world(lost_index)
+                led_to = os.path.join(tempfile.mkdtemp(), "where-it-led")
+                os.rename(ids, led_to)
+                _winapi.CreateJunction(led_to, ids)
+                v = self.read(now=T0 + 600).value
+                self.assertFalse(os.path.lexists(ids) and d._reparse(os.lstat(ids)), "the junction is still there")
+                left = {}
+                for n in os.listdir(led_to):
+                    with open(os.path.join(led_to, n), encoding="utf-8") as f:
+                        left[n] = f.read()
+                self.assertEqual(left, theirs)
+                day = time.strftime("%Y-%m-%d", time.localtime(T0))
+                self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 16)
 
     def test_G7_4_an_index_there_that_could_not_be_read_counts_nothing_and_writes_nothing(self):
         self.transcript("-p", "sid-1", [assistant(T0, out=10, mid="m1")])
@@ -680,6 +769,85 @@ class Views(Planted):
         self.transcript("-p", "sid-3", [assistant(T0 + 6, inp=9, out=9, cw=0, cr=999_000, sid="sid-3", mid="c")])  # ended
         return d.read_usage(self.root, ME, self.state, now).as_dict()
 
+    UNREAD = "tokens could not be read (Claude Code may have changed its files)"
+
+    def drawn(self, records, now=T0 + 60):
+        """Every size, of a day whose only transcript holds these records."""
+        path = self.transcript("-p", "sid-1", records)
+        os.utime(path, (T0 + 10, T0 + 10))  # an answer whose own time does not read is of the day the file was written
+        fuel = d.read_usage(self.root, ME, self.state, now).as_dict()
+        self.assertNotIn(MARK, json.dumps(fuel))
+        return {size: " ".join("\n".join(d.draw(self.snap(fuel), size, 300, now + 2)).split())
+                for size in ("line", "compact", "full", "short")}
+
+    def changed(self):
+        """An answer as Claude Code writes it, with one thing where this version does not look for it."""
+        def usage(r):
+            r["message"]["tokens"] = r["message"].pop("usage")
+
+        def counts(r):
+            u = r["message"]["usage"]
+            u["input"], u["output"] = u.pop("input_tokens"), u.pop("output_tokens")
+
+        def words(r):
+            r["message"]["usage"]["input_tokens"] = "10"
+
+        def when(r):
+            r["at"] = r.pop("timestamp")
+
+        def kind(r):
+            r["type"] = "model"
+        for f in (usage, counts, words, when, kind):
+            r = assistant(T0 + 1)
+            f(r)
+            yield f.__name__, r
+
+    def test_G7_9_an_answer_whose_count_is_not_found_is_never_a_zero(self):
+        for name, r in self.changed():
+            with self.subTest(changed=name):
+                self.setUp()
+                got = self.drawn([user(T0), r, user(T0 + 2)])
+                for size, text in got.items():
+                    self.assertIn(self.UNREAD, text, size)
+                    self.assertNotRegex(text, r"\b0 (tokens )?(in|out)\b", size)
+                for size in ("compact", "full", "short"):
+                    self.assertIn("today's cost could not be read", got[size], size)
+                    self.assertNotIn("$", got[size], size)
+
+    def test_G7_9_a_quiet_day_stays_a_zero(self):
+        """No answer today: a question alone, Claude Code's own stand-in message, a record that only names the word, and
+        an answer that used nothing."""
+        own = assistant(T0 + 1, model="<synthetic>", inp=0, out=0, cw=0, cr=0)
+        del own["message"]["usage"]
+        blob = {"type": "api-request-blob", "timestamp": stamp(T0), "message": {"role": "assistant"}}
+        nothing = assistant(T0 + 1, inp=0, out=0, cw=0, cr=0)
+        for name, records in (("a question", [user(T0)]), ("its own message", [user(T0), own]), ("another record", [blob]),
+                              ("nothing used", [nothing]), ("yesterday's answer", [assistant(T0 - 86400), user(T0)])):
+            with self.subTest(day=name):
+                self.setUp()
+                got = self.drawn(records)
+                for size, text in got.items():
+                    self.assertNotIn("tokens could not be read", text, size)
+                    self.assertNotIn("a part could not be read", text, size)
+                self.assertIn("today 0 tokens in · 0 out", got["compact"])
+
+    def test_G7_9_a_change_in_the_middle_of_a_day_is_said_beside_the_figure(self):
+        for name, r in self.changed():
+            with self.subTest(changed=name):
+                self.setUp()
+                priced = assistant(T0, inp=1000, out=70, cw=0, cr=0)
+                priced["message"]["usage"]["service_tier"] = "standard"
+                got = self.drawn([priced, r])
+                for size, text in got.items():
+                    self.assertIn("70 out (a part could not be read)", text, size)
+                self.assertRegex(got["compact"], r"\$[0-9.]+ \(a part could not be read\)")
+
+    def test_G7_9_an_old_change_does_not_touch_today(self):
+        r = assistant(T0 - 86400)
+        del r["message"]["usage"]
+        got = self.drawn([r, assistant(T0, inp=1000, out=70, cw=0, cr=0)])
+        self.assertRegex(got["compact"], r"today 1\.0 k tokens in · 70 out(?! \()")
+
     def test_G7_5_the_band_says_what_is_counted_on_both_sides(self):
         line = d.draw(self.snap(self.planted()), "line", 300, T0 + 62)[0]
         self.assertIn("tokens today 5.1 M in · 52 k out", line)
@@ -719,6 +887,30 @@ class Views(Planted):
         self.assertIn("reading earlier transcripts: 1.5 GiB to go", text)
         self.assertIn("12 lines not read", text)
         self.assertIn("+3 more sessions in the transcripts not shown", text)
+
+    def test_G7_5_a_session_with_a_record_in_two_folders_is_said(self):
+        """D147: a record copied or moved into another project's folder is counted there too, and the screen says so."""
+        def look(now):
+            v = d.read_usage(self.root, ME, self.state, now).as_dict()
+            return v, "\n".join(d.draw(self.snap(v), "full", 200, now + 2))
+        one = [assistant(T0, inp=1000, out=10, cw=0, cr=0, mid="a"), assistant(T0 + 1, inp=1000, out=10, cw=0, cr=0, mid="b")]
+        two = [assistant(T0 + 2, inp=500, out=10, cw=0, cr=0, sid="sid-2", mid="c")]
+        first = self.transcript("-home-me-work", "sid-1", one)
+        self.transcript("-home-me-work", "sid-2", two)
+        v, full = look(T0 + 60)
+        self.assertEqual(v["value"]["two_folders"], 0)
+        self.assertNotIn("project folder", full)
+        self.transcript("-home-me-other", "sid-1", one)  # copied: the old file stays
+        v, full = look(T0 + 120)
+        self.assertEqual(v["value"]["all"]["claude-opus-5-5"]["input"], 4500)  # 2500, and the copy's 2000 again
+        self.assertEqual(v["value"]["two_folders"], 1)
+        self.assertIn("1 session has its record in more than one project folder: a reply that stands in both is counted twice", full)
+        os.unlink(first)  # moved: what was counted from a file that is gone stays counted
+        self.transcript("-home-me-other", "sid-2", two)
+        v, full = look(T0 + 180)
+        self.assertIn("2 sessions have their records in more than one project folder: a reply that stands in both is counted twice", full)
+        del v["value"]["two_folders"]  # the kept answer of an older version: nothing is said, nothing breaks
+        self.assertNotIn("project folder", "\n".join(d.draw(self.snap(v), "full", 200, T0 + 182)))
 
     def test_G7_5_no_transcripts_lays_out_nothing_and_could_not_be_read_is_said(self):
         none = {"answer": d.NOT_PRESENT, "value": None, "why": "no Claude Code transcripts here", "at": T0}
@@ -799,9 +991,6 @@ class Account(Planted):
             f.write(raw if raw is not None else json.dumps(doc))
         return path
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G7_1_a_planted_account_file_leaves_only_plan_and_start(self):
         self.account({"firstStartTime": "2026-03-01T12:00:00.000Z", "userID": MARK, "numStartups": 7,
                       "projects": {f"/home/me/{MARK}": {"history": [MARK]}},
@@ -823,11 +1012,9 @@ class Account(Planted):
         os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
         with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("5.0 1.0\n")
-        # collect() reads as the running account
-        with open(os.path.join(self.root, "etc/passwd"), "a", encoding="utf-8") as f:
-            f.write(f"me2:x:{os.getuid()}:{os.getuid()}::{HOME}:/bin/bash\n")
+        # collect() reads as the planted account
         folder = os.path.join(tempfile.mkdtemp(), "state")
-        self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written")
+        self.assertEqual(d.collect(self.root, folder, now=T0, path="", **PLANTED), "written")
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             raw = f.read()
         self.assertNotIn(MARK, raw)
@@ -849,9 +1036,6 @@ class Account(Planted):
         self.assertEqual(a.kind, d.UNREADABLE)
         self.assertNotIn("not json", a.why)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes(self):
         p = self.account({"oauthAccount": {"planDisplayName": "Pro"}})
         self.assertEqual(d.read_account(self.root, ME, self.state, T0).value["plan"]["value"], "Pro")
@@ -871,20 +1055,49 @@ class Account(Planted):
         again = d.read_account(self.root, ME, state, T0 + 60)
         self.assertEqual((again.kind, again.why), (d.UNREADABLE, "the account file is not JSON"))
         self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
-        # a failure that is not a fact of the bytes (a refused read) is believed inside the window only, never by the
-        # file's size and time alone: put right with the same size and time, it is read again after five minutes
-        if os.getuid() != 0:
-            state = os.path.join(tempfile.mkdtemp(), "state")
-            os.makedirs(state, mode=0o700)
-            os.utime(p, (T0 + 2, T0 + 2))
+
+    def refused_read_is_believed_inside_the_window_only(self, refuse):
+        """A failure that is not a fact of the bytes (a refused read) is believed inside the window only, never by
+        the file's size and time alone: put right with the same size and time, it is read again after five minutes."""
+        p = self.account({"oauthAccount": {"planDisplayName": "Max"}})
+        state = os.path.join(tempfile.mkdtemp(), "state")
+        os.makedirs(state, mode=0o700)
+        os.utime(p, (T0 + 2, T0 + 2))
+        with refuse(p):
+            self.assertIn("permission refused", d.read_account(self.root, ME, state, T0).why)
+        self.assertIn("permission refused", d.read_account(self.root, ME, state, T0 + 60).why)
+        self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+
+    @marks.unix_only("a file's 0 mode is a POSIX refusal; on Windows os.chmod sets the read-only flag alone, so the "
+                     "file stays readable",
+                     "a refused read by a file's 0 mode",
+                     windows_twin="test_G15_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only")
+    def test_G7_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only(self):
+        if os.getuid() == 0:
+            self.skipTest("root reads a file of mode 0: the refusal cannot be made as root")
+
+        @contextlib.contextmanager
+        def refuse(p):
             os.chmod(p, 0)
             try:
-                self.assertIn("permission refused", d.read_account(self.root, ME, state, T0).why)
+                yield
             finally:
                 os.chmod(p, 0o600)
-            self.assertIn("permission refused", d.read_account(self.root, ME, state, T0 + 60).why)
-            self.assertEqual(d.read_account(self.root, ME, state, T0 + d.ACCOUNT_EVERY_S).value["plan"]["value"], "Max")
+        self.refused_read_is_believed_inside_the_window_only(refuse)
 
+    def test_G15_1_a_refused_read_of_the_account_file_is_believed_inside_the_window_only(self):
+        """The same, on every system: the refusal is a stand-in at the reader's open, as Windows refuses a read."""
+        real = open
+
+        @contextlib.contextmanager
+        def refuse(p):
+            def opener(path, *a, **k):
+                if os.path.normcase(os.path.abspath(path)) == os.path.normcase(os.path.abspath(p)):
+                    raise PermissionError(13, "Access is denied")
+                return real(path, *a, **k)
+            with mock.patch.object(d, "open", opener, create=True):
+                yield
+        self.refused_read_is_believed_inside_the_window_only(refuse)
 
 if __name__ == "__main__":
     import finish

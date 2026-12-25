@@ -13,9 +13,9 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D75",
-                                          "the Mac's readers ask sysctl and Apple's own programs; Windows gets "
-                                          "readers of its own"))
+marks.whole_file(marks.unix_only("the Mac's readers ask sysctl and Apple's own programs, stood in here by POSIX shell "
+                                  "scripts; Windows has readers of its own", "the Mac's readers",
+                                  windows_twin="test_G15_1_uptime_cpu_and_memory_from_windows_own_counts"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -29,6 +29,7 @@ PINNED_MAC = {
                                     "vm.swapusage", "kern.memorystatus_vm_pressure_level")),
     "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu",
                                         "hw.perflevel0.name", "hw.perflevel1.name")),
+    "perflevel2": ("/usr/sbin/sysctl", ("hw.perflevel2.logicalcpu", "hw.perflevel2.name")),
     "sw_vers": ("/usr/bin/sw_vers", ()),
     "vm_stat": ("/usr/bin/vm_stat", ()),
     "mount": ("/sbin/mount", ()),
@@ -97,6 +98,9 @@ class PlantedMac(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.calls = os.path.join(self.root, "calls.log")
+        real, self.paths_asked = d._mac_program_path, []  # D168: the system's library is never opened by a planted Mac
+        d._mac_program_path = lambda pid: self.paths_asked.append(pid)
+        self.addCleanup(setattr, d, "_mac_program_path", real)
 
     def program(self, path, out="", code=0, err="", wait=0.0):
         full = os.path.join(self.root, path.lstrip("/"))
@@ -104,23 +108,27 @@ class PlantedMac(unittest.TestCase):
         text = os.path.join(self.root, "out-" + path.strip("/").replace("/", "_") + str(len(os.listdir(self.root))))
         with open(text, "w", encoding="utf-8") as f:
             f.write(out)
+        if err:  # the error stream from a file, as echo would write it (its line end added): any character stands
+            with open(text + ".err", "w", encoding="utf-8") as f:
+                f.write(err + "\n")
         with open(full, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "{path} $*" >> "{self.calls}"\n'
                     + (f"sleep {wait}\n" if wait else "")
-                    + (f'echo "{err}" >&2\n' if err else "")
+                    + (f'cat "{text}.err" >&2\n' if err else "")
                     + f'cat "{text}"\nexit {code}\n')
         os.chmod(full, 0o755)  # closed to others, as an installed program is (G4.8)
 
-    def sysctl(self, main=SYSCTL, perf=PERF, perf_code=0):
-        """One stand-in sysctl that answers each of the tool's two lists with its own text."""
+    def sysctl(self, main=SYSCTL, perf=PERF, perf_code=0, third="", third_code=0):
+        """One stand-in sysctl that answers each of the tool's three lists with its own text."""
         full = os.path.join(self.root, "usr/sbin/sysctl")
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        for name, text in (("main.txt", main), ("perf.txt", perf)):
+        for name, text in (("main.txt", main), ("perf.txt", perf), ("third.txt", third)):
             with open(os.path.join(self.root, name), "w", encoding="utf-8") as f:
                 f.write(text)
         with open(full, "w", encoding="utf-8") as f:
             f.write(f'#!/bin/sh\necho "/usr/sbin/sysctl $*" >> "{self.calls}"\n'
                     f'if [ "$1" = hw.nperflevels ]; then cat "{self.root}/perf.txt"; exit {perf_code}; fi\n'
+                    f'if [ "$1" = hw.perflevel2.logicalcpu ]; then cat "{self.root}/third.txt"; exit {third_code}; fi\n'
                     f'cat "{self.root}/main.txt"\n')
         os.chmod(full, 0o755)  # closed to others, as an installed program is (G4.8)
 
@@ -154,7 +162,7 @@ class Asks(PlantedMac):
         self.program("/usr/bin/top", "Processes: 1 total\n")
         self.collect()
         asked = self.asked()
-        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("therm", "ps", "lsof", "macmon")}
+        want = {f"{p} {' '.join(a)}".rstrip() for k, (p, a) in PINNED_MAC.items() if k not in ("perflevel2", "therm", "ps", "lsof", "macmon")}
         self.assertEqual(set(asked), want, "each list once, by its fixed path")
         self.assertFalse([x for x in asked if x.startswith("/usr/bin/top")], "top is never started")
         self.assertEqual(len(asked), len(want))
@@ -209,7 +217,7 @@ class Machine(PlantedMac):
                                                   "virtual": False})
         self.assertEqual(rows["uptime"].value, 3600 - 0.25)
         self.assertEqual(rows["cpu"].value, {"models": ["Apple M1 Pro"], "logical": 10,
-                                             "split": {"performance": 8, "efficiency": 2}})
+                                             "split": [["Performance", 8], ["Efficiency", 2]]})
         self.assertEqual(rows["load"].value, [1.5, 2.25, 3.0])
         for name in ("kern.hostname", "kern.uuid", "hw.serial", "IOPlatformSerialNumber"):
             self.assertNotIn(name, " ".join(self.asked()))
@@ -232,36 +240,47 @@ class Machine(PlantedMac):
         cpu = self.collect()["cpu"]
         self.assertEqual((cpu.kind, cpu.why), (d.UNREADABLE, "sysctl: no hw.logicalcpu"))
 
-    def test_G3_12_a_mac_core_kinds_are_said_only_where_the_system_names_those_two(self):
+    def test_G3_12_a_mac_core_kinds_are_said_in_the_systems_own_names_two_kinds_or_three(self):
+        """D164, then D165: 0.1.0 said the two kinds it knew and no other; a kind is now said by the name the system gives."""
         self.laptop()
 
-        def perf(*levels):
-            return f"hw.nperflevels: {len(levels)}\n" + "".join(
-                f"hw.perflevel{i}.logicalcpu: {count}\n" + (f"hw.perflevel{i}.name: {name}\n" if name else "")
-                for i, (name, count) in enumerate(levels))
+        def level(i, name, count):
+            return f"hw.perflevel{i}.logicalcpu: {count}\n" + (f"hw.perflevel{i}.name: {name}\n" if name is not None else "")
 
-        m4 = perf(("Performance", 4), ("Efficiency", 6))
-        for what, text, code, split in (
-                ("M4", m4, 0, {"performance": 4, "efficiency": 6}),
-                ("M5 Max: Super, Performance", perf(("Super", 6), ("Performance", 12)), 0, None),
-                ("M5: Super, Efficiency", perf(("Super", 4), ("Efficiency", 6)), 0, None),
-                ("the first name missing", perf((None, 4), ("Efficiency", 6)), 0, None),
-                ("the second name missing", perf(("Performance", 4), (None, 6)), 0, None),
-                ("the two the other way round", perf(("Efficiency", 6), ("Performance", 4)), 0, None),
-                ("a name unknown: sysctl ends with 1", m4, 1, None),
-                ("M6: three levels", perf(("Super", 2), ("Performance", 4), ("Efficiency", 6)), 0, None)):
+        no_name = "of a kind the system does not name"
+        for what, levels, codes, said in (
+                ("M4", (("Performance", 4), ("Efficiency", 6)), (0, 0), "4 performance, 6 efficiency"),
+                ("M5 Max", (("Super", 6), ("Performance", 12)), (0, 0), "6 super, 12 performance"),
+                ("M6: three kinds", (("Super", 2), ("Performance", 4), ("Efficiency", 6)), (0, 0), "2 super, 4 performance, 6 efficiency"),
+                ("the two the other way round", (("Efficiency", 6), ("Performance", 4)), (0, 0), "6 efficiency, 4 performance"),
+                ("the first name missing", ((None, 4), ("Efficiency", 6)), (0, 0), f"4 {no_name}, 6 efficiency"),
+                ("the third name empty", (("Super", 2), ("Performance", 4), ("", 6)), (0, 0), f"2 super, 4 performance, 6 {no_name}"),
+                ("a list the system does not know: sysctl ends with 1", (("Performance", 4), ("Efficiency", 6)), (1, 0), None),
+                ("the third list not known", (("Super", 2), ("Performance", 4), ("Efficiency", 6)), (0, 1), None),
+                ("a count of 0", (("Performance", 0), ("Efficiency", 6)), (0, 0), None),
+                ("four kinds", (("A", 1), ("B", 2), ("C", 3), ("D", 4)), (0, 0), None),
+                ("one kind", (("Performance", 8),), (0, 0), None)):
             with self.subTest(what):
-                self.sysctl(perf=text, perf_code=code)
+                total = sum(c for _, c in levels)
+                self.sysctl(main=SYSCTL.replace("hw.logicalcpu: 10", f"hw.logicalcpu: {total}"),
+                            perf=f"hw.nperflevels: {len(levels)}\n" + "".join(level(i, *x) for i, x in enumerate(levels[:2])),
+                            perf_code=codes[0], third="".join(level(2, *x) for x in levels[2:3]), third_code=codes[1])
+                before = len(self.asked())
                 rows = self.collect()
-                self.assertEqual((rows["cpu"].kind, rows["cpu"].value["split"]), (d.VALUE, split))
+                self.assertEqual(rows["cpu"].kind, d.VALUE)
+                third = [x for x in self.asked()[before:] if "perflevel2" in x]
+                self.assertEqual(len(third), 1 if len(levels) == 3 else 0)  # a Mac of two kinds is not asked for a third
                 snap = {"tool": d.NAME, "version": d.VERSION, "format": d.FORMAT, "at": T0, "took_s": 0.05,
                         "panels": {"machine": {k: v.as_dict() for k, v in rows.items()}}}
-                full = "\n".join(d.draw(snap, size="full", width=100, now=T0 + 2))
-                self.assertIn("10 logical", full)  # the count stands, with the kinds or without
-                self.assertEqual("4 performance, 6 efficiency" in full, split is not None)
-                if split is None:
-                    for word in ("performance", "efficiency", "super"):
+                full = "\n".join(d.draw(snap, size="full", width=160, now=T0 + 2))
+                self.assertIn(f"{total} logical" + (f" · {said}" if said else ""), full)
+                if said is None:
+                    self.assertIsNone(rows["cpu"].value["split"])
+                    for word in ("performance", "efficiency", "super", no_name):
                         self.assertNotIn(word, full.lower())
+        self.sysctl()  # counts that do not make up the whole: something is not told, so no kinds are said
+        self.sysctl(main=SYSCTL.replace("hw.logicalcpu: 10", "hw.logicalcpu: 12"))
+        self.assertIsNone(self.collect()["cpu"].value["split"])
 
     def test_G3_13_mac_memory_swap_and_pressure_level(self):
         self.laptop()
@@ -550,6 +569,18 @@ PS = f"""  101     1 {ME} ??       Ss     0:10.00    01-00:00:00   20480 Planted
   202     1    88 ??       Ss     0:00.10    05-00:00:00   2048 com.apple.WebKit
   203     1    88 ??       Ss     0:00.10    05-00:00:00   2048 logd
 """  # ucomm: the system's own short name for each program, cut by it at 16 characters; no path (G5.8)
+# G5.12: lsof's error stream on a Mac with drives the account cannot look at, in the exact form seen on a test
+# account's Mac on 2026-12-04 (exit 1, nothing on standard output, 915 bytes there), its folder and account names
+# replaced by neutral words: five warnings, each with its two continuation lines.
+LSOF_STAT_WARNINGS = "".join(
+    f"lsof: WARNING: can't stat() {kind} file system {path}\n"
+    "      Output information may be incomplete.\n"
+    f'      assuming "dev={dev}" from mount table\n'
+    for kind, path, dev in (("exfat", "/private/var/drives/ColdStorage", "100001e"),
+                            ("exfat", "/private/var/drives/Shared-Data", "1000026"),
+                            ("exfat", "/private/var/drives/Seagate8TB", "1000025"),
+                            ("devicefs", "/Users/<one>/Library/Developer/CoreDevice/DeviceFS", "30000004"),
+                            ("devicefs", "/Users/<another>/Library/Developer/CoreDevice/DeviceFS", "30000005"))).rstrip("\n")
 LSOF = f"p501\nn127.0.0.1:8080\np502\nn*:3000\nn[::1]:5432\np503\nn192.168.1.5:22{SECRET}\nn10.0.0.2:7000\n"
 PLIST_SCHEDULED = f"""<?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -603,6 +634,70 @@ class Burning(PlantedMac):
         a, _ = d.mac_processes(self.root, ME, T0)
         self.assertEqual((a.kind, a.why), (d.UNREADABLE, "ps exit 1"))
 
+    def test_G5_8_claude_codes_own_program_is_shown_by_its_name_on_a_mac_and_no_other_version_number_is(self):
+        """D168: its installer names the program's file by its version, and the system's short name is the file's."""
+        home = "/Users/" + SECRET
+        own = f"{home}/.local/share/claude/versions/"
+        rows = ((301, ME, "2.1.353"), (302, ME, "2.1.353"), (303, ME, "2.1.340"), (304, ME, "1.2.3"), (305, ME, "4.5.6"),
+                (306, ME, "7.8.9"), (307, ME, "worker"), (308, 88, "2.1.353"))
+        self.program("/bin/ps", "".join(f"  {p}     1 {u} ttys001  S+     0:01.00       01:00:00    1024 {n}\n" for p, u, n in rows))
+        at = {301: own + "2.1.353", 302: own + "2.1.353", 303: own + "2.1.340", 304: "/opt/other/1.2.3",
+              305: None, 306: own + "2.1.353", 307: own + "worker"}
+        asked = []
+
+        def path_of(pid):
+            asked.append(pid)
+            return at[pid]
+        a, ticks = d.mac_processes(self.root, ME, T0, home=home, path_of=path_of)
+        counts = {g["program"]: g["count"] for g in a.value["mine"]}
+        # three of its own under one name; another program of that form, one not read, and one whose file is another version's: as they are
+        self.assertEqual(counts, {"claude": 3, "1.2.3": 1, "4.5.6": 1, "7.8.9": 1, "worker": 1})
+        self.assertEqual(a.value["others"]["by_program"], {"2.1.353": 1})  # another account's is not looked at
+        self.assertEqual(asked, [301, 302, 303, 304, 305, 306])  # only the person's own, only names of that form
+        self.assertNotIn(SECRET, repr(a.value) + repr(ticks))  # no path kept
+        a, _ = d.mac_processes(self.root, ME, T0 + 10, before=ticks, seconds=10.0, home=home, path_of=path_of)
+        self.assertEqual({g["program"]: g["cpu_now"] for g in a.value["mine"]}["claude"], 0.0)  # its two readings still meet
+        a, _ = d.mac_processes(self.root, ME, T0, home=None, path_of=path_of)
+        self.assertNotIn("claude", [g["program"] for g in a.value["mine"]])  # the home not found: nothing is claimed
+
+    def test_G5_8_a_program_path_the_system_does_not_give_is_not_read_never_an_error(self):
+        """The library's own call, with a stand-in for ctypes' loader: the path as given, none for a process gone, and a
+        library that is not there or lacks the function."""
+        import ctypes
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("dashboard_own_call", SOURCE)
+        fresh = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(fresh)
+        opened = []
+
+        class Function:
+            def __call__(self, pid, buf, size):
+                text = b"/Users/you/.local/share/claude/versions/2.1.353" if pid == 7 else b""
+                buf.raw = text + b"\0" * (size - len(text))
+                return len(text)
+
+        class Library:
+            proc_pidpath = Function()
+
+        def load(name):
+            opened.append(name)
+            return Library()
+
+        def gone(name):
+            raise OSError("no such library")
+        old = ctypes.CDLL
+        try:
+            ctypes.CDLL = load
+            self.assertEqual(fresh._mac_program_path(7), "/Users/you/.local/share/claude/versions/2.1.353")
+            self.assertIsNone(fresh._mac_program_path(8))
+            self.assertEqual(set(opened), {"/usr/lib/libproc.dylib"})
+            ctypes.CDLL = lambda name: object()
+            self.assertIsNone(fresh._mac_program_path(7))
+            ctypes.CDLL = gone
+            self.assertIsNone(fresh._mac_program_path(7))
+        finally:
+            ctypes.CDLL = old
+
     def test_G5_8_a_whole_run_on_a_mac_fills_the_burning_panel_from_the_mac_reads(self):
         self.laptop()
         self.program("/bin/ps", PS)
@@ -615,7 +710,7 @@ class Burning(PlantedMac):
         self.assertEqual((b["processes"]["answer"], b["processes"]["value"]["total"]), (d.VALUE, 7))
         self.assertEqual([x["port"] for x in b["listening"]["value"]["mine"]], [3000, 5432, 7000, 8080])
         self.assertIsNone(b["jobs"]["value"]["crontab"])
-        self.assertFalse([c for c in self.asked() if "crontab" in c], "the crontab is not read on a Mac in 0.1.0")
+        self.assertFalse([c for c in self.asked() if "crontab" in c], "the crontab is not read on a Mac")
         self.assertNotIn("/proc", " ".join(self.asked()))
         self.assertNotIn(SECRET, json.dumps(b)[:json.dumps(b).index('"others"')])
 
@@ -659,6 +754,33 @@ class Burning(PlantedMac):
         c = d.mac_listening(self.root, tempfile.mkdtemp(), T0)
         self.assertEqual((c.kind, c.why), (d.UNREADABLE, "lsof exit 1"))
         self.assertNotIn(SECRET, repr(c.as_dict()))
+
+    def test_G5_12_lsofs_own_warnings_of_file_systems_it_could_not_stat_alone_read_as_none_listed(self):
+        self.program("/usr/sbin/lsof", "", code=1, err=LSOF_STAT_WARNINGS)
+        state = tempfile.mkdtemp()
+        c = d.mac_listening(self.root, state, T0)
+        self.assertEqual((c.kind, c.value), (d.VALUE, {"mine": [], "others": None}))
+        kept = repr(c.as_dict())
+        for n in os.listdir(state):
+            with open(os.path.join(state, n), encoding="utf-8") as f:
+                kept += f.read()
+        for word in ("ColdStorage", "drives", "<one>", "DeviceFS", "WARNING", "dev="):
+            self.assertNotIn(word, kept)  # read and dropped: not a byte of the error stream is kept
+        one_short = LSOF_STAT_WARNINGS.replace('      assuming "dev=100001e" from mount table\n', "", 1)
+        for out, code, err, why in (
+                ("", 1, LSOF_STAT_WARNINGS + "\nlsof: WARNING: compiled for macOS release 26; this is 27.", "lsof exit 1"),
+                ("", 1, one_short, "lsof exit 1"),  # a warning with one continuation line: not lsof's form
+                ("", 1, LSOF_STAT_WARNINGS + "\n      Output information may be incomplete.", "lsof exit 1"),
+                ("", 1, f"lsof: WARNING: can't stat() exfat file system /x\n{SECRET}\n      assuming", "lsof exit 1"),
+                ("", 2, LSOF_STAT_WARNINGS, "lsof exit 2"),  # any other exit: could not be read
+                ("p1\n", 1, LSOF_STAT_WARNINGS, "lsof exit 1")):  # something on standard output: not none
+            self.program("/usr/sbin/lsof", out, code=code, err=err)
+            c = d.mac_listening(self.root, tempfile.mkdtemp(), T0)
+            self.assertEqual((c.kind, c.why), (d.UNREADABLE, why), err[-60:])
+            self.assertNotIn(SECRET, repr(c.as_dict()))
+        self.program("/usr/sbin/lsof", LSOF, code=0, err=LSOF_STAT_WARNINGS)  # exit 0: its rows, warnings or not
+        c = d.mac_listening(self.root, tempfile.mkdtemp(), T0)
+        self.assertEqual([r["port"] for r in c.value["mine"]], [3000, 5432, 7000, 8080])
 
     def test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only(self):
         home = os.path.expanduser("~")
@@ -783,6 +905,31 @@ class View(PlantedMac):
         self.assertIn("Network   en0", compact)
         self.assertNotIn("en5", compact)
 
+    @marks.needs_node("the page's script")
+    def test_G3_17_a_mac_panel_says_which_readings_are_not_made_there(self):
+        """Row D200: a reading this version does not make on a Mac was a row that is not there, with no word; the full size
+        and the page say which, and no other system's drawing does."""
+        import test_short_lines
+        self.laptop()
+        for model, heat in (("Apple M1 Pro", "drive temperatures, fans, throttling"),
+                            ("Intel(R) Core(TM) i7-8700B CPU @ 3.20GHz", "temperatures, fans, throttling")):
+            self.sysctl(main=SYSCTL.replace("Apple M1 Pro", model))
+            state = os.path.join(self.root, "state " + model[:5])
+            self.assertEqual(d.collect(self.root, state, path="", now=T0, platform="darwin"), "written")
+            with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
+                snap = json.load(f)
+            wide = "\n".join(d.draw(snap, size="full", width=300, now=T0 + 2))
+            machine = "a map of every core, how memory is split, the GPU, drive rates, watts, the size of any other volume"
+            for words in (machine, heat):
+                self.assertIn("not read on a Mac in this version: " + words + "\n", wide + "\n")
+            narrow = " ".join("\n".join(d.draw(snap, size="full", width=80, now=T0 + 2)).split())
+            self.assertIn(machine, narrow)
+            self.assertNotIn("in this version", "\n".join(d.draw(snap, size="compact", width=300, now=T0 + 2)))
+            page = test_short_lines.page_texts(snap)
+            for words in (machine, heat):
+                self.assertIn("on a Mac in this version: " + words, page)
+        self.assertNotIn("in this version", "\n".join(d.draw(test_short_lines.every_panel(), "full", 300, T0 + 2)))
+
     def test_G5_10_the_view_draws_the_mac_burning_panel_and_says_the_crontab_is_not_read(self):
         self.laptop()
         self.program("/bin/ps", PS)
@@ -796,7 +943,7 @@ class View(PlantedMac):
         full = "\n".join(d.draw(snap, size="full", width=110, now=T0 + 2))
         for words in ("7 processes", "1 defunct", "8080 loopback program names are not read on a Mac",
                       "3000 all interfaces", "calendar Hour 3 Minute 15 backup.sh (launch daemons, the system's)",
-                      "your crontab is not read on a Mac in 0.1.0"):
+                      "your crontab is not read on a Mac"):
             self.assertIn(words, full)
         self.assertNotIn("None", full)
         self.assertNotIn("/x/y", full)

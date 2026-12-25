@@ -16,7 +16,7 @@ import dashboard as d  # noqa: E402
 
 # A list that may fail on a machine of one kind, said so: the levels are listed on Apple silicon only, and a virtual
 # machine may list one level or none (then the core split is could not be read, G3.12).
-MAY_FAIL = {"perflevels", "lsof", "macmon"}  # lsof ends with exit 1 where it lists nothing; macmon is the person's own
+MAY_FAIL = {"perflevels", "perflevel2", "lsof", "macmon"}  # lsof ends with exit 1 where it lists nothing; macmon is the person's own
 # choice, not on a hosted image
 
 
@@ -118,7 +118,7 @@ def main(root="/", machine=None, plat=None, now=None):
          and ident["virtual"] in (True, False), "identity: system, kernel, model and virtual")
     need(isinstance(v["uptime"], float) and v["uptime"] > 0, "uptime: a number of seconds")
     need(cpu and cpu["logical"] > 0 and len(cpu["models"]) == 1, "cpu: one model and a logical count")
-    need(cpu is None or cpu["split"] is None or sum(cpu["split"].values()) <= cpu["logical"], "cpu: the split fits")
+    need(cpu is None or cpu["split"] is None or sum(count for _, count in cpu["split"]) == cpu["logical"], "cpu: the split fits")
     need(isinstance(v["load"], list) and len(v["load"]) == 3, "load: three numbers")
     need(mem and mem["total"] > 0 and 0 <= mem["used"] <= mem["total"]
          and (("swap_total" in mem) == ("swap_used" in mem)), "memory: total, used within it, swap whole")

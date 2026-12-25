@@ -430,6 +430,19 @@ class Words(Planted):
         self.assertNotIn("no longer", full)
         self.assertNotIn("%", [x for x in full.split("\n") if "plan Max" in x][0])  # no plan arithmetic
 
+    def test_G7_6_a_plan_or_a_first_start_that_was_not_read_is_said_and_one_not_there_is_not(self):
+        no, lost = ({"answer": k, "value": None, "why": "x", "at": T0} for k in (d.NOT_PRESENT, d.UNREADABLE))
+        plan, first = {"answer": d.VALUE, "value": "Max", "why": "", "at": T0}, {"answer": d.VALUE, "value": T0, "why": "", "at": T0}
+        both = lambda p, f: {"answer": d.VALUE, "at": T0, "why": "", "value": {"plan": p, "first_start": f}}  # noqa: E731
+        for account, said in ((lost, "plan and first start could not be read"), (both(lost, first), f"plan could not be read · first start {day(T0)}"),
+                              (both(plan, lost), "plan Max · first start could not be read"), (both(no, no), None), (no, None)):
+            full = self.text("full", [reply(T0, "a", inp=M)], account)
+            if said:
+                self.assertIn(said, full)
+            else:
+                self.assertNotRegex(full, r"\bplan (could|and)|first start")
+            self.setUp()
+
     def test_G7_6_while_history_waits_every_figure_says_still_counting_and_no_average_or_older_sentence(self):
         d.USAGE_BYTES_PER_RUN, kept = 4000, d.USAGE_BYTES_PER_RUN
         self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", kept)

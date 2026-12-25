@@ -15,14 +15,21 @@ starts:
    module's own stand-in; starting a child whose environment names this account's real home as HOME, or no HOME,
    or a PATH that leaves out the stand-ins or puts anything but a temporary folder before them (a child of that
    child would find this machine's own claude, tmux, sudo or gh first); and opening, listing or changing anything in the real home outside the
-   checkout, the temporary folder and Python's libraries. Each is stopped at that call (MachineReached) and counted.
+   checkout, the temporary folder and Python's libraries; and the machine's own tables: /proc and /sys on Unix; on
+   every system a ctypes load of any library but kernel32 and advapi32 by their bare names (WINDOWS_OWN_LIBRARIES),
+   by any other name, by a path or by no name; a function of those two that is not the tool's own token, owner and
+   folder work (WINDOWS_OWN_WORK, at its lookup); and the registry. Each is stopped at that call (MachineReached)
+   and counted. ctypes is imported here before the hook goes in, so its own start (on Unix it loads Python's own
+   process by no name, on Windows it looks up kernel32's GetLastError) is done before anything is watched.
    A test may bring its own stand-in, in a temporary folder of its own.
 
 4. The count fails the test in its own result, also when the test swallowed the error; and check(), called by each
    test file's tearDownModule, fails the run on any count from 2 or 3.
 
 What this cannot see: a read that only stats a path (os.stat, os.path.exists: Python raises no audit event for it),
-and what a child does by itself; parts 1 and 2 are for that.
+and what a child does by itself; parts 1 and 2 are for that. Windows' own system folders (the Windows folder,
+ProgramData, other people's profiles) are not fenced as /proc and /sys are: the tool reads none of them today, and a
+fence for them is left for later.
 
 Left off FORBIDDEN, with why: LEFT_OFF below, one reason per name; a test holds every program the tool and its
 hooks list to one of the two.
@@ -60,7 +67,28 @@ FORBIDDEN = frozenset({
     "gh", "docker", "podman", "tmux", "claude",
     # this machine's hardware and its other programs' answers: a test hands the tool a stand-in instead
     "nvidia-smi", "sensors", "smartctl", "nvme", "ioreg", "system_profiler", "powermetrics", "macmon", "fastfetch",
-    "lsof", "virsh", "tardigrade", "mount", "top", "ps"})
+    "lsof", "virsh", "tardigrade", "mount", "top", "ps",
+    # Windows' own: its scheduler, services, registry, processes, network and permissions, and its shells
+    "schtasks", "sc", "reg", "tasklist", "taskkill", "netsh", "wmic", "powershell", "pwsh", "winget", "choco",
+    "runas", "icacls", "takeown", "bcdedit", "shutdown"})
+# Windows (G15.1, G15.2): an ALLOW list. A ctypes load of kernel32 or advapi32, by its bare name, is the only one
+# allowed; any other load, by any name, by a path or by no name, is refused at the load. Of those two, the functions
+# that are the tool's own work alone (this process's token, a file's owner, a handle's end) are allowed; every other
+# one is refused at its lookup. The tool's layer looks each function up at its first use, so a test that only checks
+# a folder never touches a read of the machine. WINDOWS_TABLES names, for the words, the libraries the tool's layer
+# reads the machine by; each is refused as any library off the allow list is.
+WINDOWS_TABLES = frozenset({"userenv", "ntdll", "iphlpapi", "ole32", "oleaut32", "pdh", "psapi", "powrprof",
+                            "wtsapi32", "netapi32", "taskschd", "setupapi", "wbemuuid", "secur32", "dxgi"})
+WINDOWS_OWN_LIBRARIES = frozenset({"kernel32", "advapi32"})
+WINDOWS_OWN_WORK = frozenset({"GetCurrentProcess", "CloseHandle", "LocalFree", "OpenProcessToken",
+                              "GetTokenInformation", "ConvertSidToStringSidW", "GetNamedSecurityInfoW",
+                              # D88: the job that holds a started helper's tree, ends it at the limit and at the
+                              # tool's own end; it reads nothing of the machine
+                              "CreateJobObjectW", "SetInformationJobObject", "AssignProcessToJobObject",
+                              "TerminateJobObject",
+                              # tests/test_win_uninstall.py lets go of two rights in the token of a child of
+                              # its own; it reads nothing of the machine
+                              "AdjustTokenPrivileges"})
 _FILES = "a file tool: acts only on the path a test hands it, and the default home is the temporary one"
 _READS = "reads only"
 _ON_PURPOSE = "the tests run it on purpose, inside the temporary home"
@@ -72,6 +100,8 @@ LEFT_OFF = {
                            "netstat", "date", "awk", "seq", "df", "tail", "tr", "vm_stat",
                            "iostat")},
     **{n: _ON_PURPOSE for n in ("bash", "env", "python3", "git", "node")},
+    "python": "D116: the tool starts it only on Windows, for the uninstall's line, with the band's read; the tests plant "
+              "its answer, or a stand-in in a folder of their own",
 }
 ROOT = os.path.realpath(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 REAL_HOME = os.path.realpath(pwd.getpwuid(os.getuid()).pw_dir if pwd is not None
@@ -202,12 +232,21 @@ def _where():
     return os.environ.get("DASHBOARD_GUARD_TEST") or "outside a test"
 
 
-def _in_home(p):
+def _in_home(p, entry=False):
+    """The real home's path a call reaches, or None. `entry`: the call acts on the entry itself and never follows it
+    (os.remove, os.rmdir): it is judged by the folder it stands in, so a link or a junction taken away is never
+    crossed (on Windows crossing one a standard account made is refused, WinError 448)."""
     if isinstance(p, bytes):
         p = os.fsdecode(p)
     if not isinstance(p, str) or not p:
         return None
-    p = os.path.realpath(p if os.path.isabs(p) else os.path.join(os.getcwd(), p))
+    p = p if os.path.isabs(p) else os.path.join(os.getcwd(), p)
+    if entry:
+        head, tail = os.path.split(p.rstrip("/" + os.sep))
+        # a last part that is no name (.., .) leads where the folder before it leads
+        p = os.path.join(os.path.realpath(head), tail) if tail not in ("", os.curdir, os.pardir) else os.path.realpath(p)
+    else:
+        p = os.path.realpath(p)
     if p != REAL_HOME and not p.startswith(REAL_HOME + os.sep):
         return None
     if "__pycache__" in p or any(p == r or p.startswith(r + os.sep) for r in ALLOWED):
@@ -229,28 +268,76 @@ def _in_machine(p):
 
 
 def _name(first):
+    """A program's name as FORBIDDEN holds it: on Windows without .exe, .cmd, .bat or .com, in any case."""
     if isinstance(first, (list, tuple)):
         first = first[0] if first else ""
     if isinstance(first, bytes):
         first = os.fsdecode(first)
-    return os.path.basename(str(first or "").split()[0]) if str(first or "").split() else ""
+    name = os.path.basename(str(first or "").split()[0]) if str(first or "").split() else ""
+    if os.name == "nt":
+        name = name.lower()
+        stem, ext = os.path.splitext(name)
+        name = stem if ext in (".exe", ".cmd", ".bat", ".com") else name
+    return name
 
 
-def _child(exe, argv, env):
-    """What is wrong with starting this child, or None."""
+def _library(name):
+    """A library's name as WINDOWS_TABLES holds it: its file's name, in lower case, without .dll."""
+    if isinstance(name, bytes):
+        name = os.fsdecode(name)
+    if not isinstance(name, str):
+        return ""
+    name = os.path.basename(name).lower()
+    return name[:-4] if name.endswith(".dll") else name
+
+
+def _own_root(windows, base):
+    """G14.3: the folder a program of the suite's own may be found under. On Windows it is the suite's own root (base:
+    DASHBOARD_TEST_ROOT or RUNNER_TEMP), which every guard in a tree of processes shares, as each makes its own temp
+    folder under it: a child's guard lets through a stand-in its parent made. Elsewhere it is the temporary folder,
+    which holds every guard's folders."""
+    return os.path.realpath(base) if windows else os.path.realpath(tempfile.gettempdir())
+
+
+def _in(path, top):
+    p, top = os.path.normcase(path), os.path.normcase(top)
+    return p.startswith(top + os.sep)
+
+
+def _own_permission(exe, argv, own, tool=None):
+    """The one start of icacls that is let through (the uninstall's tests on Windows itself, G13.3): Windows' own, by its full path
+    given as the program, on one path inside the suite's own root, to deny a list's or an owner's read, to take that
+    deny back, or to give the path to another owner. Any other word on the line, a wildcard, a second path, another
+    program of that name or a path outside the root is refused as before."""
+    import re
+    import subprocess
+    tool = tool or os.path.join(os.environ.get("SystemRoot") or os.sep, "System32", "icacls.exe")
+    line = argv if isinstance(argv, str) else subprocess.list2cmdline([os.fsdecode(x) for x in argv or ()])
+    m = re.fullmatch(r'("[^"]+"|[^"\s]+) ("[^"*?]+"|[^"*?\s]+) (?:/deny(?: \*S-[0-9-]+:\((?:RD|RC)\))+|/remove:d(?: \*S-[0-9-]+)+|'
+                     r'/setowner \*S-[0-9-]+)', line)
+    if not m or not exe:
+        return False
+    program, path = m[1].strip('"'), m[2].strip('"')  # a part with a space stands in quotes: two paths are never read as one
+    return os.path.normcase(os.fsdecode(exe)) == os.path.normcase(tool) == os.path.normcase(program) and \
+        os.path.isabs(path) and _in(os.path.realpath(path), own)
+
+
+def _child(exe, argv, env, own=None):
+    """What is wrong with starting this child, or None. own: the suite's own root (_own_root), by default this
+    process's."""
+    own = _own_root(os.name == "nt", globals().get("_BASE", "")) if own is None else own
     name = _name(exe) or _name(argv if isinstance(argv, (list, tuple)) else str(argv or ""))
     env = os.environ if env is None else env
     def get(k):
         v = env.get(k) if k in env else (env.get(k.encode()) if isinstance(env, dict) else None)
         return os.fsdecode(v) if isinstance(v, bytes) else v
     p = get("PATH")
-    if name in FORBIDDEN:
+    if name in FORBIDDEN and not (name == "icacls" and os.name == "nt" and _own_permission(exe, argv, own)):
         first = exe or (argv[0] if isinstance(argv, (list, tuple)) and argv else str(argv or "").split()[0])
         first = os.fsdecode(first) if isinstance(first, bytes) else str(first)
         found = first if os.sep in first else shutil.which(first, path=p if p is not None else os.defpath)
         found = os.path.realpath(found) if found else None
-        tmp = os.path.realpath(tempfile.gettempdir())
-        if not found or not found.startswith(tmp + os.sep) or found.startswith(os.path.realpath(BIN) + os.sep):
+        if not found or not _in(found, own) or _in(found, os.path.realpath(BIN)):
             return f"ran {name}"
     home = get("HOME")
     if not home:
@@ -260,9 +347,8 @@ def _child(exe, argv, env):
     if p is not None and BIN not in p.split(os.pathsep):
         return f"started {name or 'a child'} with a PATH that leaves out the stand-ins ({p})"
     if p is not None:  # G14.3, a child's own path is watched too: nothing of this machine's own before the stand-ins
-        tmp = os.path.realpath(tempfile.gettempdir())
         ahead = [x for x in p.split(os.pathsep)[:p.split(os.pathsep).index(BIN)]
-                 if not (x and os.path.realpath(x).startswith(tmp + os.sep))]
+                 if not (x and _in(os.path.realpath(x), own))]
         if ahead:
             return (f"started {name or 'a child'} with a PATH that puts {', '.join(x or '(the current folder)' for x in ahead)} "
                     "before the stand-ins, so a child of it finds this machine's own programs first")
@@ -282,10 +368,28 @@ def _hook(event, args):
             what = _child(args[0], args[1], args[2] if len(args) > 2 else None)
         elif event == "os.system":
             what = _child(None, str(args[0]), None)
+        elif event == "ctypes.dlopen":  # (name): an allow list, the two by their bare names alone
+            name = args[0] if args else None
+            name = os.fsdecode(name) if isinstance(name, bytes) else name
+            lib = _library(name)
+            if not isinstance(name, str):
+                what = "loaded this process by no name, its own symbols"
+            elif any(c in name for c in "/\\:"):
+                what = f"loaded {lib} by a path"
+            elif lib not in WINDOWS_OWN_LIBRARIES:
+                what = f"loaded {lib}, " + ("a library that reads this machine" if lib in WINDOWS_TABLES
+                                            else "a library on no allowed list")
+        elif event == "ctypes.dlsym":  # (library, function name)
+            lib = _library(getattr(args[0], "_name", "")) if args else ""
+            fn = args[1] if len(args) > 1 and isinstance(args[1], str) else ""
+            if lib in WINDOWS_TABLES or (lib in WINDOWS_OWN_LIBRARIES and fn not in WINDOWS_OWN_WORK):
+                what = f"looked up {lib}'s {fn}, a read of this machine"
+        elif event.startswith("winreg."):
+            what = f"{event} of this machine's registry"
         elif event in ("open", "os.listdir", "os.scandir", "os.mkdir", "os.remove", "os.rmdir", "os.rename",
                        "os.replace", "os.chmod", "os.chown", "os.symlink", "os.link", "shutil.rmtree", "os.truncate",
                        "os.utime"):
-            p = _in_home(args[0]) if args else None
+            p = _in_home(args[0], entry=event in ("os.remove", "os.rmdir")) if args else None
             if p:
                 what = f"{event} in this account's real home: {p}"
             else:
@@ -330,4 +434,8 @@ def check():
 
 
 if not OFF:
+    try:  # ctypes' own start, before the hook: on Unix it loads Python's own process, on Windows it looks up GetLastError
+        import ctypes  # noqa: F401
+    except ImportError:  # a Python built without ctypes loads no library by it
+        pass
     sys.addaudithook(_hook)

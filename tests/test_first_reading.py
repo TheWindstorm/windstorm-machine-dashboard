@@ -10,7 +10,6 @@ failed still says "could not be read" with its why.
 """
 import json
 import os
-import shutil
 import subprocess
 import sys
 import tempfile
@@ -19,8 +18,9 @@ import unittest
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import finish  # noqa: E402
-import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import marks  # noqa: E402  G14.18: Node, where a test needs it, is asked for in one place
 import test_show  # noqa: E402  its planted snapshot, every panel filled
+import test_collect  # noqa: E402  its planted Linux machine: the platform and user number named (G15.1)
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -65,7 +65,7 @@ class FirstReading(unittest.TestCase):
             return json.load(f)
 
     def run_at(self, now, force=True):
-        d.collect(self.root, self.folder, path="", now=now, force=force)
+        d.collect(self.root, self.folder, path="", now=now, force=force, **test_collect.PLANTED)
         snap = self.snap()
         words = {size: "\n".join(d.draw(snap, size, 200, now)) for size in ("line", "compact", "full")}
         return snap, words
@@ -89,9 +89,6 @@ class FirstReading(unittest.TestCase):
             for zero in ("CPU 0%", "0% busy", "read 0 B/s", "in 0 B/s", "throttled since the last run"):
                 self.assertNotIn(zero, text, (case, size))
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G3_4_a_first_reading_is_at_the_next_read_in_the_snapshot_and_in_every_size(self):
         """On a fresh home: the first run; a second under 3 s after it; one whose kept readings are too old; and one
         whose counters went backwards (a restart between the readings). Each of the four rows answers at the next
@@ -128,9 +125,6 @@ class FirstReading(unittest.TestCase):
         self.assertEqual((one.kind, close.kind), (NEXT, NEXT))
         self.assertEqual(one.why, "one reading so far, the next read has it")
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G1_1_a_read_of_the_counters_that_failed_still_could_not_be_read_with_its_why(self):
         """The third answer stays apart: /proc/stat there but not readable (a folder in its place) is "could not
         be read", with the file named in its why, in the snapshot and in words; never "at the next read"."""
@@ -161,8 +155,7 @@ class FirstReading(unittest.TestCase):
                 self.assertNotIn(shown, text, (size, shown))
             self.assertIn("the next read has it" if size == "full" else NEXT, text, size)  # full: its why
         self.assertEqual(d.Answer(NEXT, why="one reading so far, the next read has it").kind, NEXT)
-        if not shutil.which("node"):
-            self.skipTest("no node program here to run the page's script (the drawings above passed)")
+        marks.node("the page's script (the drawings above passed)")
         with open(os.path.join(ROOT, "page", "index.html"), encoding="utf-8") as f:
             page = f.read()
         tmp = tempfile.mkdtemp()
@@ -171,7 +164,7 @@ class FirstReading(unittest.TestCase):
             f.write(page.split("<script>", 1)[1].split("</script>", 1)[0])
         with open(planted_snap, "w", encoding="utf-8") as f:
             json.dump(snap, f)
-        out = subprocess.run(["node", os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
+        out = subprocess.run([marks.node("the page's script"), os.path.join(ROOT, "tests", "js", "page_harness.js"), script, json.dumps(["ok"]),
                               planted_snap], capture_output=True, text=True, encoding="utf-8", timeout=30,
                               stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)

@@ -1,6 +1,7 @@
 """G9: the page. G9.1 first: without the key, the server answers nothing."""
 import json
 import os
+import re
 import shutil
 import socket
 import stat
@@ -9,6 +10,7 @@ import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
@@ -17,9 +19,14 @@ import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+PLANTED = {"platform": "linux", "uid": 4242}
 T0 = 1_800_000_000.0
 CHILD_PAGE = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
-              "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); sys.exit(d.main(['dashboard.py', 'page']))")
+              "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); "
+              "d.win_owner = lambda: (lambda peer, local: d.PEER_OWN); sys.exit(d.main(['dashboard.py', 'page']))")
+# (no test reads this machine's own table of connections: Linux's or Windows'; G9.5's tests hold the check itself)
 
 
 def OWN(peer, local):
@@ -83,7 +90,6 @@ class Key(unittest.TestCase):
                     f"GET /{self.key}/ HTTP/1.0\r\n\r\n".encode()):  # no Host at all: not one that names the loopback
             self.assertEqual(ask(self.port, raw), b"", raw)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
     def test_G9_1_with_the_key_the_page_and_the_snapshot_and_nothing_else(self):
         page = get(self.port, f"/{self.key}/")
         self.assertTrue(page.startswith(b"HTTP/1.0 200") or page.startswith(b"HTTP/1.1 200"), page[:40])
@@ -104,9 +110,9 @@ class Key(unittest.TestCase):
         for host in (f"127.0.0.1:{self.port}", f"localhost:{self.port}", f"[::1]:{self.port}", "127.0.0.1"):
             self.assertNotEqual(get(self.port, f"/{self.key}/", host=host), b"", host)
 
-    @marks.not_on_windows_yet("D76",
-                              'modes 700 and 600 are POSIX; on Windows the state folder is kept by the account that '
-                              'holds it')
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
     def test_G9_1_the_key_is_random_kept_600_and_never_logged(self):
         self.assertGreaterEqual(len(self.key), 43)  # 32 random bytes, URL-safe
         kept = os.path.join(self.folder, "page.json")
@@ -129,7 +135,6 @@ class Key(unittest.TestCase):
                 with open(os.path.join(self.folder, n), encoding="utf-8") as f:
                     self.assertNotIn(self.key, f.read(), n)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
     def test_G9_1_each_start_makes_a_new_key_and_the_old_one_gets_nothing(self):
         first, port = self.key, self.port
         self.assertRegex(get(port, f"/{first}/snapshot.json")[:12], rb"^HTTP/1\.[01] 200")
@@ -179,9 +184,9 @@ class Key(unittest.TestCase):
         self.assertEqual(got, b"")
         self.assertLess(waited, 3.0, "a sender of single bytes held the connection past the deadline")
 
-    @marks.not_on_windows_yet("D76",
-                              'modes 700 and 600 are POSIX; on Windows the state folder is kept by the account that '
-                              'holds it')
+    @marks.unix_only("the state folder 700 and its files 600 are POSIX modes",
+                     "POSIX modes",
+                     windows_twin="test_G15_2_no_mode_is_set_on_windows")
     def test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends(self):
         kept = os.path.join(self.folder, "page.json")
         d.PAGE_BEAT_S, beat = 0.2, d.PAGE_BEAT_S
@@ -206,12 +211,29 @@ class Key(unittest.TestCase):
         with open(kept, encoding="utf-8") as f:
             self.assertEqual(json.load(f), {"port": first["port"]})
 
+    def test_G2_14_the_page_is_told_a_snapshot_that_is_there_and_not_read_from_one_not_there(self):
+        path = os.path.join(self.folder, "snapshot.json")
+
+        def served():
+            with mock.patch.object(d, "collect", lambda *a, **k: "busy"):  # another run is at work: the file as it is
+                return json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
+        head = {"tool": d.NAME, "format": d.FORMAT}
+        with open(path, "w", encoding="utf-8") as f:
+            f.write('{"tool"')
+        self.assertEqual(served(), dict(head, **{"not read": True}))
+        os.unlink(path)
+        self.assertEqual(served(), dict(head, **{"no snapshot": True}))
+
     def test_G9_2_the_server_listens_on_the_loopback_address_only(self):
         self.assertEqual(self.server.address[0], "127.0.0.1")
         self.assertTrue(self.server.url.startswith(f"http://127.0.0.1:{self.port}/{self.key}/"))
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
     def test_G9_4_asking_for_the_snapshot_asks_the_collector_for_a_run(self):
+        """The root handed to the page is a planted Linux machine, named as one (G15.1): on Windows the collector
+        would read Windows itself, which no test may (seen 2026-12-11 on Windows' own Python, the guard caught it)."""
+        real = d.collect
+        d.collect = lambda *a, **k: real(*a, **dict(k, platform="linux", uid=getattr(os, "getuid", lambda: 1000)()))
+        self.addCleanup(setattr, d, "collect", real)
         os.makedirs(os.path.join(self.root, "proc"))
         with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("7200.0 1.0\n")
@@ -230,25 +252,180 @@ class Key(unittest.TestCase):
         with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["machine"]["uptime"]["value"], 7200.0)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
-    def test_G9_2_page_prints_its_link_once_at_once_even_into_a_file(self):
-        import select
+    def start_page(self):
+        """The page's command in a process of its own, its output a pipe, as nohup's file: not a terminal, so not
+        line-buffered. Its first line, read by a thread (Windows' select takes sockets only), within 5 s."""
         import subprocess
+        import threading
         script = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts", "dashboard.py")
-        p = subprocess.Popen([sys.executable, "-I", "-c", CHILD_PAGE, os.path.dirname(script)], stdout=subprocess.PIPE, stderr=subprocess.PIPE,
-                             stdin=subprocess.DEVNULL)  # a pipe, as nohup's file: not a terminal, so not line-buffered
+        p = subprocess.Popen([sys.executable, "-I", "-c", CHILD_PAGE, os.path.dirname(script)], stdout=subprocess.PIPE,
+                             stderr=subprocess.PIPE, stdin=subprocess.DEVNULL)
+        got = []
+        reader = threading.Thread(target=lambda: got.append(p.stdout.readline()), daemon=True)
+        reader.start()
+        reader.join(5.0)
+        return p, (got[0].decode() if got else None)
+
+    def end_page(self, p):
+        p.terminate()
+        p.wait(timeout=10)
+        p.stdout.close()
+        p.stderr.close()
+
+    def test_G9_2_page_prints_its_link_once_at_once_even_into_a_file(self):
+        p, first = self.start_page()
         try:
-            ready, _, _ = select.select([p.stdout], [], [], 5.0)
-            self.assertTrue(ready, "no link within 5 s")
-            first = p.stdout.readline().decode()
+            self.assertIsNotNone(first, "no link within 5 s")
             self.assertRegex(first, r"^The page: http://127\.0\.0\.1:[0-9]+/[A-Za-z0-9_-]{43,}/ ")
         finally:
-            p.terminate()
-            p.wait(timeout=10)
-            p.stdout.close()
-            p.stderr.close()
+            self.end_page(p)
+
+    def test_G9_2_a_page_ended_from_outside_leaves_a_key_that_the_next_start_refuses(self):
+        """Ended from outside (TerminateProcess on Windows, where no signal is set, G15.4; SIGTERM on Unix), then
+        started again: the old key gets nothing from the new server, whatever page.json kept; the new one is
+        answered (the maintainer's word of 2026-12-11)."""
+        p, first = self.start_page()
+        try:
+            self.assertIsNotNone(first, "no link within 5 s")
+        finally:
+            self.end_page(p)
+        old_port, old_key = re.match(r"^The page: http://127\.0\.0\.1:([0-9]+)/([A-Za-z0-9_-]+)/ ", first).groups()
+        p, second = self.start_page()
+        try:
+            self.assertIsNotNone(second, "no link within 5 s")
+            port, key = re.match(r"^The page: http://127\.0\.0\.1:([0-9]+)/([A-Za-z0-9_-]+)/ ", second).groups()
+            self.assertNotEqual(key, old_key)
+            for path in (f"/{old_key}/", f"/{old_key}/snapshot.json"):
+                self.assertEqual(get(int(port), path), b"", path)  # a tab left open from the first start
+            self.assertRegex(get(int(port), f"/{key}/")[:12], rb"^HTTP/1\.[01] 200")
+        finally:
+            self.end_page(p)
+
+    def test_G9_2_a_second_page_beside_a_live_one_has_a_port_of_its_own_and_both_links_answer(self):
+        """Row D125: on Windows the second start took the first one's port as well, met the first one's program in
+        place of its own, and said that nothing was listening. Two real starts, the first still running."""
+        one, first = self.start_page()
+        two = None
+        try:
+            self.assertIsNotNone(first, "no link within 5 s")
+            two, second = self.start_page()
+            self.assertIsNotNone(second, "no link within 5 s")
+            links = [re.match(r"^The page: http://127\.0\.0\.1:([0-9]+)/([A-Za-z0-9_-]+)/ ", said) for said in (first, second)]
+            self.assertTrue(all(links), "a start beside a live page gave no link")
+            (p1, k1), (p2, k2) = [m.groups() for m in links]
+            self.assertNotEqual(p1, p2)
+            for port, key in ((p1, k1), (p2, k2)):
+                self.assertRegex(get(int(port), f"/{key}/")[:12], rb"^HTTP/1\.[01] 200")
+        finally:
+            for p in (one, two):
+                if p is not None:
+                    self.end_page(p)
+
+    def test_G9_2_a_second_program_that_asks_for_a_live_pages_port_the_old_way_is_refused(self):
+        """Row D125: the link carries a key, so no other program may share the page's port. A second socket asks for
+        it the way the page itself did before, with the option that shares a port on Windows; it is refused on every
+        system, and the page still answers."""
+        with socket.socket() as second:
+            second.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            with self.assertRaises(OSError):
+                second.bind(("127.0.0.1", self.port))
+                second.listen(1)
+        self.assertRegex(get(self.port, f"/{self.key}/")[:12], rb"^HTTP/1\.[01] 200")
+
+    def test_G9_2_on_windows_the_port_is_taken_for_this_program_alone_before_it_is_bound(self):
+        """Row D125: the option Unix needs to start again on a port at once lets a second program take a live port on
+        Windows; there the port is asked for alone, before the bind, and that option is never set."""
+        real_set, real_bind = socket.socket.setsockopt, socket.socket.bind
+        reuse, alone = socket.SO_REUSEADDR, -5  # Windows' own number for SO_EXCLUSIVEADDRUSE (its ~SO_REUSEADDR)
+        for platform, want in (("win32", [alone, "bind"]), ("linux", [reuse, "bind"]), ("darwin", [reuse, "bind"])):
+            done = []
+
+            def setsockopt(sock, level, option, *rest):
+                if level == socket.SOL_SOCKET and option in (socket.SO_REUSEADDR, alone):
+                    done.append(option)
+                    return None
+                return real_set(sock, level, option, *rest)
+
+            def bind(sock, address):
+                done.append("bind")
+                return real_bind(sock, address)
+            with self.subTest(platform=platform), \
+                    mock.patch.object(socket, "SO_EXCLUSIVEADDRUSE", alone, create=True), \
+                    mock.patch.object(socket.socket, "setsockopt", setsockopt), \
+                    mock.patch.object(socket.socket, "bind", bind):
+                s = d.PageServer(self.folder, port=0, root=self.root, path="", interval=3600, owner_of=OWN,
+                                 platform=platform)
+                s.start()
+                s.stop()
+                self.assertEqual(done, want)
+
+    @marks.unix_only("no signal is set on a path that runs on Windows (G15.4); there Ctrl-C ends the page, and a "
+                     "process ended from outside keeps no handler", "a page ended by a signal")
+    def test_G9_2_a_page_ended_by_a_signal_keeps_no_key_that_works(self):
+        p, first = self.start_page()
+        try:
+            self.assertIsNotNone(first, "no link within 5 s")
+        finally:
+            self.end_page(p)
         with open(os.path.join(d.state_folder(), "page.json"), encoding="utf-8") as f:
             self.assertNotIn("key", json.load(f))  # ended by a signal, it keeps no key that works
+
+    def test_G9_2_the_wait_for_the_pages_end_is_never_one_that_ctrl_c_cannot_break(self):
+        """Row D141: on Windows a wait with no limit hears no Ctrl-C (Python's own lock wait there cannot be broken
+        before 3.14), so the page's command waits in short turns for as long as the server runs."""
+        turns = []
+
+        class Runs:
+            def is_alive(self):
+                return len(turns) < 3
+
+            def join(self, timeout=None):
+                turns.append(timeout)
+        server = d.PageServer(self.folder, say=lambda line: None)
+        server.thread = Runs()
+        server.wait()
+        self.assertEqual(len(turns), 3)  # as long as it runs, and no longer
+        for t in turns:
+            self.assertIsNotNone(t)
+            self.assertLessEqual(t, 1.0)
+
+    @marks.windows_only("Ctrl-C in the window the page runs in ends it, as its first line says (row D141): a real "
+                        "Ctrl-C of Windows' console, in a console of the test's own", "a console's Ctrl-C")
+    def test_G9_2_ctrl_c_ends_the_page_on_windows_and_its_key_is_cleared(self):
+        """A driver of the test's own in a new hidden console starts the page there, waits for its link, and has the
+        console send Ctrl-C to what runs in it; the driver itself lets it pass. The page ends 0 within 10 s and
+        page.json keeps no key."""
+        import subprocess
+        scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
+        out = os.path.join(tempfile.mkdtemp(), "driver.json")
+        driver = os.path.join(os.path.dirname(out), "driver.py")
+        with open(driver, "w", encoding="utf-8") as f:
+            f.write("import ctypes, json, signal, subprocess, sys, time\n"
+                    "k = ctypes.windll.kernel32\n"
+                    "k.SetConsoleCtrlHandler(None, False)  # a starter may have left Ctrl-C switched off for its children\n"
+                    f"p = subprocess.Popen([sys.executable, '-I', '-c', {CHILD_PAGE!r}, {scripts!r}], "
+                    "stdout=subprocess.PIPE, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL)\n"
+                    "first = p.stdout.readline().decode()\n"
+                    "signal.signal(signal.SIGINT, lambda *_: None)\n"
+                    "time.sleep(1)\n"
+                    "sent = k.GenerateConsoleCtrlEvent(0, 0)\n"
+                    "end, code = time.monotonic() + 10, None\n"
+                    "while code is None and time.monotonic() < end:\n"
+                    "    time.sleep(0.1)\n"
+                    "    code = p.poll()\n"
+                    "if code is None:\n"
+                    "    p.kill()\n"
+                    "    p.wait(10)\n"
+                    f"json.dump({{'link': first.startswith('The page: http'), 'sent': bool(sent), 'code': code}}, open({out!r}, 'w'))\n")
+        hidden = subprocess.STARTUPINFO()
+        hidden.dwFlags, hidden.wShowWindow = subprocess.STARTF_USESHOWWINDOW, 0
+        ran = subprocess.run([sys.executable, "-I", driver], creationflags=subprocess.CREATE_NEW_CONSOLE, startupinfo=hidden,
+                             timeout=60)
+        self.assertEqual(ran.returncode, 0)
+        with open(out, encoding="utf-8") as f:
+            self.assertEqual(json.load(f), {"link": True, "sent": True, "code": 0})  # code null: Ctrl-C did not end it
+        with open(os.path.join(d.state_folder(), "page.json"), encoding="utf-8") as f:
+            self.assertNotIn("key", json.load(f))
 
     @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
     def test_G9_1_after_one_bad_answer_the_pages_script_sends_no_further_request(self):
@@ -258,7 +435,7 @@ class Key(unittest.TestCase):
             f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
 
         def run(answers):
-            out = subprocess.run(["node", HARNESS, script, json.dumps(answers)], capture_output=True, text=True,
+            out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(answers)], capture_output=True, text=True,
                                  encoding="utf-8",
                                  timeout=30, stdin=subprocess.DEVNULL)
             self.assertEqual(out.returncode, 0, out.stderr)
@@ -266,6 +443,9 @@ class Key(unittest.TestCase):
         good = run(["ok"])
         self.assertGreaterEqual(good["fetches"], 10)  # this server's answers: it keeps asking
         self.assertGreaterEqual(run(["ok", "nosnap"])["fetches"], 10)  # "no snapshot yet" is this server's own answer
+        unread = run(["unread"])  # G2.14: and so is one that is there and could not be read: it asks again, in other words
+        self.assertGreaterEqual(unread["fetches"], 10)
+        self.assertEqual((run(["nosnap"])["age"], unread["age"]), ("no snapshot yet", "the snapshot could not be read"))
         for bad in ("status", "notjson", "other", "format2", "reject"):
             r = run(["ok", "ok", bad])
             self.assertEqual(r["badAt"], 3, bad)
@@ -349,9 +529,9 @@ class PageJsonInTurns(unittest.TestCase):
         self.assertFalse(self.server._renew())
         self.assertEqual((self.said.count(d.SAID_PAGE_TAKEN), self.read()["key"]), (2, "a-third-start"))
 
-    @marks.not_on_windows_yet("D76",
-                              "the page checks its file's owner by the user number (os.geteuid), which Windows' "
-                              "Python does not have")
+    @marks.unix_only("a refusal is planted by mode 000 or 500, which Windows does not refuse by",
+                     "a refusal planted by a mode",
+                     windows_twin="test_G9_8_a_page_json_an_access_entry_refuses_is_not_free_and_nothing_is_written")
     def test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing(self):
         if os.geteuid() == 0:
             self.skipTest("an account that reads every file")
@@ -365,6 +545,31 @@ class PageJsonInTurns(unittest.TestCase):
         self.server.stop()
         os.chmod(self.page_json, 0o600)
         self.assertEqual(self.read()["key"], "another-start-key")  # its stop left the file
+
+    def test_G9_8_a_page_json_an_access_entry_refuses_is_not_free_and_nothing_is_written(self):
+        """G9.8 on every system: page.json's open raises PermissionError (EACCES, "Access is denied"), as Windows
+        answers a read an access entry refuses. The error is INJECTED: this proves the page's answer to a refused
+        page.json, not that a real access rule on Windows reaches this open (that sighting is owed before 0.2.0)."""
+        import builtins
+        import errno
+        from unittest import mock
+        other = json.dumps({"key": "another-start-key", "port": 1, "alive_at": time.time()})
+        as_another_start(self.page_json, other)
+        before = self.raw()
+        refused = os.path.normcase(self.page_json)
+        real_open = builtins.open
+
+        def denied(file, *a, **k):  # the access entry: a deny of read and write on page.json alone
+            if isinstance(file, (str, bytes, os.PathLike)) and os.path.normcase(os.fsdecode(file)) == refused:
+                raise PermissionError(errno.EACCES, "Access is denied", os.fsdecode(file))
+            return real_open(file, *a, **k)
+        self.said.clear()
+        with mock.patch("builtins.open", denied):
+            self.assertFalse(self.server._renew())
+            self.assertEqual(self.said, [])  # could not be read: neither taken nor free; nothing said, nothing written
+            self.server.stop()
+        self.assertEqual(self.raw(), before)  # its beat and its stop left the file as another start wrote it
+        self.assertEqual(self.read()["key"], "another-start-key")
 
     def test_G9_8_every_form_of_page_json_through_renew_and_stop(self):
         """free: not there, an object with no key, or this start's own key; other: an object whose key is a text and
@@ -417,33 +622,76 @@ class OlderPage(unittest.TestCase):
 
     def put(self, fmt):
         with open(os.path.join(self.folder, "snapshot.json"), "w", encoding="utf-8") as f:
-            json.dump({"tool": d.NAME, "version": "0.2.0", "format": fmt, "at": time.time(), "panels": {}}, f)
+            json.dump({"tool": d.NAME, "version": "9.0.0", "format": fmt, "at": time.time(), "panels": {}}, f)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
     def test_G2_12_an_older_page_serves_a_known_format_and_its_own_answer_for_an_unknown_one(self):
         self.put(d.FORMAT)
         served = json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
-        self.assertEqual((served["version"], served["format"]), ("0.2.0", d.FORMAT))
+        self.assertEqual((served["version"], served["format"]), ("9.0.0", d.FORMAT))
         self.put(99)
         served = json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
-        self.assertEqual(served, {"tool": d.NAME, "format": d.FORMAT, "newer": ["0.2.0", d.VERSION]})
+        self.assertEqual(served, {"tool": d.NAME, "format": d.FORMAT, "newer": ["9.0.0", d.VERSION]})
         with open(d.PAGE_FILE, encoding="utf-8") as f:
             page = f.read()
         self.assertIn("is in use on this machine", page)
         self.assertIn("Array.isArray(snap.newer)", page)
 
+    def test_G2_12_a_page_program_beside_a_newer_version_for_a_day_says_so_in_one_line(self):
+        """Row D128: the rows are served as they are, with the two versions beside them once a day has passed."""
+        def served():
+            return json.loads(get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1])
+        now = time.time()
+        self.assertIsNone(self.server.beside(self.snap, now))  # its own version: no time is kept
+        self.put(d.FORMAT)
+        with open(os.path.join(self.folder, "snapshot.json"), encoding="utf-8") as f:
+            newer = json.load(f)
+        self.assertIsNone(self.server.beside(newer, now - 86400 - 60))
+        self.assertIsNone(self.server.beside(newer, now - 120))
+        self.assertIsNone(self.server.beside(self.snap, now - 60))  # its own rows again: not said, the time is kept
+        self.assertIsNone(self.server.beside(dict(newer, version="9.9-evil<x>"), now))
+        got = served()
+        self.assertEqual((got["beside"], got["version"], got["panels"]), (["9.0.0", d.VERSION], "9.0.0", {}))
+        self.assertNotIn("newer", got)  # the rows are drawn: this is not the answer for a format it does not know
+
+    def test_G2_12_the_page_programs_own_beat_reads_the_version_with_no_tab_open(self):
+        self.put(d.FORMAT)
+        self.server.look(time.time())
+        self.assertIsNotNone(self.server.newer_since)
+        with open(d.__file__, encoding="utf-8") as f:
+            beat = f.read().split("def beat():", 1)[1].split("threading.Thread(", 1)[0]
+        self.assertIn("self.look(time.time())", beat)
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G2_12_the_page_draws_the_rows_and_the_line_beside_a_newer_version(self):
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        folder = tempfile.mkdtemp()
+        script, snap = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+        for beside in (["9.0.0", d.VERSION], None):
+            with open(snap, "w", encoding="utf-8") as f:
+                json.dump(dict({"tool": d.NAME, "version": "9.0.0", "format": d.FORMAT, "at": time.time(),
+                                "panels": {"agents": {}}, "page": {"agents": [{"head": "Agents", "items": ["a row"]}]}},
+                               **({"beside": beside} if beside else {})), f)
+            out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True,
+                                 text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            got = json.loads(out.stdout)
+            self.assertIn("a row", "\n".join(got["texts"]))
+            line = (f"This page's program is version {d.VERSION}; version 9.0.0 is in use on this machine. To see it here: end "
+                    "this page's program (Ctrl-C where it runs), then ask for the page again in a session started since the update.")
+            self.assertEqual(got["beside"], line if beside else "")
+
+
 class OlderPageStart(unittest.TestCase):
     """G2.12: beside a newer version at work an older page's program starts nothing: nothing listens, page.json is
     untouched; it prints the block, exit 6."""
 
-    @marks.not_on_windows_yet("D75",
-                              'on Windows every command stops at its first act (exit 8) until the version that reads '
-                              'Windows')
     def test_G2_12_an_older_page_beside_a_newer_at_work_starts_nothing_and_says_why(self):
         folder = os.path.join(tempfile.mkdtemp(), "state")
         os.mkdir(folder, 0o700)
         with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
-            json.dump({"tool": d.NAME, "version": "0.2.0", "format": 99, "at": time.time() - 3}, f)
+            json.dump({"tool": d.NAME, "version": "9.0.0", "format": 99, "at": time.time() - 3}, f)
         with open(os.path.join(folder, "page.json"), "w", encoding="utf-8") as f:
             f.write('{"key": "the-newer-pages", "port": 41234, "alive_at": 1}')
         before = sorted(os.listdir(folder)), os.stat(os.path.join(folder, "page.json")).st_mtime_ns
@@ -460,12 +708,31 @@ class OlderPageStart(unittest.TestCase):
         with contextlib.redirect_stdout(out):
             self.assertEqual(d.main(["dashboard.py", "page"]), d.NEWER_EXIT)
         said = out.getvalue().rstrip("\n").split("\n")
-        self.assertTrue(said[0].startswith("newer: version 0.2.0 of this dashboard wrote here"), said)
+        self.assertTrue(said[0].startswith("newer: version 9.0.0 of this dashboard wrote here"), said)
         self.assertTrue(said[-1].startswith("2. If a restart changes nothing"), said)
         self.assertEqual((sorted(os.listdir(folder)), os.stat(os.path.join(folder, "page.json")).st_mtime_ns), before)
         with open(d.PAGE_FILE, encoding="utf-8") as f:  # a running older page's next step is one a person can do
             self.assertIn("end this page's program (Ctrl-C where it runs), then ask for the page again in a session",
                           f.read())
+
+
+class PageStartNotKnown(unittest.TestCase):
+    def test_G2_15_a_page_beside_a_young_snapshot_it_cannot_read_starts_nothing_and_says_why(self):
+        import contextlib
+        import io
+        folder = os.path.join(tempfile.mkdtemp(), "state")
+        os.mkdir(folder, 0o700)
+        with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+            f.write('{"tool"')
+
+        def no_start(self):
+            raise AssertionError("the page's program started")
+        out = io.StringIO()
+        with mock.patch.object(d, "state_folder", lambda: folder), mock.patch.object(d.PageServer, "start", no_start), \
+                contextlib.redirect_stdout(out):
+            self.assertEqual(d.main(["dashboard.py", "page"]), 1)
+        self.assertTrue(out.getvalue().startswith("unread: the snapshot could not be read (JSONDecodeError), so it is not known "), out.getvalue())
+        self.assertEqual(os.listdir(folder), ["snapshot.json"])
 
 
 class LabelBesideValue(unittest.TestCase):
@@ -521,7 +788,6 @@ class PanelsFourAndFive(unittest.TestCase):
             self.assertIn(word, said)
         self.assertNotIn("sid-", said)
 
-    @marks.not_on_windows_yet("D75", "the page's test starts the tool, which stops at its first act on Windows")
     def test_G9_7_the_served_snapshot_carries_no_session_id_and_no_value_of_panels_4_and_5(self):
         body = get(self.port, f"/{self.key}/snapshot.json").split(b"\r\n\r\n", 1)[1].decode()
         self.assertNotIn("SECRET", body)
@@ -530,9 +796,6 @@ class PanelsFourAndFive(unittest.TestCase):
         self.assertEqual(served["page"], self.full["page"])
         self.assertIn("SECRET", json.dumps(self.full))  # the snapshot itself keeps it, for the transcripts (G6.2)
 
-    @marks.not_on_windows_yet("D76",
-                              "the state folder's owner is checked by the person's user number (os.getuid), which "
-                              "Windows' Python does not have")
     def test_G9_7_a_run_writes_the_pages_rows_and_the_mods_file_does_not_carry_them(self):
         root, folder = tempfile.mkdtemp(), os.path.join(tempfile.mkdtemp(), "state")
         for path, text in (("proc/stat", "cpu  100 0 100 700 100 0 0 0\ncpu0 100 0 100 700 100 0 0 0\n"),
@@ -540,13 +803,68 @@ class PanelsFourAndFive(unittest.TestCase):
             os.makedirs(os.path.join(root, os.path.dirname(path)), exist_ok=True)
             with open(os.path.join(root, path), "w", encoding="utf-8") as f:
                 f.write(text)
-        self.assertEqual(d.collect(root, folder, path="", now=T0), "written")
+        self.assertEqual(d.collect(root, folder, path="", now=T0, **PLANTED), "written")
         with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             snap = json.load(f)
         self.assertEqual(snap["page"], d.page_rows(snap, T0))
         self.assertEqual(sorted(snap["page"]), ["agents", "fuel"])
         with open(os.path.join(folder, "views.json"), encoding="utf-8") as f:
-            self.assertNotIn("page", json.load(f))
+            views = json.load(f)
+        self.assertNotIn("page", views)
+        lt = time.localtime(T0)  # row D130: the reading's moment in words that stay true, for the not-updating line
+        self.assertEqual(views["at_said"], f"{d.MONTHS[lt.tm_mon - 1]} {lt.tm_mday}, {lt.tm_hour % 12 or 12}:{lt.tm_min:02d} "
+                                           f"{'AM' if lt.tm_hour < 12 else 'PM'}")
+
+    NOT_DRAWN = "could not be drawn from this reading"
+
+    def test_G9_7_a_panel_whose_rows_could_not_be_drawn_says_so_under_its_name(self):
+        """Row D131: one panel's failure is said in its place, and the other panel keeps its rows."""
+        for broken, name, other in (("_agents", "agents", "fuel"), ("_cost", "fuel", "agents")):
+            with self.subTest(broken):
+                said = []
+                with mock.patch.object(d, broken, side_effect=KeyError("planted")):
+                    page = d.page_rows(self.full, T0 + 62, said.append)
+                self.assertEqual(page[name], [{"head": "", "items": [self.NOT_DRAWN]}])
+                self.assertEqual(page[other], self.full["page"][other])
+                self.assertEqual(said, [f"the page's rows of {name} could not be drawn (KeyError)"])  # for the log: no value
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G9_3_the_pages_old_reading_names_the_one_next_step(self):
+        """Row D130: the line that turns red says what to do; a young reading's line does not."""
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        folder = tempfile.mkdtemp()
+        script, snap = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+        step = ': ask in a Claude Code session here "why is the machine dashboard not updating?"'
+        for age, told in ((3700, True), (1, False)):
+            with open(snap, "w", encoding="utf-8") as f:
+                json.dump(dict(d.served_snapshot(self.full), at=time.time() - age), f)
+            out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True,
+                                 text=True, encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+            self.assertEqual(out.returncode, 0, out.stderr)
+            said = json.loads(out.stdout)["age"]
+            self.assertTrue(said.startswith("last read "), said)
+            self.assertEqual(said.endswith(" ago" + step), told, said)
+
+    @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
+    def test_G9_7_a_panel_the_pages_script_cannot_draw_says_so_and_the_others_stay(self):
+        """Row D131, the page's own drawing: a panel it has not (no Heat here) stays left out, without a word."""
+        body = get(self.port, f"/{self.key}/").split(b"\r\n\r\n", 1)[1].decode()
+        folder = tempfile.mkdtemp()
+        script, snap = os.path.join(folder, "page.js"), os.path.join(folder, "snap.json")
+        with open(script, "w", encoding="utf-8") as f:
+            f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
+        with open(snap, "w", encoding="utf-8") as f:
+            json.dump(dict(d.served_snapshot(self.full), panels={"burning": {"processes": {"answer": "value", "value": None}}}), f)
+        out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True, text=True,
+                             encoding="utf-8", timeout=30, stdin=subprocess.DEVNULL)
+        self.assertEqual(out.returncode, 0, out.stderr)
+        texts = json.loads(out.stdout)["texts"]
+        self.assertEqual(list(dict.fromkeys(t for t in texts if t in ("Machine", "Heat", "Burning now", "Agents", "Fuel"))),
+                         ["Burning now", "Agents", "Fuel"])
+        self.assertEqual(texts.count(self.NOT_DRAWN), 1)
+        self.assertLess(texts.index("Burning now"), texts.index(self.NOT_DRAWN))
 
     @unittest.skipUnless(shutil.which("node"), "no node program here to run the page's script")
     def test_G9_7_the_pages_script_draws_panels_4_and_5_as_text(self):
@@ -557,7 +875,7 @@ class PanelsFourAndFive(unittest.TestCase):
             f.write(body.split("<script>", 1)[1].split("</script>", 1)[0])
         with open(snap, "w", encoding="utf-8") as f:
             json.dump(d.served_snapshot(self.full), f)
-        out = subprocess.run(["node", HARNESS, script, json.dumps(["ok"]), snap], capture_output=True, text=True,
+        out = subprocess.run([marks.node("the page's script"), HARNESS, script, json.dumps(["ok"]), snap], capture_output=True, text=True,
                              encoding="utf-8",
                              timeout=30, stdin=subprocess.DEVNULL)
         self.assertEqual(out.returncode, 0, out.stderr)

@@ -5,17 +5,21 @@ import io
 import json
 import os
 import re
+import shlex
+import shutil
+import subprocess
 import sys
 import tempfile
 import time
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
 import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D76",
-                                          "the uninstall holds the state folder's lock with fcntl, which Windows' "
-                                          "Python does not have"))
+marks.whole_file(marks.unix_only("the uninstall's lock is held here with fcntl and other accounts' files "
+                                    "are planted by user number", "fcntl's lock",
+                                    windows_twin="test_G15_2_the_lock_is_removed_after_it_is_let_go_and_a_run_that_takes_it_between_is_named"))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -46,6 +50,13 @@ def PAGE_STOP(n):
 
 class Uninstall(unittest.TestCase):
     def setUp(self):
+        if os.name == "nt":  # which Python answers there is test_windows' subject (D116); here none does, so py is named
+            real = d.python_answers
+            d.python_answers = lambda ask=None: False
+            self.addCleanup(setattr, d, "python_answers", real)
+        named = mock.patch.object(d, "folder_named", lambda *_: "")  # the folder here stands for the ordinary one: G13.8's
+        named.start()  # tests, below, are those of a folder that a window does not take by itself
+        self.addCleanup(named.stop)
         self.top = tempfile.mkdtemp()
         self.parent = os.path.join(self.top, "share")
         os.mkdir(self.parent)
@@ -117,7 +128,7 @@ class Uninstall(unittest.TestCase):
         self.put("usage-ids-2/not-a-hex-name", "the person's")
         target = os.path.join(self.beside, "keep.txt")
         os.unlink(os.path.join(self.folder, "views.json"))
-        os.symlink(target, os.path.join(self.folder, "views.json"))  # one of its names, but a link: not its own
+        marks.link(target, os.path.join(self.folder, "views.json"))  # one of its names, but a link: not its own
         os.mkdir(os.path.join(self.folder, "snapshot.json.d"))
         code, lines = self.run_it()
         self.assertEqual(code, 0, lines)
@@ -155,7 +166,7 @@ class Uninstall(unittest.TestCase):
         self.every_own_name()
         real = os.path.join(self.top, "elsewhere")
         os.rename(self.folder, real)
-        os.symlink(real, self.folder)
+        marks.link(real, self.folder)
         before = listing(real)
         code, lines = self.run_it()
         self.assertEqual((code, listing(real), os.path.islink(self.folder)), (d.REFUSED_EXIT, before, True))
@@ -221,7 +232,7 @@ class Uninstall(unittest.TestCase):
             f.write("x")
         worlds["no folder"] = self.run_it()
         os.unlink(self.folder)
-        real = os.path.join(self.top, "elsewhere"); os.mkdir(real); os.symlink(real, self.folder)
+        real = os.path.join(self.top, "elsewhere"); os.mkdir(real); marks.link(real, self.folder)
         worlds["a link"] = self.run_it()
         os.unlink(self.folder)
         fresh(); owner = d._owner; d._owner = lambda p: os.getuid() + 1
@@ -261,7 +272,7 @@ class Uninstall(unittest.TestCase):
     def test_G13_3_a_run_that_took_nothing_does_not_ask_for_another(self):
         self.every_own_name()
         self.put("my-notes.txt", "the person's")
-        os.symlink(os.path.join(self.beside, "keep.txt"), os.path.join(self.folder, "a-link"))
+        marks.link(os.path.join(self.beside, "keep.txt"), os.path.join(self.folder, "a-link"))
         first = self.run_it()
         self.assertEqual(first[0], 0, first)
         self.assertTrue(first[1][-1].startswith("2. Then run this uninstall once more"), first)  # it took something
@@ -328,6 +339,35 @@ class Uninstall(unittest.TestCase):
         self.assertIn("so it took nothing away", lines[0])
         self.assertTrue(lines[-1].startswith("1. Ask for the uninstall again in a session started since the update"))
 
+    def test_G2_15_beside_a_young_snapshot_it_cannot_read_it_takes_nothing_and_an_older_one_never_blocks_it(self):
+        path = self.put("snapshot.json", '{"tool"')
+        self.put("counters.json")
+        before = listing(self.folder)
+        code, lines = d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + 119)
+        self.assertEqual((code, lines), (1, [
+            "stopped: the snapshot could not be read (JSONDecodeError) and may have been written less than 2 minutes ago, so "
+            "it is not known whether a newer version of this dashboard is at work here. Nothing was taken away.",
+            f"1. Ask for the uninstall again in 2 minutes: {AGAIN}"]))
+        self.assertEqual(listing(self.folder), before)
+        self.assertEqual(d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + 120)[0], 0)
+        self.assertFalse(os.path.exists(self.folder))
+
+    def test_G2_15_a_page_json_it_cannot_read_stops_it_at_any_age_with_the_file_to_remove(self):
+        for age in (0, 10**7):
+            with self.subTest(age=age):
+                path = self.put("page.json", '{"key"')
+                self.put("counters.json")
+                self.put(d.LOCK_NAME)  # the lock's own empty file, which any ask makes
+                before = listing(self.folder)
+                code, lines = d.uninstall(self.folder, script=SCRIPT, now=os.stat(path).st_mtime + age)
+                self.assertEqual((code, lines), (1, [
+                    "stopped: page.json could not be read (JSONDecodeError), so this uninstall cannot say whether the page's "
+                    "program is running. Nothing was taken away and nothing was ended.",
+                    "1. If the page's program is running, end it: Ctrl-C where it runs.",
+                    f"2. Then remove this one file yourself: {path}",
+                    f"3. Ask for the uninstall again: {AGAIN}"]))
+                self.assertEqual(listing(self.folder), before)
+
     def test_G13_3_a_running_page_stops_it_before_anything_and_ends_nothing(self):
         self.every_own_name()
         now = time.time()
@@ -348,7 +388,8 @@ class Uninstall(unittest.TestCase):
         import select
         import signal
         import subprocess
-        child = ("import sys; sys.path.insert(0, sys.argv[1]); import dashboard as d; "
+        child = ("import signal, sys; signal.signal(signal.SIGHUP, signal.SIG_DFL); "  # a suite under nohup hands on "ignored"
+                 "sys.path.insert(0, sys.argv[1]); import dashboard as d; "
                  "d.table_owner = lambda root, me: (lambda peer, local: d.PEER_OWN); "
                  "sys.exit(d.main(['dashboard.py', 'page']))")
         scripts = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts")
@@ -474,6 +515,124 @@ class SkillText(unittest.TestCase):
         self.assertIn("asks to take the machine dashboard off", text.split("---")[1])  # the skill is found for it
         for bad in ("rm -", "rmdir", "shutil", "delete the folder"):
             self.assertNotIn(bad, part, bad)
+
+
+class LinesNameTheirPlace(unittest.TestCase):
+    """G13.8 (row D218): each command line the uninstall prints reaches, typed in another window, the folder and the
+    Claude Code settings of the run that printed it. XDG_DATA_HOME, LOCALAPPDATA and CLAUDE_CONFIG_DIR may be set in one
+    window and not in another: where one names a place a plain window would not take, the line names it."""
+
+    ENV = "LOCALAPPDATA" if os.name == "nt" else "XDG_DATA_HOME"
+
+    def setUp(self):
+        self.top = tempfile.mkdtemp(prefix="it's a ")  # a quote and spaces in the path: the line says them quoted
+        self.addCleanup(shutil.rmtree, self.top, True)
+
+    @unittest.skipIf(sys.platform == "darwin", "on a Mac the state folder follows no variable")
+    def test_G13_8_every_line_the_uninstall_prints_reaches_the_folder_it_ran_on(self):
+        home, second = os.path.join(self.top, "home"), os.path.join(self.top, "second")
+        first, script = os.path.join(home, ".local", "share", d.NAME), os.path.abspath(d.__file__)
+        bin_, asked = os.path.join(self.top, "bin"), os.path.join(self.top, "asked.txt")
+        os.makedirs(bin_)
+        with open(os.path.join(bin_, "claude"), "w", encoding="utf-8") as f:  # a stand-in: says which settings it was given
+            f.write('#!/bin/sh\necho "${CLAUDE_CONFIG_DIR-unset} $*" >> "$ASKED"\n')
+        os.chmod(os.path.join(bin_, "claude"), 0o700)
+        marks.link(sys.executable, os.path.join(bin_, "python3"))
+        plain = {"HOME": home, "PATH": bin_ + os.pathsep + os.environ["PATH"], "LANG": "C.UTF-8", "ASKED": asked, "TMPDIR": self.top}
+        there = dict(plain, XDG_DATA_HOME=second, CLAUDE_CONFIG_DIR=os.path.join(self.top, "their settings"))
+        typed = {"again": 0, "claude": 0}
+        for world in ("took", "unread page.json"):
+            for folder in (first, os.path.join(second, d.NAME)):
+                shutil.rmtree(folder, ignore_errors=True)
+                os.makedirs(folder, 0o700)
+                with open(os.path.join(folder, "views.json"), "w", encoding="utf-8") as f:
+                    f.write("{}")
+            if world == "unread page.json":
+                with open(os.path.join(second, d.NAME, "page.json"), "w", encoding="utf-8") as f:
+                    f.write("not json")
+            r = subprocess.run([sys.executable, "-I", script, "uninstall"], env=there, capture_output=True, text=True,
+                               encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+            lines = [ln.rsplit(": ", 1)[1] for ln in r.stdout.splitlines() if " uninstall --folder " in ln or
+                     re.search(r": (env .*)?claude plugin ", ln)]
+            self.assertTrue(lines, r.stdout + r.stderr)
+            for line in lines:
+                before = listing(first)
+                t = subprocess.run(["/bin/sh", "-c", line], env=plain, capture_output=True, text=True, encoding="utf-8",
+                                   timeout=60, stdin=subprocess.DEVNULL)
+                self.assertEqual(listing(first), before, f"{world}: typed {line!r}, it reached the other folder: {t.stdout}")
+                if "claude plugin" in line:
+                    typed["claude"] += 1
+                    with open(asked, encoding="utf-8") as f:
+                        self.assertTrue(f.read().splitlines()[-1].startswith(there["CLAUDE_CONFIG_DIR"] + " plugin "), line)
+                else:
+                    typed["again"] += 1
+                    self.assertIn(os.path.join(second, d.NAME), t.stdout, line)
+        self.assertGreaterEqual(min(typed.values()), 1, typed)
+
+    def test_G13_8_a_place_a_plain_window_takes_by_itself_is_not_named(self):
+        home = os.path.expanduser("~")
+        for env in ({}, {"XDG_DATA_HOME": ""}, {"XDG_DATA_HOME": os.path.join(home, ".local", "share")},
+                    {"CLAUDE_CONFIG_DIR": os.path.join(home, ".claude")}, {"LOCALAPPDATA": os.path.join(home, "AppData", "Local")}):
+            for var in ("XDG_DATA_HOME", "CLAUDE_CONFIG_DIR", "LOCALAPPDATA"):
+                for windows in (False, True):
+                    self.assertEqual(d.at_place("a line", var, windows, env), "a line", (env, var))
+
+    def test_G13_8_each_shells_form_names_the_folder_and_windows_window_has_its_own_back(self):
+        folder, none = os.path.join(self.top, "a $b", d.NAME), lambda: d.Answer(d.NOT_PRESENT)
+        real = lambda: d.Answer(d.VALUE, "C:\\P\\python.exe\n")  # noqa: E731
+        self.assertEqual(d.again_line("/x/y.py", windows=False, folder=folder), f"python3 -I /x/y.py uninstall --folder {shlex.quote(folder)}")
+        self.assertEqual(d.again_line("C:\\y.py", windows=True, ask=none, folder=folder),
+                         "in PowerShell: $env:PYTHON_MANAGER_AUTOMATIC_INSTALL='0'; py -3 -I 'C:\\y.py' uninstall --folder '"
+                         + folder.replace("'", "''") + "'")
+        self.assertNotIn("LOCALAPPDATA", d.again_line("C:\\y.py", windows=True, ask=none, folder=folder))  # py looks there too
+        self.assertEqual(d.again_line("C:\\y.py", windows=True, ask=real, folder=folder),  # a $ or an & in it: one shell's form
+                         "in PowerShell: python -I 'C:\\y.py' uninstall --folder '" + folder.replace("'", "''") + "'")
+        self.assertEqual(d.again_line("C:\\a b\\y.py", windows=True, ask=real), 'python -I "C:\\a b\\y.py" uninstall')
+        # Claude Code takes its folder by the variable alone: in PowerShell for that line, the window's own put back
+        self.assertEqual(d.at_place("claude plugin list", "CLAUDE_CONFIG_DIR", True, {"CLAUDE_CONFIG_DIR": "D:\\it's $a"}),
+                         "in PowerShell: $was=$env:CLAUDE_CONFIG_DIR; $env:CLAUDE_CONFIG_DIR='D:\\it''s $a'; claude plugin list; "
+                         "$env:CLAUDE_CONFIG_DIR=$was")
+
+    def test_G13_8_the_folder_goes_unnamed_only_where_this_window_and_a_plain_one_take_it(self):
+        ordinary = os.path.join(os.path.expanduser("~"), *d.PLACES[self.ENV], d.NAME)
+        for here, folder, named in ((ordinary, ordinary, ""), (os.path.join(self.top, d.NAME), ordinary, ordinary),
+                                    (os.path.join(self.top, d.NAME),) * 2 + (os.path.join(self.top, d.NAME),)):
+            with mock.patch.object(d, "state_folder", lambda h=here: h):
+                self.assertEqual(d.folder_named(folder, os.name == "nt"), named)
+
+    def test_G13_8_one_place_in_the_code_makes_each_line(self):
+        with open(d.__file__, encoding="utf-8") as f:
+            code = f.read()
+        for words, times in (("claude plugin uninstall ", 1), ("claude plugin marketplace remove ", 1),
+                             ("claude plugin marketplace list", 1), ("{PLUGIN_LINE}", 0), ("{CATALOG_LINE}", 0), ("{LIST_LINE}", 0)):
+            self.assertEqual(code.count(words), times, words)
+
+    def test_G13_8_words_that_name_something_to_type_name_the_place_they_are_for(self):
+        """Row D219: the page's words of the terminal view, the list of catalogs, and whose switch for updates it is."""
+        home, there = os.path.expanduser("~"), os.path.join(self.top, "second")
+        for said in (d.SAID_OTHER, d.SAID_UNREAD, d.SAID_UNREAD_WINDOWS, d.SAID_NOT_STARTED):
+            for platform, var in (("linux", "XDG_DATA_HOME"), ("win32", "LOCALAPPDATA")):
+                self.assertEqual(d.view_said(said, {var: there}, platform),
+                                 f"{said} Where {var} is not {there}, as it is here, that view shows another folder.")
+                for ordinary in ({}, {var: os.path.join(home, *d.PLACES[var])}):
+                    self.assertEqual(d.view_said(said, ordinary, platform), said)
+            self.assertEqual(d.view_said(said, {"XDG_DATA_HOME": there}, "darwin"), said)  # a Mac's folder follows no variable
+        with mock.patch.dict(os.environ, {"CLAUDE_CONFIG_DIR": there}):
+            listed = d.at_place("claude plugin marketplace list", "CLAUDE_CONFIG_DIR")
+            self.assertIn(os.path.basename(there), listed)
+            here = os.path.join(self.top, d.NAME)
+            os.mkdir(here, 0o700)
+            for folder in (os.path.join(self.top, "not there"), here):
+                _, lines = d.uninstall(folder, windows=True)
+                self.assertIn(f"({listed})", "\n".join(lines))
+        whose = "the Claude Code started with CLAUDE_CONFIG_DIR as it is set here"
+        for answer in (d.Answer(d.UNREADABLE, why="planted"), d.Answer(d.VALUE, {"on": False, "catalog": "c", "by": None})):
+            with mock.patch.object(d, "update_switch", lambda *_, a=answer: a):
+                line = d.update_said({"CLAUDE_CONFIG_DIR": there})
+                self.assertIn(whose, line)
+                self.assertLess(line.index(whose), line.index("/plugin"))
+                self.assertNotIn(there, line)  # a line people paste: the variable's name, never the folder
+                self.assertNotIn(whose, d.update_said({"CLAUDE_CONFIG_DIR": os.path.join(home, ".claude")}))
 
 
 if __name__ == "__main__":

@@ -21,7 +21,7 @@ import dashboard as d  # noqa: E402
 
 # every command this version has, each with the words it knows
 KNOWN = {"--version": [], "collect": ["--now", "--if-made"], "show": ["--line", "--full", "--width"], "page": [],
-         "uninstall": []}
+         "uninstall": ["--folder"]}
 
 
 class Page:
@@ -37,7 +37,7 @@ class Page:
     def start(self):
         pass
 
-    def join(self):
+    def wait(self):  # D141: the command waits by the server's own wait
         pass
 
     def stop(self):
@@ -52,16 +52,26 @@ class Commands(unittest.TestCase):
         os.makedirs(os.path.join(self.root, "proc"))
         with open(os.path.join(self.root, "proc", "uptime"), "w", encoding="utf-8") as f:
             f.write("50.0 10.0\n")
-        for name in ("XDG_DATA_HOME", "LOCALAPPDATA"):  # Linux's and a Mac's, and Windows'
+        for name in ("XDG_DATA_HOME", "LOCALAPPDATA"):  # Linux's and a Mac's, and Windows' (G15.2)
             old = os.environ.get(name)
             os.environ[name] = self.home
             self.addCleanup(lambda n=name, v=old: os.environ.pop(n, None) if v is None else os.environ.__setitem__(n, v))
         collect, uninstall = d.collect, d.uninstall
+        if os.name == "nt":  # Windows' readers ask Windows, not a planted root: a stand-in that writes as a run does
+            collect = self.collected
         Page.made = self.reached.append
         self.put("collect", lambda **k: self.went("collect", lambda: collect(self.root, path="", **k)))
-        self.put("uninstall", lambda: self.went("uninstall", uninstall))
+        self.put("uninstall", lambda **k: self.went(f"uninstall {k['folder']}" if k else "uninstall", lambda: uninstall(**k)))
         self.put("show", lambda **k: self.went("show", lambda: (0, [f"shown {sorted(k.items())}"])))
         self.put("PageServer", Page)
+        self.put("update_said", lambda: "Automatic updates: planted.")  # G14.19: its own tests are test_updates.py
+
+    def collected(self, _root, **_):
+        folder = os.path.join(self.home, d.NAME)
+        os.makedirs(folder, exist_ok=True)
+        with open(os.path.join(folder, "snapshot.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        return "written"
 
     def put(self, name, what):
         self.addCleanup(setattr, d, name, getattr(d, name))
@@ -131,7 +141,7 @@ class Commands(unittest.TestCase):
                  (["Uninstall"], "Uninstall"), (["nosuch", "--help"], "nosuch")]
         for c, known in KNOWN.items():
             cases += [([c, "--nosuch"], "--nosuch"), ([c, "nosuch"], "nosuch"), ([c, ""], ""),
-                      ([c, *[k for k in known if k != "--width"], "--dry-run"], "--dry-run")]
+                      ([c, *[k for k in known if k not in ("--width", "--folder")], "--dry-run"], "--dry-run")]
             cases += [([c, k], k) for other, words in KNOWN.items() if other != c for k in words if k not in known]
         cases += [(["show", "--width=80"], "--width=80"), (["show", "--width", "80", "90"], "90"),
                   (["collect", "--if-made=no"], "--if-made=no")]
@@ -155,6 +165,24 @@ class Commands(unittest.TestCase):
                 self.assertIn("nothing was read or changed", said.splitlines()[0])
                 self.assertIn("\n  show ", said)
 
+    def test_G13_8_the_uninstalls_folder_is_a_whole_path_of_its_own_name_or_nothing_is_read(self):
+        good = os.path.join(self.home, d.NAME)
+        for words in ([], [d.NAME], ["--folder"], [""], [self.home], [os.path.join("a", d.NAME)], [good + "x"],
+                      [os.path.join(good, "..")], [good, "--folder", good], [good, good]):
+            with self.subTest(words=words):
+                code, said = self.quiet(["uninstall", "--folder", *words])
+                self.assertEqual(code, 2)
+                self.assertIn("nothing was read or changed", said.splitlines()[0])
+        other = os.path.join(self.root, d.NAME)  # not the folder this window takes: that one stays as it is
+        os.makedirs(other, 0o700)
+        with open(os.path.join(other, "views.json"), "w", encoding="utf-8") as f:
+            f.write("{}")
+        self.made()
+        before = self.state()
+        code, said = self.run_it("uninstall", "--folder", other + os.sep)
+        self.assertEqual((code, self.reached), (0, [f"uninstall {other + os.sep}"]), said)
+        self.assertEqual((self.state(), os.path.exists(other)), (before, False), said)
+
     def test_G13_7_a_word_with_an_escape_or_a_letter_no_terminal_has_is_named_in_plain_letters(self):
         for word in ("--\x1b[2Jx", "--日本", "--\udce9", "x" * 5000):
             code, said = self.quiet(["uninstall", word])
@@ -171,18 +199,12 @@ class Commands(unittest.TestCase):
         for words, name in cases:
             with self.subTest(words=words):
                 self.made()
-                before = self.state()
                 code, said = self.run_it(*words)
+                self.assertEqual(self.reached, [name])
                 self.assertNotIn("The commands", said)
-                if d.on_windows():  # G13.4: this version runs none of them there; a line it knows gets the Windows words
-                    self.assertEqual((code, self.reached, self.state() == before), (d.WINDOWS_EXIT, [], True))
-                else:
-                    self.assertEqual(self.reached, [name])
-        self.assertEqual(self.run_it("--version"), (0, f"{d.NAME} {d.VERSION}\n"))
-        if d.on_windows():
-            return
         self.made()
         self.assertEqual(self.run_it("show", "--width", "80", "--full"), (0, "shown [('height', None), ('size', 'full'), ('width', 80)]\n"))
+        self.assertEqual(self.run_it("--version"), (0, f"{d.NAME} {d.VERSION}\nAutomatic updates: planted.\n"))
 
     def test_G13_7_every_line_the_mod_the_skill_and_the_readme_give_is_one_the_tool_knows(self):
         lines = []
@@ -202,14 +224,14 @@ class Commands(unittest.TestCase):
                 self.made()
                 code, said = self.run_it(*words)
                 self.assertNotIn("The commands", said)
-                self.assertEqual(self.reached, [] if words == ["--version"] or d.on_windows() else [words[0]])
+                self.assertEqual(self.reached, [] if words == ["--version"] else [words[0]])
 
     def test_G13_7_no_words_to_a_person_point_at_the_plan(self):
         for words in ([], ["--help"], ["nosuch"]):
             said = self.quiet(words)[1]
             self.assertNotIn("not built", said)
             self.assertNotIn("DNA", said)
-        self.assertEqual(self.quiet([])[0], d.WINDOWS_EXIT if d.on_windows() else 2)  # a bare line: G13.4
+        self.assertEqual(self.quiet([])[0], 2)
 
 
 def tearDownModule():

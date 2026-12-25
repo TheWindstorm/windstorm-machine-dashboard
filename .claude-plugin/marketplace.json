@@ -13,7 +13,7 @@
         "url": "https://github.com/TheWindstorm/windstorm-machine-dashboard.git",
         "ref": "v0.1.0"
       },
-      "description": "Windstorm Machine Dashboard: see what your machine has, what is running on it, and what it costs you. Not on Windows yet."
+      "description": "Windstorm Machine Dashboard: see what your machine has, what is running on it, and what it costs you."
     }
   ]
 }
