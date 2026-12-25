@@ -2071,12 +2071,12 @@
       "test": [
         "test_G13_4_on_windows_every_command_says_so_in_our_words_and_makes_nothing"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-25 over ssh on a Windows 11 Pro laptop of ours (build 26300.10253; no stock virtual machine), outside WSL, Python 3.14.11, from the tree 80807cebdff7: the default branch's own, at the commit right before the one that carries this line. collect, show, page, uninstall and the call with no command each said that 0.1.0 does not read a Windows machine yet and that nothing was read, made or changed (exit 8); --version answered. Read before and after: the three places a state folder could be, all absent; the names in the home, the temp folder, the scheduled tasks this account can list and the Run keys, all the same; no process left (log sha256 d026691d40e47349). The tag goes on the commit that carries this line; it carries nothing else.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the default branch holds 0.1.0, and a run on Windows outside WSL from it says the words and makes nothing, the state folder's place under the home read as well (no folder there). Taken in this order, between the merge and the tag (the tag goes on the release's merge commit into the default branch): (1) a trial merge of the release into the default branch on a fresh clone, its tree id noted; (2) a Windows run from that trial merge's tree: the words, nothing made, the folder's place read; that is the proof, and its line names the tree id; (3) after the real merge, the merge commit's tree id read equal to (2)'s; then the proven line is written and the tag goes on. If the two tree ids differ, the proof is taken again on the merge commit before the tag.",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
