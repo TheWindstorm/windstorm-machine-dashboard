@@ -7,6 +7,10 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+marks.whole_file(marks.not_on_windows_yet("D75",
+                                          'processes are read from /proc and planted by the user number (os.getuid); '
+                                          'Windows reads its processes its own way'))
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -46,7 +50,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def proc(self, pid, comm, uid, state="S", ppid=50, tty=0, utime=0, stime=0, age=1000.0, rss_pages=256,
@@ -77,6 +81,12 @@ class Programs(Planted):
         self.proc(11, "gnome-shell-cal", ME, exe="gnome-shell-calendar-server")  # cut at 15 bytes: the file's name
         self.proc(12, "verylongprogram", ME, exe="2.1.332")  # cut, but the file's name is not its name lengthened
         a, _ = self.read()
+        # Seen on 2026-12-24: "2.1.358 x11" among the programs of a person who runs Claude Code, whose own it is
+        self.assertEqual([d._program_name(self.root, n, "2.1.358") for n in (13, 14, 15)], ["2.1.358"] * 3)
+        for n, exe in ((13, "/home/me/.local/share/claude/versions/2.1.358"), (14, "/opt/x/2.1.358")):
+            os.makedirs(os.path.join(self.root, f"proc/{n}"))
+            os.symlink(exe, os.path.join(self.root, f"proc/{n}/exe"))
+        self.assertEqual([d._program_name(self.root, n, "2.1.358") for n in (13, 14)], ["claude", "2.1.358"])
         self.assertEqual(sorted(g["program"] for g in a.value["mine"]),
                          ["claude", "gnome-shell-calendar-server", "verylongprogram"])
 
@@ -159,11 +169,13 @@ class _Refusing:
     def __init__(self, errors):
         self.errors = errors
 
-    def __call__(self, path, *a, **k):
+    def __call__(self, path, mode="r", *a, **k):
         for end, err in self.errors.items():
             if str(path).endswith(end):
                 raise err
-        return open(path, *a, **k)
+        if mode == "rb":
+            return open(path, "rb", *a, **k)
+        return open(path, mode, *a, encoding=k.pop("encoding"), **k)  # a text open with no encoding named fails here
 
 
 class HiddenWorlds(Planted):
@@ -250,13 +262,13 @@ class Collector(Planted):
         state = tempfile.mkdtemp()
         self.proc(os.getpid(), "python3", ME)  # a pid number only: the planted root is what is read
         self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path=""), "written")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             burning = json.load(f)["panels"]["burning"]
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python3")
-        with open(os.path.join(state, "counters.json")) as f:
+        with open(os.path.join(state, "counters.json"), encoding="utf-8") as f:
             self.assertEqual(len(json.load(f)["procs"]), 1)
         self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True), "written")
-        with open(os.path.join(state, "snapshot.json")) as f:
+        with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["burning"]["processes"]["value"]["mine"][0]["cpu_now"], 0.0)
 
 

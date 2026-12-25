@@ -197,7 +197,7 @@ def main(root="/", machine=None, plat=None, now=None):
     need(word == "written", "a whole run: the snapshot written")
     if word == "written":
         import json
-        with open(os.path.join(folder, "snapshot.json")) as f:
+        with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             snap = json.load(f)
         for panel, rows in sorted(snap["panels"].items()):
             kinds = {}

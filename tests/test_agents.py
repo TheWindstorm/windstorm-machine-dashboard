@@ -9,6 +9,8 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
+import test_usage as tu  # noqa: E402  G8.3: said_whole, a fixed sentence whole at a width
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -73,7 +75,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text, mode=None):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
         if mode is not None:
             os.chmod(full, mode)
@@ -87,7 +89,7 @@ class Planted(unittest.TestCase):
 
     def asked(self, folder):
         try:
-            with open(os.path.join(folder, "asked.log")) as f:
+            with open(os.path.join(folder, "asked.log"), encoding="utf-8") as f:
                 return [json.loads(x) for x in f.read().splitlines()]
         except OSError:
             return []
@@ -113,6 +115,9 @@ class Planted(unittest.TestCase):
 
 
 class Census(Planted):
+    @marks.not_on_windows_yet("D75",
+                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
+                              "own way")
     def test_G6_1_the_census_is_called_one_way_with_a_time_limit(self):
         folder = self.copy()
         a = self.read()
@@ -132,14 +137,14 @@ class Census(Planted):
         folder = self.copy()
         good = self.read()
         self.assertEqual(good.value["census_at"], T0)
-        open(os.path.join(folder, "fail"), "w").close()
+        open(os.path.join(folder, "fail"), "w", encoding="utf-8").close()
         a = self.read(now=T0 + 120)
         self.assertEqual(a.value["answered_by"], "Windstorm Tardigrade 0.1.10.3")
         self.assertEqual(a.value["census_at"], T0)  # the last good answer, with its time
         self.assertIn("exit 3", a.value["census_why"])
         self.assertEqual([s["name"] for s in a.value["sessions"]], ["alpha", "beta"])
         os.remove(os.path.join(folder, "fail"))
-        open(os.path.join(folder, "slow"), "w").close()
+        open(os.path.join(folder, "slow"), "w", encoding="utf-8").close()
         d.CENSUS_TIMEOUT_S, kept = 1.0, d.CENSUS_TIMEOUT_S
         self.addCleanup(setattr, d, "CENSUS_TIMEOUT_S", kept)
         a = self.read(now=T0 + 240)
@@ -168,7 +173,7 @@ class Census(Planted):
         self.assertEqual(a.value["down"], [{"name": "gamma", "folder": "/home/me/work/gamma"}])
         self.assertEqual(a.value["counts"], {"running": 2, "with_window": 1, "hidden": 1, "down": 1, "waiting": 1,
                                              "other_accounts": 3})
-        with open(os.path.join(self.state, "agents.json")) as f:
+        with open(os.path.join(self.state, "agents.json"), encoding="utf-8") as f:
             self.assertNotIn(MARK, f.read())  # nor in what is kept between runs
 
     def test_G6_3_an_unknown_census_shape_falls_to_the_own_read_and_says_so(self):
@@ -238,6 +243,9 @@ class OwnRead(Planted):
         self.assertFalse([p for p in OPENED if p.endswith(("/cmdline", "/environ"))], OPENED)
         self.assertFalse([p for p in OPENED if ".credentials" in p], OPENED)
 
+    @marks.not_on_windows_yet("D75",
+                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
+                              "own way")
     def test_G6_4_of_the_sessions_folder_only_the_persons_own_processes_files_are_opened(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -282,6 +290,13 @@ class Views(Planted):
                 self.assertIn("Windstorm Tardigrade is not set up on this machine; with it set up, the two rows above "
                               "are read", text)
                 self.assertNotIn("cache folder", text)
+
+    def test_G6_1_at_80_and_160_columns_no_tardigrade_is_said_whole_under_agents(self):
+        self.proc(20, "claude", ME)
+        self.session_file(20)
+        snap = self.snap(self.read().value)
+        for width in (80, 160):
+            tu.said_whole(self, "\n".join(d.draw(snap, "full", width, T0 + 5)), d.NO_TARDIGRADE, "Agents", width)
 
     def test_G6_5_the_views_say_the_sessions_and_who_answered(self):
         self.copy()
@@ -328,7 +343,7 @@ class Views(Planted):
         self.assertIn("lane 20", full)
         unread = "\n".join(d.draw(self.snap(answer=d.UNREADABLE, why="the process table could not be listed"),
                                   "full", 160, T0 + 5))
-        self.assertIn("agents could not be read (the process table could not be listed)", unread)
+        self.assertIn("agents could not be read\n          (the process table could not be listed)", unread)  # D110
 
 
 class HiddenWorlds(Planted):
@@ -342,6 +357,9 @@ class HiddenWorlds(Planted):
         finally:
             d._ids = real
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_the_own_read_says_other_accounts_agents_are_hidden_not_zero(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -352,6 +370,9 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["others_view"]["view"], "hidden")
         self.assertEqual(a.value["counts"]["running"], 1)  # the person's own sessions stand
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_a_census_count_of_other_accounts_is_not_taken_where_they_are_hidden(self):
         self.copy()
         self.mount("rw,hidepid=2")
@@ -361,6 +382,9 @@ class HiddenWorlds(Planted):
         self.assertIsNone(a.value["counts"]["other_accounts"])
         self.assertEqual(a.value["others_view"]["view"], "hidden")
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_a_refused_status_is_counted_as_not_read_and_an_ended_one_is_not_counted(self):
         self.proc(20, "claude", ME)
         self.session_file(20)
@@ -369,7 +393,8 @@ class HiddenWorlds(Planted):
         self.proc(32, "claude", OTHER)
         os.unlink(os.path.join(self.root, "proc/32/status"))  # it ended between the list and the read
         refuse = os.path.join(self.root, "proc/31/status")
-        d.open = lambda path, *a, **k: _raise(PermissionError(13, "refused")) if path == refuse else open(path, *a, **k)
+        d.open = lambda path, mode="r", *a, **k: _raise(PermissionError(13, "refused")) if path == refuse \
+            else open(path, "rb", *a, **k) if mode == "rb" else open(path, mode, *a, encoding=k.pop("encoding"), **k)
         try:
             a = self.as_me(self.read)
         finally:
@@ -378,6 +403,9 @@ class HiddenWorlds(Planted):
         self.assertEqual(a.value["counts"]["other_accounts"], 1)
         self.assertEqual((a.value["others_view"]["view"], a.value["others_view"]["unread"]), ("open", 1))
 
+    @marks.not_on_windows_yet("D75",
+                              "the mount table of /proc and the agents' processes are read from /proc on Linux; "
+                              "Windows reads its processes its own way")
     def test_G6_6_the_words_for_hidden_and_not_read_carry_no_zero_and_no_none(self):
         self.proc(20, "claude", ME)
         self.session_file(20)

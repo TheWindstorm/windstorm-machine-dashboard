@@ -1,16 +1,24 @@
 ---
 name: windstorm-machine-dashboard
-description: 'Not released (0.0.0): not for installing; wait for the release tagged v0.1.0. Help for the Windstorm Machine Dashboard''s band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", or when the person asks to take the machine dashboard off.'
+description: Help for the Windstorm Machine Dashboard's band and pane in Claude Code. Use when the person asks why the machine dashboard is not updating, when the band above the prompt says "not updating", when the person asks where to see the machine dashboard, when the band says "waiting for Python", when the band says "not on Windows yet", or when the person asks to take the machine dashboard off.
 ---
 
 # Windstorm Machine Dashboard
+
+## On Windows, first
+
+On Windows itself (not WSL), run no python3 line of this text, and never hand on the Store's words:
+answer as under "What does the machine dashboard do on Windows?" below. On Windows the first python3 is often the
+Microsoft Store's own stand-in, whose words send a person to the Store for Python; this version does not read Windows,
+so nothing there is to be started or added for it. And where Python's own manager for Windows has no Python yet, a
+python3 line can put one in by itself, even a line whose file is not there.
 
 ## On a Mac, before any python3 line here
 
 On a Mac, before the first `python3` line of this text in a session, run this one line, as it is. It is made of the
 shell's own `case`, `command -v` and file tests, so it starts no program, and it prints `ok` on a system that is not a
 Mac:
-`case "${OSTYPE:-darwin}" in darwin*) p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ]; then echo no-tools; else echo ok; fi;; *) echo ok;; esac`
+`case "${OSTYPE:-darwin}" in darwin*) p=$(command -v python3); if [ -z "$p" ]; then echo none; elif [ "$p" -ef /usr/bin/python3 ] && [ ! -e /var/db/xcode_select_link ] && [ ! -e /Library/Developer/CommandLineTools/usr/bin/python3 ] && [ ! -e /Applications/Xcode.app/Contents/Developer/usr/bin/python3 ]; then echo no-tools; else echo ok; fi;; *) echo ok;; esac`
 If it says `ok`, go on. If it says `none` or `no-tools`, run no `python3` line: answer as under "Why is the machine
 dashboard waiting for Python?" below. Wherever python3 itself answers with words about a licence or an install,
 stop, give the person those words, and run nothing for it.
@@ -20,9 +28,11 @@ stop, give the person those words, and run nothing for it.
 The band above the prompt and the pane (`/machine-dashboard`) show only once the mod has drawn in this session.
 Until the mod has drawn, or wherever they do not show, the whole dashboard is in two other places:
 
-1. The terminal view: run `python3 -I <this skill's base directory>/../../scripts/dashboard.py show` and paste
-   what it printed, whole. This skill's base directory is the folder that holds this file.
-2. The page: tell the person to run `python3 -I <this skill's base directory>/../../scripts/dashboard.py page`
+1. The terminal view: on Linux and on a Mac only, run
+   `python3 -I <this skill's base directory>/../../scripts/dashboard.py show` and paste what it printed,
+   whole. This skill's base directory is the folder that holds this file.
+2. The page: on Linux and on a Mac only, tell the person to run
+   `python3 -I <this skill's base directory>/../../scripts/dashboard.py page`
    in a terminal of their own. It prints the page's link and keeps the page up until they press Ctrl-C there. Do
    not start the page yourself.
 
@@ -35,7 +45,7 @@ in Claude Code's files.
 After three failed starts of its collector in a row, the band above the prompt says
 `not updating: ask here "why is the machine dashboard not updating?"`. When the person asks that:
 
-1. Run this one command, as it is:
+1. On Linux and on a Mac only, run this one command, as it is:
    `python3 -I <this skill's base directory>/../../scripts/dashboard.py collect`
    This skill's base directory is the folder that holds this file. The command reads this machine and writes only
    into the dashboard's own state folder; it ends nothing and changes no setting.
@@ -70,11 +80,28 @@ python3 on the PATH at all. The dashboard then starts nothing. When the person a
    `ok`, and if the band says it there too, it is a fault of the dashboard to report, with the word the line printed.
    Run nothing for it.
 
+## What does the machine dashboard do on Windows?
+
+On Windows itself (not WSL), the band above the prompt says
+`not on Windows yet: ask here "what does the machine dashboard do on Windows?"`, and the pane says the same. This
+version reads nothing on Windows, makes nothing and starts nothing there. When the person asks that, tell them, and
+run nothing:
+
+1. This version of the dashboard does not read a Windows machine yet: the band and the pane say so, and nothing was
+   read, made or changed.
+2. Under WSL the dashboard is on Linux: a Claude Code session started inside WSL shows it as on Linux.
+3. Reading Windows comes in v0.2.0 of the dashboard.
+
 ## Taking the machine dashboard off
 
 Only when the person asks, in their own words, to take the machine dashboard off:
 
-1. Run this one command, as it is:
+On Windows itself (not WSL), run nothing: this version made nothing there to take away. Tell the person to type
+these two lines in a terminal of their own, the plugin first, then its catalog, and stop there:
+`claude plugin uninstall windstorm-machine-dashboard`
+`claude plugin marketplace remove windstorm-machine-dashboard`
+
+1. On Linux and on a Mac only, run this one command, as it is:
    `python3 -I <this skill's base directory>/../../scripts/dashboard.py uninstall`
    It takes away only the dashboard's own files from its state folder, keeps and names anything else, and ends
    nothing.

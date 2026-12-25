@@ -1,9 +1,9 @@
 {
  "format": 1,
- "read_on": "2026-11-29",
+ "read_on": "2026-12-24",
  "source": "https://platform.claude.com/docs/en/about-claude/pricing.md",
- "source_fetched": "2026-11-29 (00:15 UTC), once, by hand",
- "ids_from": "the model list (shared/models.md, sha256 74245a8d11939d98) of the Claude API reference bundled with Claude Code 2.1.332; the page names no ids. The ids are as the maker's API reference lists them: the documentation's list, not seen by us on a bill.",
+ "source_fetched": "2026-12-24 (12:56 UTC), by hand; every row read again against the page",
+ "ids_from": "the model list (shared/models.md, sha256 74245a8d11939d98) of the Claude API reference bundled with Claude Code 2.1.332; the page names no ids. The ids are as the maker's API reference lists them: the documentation's list, not seen by us on a bill. The two 5.6 ids are from the maker's models page (https://platform.claude.com/docs/en/about-claude/models/overview.md), read on 2026-12-24.",
  "unit": "US dollars per million tokens, list prices, standard speed, global inference",
  "prompt_counts": "a request's prompt is all of its input tokens: input, cache reads and cache writes",
  "standard_words": {
@@ -94,6 +94,17 @@
    "output": 50
   },
   {
+   "name": "Claude Opus 5.6",
+   "ids": [
+    "claude-opus-5-6"
+   ],
+   "input": 4,
+   "write_5m": 5,
+   "write_1h": 8,
+   "read": 0.2,
+   "output": 20
+  },
+  {
    "name": "Claude Opus 5.5",
    "ids": [
     "claude-opus-5-5"
@@ -181,6 +192,17 @@
    "write_1h": 30,
    "read": 1.5,
    "output": 75
+  },
+  {
+   "name": "Claude Sonnet 5.6",
+   "ids": [
+    "claude-sonnet-5-6"
+   ],
+   "input": 2,
+   "write_5m": 2.5,
+   "write_1h": 4,
+   "read": 0.1,
+   "output": 10
   },
   {
    "name": "Claude Sonnet 5.5",

@@ -7,6 +7,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -25,7 +26,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w") as f:
+        with open(full, "w", encoding="utf-8") as f:
             f.write(text)
 
     def folder(self, path):
@@ -80,14 +81,14 @@ class Cpu(Planted):
                                "intr 5\nctxt 9\n")
         first = d.cpu_counters(self.root)
         one = d.cpu_busy(None, first)
-        self.assertEqual(one.kind, d.UNREADABLE)
+        self.assertEqual((one.kind, one.value), (d.NEXT_READ, None))  # D94: never a zero, never a fault
         self.put("/proc/stat", "cpu  200 0 200 800 100 0 0 0 0 0\ncpu0 150 0 50 350 50 0 0 0\ncpu1 50 0 150 450 50 0 0 0\n")
         second = d.cpu_counters(self.root)
         b = d.cpu_busy(first, second)
         self.assertEqual(b.kind, d.VALUE)
         self.assertEqual(b.value, {"total": 66.7, "cores": [100.0, 50.0]})
         back = d.cpu_busy(second, first)  # counters that went backwards: a restart between the readings
-        self.assertEqual(back.kind, d.UNREADABLE)
+        self.assertEqual((back.kind, back.value), (d.NEXT_READ, None))
         self.assertEqual(d.cpu_busy(first, d.cpu_counters(tempfile.mkdtemp())).kind, d.NOT_PRESENT)
         self.put("/proc/stat", "cpu  1 x 1 1\n")
         self.assertEqual(d.cpu_counters(self.root).kind, d.UNREADABLE)
@@ -114,6 +115,9 @@ class Memory(Planted):
 
 
 class Disks(Planted):
+    @marks.not_on_windows_yet("D75",
+                              "drives are measured by os.statvfs, which Windows' Python does not have; Windows' "
+                              "drives are read their own way")
     def test_G3_6_each_real_file_system_once_with_its_own_name(self):
         self.folder("/")
         self.folder("/media/My Disk")
@@ -130,6 +134,9 @@ class Disks(Planted):
         self.put("/proc/mounts", "proc /proc proc rw 0 0\n")
         self.assertEqual(d.read_filesystems(self.root).kind, d.NOT_PRESENT)
 
+    @marks.not_on_windows_yet("D75",
+                              "drives are measured by os.statvfs, which Windows' Python does not have; Windows' "
+                              "drives are read their own way")
     def test_G3_10_a_network_share_is_listed_and_never_measured(self):
         self.folder("/")
         self.put("/proc/mounts", "/dev/sda1 / ext4 rw 0 0\nserver:/home /mnt/home nfs4 rw 0 0\n"
@@ -171,7 +178,7 @@ class Disks(Planted):
         drives = d.read_drives(self.root)
         self.put("/proc/diskstats", "   8       0 sda 10 0 100 0 20 0 200 0 0 0 0\n   7  0 loop0 1 0 8 0 0 0 0 0 0 0 0\n")
         first = d.disk_counters(self.root)
-        self.assertEqual(d.disk_rates(None, first, 4, drives).kind, d.UNREADABLE)
+        self.assertEqual(d.disk_rates(None, first, 4, drives).kind, d.NEXT_READ)
         self.put("/proc/diskstats", "   8       0 sda 12 0 300 0 30 0 600 0 0 0 0\n")
         second = d.disk_counters(self.root)
         self.assertEqual(d.disk_rates(first, second, 4, drives).value, {"sda": [25600, 51200]})

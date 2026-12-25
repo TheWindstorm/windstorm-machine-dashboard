@@ -3,6 +3,7 @@ takes the usage numbers, the model's id and the time, and nothing else; no messa
 snapshot or a view. It reads only what was added since its last run, a bounded amount per run."""
 import json
 import os
+import re
 import sys
 import tempfile
 import time
@@ -10,6 +11,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -36,20 +38,42 @@ def user(t, sid="sid-1"):
     return {"type": "user", "timestamp": stamp(t), "sessionId": sid, "message": {"role": "user", "content": MARK}}
 
 
+
+def said_whole(test, text, sentence, label, width):
+    """G8.3 (row D146's cure): a fixed sentence of the full size stands whole, its words in order over lines of their
+    own under the label column, in its section's label; no line is wider than the width, and no line of its own says
+    "+N more on the page" for it."""
+    lines = text.split("\n")
+    for ln in lines:
+        test.assertLessEqual(d.cells(ln), width, (width, ln))
+        test.assertIsNone(re.fullmatch(r" *\+[0-9]+ more on the page", ln), (width, sentence))
+    words, pad = sentence.split(" "), " " * 10
+    for i in range(len(lines)):
+        got, j = [], i
+        while (j < len(lines) and len(got) < len(words) and lines[j].startswith(pad)
+               and lines[j][10:11] not in ("", " ")):
+            got += lines[j][10:].split(" ")
+            j += 1
+        if got == words:
+            heads = [x for x in lines[:i] if x[:1] not in ("", " ")]
+            test.assertTrue(heads and heads[-1].startswith(label), (width, label, heads[-1:]))
+            return
+    test.fail(f"not whole at {width} columns under {label}: {sentence!r}")
+
 class Planted(unittest.TestCase):
     def setUp(self):
         self.root = tempfile.mkdtemp()
         self.state = os.path.join(tempfile.mkdtemp(), "state")
         os.makedirs(self.state, mode=0o700)
         os.makedirs(os.path.join(self.root, "etc"))
-        with open(os.path.join(self.root, "etc/passwd"), "w") as f:
+        with open(os.path.join(self.root, "etc/passwd"), "w", encoding="utf-8") as f:
             f.write(f"me:x:{ME}:{ME}::{HOME}:/bin/bash\n")
 
     def transcript(self, project, sid, records, append=False, raw_tail=""):
         folder = os.path.join(self.root, HOME.lstrip("/"), ".claude", "projects", project)
         os.makedirs(folder, exist_ok=True)
         path = os.path.join(folder, f"{sid}.jsonl")
-        with open(path, "a" if append else "w") as f:
+        with open(path, "a" if append else "w", encoding="utf-8") as f:
             for r in records:
                 f.write(json.dumps(r) + "\n")
             f.write(raw_tail)
@@ -67,7 +91,7 @@ class Usage(Planted):
         names = [os.path.join(w, n) for w, _, ns in os.walk(self.state) for n in ns]
         self.assertGreaterEqual(len(names), 3)  # the answer, the index, one folder's reply ids
         for n in names:
-            with open(n) as f:
+            with open(n, encoding="utf-8") as f:
                 self.assertNotIn(MARK, f.read(), n)
         self.assertNotIn(MARK, json.dumps(a.as_dict()))
 
@@ -91,7 +115,7 @@ class Usage(Planted):
         v = self.read().value
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 1)
-        with open(path, "a") as f:  # the line is finished, and one more is added
+        with open(path, "a", encoding="utf-8") as f:  # the line is finished, and one more is added
             f.write(json.dumps(assistant(T0 + 1, out=10))[len('{"type": "assistant", "timest'):] + "\n")
             f.write(json.dumps(assistant(T0 + 2, out=100)) + "\n")
         v = self.read(now=T0 + 120).value
@@ -168,7 +192,7 @@ class Usage(Planted):
     def test_G7_4_the_transcripts_are_looked_at_most_every_30_seconds(self):
         path = self.transcript("-p", "sid-1", [assistant(T0, out=1)])
         self.read(now=T0 + 60)
-        with open(path, "a") as f:
+        with open(path, "a", encoding="utf-8") as f:
             f.write(json.dumps(assistant(T0 + 61, out=10)) + "\n")
         del OPENED[:]
         WATCH[0] = True
@@ -188,7 +212,7 @@ class Usage(Planted):
         v = self.read().value
         self.assertEqual(sorted(v["days"]), [time.strftime("%Y-%m-%d", time.localtime(T0 - k * 86400)) for k in (20, 0)])
         self.assertEqual(v["first_at"], T0 - 40 * 86400)
-        with open(os.path.join(self.state, d.USAGE_INDEX)) as f:
+        with open(os.path.join(self.state, d.USAGE_INDEX), encoding="utf-8") as f:
             kept = json.load(f)["files"]["-p/sid-1.jsonl"]["days"]
         self.assertEqual(len(kept), 3)
 
@@ -297,7 +321,8 @@ class Usage(Planted):
         v = self.read(now=T0 + 600).value
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
         self.assertEqual((v["days"][day]["claude-opus-5-5"]["output"], len(parsed)), (5, 0))
-        with open(os.path.join(self.state, d.USAGE_INDEX)) as f:  # the new number is kept, so the next look is quiet
+        # the new number is kept, so the next look is quiet
+        with open(os.path.join(self.state, d.USAGE_INDEX), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["files"]["-p/sid-1.jsonl"]["ino"], os.stat(p).st_ino)
 
     def test_G7_4_a_look_ended_at_any_write_loses_no_reply(self):
@@ -367,7 +392,7 @@ class Usage(Planted):
         paths = self._plant_interleaved()
         self._bounded(int(os.path.getsize(paths[0]) * 2.5))  # a look reads about two and a half files
         parsed = self._parsed()
-        v, looks = self._until_caught_up(T0 + 60)
+        v, looks = self._until_caught_up(T0 + 2 * 86400)  # two days on: history, not today
         self.assertIsNotNone(looks, "the first catch-up did not end")
         self.assertGreater(looks, 3)
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 240)
@@ -380,7 +405,7 @@ class Usage(Planted):
         self.transcript("-a", "sid-a0", [assistant(T0, out=10, mid="m-a0x", sid="sid-a0")])  # one reply shorter
         self._bounded(int(os.path.getsize(paths[1]) * 1.5))  # a look reads less than the folder
         parsed = self._parsed()
-        v, looks = self._until_caught_up(T0 + 600)
+        v, looks = self._until_caught_up(T0 + 2 * 86400)
         self.assertIsNotNone(looks, "the recount did not end")
         self.assertGreater(looks, 2)
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 230)
@@ -409,6 +434,78 @@ class Usage(Planted):
         v, looks = self._until_caught_up(T0 + 1200)
         self.assertIsNotNone(looks)
         self.assertEqual(v["days"][day]["claude-opus-5-5"]["output"], 230)
+
+    def _today_first(self, jump=2000, seconds=60.0):
+        for k, v in (("USAGE_TODAY_JUMP", jump), ("USAGE_TODAY_SECONDS", seconds)):
+            self.addCleanup(setattr, d, k, getattr(d, k))
+            setattr(d, k, v)
+
+    def test_G7_4_today_is_whole_at_the_first_look_while_weeks_before_it_still_wait(self):
+        """Order of 2026-12-24: on a machine really used the transcripts written to today were more than ten times today's part.
+        Read from their beginnings, today's figure took hours to be right."""
+        self._today_first()
+        now = time.mktime((2026, 11, 20, 15, 0, 0, 0, 0, -1))
+        today, old = time.strftime("%Y-%m-%d", time.localtime(now)), now - 9 * 86400
+        for k in range(3):
+            sid = f"sid-{k}"
+            path = self.transcript("-p", sid, [assistant(old + i, out=1, mid=f"o{k}-{i}", sid=sid) for i in range(300)]
+                                   + [assistant(now - 3600 + i, out=100, mid=f"t{k}-{i}", sid=sid) for i in range(5)])
+            os.utime(path, (now - 60, now - 60))
+        self._bounded(20_000)
+        parsed = self._parsed()
+        v = self.read(now=now).value
+        self.assertEqual((v["days"][today]["claude-opus-5-5"]["output"], v["today_waits"]), (1500, 0))
+        self.assertGreater(v["behind_bytes"], 0)
+        self.assertEqual(sorted(v["sessions"]), ["sid-0", "sid-1", "sid-2"])  # and each session's context is there at once
+        self.transcript("-p", "sid-1", [assistant(now + 1, out=7, mid="late", sid="sid-1")], append=True)
+        v = self.read(now=now + 5).value  # what is added meanwhile is counted at the next look
+        self.assertEqual(v["days"][today]["claude-opus-5-5"]["output"], 1507)
+        v, looks = self._until_caught_up(now + 10)
+        self.assertIsNotNone(looks, "the history did not end")
+        self.assertEqual(v["all"]["claude-opus-5-5"]["output"], 1507 + 900)
+        self.assertEqual(len(parsed), 916)  # every reply's line parsed once, whichever part it stood in
+
+    def test_G7_4_today_first_counts_what_one_look_over_all_counts_whatever_the_limits(self):
+        """Made histories, copies of replies among them, read under many small limits while they grow, against the plain
+        count: each reply id once."""
+        import random
+        now = time.mktime((2026, 11, 20, 15, 0, 0, 0, 0, -1))
+        for seed in range(25):
+            r = random.Random(seed)
+            self.tearDown_state()
+            self._today_first(jump=r.choice((0, 500, 3000)), seconds=r.choice((60.0, 0.002)))
+            made, seen = {}, {}
+
+            def grow(at, n):
+                f = r.randrange(4)
+                sid, recs = f"s{f}", []
+                for i in range(n):
+                    if seen and r.random() < 0.1:
+                        recs.append(r.choice(list(seen.values())))  # a reply written again, here or in another file
+                        continue
+                    mid = f"m{len(seen)}"
+                    seen[mid] = assistant(at + i, out=r.randrange(1, 50), mid=mid, sid=sid)
+                    recs.append(seen[mid])
+                made[sid] = self.transcript("-p", sid, recs, append=True)
+            for back in range(6, -1, -1):
+                for _ in range(3):
+                    grow(now - back * 86400 - 7200 + r.randrange(3000), r.randrange(1, 60))
+            for path in made.values():
+                os.utime(path, (now, now))
+            d.USAGE_BYTES_PER_RUN = r.choice((1500, 6000, 40_000))
+            for k in range(4):
+                self.read(now=now + 5 * k)
+                grow(now + 5 * k, r.randrange(1, 9))
+            v, looks = self._until_caught_up(now + 60, 400)
+            self.assertIsNotNone(looks, seed)
+            self.assertEqual(sum(m["output"] for m in v["all"].values()),
+                             sum(x["message"]["usage"]["output_tokens"] for x in seen.values()), seed)
+
+    def tearDown_state(self):
+        """The next made history: another home and another state folder, the limits as they were."""
+        self.doCleanups()
+        self.setUp()
+        self.addCleanup(setattr, d, "USAGE_BYTES_PER_RUN", d.USAGE_BYTES_PER_RUN)
 
     def test_G7_4_a_file_seen_empty_that_grows_recounts_nothing(self):
         day = time.strftime("%Y-%m-%d", time.localtime(T0))
@@ -440,7 +537,7 @@ class Usage(Planted):
         self.assertEqual(self.read().value["days"][day]["claude-opus-5-5"]["output"], 240)
         lose(os.path.join(self.state, d.USAGE_INDEX))
         self._bounded(int(os.path.getsize(paths[0]) * 2.5))
-        v, looks = self._until_caught_up(T0 + 600)
+        v, looks = self._until_caught_up(T0 + 2 * 86400)
         self.assertIsNotNone(looks)
         self.assertGreater(looks, 2)
         return v["days"][day]["claude-opus-5-5"]["output"]
@@ -450,7 +547,7 @@ class Usage(Planted):
 
     def test_G7_4_an_index_that_does_not_parse_counts_everything_again(self):
         def damage(path):
-            with open(path, "w") as f:
+            with open(path, "w", encoding="utf-8") as f:
                 f.write("{not json")
         self.assertEqual(self._index_lost_then_bounded(damage), 240)
 
@@ -461,7 +558,7 @@ class Usage(Planted):
         (own,) = os.listdir(ids)
         self.assertRegex(own, r"^[0-9a-f]{16}$")
         foreign = os.path.join(ids, "notes.txt")
-        with open(foreign, "w") as f:
+        with open(foreign, "w", encoding="utf-8") as f:
             f.write("not the tool's")
         os.remove(os.path.join(self.state, d.USAGE_INDEX))
         self.read(now=T0 + 600)
@@ -469,7 +566,7 @@ class Usage(Planted):
         # a usage-ids that is a link is never walked: what it points at stays whole
         elsewhere = tempfile.mkdtemp()
         kept = os.path.join(elsewhere, "0123456789abcdef")
-        with open(kept, "w") as f:
+        with open(kept, "w", encoding="utf-8") as f:
             f.write("keep")
         os.remove(foreign)
         for n in os.listdir(ids):
@@ -519,7 +616,15 @@ class Usage(Planted):
         self.assertEqual(sorted(v["sessions"]), ["sid-1", "sid-2"])
         self.assertEqual(v["sessions"]["sid-2"]["context_tokens"], 10 + 300 + 3000)
 
+    def one_look_reads_them_all(self):
+        """For a test of counts over many files, not of the look's time limit (its own tests hold that): the look
+        may take all the time it needs. Seen 2026-12-11 on a Windows 11 laptop: in a whole-suite run one of 61
+        files waited past the 0.25 s limit, and the counts came out one short; alone the same tests passed 3 of 3."""
+        d.USAGE_SECONDS_PER_LOOK, kept = 60.0, d.USAGE_SECONDS_PER_LOOK
+        self.addCleanup(setattr, d, "USAGE_SECONDS_PER_LOOK", kept)
+
     def test_G7_4_past_fifty_sessions_the_answer_says_how_many_more(self):
+        self.one_look_reads_them_all()
         for i in range(53):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
         v = self.read().value
@@ -527,6 +632,7 @@ class Usage(Planted):
         self.assertNotIn("sid-0", v["sessions"])  # the oldest are the ones left out
 
     def test_G7_4_a_running_session_quiet_for_days_keeps_its_context_in_the_answer(self):
+        self.one_look_reads_them_all()
         self.transcript("-p", "sid-quiet", [assistant(T0 - 5 * 86400, sid="sid-quiet")])
         for i in range(60):
             self.transcript("-p", f"sid-{i}", [assistant(T0 + i, sid=f"sid-{i}")])
@@ -539,7 +645,7 @@ class Usage(Planted):
         self.transcript("-p", "sid-1", [assistant(T0)])
         for name in (".credentials.json", "settings.json"):
             p = os.path.join(self.root, HOME.lstrip("/"), ".claude", name)
-            with open(p, "w") as f:
+            with open(p, "w", encoding="utf-8") as f:
                 f.write(MARK)
             os.chmod(p, 0)  # opened, it would raise
         del OPENED[:]
@@ -596,6 +702,16 @@ class Views(Planted):
                       "the web is not here.", text)
         self.assertIn("quota left: not readable without your login token; this tool does not read it", text)
 
+    def test_G7_5_at_80_and_160_columns_where_the_tokens_come_from_is_said_whole_under_fuel(self):
+        for width in (80, 160):
+            text = "\n".join(d.draw(self.snap(self.planted()), "full", width, T0 + 62))
+            said_whole(self, text, d.FUEL_SAID, "Fuel", width)
+
+    def test_G7_5_at_80_and_160_columns_the_quota_line_is_said_whole_under_fuel(self):
+        for width in (80, 160):
+            text = "\n".join(d.draw(self.snap(self.planted()), "full", width, T0 + 62))
+            said_whole(self, text, d.QUOTA_SAID, "Fuel", width)
+
     def test_G7_5_full_says_what_waits_what_was_not_read_and_what_is_not_shown(self):
         v = self.planted()
         v["value"].update(behind_bytes=3 * 2 ** 30 // 2, not_read_lines=12, sessions_more=3)
@@ -608,7 +724,7 @@ class Views(Planted):
         none = {"answer": d.NOT_PRESENT, "value": None, "why": "no Claude Code transcripts here", "at": T0}
         self.assertNotIn("Fuel", "\n".join(d.draw(self.snap(none), "full", 200, T0 + 62)))
         bad = {"answer": d.UNREADABLE, "value": None, "why": "the read failed (OSError)", "at": T0}
-        self.assertIn("fuel could not be read (the read failed (OSError))",
+        self.assertIn("fuel could not be read\n          (the read failed (OSError))",  # D110: the reason under
                       "\n".join(d.draw(self.snap(bad), "full", 200, T0 + 62)))
 
     def hundred(self):
@@ -623,13 +739,13 @@ class Views(Planted):
     def test_G7_5_a_hundred_running_sessions_the_largest_that_fit_then_how_many_more(self):
         snap = self.hundred()
         for size, width in (("compact", 80), ("compact", 200), ("full", 200), ("full", 2000)):
-            row = [ln for ln in d.draw(snap, size, width, T0 + 62) if "context at last reply" in ln]
-            self.assertEqual(len(row), 1, (size, width))
-            names = [p.split()[0] for p in row[0].split("context at last reply: ")[1].split(" · ") if p[0] == "s"]
+            text = " ".join("\n".join(d.draw(snap, size, width, T0 + 62)).split())
+            self.assertEqual(text.count("context at last reply: "), 1, (size, width))
+            names = re.findall(r"\bs[0-9]{3}\b", text.split("context at last reply: ")[1])
             self.assertEqual(names, [f"s{i:03d}" for i in range(96, 96 - len(names), -1)])  # the largest first
-            self.assertLessEqual(len(names), 10)
-            self.assertTrue(row[0].endswith(f"+{97 - len(names)} more"), row[0])  # never "on the page": not shown there
-        self.assertEqual(len(d.views(snap, T0 + 62)["compact"][-1]["items"]), 10)  # the snapshot carries ten, not 97
+            self.assertEqual(len(names), 3 if size == "compact" else 10)
+            self.assertIn(f"+{97 - len(names)} more sessions", text)  # counted, and said what they are
+        self.assertEqual(len(d.views(snap, T0 + 62)["compact"][-1]["items"]), 4)  # the snapshot carries four items, not 97
         full = "\n".join(d.draw(snap, "full", 200, T0 + 62))
         self.assertIn("3 running sessions with no context figure yet", full)
         snap["panels"]["fuel"]["claude_code"]["value"]["sessions"].update(
@@ -639,13 +755,16 @@ class Views(Planted):
 
     def test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size(self):
         v = self.planted()
-        v["value"]["behind_bytes"] = 2 ** 30
+        v["value"].update(behind_bytes=2 ** 30, today_waits=0)
+        for size in ("line", "compact", "full"):  # weeks of history wait, today is whole: today's own figure stands
+            self.assertNotIn("out (still counting)", "\n".join(d.draw(self.snap(v), size, 300, T0 + 62)), size)
+        v["value"]["today_waits"] = 3
         snap = self.snap(v)
         self.assertIn("tokens today 5.1 M in · 52 k out (still counting)", d.draw(snap, "line", 300, T0 + 62)[0])
         for size in ("compact", "full"):
             self.assertIn("today 5.1 M tokens in · 52 k out (still counting) ·",
                           "\n".join(d.draw(snap, size, 300, T0 + 62)), size)
-        v["value"]["behind_bytes"] = 0
+        v["value"].update(behind_bytes=0, today_waits=0)
         for size in ("line", "compact", "full"):
             self.assertNotIn("still counting", "\n".join(d.draw(self.snap(v), size, 300, T0 + 62)), size)
 
@@ -676,10 +795,13 @@ class Account(Planted):
     def account(self, doc, raw=None):
         path = os.path.join(self.root, HOME.lstrip("/"), ".claude.json")
         os.makedirs(os.path.dirname(path), exist_ok=True)
-        with open(path, "w") as f:
+        with open(path, "w", encoding="utf-8") as f:
             f.write(raw if raw is not None else json.dumps(doc))
         return path
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G7_1_a_planted_account_file_leaves_only_plan_and_start(self):
         self.account({"firstStartTime": "2026-03-01T12:00:00.000Z", "userID": MARK, "numStartups": 7,
                       "projects": {f"/home/me/{MARK}": {"history": [MARK]}},
@@ -695,17 +817,18 @@ class Account(Planted):
         self.assertNotIn(MARK, json.dumps(a.as_dict()))
         for w, _, ns in os.walk(self.state):
             for n in ns:
-                with open(os.path.join(w, n)) as f:
+                with open(os.path.join(w, n), encoding="utf-8") as f:
                     self.assertNotIn(MARK, f.read(), n)
         # the whole collector: the snapshot carries the two and nothing else of the file
         os.makedirs(os.path.join(self.root, "proc"), exist_ok=True)
-        with open(os.path.join(self.root, "proc/uptime"), "w") as f:
+        with open(os.path.join(self.root, "proc/uptime"), "w", encoding="utf-8") as f:
             f.write("5.0 1.0\n")
-        with open(os.path.join(self.root, "etc/passwd"), "a") as f:  # collect() reads as the running account
+        # collect() reads as the running account
+        with open(os.path.join(self.root, "etc/passwd"), "a", encoding="utf-8") as f:
             f.write(f"me2:x:{os.getuid()}:{os.getuid()}::{HOME}:/bin/bash\n")
         folder = os.path.join(tempfile.mkdtemp(), "state")
         self.assertEqual(d.collect(self.root, folder, now=T0, path=""), "written")
-        with open(os.path.join(folder, "snapshot.json")) as f:
+        with open(os.path.join(folder, "snapshot.json"), encoding="utf-8") as f:
             raw = f.read()
         self.assertNotIn(MARK, raw)
         self.assertEqual(json.loads(raw)["panels"]["fuel"]["account"]["value"]["plan"]["value"], "Max")
@@ -726,6 +849,9 @@ class Account(Planted):
         self.assertEqual(a.kind, d.UNREADABLE)
         self.assertNotIn("not json", a.why)
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes(self):
         p = self.account({"oauthAccount": {"planDisplayName": "Pro"}})
         self.assertEqual(d.read_account(self.root, ME, self.state, T0).value["plan"]["value"], "Pro")

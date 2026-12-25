@@ -9,6 +9,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
@@ -19,7 +20,7 @@ PINNED = {
     "crontab": {("-l",)},
     "nvidia-smi": {("--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,"
                     "fan.speed,clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits"),
-                   ("-q", "-d", "TEMPERATURE")},
+                   ("-q", "-d", "TEMPERATURE"), ("-q", "-d", "UTILIZATION")},
     "tardigrade": {("census", "--json")},  # G6.1: run as python3 -I <its installed copy> census --json
 }
 
@@ -30,7 +31,8 @@ class Helpers(unittest.TestCase):
         self.log = os.path.join(self.bin, "calls.log")
         for name in PINNED:
             p = os.path.join(self.bin, name)
-            with open(p, "w") as f:  # each stand-in logs its arguments, and whether anything came on its input
+            # each stand-in logs its arguments, and whether anything came on its input
+            with open(p, "w", encoding="utf-8") as f:
                 f.write(f'#!/bin/sh\nif read -r x; then in=data; else in=closed; fi\n'
                         f'echo "{name} $# $* stdin:$in" >> "{self.log}"\n')
             os.chmod(p, os.stat(p).st_mode | stat.S_IXUSR)
@@ -38,7 +40,7 @@ class Helpers(unittest.TestCase):
     def calls(self):
         if not os.path.exists(self.log):
             return []
-        with open(self.log) as f:
+        with open(self.log, encoding="utf-8") as f:
             return f.read().splitlines()
 
     def test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one(self):
@@ -48,7 +50,7 @@ class Helpers(unittest.TestCase):
             tree = ast.parse(f.read())
         named = {n.targets[0].id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
         calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "helper"]
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
         for c in calls:
             self.assertIsInstance(c.args[0], ast.Constant, ast.dump(c))
             self.assertIn(c.args[0].value, PINNED)
@@ -73,6 +75,9 @@ class Helpers(unittest.TestCase):
                                                              "nothing was started"), (name, args))
         self.assertEqual(self.calls(), [])
 
+    @marks.not_on_windows_yet("D76",
+                              "the state folder's owner is checked by the person's user number (os.getuid), which "
+                              "Windows' Python does not have")
     def test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed(self):
         seen = []
         real = d.subprocess.run
