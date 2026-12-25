@@ -40,9 +40,32 @@ Code, type `/plugin`, open the Marketplaces tab, choose `windstorm-machine-dashb
 
 Then start a new Claude Code session. The band shows above the prompt; type `/machine-dashboard` to open the pane,
 and the same command to close it. For the page in a browser tab, ask your agent for the machine
-dashboard's page. It gives you the line that starts the page; while the page runs, its link stands in that terminal, and
+dashboard's page, or type its line yourself (next part). Your agent gives you the line that starts the page; while the page runs, its link stands in that terminal, and
 in the band under the first row, where the band is at least 74 columns wide; with the pane open beside the chat it can
 be narrower, and the link is then in that terminal alone.
+
+## The lines to type yourself
+
+Your agent can do all of this when you ask it. These are the same steps by hand, in a terminal. The path holds the
+version's number: after an update, put the new one in place of 0.1.0.
+
+- **The page in a browser tab:** on Linux and on a Mac only, type
+  `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py page`
+  and open the link it prints in your browser. The link works while that line runs; Ctrl-C ends it.
+- **Every row in the terminal:** on Linux and on a Mac only, type
+  `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py show --full`
+- **The version:** on Linux and on a Mac only, type
+  `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py --version`
+- **Taking it off, in this order** (on Windows the second and third line are all there is):
+  first, on Linux and on a Mac only, `python3 -I ~/.claude/plugins/cache/windstorm-machine-dashboard/windstorm-machine-dashboard/0.1.0/scripts/dashboard.py uninstall`
+  then `claude plugin uninstall windstorm-machine-dashboard`
+  then `claude plugin marketplace remove windstorm-machine-dashboard`
+  and last the first line once more, for what a session still open may have made again.
+  The first line comes first because taking the plugin off does not take the dashboard's own files with it. A
+  `config.json` you made stays, with its folder: it is yours to delete.
+
+Seen on 2026-12-24 on Ubuntu 24.04 with Claude Code 2.1.356: each command typed there with this path, and the taking
+off in this order.
 
 ## What it is
 
@@ -80,7 +103,7 @@ your terminal's rows; the conversation, your prompt and an open pane share the o
 ones show, of how many, and names the keys: press ctrl+x tab, then n for the next rows and p for the previous ones
 (Escape gives the keys back to your prompt); in fullscreen, a click on "n: next rows" or "p: previous rows" does the
 same. To change the height, set `"band_rows"` to `"half"` (the default), a number of rows, or `"all"` in the
-dashboard's own `config.json`, for example `{"band_rows": "all"}`, in `~/.local/share/windstorm-machine-dashboard/` on
+dashboard's own `config.json`, for example `{"band_rows": "all"}` (make the file if it is not there; no restart is needed), in `~/.local/share/windstorm-machine-dashboard/` on
 Linux (or in that folder's place under `XDG_DATA_HOME`, where that is set) or `~/Library/Application Support/windstorm-machine-dashboard/` on a Mac. With `"all"`, the band can take your
 whole terminal, and on a small one its first rows can be above the top of the screen. It is not a Claude Code setting.
 
@@ -96,7 +119,7 @@ to your agent's model with the rest of it.
   account, read from the system's table of connections; another account's connection gets nothing, with the key or
   without it; this computer's administrators can still act as you and see it. What that costs you: your own browser
   reaching the page through another account's program (a proxy, a forward) gets nothing too. The terminal view
-  (`dashboard.py show --full`) needs no page; without `--full` it is a short form made for one screen: of a long list
+  (`dashboard.py show --full`, its whole line is under "The lines to type yourself") needs no page; without `--full` it is a short form made for one screen: of a long list
   it gives the first three and says how many more there are, and on a low window its last line names what it left out.
 - **The first look** can take some seconds: it reads twice, a second apart, and today's part of your Claude Code
   transcripts to its end (4 to 5 seconds on four Linux machines of ours and on an Intel iMac, 15 seconds on a busy workstation with 93
@@ -213,7 +236,7 @@ to your agent's model with the rest of it.
   not-on-Windows words. GitHub's stock Windows 2025 runner runs every command at this version in CI.
 - **Claude Code sessions** are read from the small file Claude Code keeps beside each one; where Windstorm Tardigrade is
   set up, the dashboard runs that skill's own list of sessions instead, at most once a minute. The oldest Claude Code
-  version this was seen with is 2.1.332.
+  version this was seen with is 2.1.332; the newest is 2.1.358, on 2026-12-24.
 - **The band and the pane** were seen on stock test machines in a Claude Code never signed in, with its first-run
   choices set before it started. In a signed-in session both were seen on 2026-12-24 (Claude Code 2.1.358, on a
   Linux workstation, no prompt sent): the values that matter stood in the first rows, and the week's limit read one point
@@ -223,7 +246,7 @@ to your agent's model with the rest of it.
   stays off until python3 here is 3.9 or newer, and ends, making nothing. The file is kept to Python 3.6's grammar as
   far as Python's own parser and our listed checks can tell; Python 3.6 and 3.7 were not run by us. A Python too old
   to read the file stops with its own error.
-- **Taking it off.** Ask your agent to take the machine dashboard off. Its own uninstall takes away only the
+- **Taking it off.** Ask your agent to take the machine dashboard off, or type the lines under "The lines to type yourself". Its own uninstall takes away only the
   dashboard's own files and then its folder, keeps anything else and names it (20 names at most, then "and N more"), and ends with the steps left: taking
   the plugin off, then, where it took something away, running the uninstall once more. A Claude Code session started or resumed before the plugin is
   taken off can make the folder again; the second run takes it away. Taking the plugin off left the plugin's own
@@ -270,7 +293,8 @@ Open an issue on [the repository's issues page](https://github.com/TheWindstorm/
 Put in it what was run, what it printed and its exit code, the system and its version, the Python
 (`python3 --version`, on Linux and on a Mac only), the Claude Code version (`claude --version`) and the dashboard's
 version (`dashboard.py --version` on Linux and on a Mac; on Windows, the line for your shell under "On Windows, in
-0.1.0" above). An issue is public: leave out keys, paths to keys and private names.
+0.1.0" above). On Linux and on a Mac the whole line stands under "The lines to type yourself". An issue is public:
+leave out keys, paths to keys and private names.
 
 ## License
 
