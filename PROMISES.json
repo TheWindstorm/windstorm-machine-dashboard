@@ -27,7 +27,7 @@
         "test_INV1_no_code_ends_signals_or_renices_a_process_and_every_write_is_in_the_state_folders_writers",
         "test_INV1_a_write_at_the_files_top_level_beside_the_floors_is_seen"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: three collector runs and one start of the page were traced whole: none signalled or reniced a process outside the run, and every write was in the dashboard's own folder; the same trace of a stand-in that does each forbidden act turned each judgement red. A second account that had the page's key, and a call without the key, got no answer; the collector that the plugin starts in a Claude Code session signalled nothing (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -48,7 +48,7 @@
         "test_G5_8_mac_processes_grouped_from_ps_by_the_systems_short_name",
         "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: secrets planted in a program's arguments and environment were in none of the drawings, the dashboard's files or the page's answers; the traces opened no process's arguments or environment; the person's own listening server was named, and no path of an open file was opened or kept (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -67,7 +67,7 @@
         "test_G5_3_ports_and_scopes_the_persons_own_named_and_another_accounts_counted",
         "test_G5_8_mac_cpu_now_needs_two_readings_and_others_are_counts"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: of the processes known to be another account's, the traces of three collector runs and of the page opened the status file and nothing else, and they stood as a count; not known: whose the short-lived processes were that came and went during a trace, whose account the sitting did not read; of those, beside the status file, these were opened: cgroup 1 time, stat 1 time (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -84,7 +84,7 @@
       "test": [
         "test_INV4_no_read_names_a_browsers_profile"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (a stand-in program named chrome, with a planted title and a planted history): it stood as its name with CPU and memory; the title and the history were in no drawing, file or answer of the page, and no browser profile was opened (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -104,7 +104,7 @@
         "test_G9_2_the_server_listens_on_the_loopback_address_only",
         "test_INV5_the_tool_opens_no_connection_but_its_own_pages_check_on_the_loopback_address"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: the traces of three collector runs and of the page held no connection to a network address but the page's own loopback check; the page listened on 127.0.0.1 only; a call to its own address and key that named another host got no page, and the same call naming the loopback got it (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -122,7 +122,7 @@
         "test_INV6_no_drawn_line_says_safe_clean_protected_or_the_like",
         "test_G8_7_facts_not_verdicts"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: beside an ended child planted for the run, which stood as defunct, none of the words the row forbids was in the terminal's drawings (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -139,7 +139,7 @@
       "test": [
         "test_G7_1_a_planted_account_file_leaves_only_plan_and_start"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: an account email planted in Claude Code's account file was in none of the drawings, the dashboard's files or the page's answers, with the layout's switch left off (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -159,7 +159,7 @@
         "test_G3_4_busy_needs_two_readings_and_never_shows_a_made_up_zero",
         "test_G4_1_a_sensor_that_refuses_is_could_not_be_read_never_zero"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (the transcripts folder, then Claude Code's whole folder, closed to the account): both were said as could not be read, not as none (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -174,7 +174,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G5_1_a_program_is_named_by_its_short_name",
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: a planted program with a name of 26 letters stood under its whole name, from its program file (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -193,7 +193,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: a second reader of a device inside its two minutes cannot be told from a saved value on a screen."
     },
     {
       "id": "D11",
@@ -208,18 +208,19 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: it is about what the skill's text says before the band's first drawing, which its test reads whole."
     },
     {
       "id": "D12",
       "seen": "The mod stays thin: it runs nothing of anyone else's and holds no logic; a band drawing a snapshot nobody renews would show stale figures (the maintainer's rulings of 2026-11-28 on the mod trial's log, ruling 2 as amended that day).",
-      "promise": "The mod starts no process but the skill's own collector, by one fixed line (fixed path, fixed arguments, nothing from the snapshot, the layout or the session, but that on a Mac its first element is the python3 file G10.17's reads judged, a file named python3 in an absolute entry of the session's PATH), only when the snapshot is older than the interval, and never waits for it.",
+      "promise": "The mod starts no process but the skill's own collector, by one fixed line (fixed path, fixed arguments: collect, and collect --if-made once the session has seen the dashboard set up here; nothing from the snapshot, the layout or the session, but that on a Mac its first element is the python3 file G10.17's reads judged, a file named python3 in an absolute entry of the session's PATH), only when the snapshot is older than the interval, and never waits for it: no look is held open, and the run's own end draws its rows.",
+      "promise_changed": "Until 2026-12-22 its words were: by one fixed line (fixed path, fixed arguments, nothing from the snapshot, the layout or the session. The second form, collect --if-made (G13.2: a folder the uninstall took away is not made again), came into the code on 2026-11-28, hours after the words; no code changed with this.",
       "codon": "G10.2",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G10_2_the_mod_starts_only_the_collector_by_one_fixed_line",
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: in a Claude Code session with the plugin and in one without it, both traced, the plugin started the dashboard's own collector by its fixed line, the first time without and later with --if-made; what else was started with it and not without it was what the collector itself starts (crontab -l, and Windstorm Tardigrade's census, which asks ps, tmux, systemctl, busctl and loginctl) and one ps more, which Claude Code itself started to ask after the process of the session before (the two traces: sha256 b819d59213376f72 and ae00392f8005e4c1) (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -249,7 +250,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G10_4_the_mod_calls_no_network",
-      "proven": "",
+      "proven": "Read 2026-12-23 by Claude Code 2.1.356's own check of a plugin (claude plugin validate) on 0.1.0's code as signed for the release, 00c1ea9: its list of every call the mod makes to Claude Code holds no network call (sha256 a2f3b245784022e5); a copy with one planted was named by the same check (sha256 43709cdeadcac795). This is a reading of the code by the engine, not a watch of a running session.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -267,7 +268,7 @@
         "test_G10_5_every_write_of_the_mod_is_under_the_state_folder",
         "test_G10_5_every_use_of_the_engine_is_on_the_list"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: in the same two traced Claude Code sessions, nothing was written with the plugin that was not written without it, but in the dashboard's own folder and in Claude Code's own places (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -282,7 +283,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G10_6_the_mod_reads_only_its_three_files_of_the_state_folder",
+        "test_G10_6_the_mod_reads_only_its_four_files_of_the_state_folder",
         "test_G10_6_the_mods_fit_draws_what_the_terminal_command_draws",
         "test_G10_6_the_snapshot_carries_the_rows_the_terminal_command_draws"
       ],
@@ -290,7 +291,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: it is about where the code is, not about what is shown."
     },
     {
       "id": "D17",
@@ -301,7 +302,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G10_7_the_skill_says_trust_once_and_never_writes_it",
-      "proven": "",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest at 9cc73c5, Claude Code 2.1.332 not signed in: in a folder never trusted the session stood with no row of the dashboard's, and nothing was pressed (sitting log sha256 57792b1f972c31a2). Newer versions of Claude Code were not looked at for this.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -316,7 +317,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G10_8_no_text_claims_print_mode",
-      "proven": "",
+      "proven": "Seen 2026-12-22 on a stock Ubuntu 24.04.5 guest, in Claude Code 2.1.356 with no account signed in (log sha256 60917861cf827753): in a claude -p run with 0.1.0's own code (00c1ea9) no word of the dashboard's came out in the 45 seconds watched; no message was sent, so a whole print run was not seen.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -331,18 +332,18 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G10_9_the_band_and_pane_are_said_as_seen_once_unsigned_steered_until_the_row_is_proven",
-      "proven": "",
+      "proven": "Seen 2026-12-24 in a real signed-in session, Claude Code 2.1.358 on a Linux workstation in use (Ubuntu 24.04.5, 200 columns by 60 lines), the plugin loaded from 32c8096, no prompt sent: the band at 9:01:54 AM and the pane at 9:02:04 gave the same figure for the week's limit. It read one point apart from Claude Code's own usage screen, in the same session 13 seconds later, with the same reset (sha256 bf52f0e2b2df70e3, 34801051f7b25029 and c59bf7d63ba0abeb). Proven by that sighting (the maintainer's ruling of 2026-12-24). Not seen: that a request to the model after /machine-dashboard holds no answer of the command; today's cost beside Claude Code's own cost figure.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "one signed-in sighting of the band, the pane and the session's usage figures beside the usage screen, ordered by the maintainer on the first build candidate; and that a request to the model after /machine-dashboard holds no answer of the command; and, in the same sighting, today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides this sighting, no sitting of its own)",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
       "id": "D20",
-      "seen": "2026-11-28: the mod API's types on 2.1.332 say a state write redraws every site that read it and do not say an equal value is skipped; the timer cost about 1.2% of one core at 2 seconds (one run each way).",
-      "promise": "A look whose drawing is unchanged writes no state and redraws nothing; one timer looks at the band every 10 seconds, and at the pane only while it is placed, and the person may slow it.",
+      "seen": "2026-11-28: the mod API's types on 2.1.332 say a state write redraws every site that read it and do not say an equal value is skipped; the timer cost about 1.2% of one core at 2 seconds (one run each way). 2026-12-13: until that day the promise said every 10 seconds and that the person may slow it; that setting was never there (found by reading the code), so the words are gone and none is built. The pace went to 30 seconds the same day for the cost (row D33).",
+      "promise": "A look whose drawing is unchanged writes no state and redraws nothing; one timer looks at the band every 30 seconds, and at the pane only while it is placed. The pace is fixed: there is no setting for it.",
       "codon": "G10.10",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -352,7 +353,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: the cost sittings show that the drawn text rarely changed, not that a look with no change writes nothing."
     },
     {
       "id": "D21",
@@ -367,7 +368,7 @@
         "test_G13_1_the_whole_file_reads_under_the_older_grammar",
         "test_G13_1_ci_runs_the_tools_commands_under_a_real_python_below_the_floor"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-04 with a real Python 3.8.20 on Linux: all 8 commands said the version found and that the dashboard stays off until python3 is 3.9 or newer, ended with exit 7 and made nothing (the check's log: sha256 ee603426da38ab0a). Python 3.6 and 3.7 were not run.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -385,7 +386,7 @@
         "test_G10_7_the_skill_says_trust_once_and_never_writes_it",
         "test_INV13_no_code_names_claude_codes_own_settings_or_login_files"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-20 on an Intel iMac (macOS 13.7.8), in Claude Code 2.1.353 not signed in, in a home made for the sitting: after the install, a session, the page and the take-off, the person's own two settings (planted, STEERED) stood as they were, and no line of the plugin's was left in them; the lines that came and went were Claude Code's own (log sha256 f0f5b1463bcc98e7).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -404,7 +405,7 @@
         "test_G4_5_the_thermal_state_in_its_forms_and_a_level_that_is_no_number",
         "test_G4_5_a_macmon_place_that_cannot_be_read_draws_no_macmon_line"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-22 on a Mac mini M4 (macOS 27.2.1) at 81666db, where macmon is not installed: the terminal's full view and the page each gave the system's thermal state (no thermal warning recorded) and one line naming macmon as the person's own choice (the sitting's log: sha256 cc1a6455ba8f6fe4). That no private sensor interface is read was not traced there.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -428,7 +429,7 @@
         "test_G5_10_mac_launchd_jobs_by_label_schedule_and_program_only",
         "test_G5_10_the_persons_crontab_is_not_read_on_a_mac"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-20 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), in Claude Code 2.1.353 with no account signed in (first-run choices preset, STEERED), the plugin installed by the README's two lines from its public repository, at 23fa65e (the walk's log: sha256 586bd7f441d612cc): each cron entry and each timer stood as its schedule and its program's name, in the band and the pane (the log), and in the terminal's full view and the page (kept by the same walk: the terminal's full view, sha256 563feedb0d400985, and the page as the browser held it, sha256 8249dedc4e73b16c). That a secret in the person's own crontab line is kept nowhere is a check of its own.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -447,7 +448,7 @@
         "test_G5_3_no_table_is_not_present",
         "test_G5_9_mac_listening_ports_and_scope_only_once_a_minute"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-20 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), in Claude Code 2.1.353 with no account signed in (first-run choices preset, STEERED), the plugin installed by the README's two lines from its public repository, at 23fa65e (the walk's log: sha256 586bd7f441d612cc): the page's own server stood as its port, \"loopback\" and python3, and the other accounts' as a count, in the terminal's full view and on the page (kept by the same walk: the terminal's full view, sha256 563feedb0d400985, and the page as the browser held it, sha256 8249dedc4e73b16c). On a Mac the row said only that listening servers could not be read (lsof's exit 1), on two Macs of ours: a server listed there was not seen.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -455,7 +456,7 @@
     },
     {
       "id": "D26",
-      "seen": "2026-11-28: the plugin cache on one machine held several copies of Tardigrade of different versions; Claude Code removes an old cache folder some time after an update (the maintainer's ruling of 2026-11-28 on the panel list).",
+      "seen": "2026-11-28: the plugin cache on one machine held several copies of Tardigrade of different versions; Claude Code removes an old cache folder some time after an update (the maintainer's ruling of 2026-11-28 on the panel list). Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size, the words that Windstorm Tardigrade is not set up (95 characters) went to the page at 104 columns or fewer, being one line.",
       "promise": "Tardigrade's census is called from the copy its own setup installed, at the path its README names, never a plugin cache folder; as census --json and nothing else, at most once a minute, with a time limit; a slow or failed call is could not be read, and the last good answer is shown with its age. Where the plugin is there and its setup never ran, the tool's own read answers and says so.",
       "codon": "G6.1",
       "owner": "maintainer",
@@ -464,9 +465,10 @@
       "test": [
         "test_G6_1_the_census_is_called_one_way_with_a_time_limit",
         "test_G6_1_a_slow_or_failed_census_is_could_not_be_read_and_the_last_good_answer_shows_its_age",
-        "test_G6_1_only_the_copy_tardigrades_setup_installed_is_called"
+        "test_G6_1_only_the_copy_tardigrades_setup_installed_is_called",
+        "test_G6_1_at_80_and_160_columns_no_tardigrade_is_said_whole_under_agents"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: with Windstorm Tardigrade 0.1.11.1 from its public catalog, installed but not set up, the dashboard's own read answered and said so; once set up, its census was asked from the copy its setup made, as census --json; the 15 programs the census started only asked; inside the minute it was not asked again; a stand-in that did not answer in 10 s was said as could not be read and the last good answer stood (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -484,7 +486,7 @@
         "test_G6_2_a_planted_census_leaves_no_account_or_token_field_in_the_snapshot",
         "test_G6_2_the_session_id_is_kept_for_the_transcripts_and_drawn_nowhere"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (a stand-in census with an account, a token's print, carried names and folders planted in it): its session was drawn by its name, and none of the four was in a drawing or a file (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -499,7 +501,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G6_3_an_unknown_census_shape_falls_to_the_own_read_and_says_so",
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: the panel said that Windstorm Tardigrade 0.1.11.1 answered; with stand-ins (STEERED) an unknown shape was said as could not be read and the dashboard's own read answered and said so, and a copy without a version line was not run at all (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -518,7 +520,7 @@
         "test_G7_1_each_of_the_two_has_three_answers",
         "test_G7_1_the_file_is_read_again_only_when_it_changed_and_at_most_every_five_minutes"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: from a planted account file the plan's name and the first start were shown; its email and its organization's name were in none of the drawings, files or answers of the page (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -533,7 +535,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G7_2_a_planted_transcripts_marked_text_is_not_in_the_index",
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: from a planted transcript the model's name and its token numbers were shown; its message and its reply were in none of the drawings, files or answers of the page (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -548,7 +550,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G7_3_no_read_opens_a_secret_file",
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: the figure that needs a login token was said in words as not read; a planted login token was in none of the drawings, files or answers of the page, and the traces opened no login file and no key file (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -579,18 +581,22 @@
     },
     {
       "id": "D33",
-      "seen": "2026-11-28: the mod's timer cost about 1.2% of one core in one session; every open session runs its own (the maintainer's ruling of 2026-11-28). The maintainer's line of 2026-11-28: at most 0.20 point of one core a session at forty sessions.",
-      "promise": "The README says in plain words that the mod's cost is paid once per open session, and gives it as measured on a stock guest: at forty sessions (the line: at most 0.20 point of one core a session, the mean of the mod runs above the mean of the no-mod controls, the collector apart) and at ten beside it, the CPU and the memory a session, the collector's share once per machine with its starts a minute, and the pane's apart; every figure it gives is one this row's proven line holds.",
+      "seen": "2026-11-28: the mod's timer cost about 1.2% of one core in one session; every open session runs its own (the maintainer's ruling of 2026-11-28). The maintainer's line from 2026-11-28 until 2026-12-13: at most 0.20 point of one core a session at forty sessions, the collector apart. On 2026-12-13 it was not met: with a look every 10 seconds the band cost 0.41 above a session with no mod (0.68 at five sessions), and with a look every 30 seconds, the road then taken, 0.24 at forty (three clean sets, 0.19 to 0.28) and 0.29 at five (sitting logs sha256 dd4e0df6233efd8d, f83dc7b2d040d339 and 477d0b92d11a268a). The maintainer changed the line that day, openly: read against sets the host's load spoiled too, as a check only, the same code at 30 seconds comes to 0.18 to 0.22 as the host's steal goes from 2% to 4%, and at 10 seconds to 0.29 to 0.36, so a fixed number measures the host as much as the band. The line is now what it was there to protect, read in one sitting. It does not move a second time. A limit of the method, found 2026-12-13: on a guest whose host other work shares, a host load (one-minute) of 40 or more spoils a set even when the guest's steal stays under 5%: the two controls at ten sessions then read 28% apart, and the pane worked out as costing less than nothing. So a set that starts at 40 or over, or stays there for 5 minutes, is measured again or set aside and named, never averaged in.",
+      "promise": "The README says in plain words that the band's cost is paid once per open session, and gives in one table, with two, five and forty sessions open, what an idle session costs, what the dashboard adds, and that sum's two parts, the band and the collector's share, each in % of one core, as measured on a stock guest, with the words \"too small to tell in our sets\" in place of a figure below the spread of its own clean sets (the line, at forty and at five: the mod's own CPU a session, the collector apart, the mean of the mod runs above the mean of the no-mod controls, is at most what a session with no mod costs sitting idle beside it in the same sitting); the memory a session and the pane's own cost apart; every figure it gives is one this row's proven line holds.",
       "codon": "G10.11",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G10_11_the_readme_says_the_cost_is_per_session",
-      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (4 cores, 8 GB, kernel 6.8, Python 3.12) at head 6232e3c, Claude Code 2.1.332 with no account signed in, sessions at 120 columns, each set over 300 s after 30 s, the CPU read from each claude process, its own user and system time apart from its reaped children's (the collector): forty sessions, the mod runs 11.93% and 11.67% of one core against the no-mod controls 6.92% first and 6.46% last, so 0.128 point (about 0.13) a session above the controls' mean, the line at most 0.20; an idle session 0.167 (about 0.17); ten sessions, 3.32% against 1.84%, 0.148 (about 0.15) a session; the collector apart, the sessions' reaped children, 1.90 and 2.17 (about 2) points at forty with 73 and 85 starts in 300 s (15 to 17 a minute), 0.75 at ten with 30 starts (6 a minute); the guest's reclaim and swap counters moved by 0 in every set; Pss a session at ten, 130.4 MiB with no mod, 161.9 with a mod that registers nothing (31.5 more: a mod that registers nothing), 168.8 with this mod (6.9, about 7, more: its own; 38.4, about 38, in all) (sitting log sha256 2df8d041fc51feac). The pane, while placed, at head f02cd83: ten sessions at 160 columns, 6.10% against a control of 1.78% at 160, less the band's 0.148, about 0.28 a session more, measured once over 60 s, on a host that other work shared (sitting log sha256 2401c6f85be92e4e). Seen again, 2026-11-29, on the same form of stock guest at head f4cd867, Claude Code 2.1.332 with no account signed in, steered: first-run choices and folder trust preset, each set over 300 s after 30 s: forty sessions, the mod 11.73% and 12.22% of one core against the no-mod controls 7.04% first and 6.51% last, 0.130 point (about 0.13) a session above the controls' mean, the line at most 0.20; an idle session 0.169 (about 0.17); ten sessions, 3.21% against 1.59%, 0.162 (about 0.16) a session; the collector apart, 2.56 and 2.60 (about 2.5) points at forty with 83 and 81 starts in 300 s (16 to 17 a minute), 0.90 (about 0.9) at ten with 30 starts (6 a minute); the guest's reclaim and swap counters moved by 0 in every set; Pss a session 36.9 MiB (about 37) more at forty and 40.6 (about 41) more at ten; the pane, placed by its command in each of ten sessions at 160 columns, 5.65% against a control of 1.75% at 160, less the band's 0.162 at ten, which was measured at 120 columns, 0.228 (about 0.23) a session more, over 300 s (sitting log sha256 a53549670940dbc6). Seen again, 2026-12-02, at head 88a2440, on the same form of stock guest (Ubuntu 24.04.5, 4 vCPU, 8 GB, kernel 6.8, Python 3.12), Claude Code 2.1.332 with no account signed in, steered, each set over 300 s after 30 s, on a host busy with other work, its load1 between 13.18 and 26.94 at every set's start and end (under 40, the gate): forty sessions at 120 columns, the head's two sets 0.358 and 0.387 of one core a session against the no-mod controls 0.217 first and 0.253 last (mean 0.235), so 0.123 and 0.152 (0.12 and 0.15; about 0.14) a session above the controls' mean, the line at most 0.20; an idle session, the controls' mean, 0.235 (about 0.24); the collector apart, 2.74 and 3.11 (about 2.7 to 3.1) points with 80 and 87 starts in 300 s (16 to 17 a minute); Pss a session 38.2 and 38.0 MiB (about 38) above the controls' mean of 121.3; the guest's reclaim and swap counters moved by 0 in every set (sitting log sha256 7bfe47c76724f38b). The same night at the same head, ten sessions, the load1 between 10.73 and 21.57: at 120 columns 3.48% against a control of 1.97%, 0.151 (about 0.15) a session; the collector 1.01 (about 1.0) points with 30 starts in 300 s (6 a minute); the pane, placed by its command in each of ten sessions at 160 columns, 4.70% against a control of 1.91% at 160, less the band's 0.151 at ten (120 columns), 0.128 (about 0.13) a session more; Pss a session at ten, the mod 167.9 MiB at 120 columns against the control at 160 columns, 130.1: 37.8 (about 38) more; the control at 120 columns, run first, read 145.8, above the one at 160 and above every ten-session control seen before (128.7 to 130.3), and is not used for that figure: against it the figure would be 22.1, and why that control read high is not known; the reclaim and swap counters moved by 0 in every set (sitting log sha256 451cecfa956fedcb). The mod that registers nothing (31.5 MiB, 2026-11-28) was measured once, on Claude Code 2.1.332, the version of both sittings.",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (4 cores, 8 GB, kernel 6.8, Python 3.12) at head 6232e3c, Claude Code 2.1.332 with no account signed in, sessions at 120 columns, each set over 300 s after 30 s, the CPU read from each claude process, its own user and system time apart from its reaped children's (the collector): forty sessions, the mod runs 11.93% and 11.67% of one core against the no-mod controls 6.92% first and 6.46% last, so 0.128 point (about 0.13) a session above the controls' mean, the line at most 0.20; an idle session 0.167 (about 0.17); ten sessions, 3.32% against 1.84%, 0.148 (about 0.15) a session; the collector apart, the sessions' reaped children, 1.90 and 2.17 (about 2) points at forty with 73 and 85 starts in 300 s (15 to 17 a minute), 0.75 at ten with 30 starts (6 a minute); the guest's reclaim and swap counters moved by 0 in every set; Pss a session at ten, 130.4 MiB with no mod, 161.9 with a mod that registers nothing (31.5 more: a mod that registers nothing), 168.8 with this mod (6.9, about 7, more: its own; 38.4, about 38, in all) (sitting log sha256 2df8d041fc51feac). The pane, while placed, at head f02cd83: ten sessions at 160 columns, 6.10% against a control of 1.78% at 160, less the band's 0.148, about 0.28 a session more, measured once over 60 s, on a host that other work shared (sitting log sha256 2401c6f85be92e4e). Seen again, 2026-11-29, on the same form of stock guest at head f4cd867, Claude Code 2.1.332 with no account signed in, steered: first-run choices and folder trust preset, each set over 300 s after 30 s: forty sessions, the mod 11.73% and 12.22% of one core against the no-mod controls 7.04% first and 6.51% last, 0.130 point (about 0.13) a session above the controls' mean, the line at most 0.20; an idle session 0.169 (about 0.17); ten sessions, 3.21% against 1.59%, 0.162 (about 0.16) a session; the collector apart, 2.56 and 2.60 (about 2.5) points at forty with 83 and 81 starts in 300 s (16 to 17 a minute), 0.90 (about 0.9) at ten with 30 starts (6 a minute); the guest's reclaim and swap counters moved by 0 in every set; Pss a session 36.9 MiB (about 37) more at forty and 40.6 (about 41) more at ten; the pane, placed by its command in each of ten sessions at 160 columns, 5.65% against a control of 1.75% at 160, less the band's 0.162 at ten, which was measured at 120 columns, 0.228 (about 0.23) a session more, over 300 s (sitting log sha256 a53549670940dbc6). Seen again, 2026-12-02, at head 88a2440, on the same form of stock guest (Ubuntu 24.04.5, 4 vCPU, 8 GB, kernel 6.8, Python 3.12), Claude Code 2.1.332 with no account signed in, steered, each set over 300 s after 30 s, on a host busy with other work, its load1 between 13.18 and 26.94 at every set's start and end (under 40, the gate): forty sessions at 120 columns, the head's two sets 0.358 and 0.387 of one core a session against the no-mod controls 0.217 first and 0.253 last (mean 0.235), so 0.123 and 0.152 (0.12 and 0.15; about 0.14) a session above the controls' mean, the line at most 0.20; an idle session, the controls' mean, 0.235 (about 0.24); the collector apart, 2.74 and 3.11 (about 2.7 to 3.1) points with 80 and 87 starts in 300 s (16 to 17 a minute); Pss a session 38.2 and 38.0 MiB (about 38) above the controls' mean of 121.3; the guest's reclaim and swap counters moved by 0 in every set (sitting log sha256 7bfe47c76724f38b). The same night at the same head, ten sessions, the load1 between 10.73 and 21.57: at 120 columns 3.48% against a control of 1.97%, 0.151 (about 0.15) a session; the collector 1.01 (about 1.0) points with 30 starts in 300 s (6 a minute); the pane, placed by its command in each of ten sessions at 160 columns, 4.70% against a control of 1.91% at 160, less the band's 0.151 at ten (120 columns), 0.128 (about 0.13) a session more; Pss a session at ten, the mod 167.9 MiB at 120 columns against the control at 160 columns, 130.1: 37.8 (about 38) more; the control at 120 columns, run first, read 145.8, above the one at 160 and above every ten-session control seen before (128.7 to 130.3), and is not used for that figure: against it the figure would be 22.1, and why that control read high is not known; the reclaim and swap counters moved by 0 in every set (sitting log sha256 451cecfa956fedcb). The mod that registers nothing (31.5 MiB, 2026-11-28) was measured once, on Claude Code 2.1.332, the version of both sittings. Seen again, 2026-12-14, at head c7f84ef, the code of this version, on a stock Ubuntu 24.04 guest (4 vCPU, 8 GB), Claude Code 2.1.332 with no account signed in, steered, sessions at 120 columns, each set over 300 s (5 minutes), a set clean by two marks alone (the guest's steal 5% or less, the host's load1 under 40): 40 sessions: the no-mod controls 0.204, 0.231, 0.205, 0.179 of one core in % a session (mean 0.205, 0.20%), the mod 0.406, 0.382, 0.401 (mean 0.396), so the band 0.192 (0.19%) above the controls' mean; its share of the collector 0.037 (0.04%), started 8 times a minute; together 0.228 (0.23%); 3 clean sets with the mod; the host's load1 in those sets 11.9 to 28.6, the guest's steal 1.09% to 2.33%; Pss a session 40.5 MiB more (40 MiB); the oldest drawn number 30.4 s, 0 of 30 drawn sets past 35 s (sitting log sha256 828225531580f6a3); 5 sessions: the no-mod controls 0.177, 0.221, 0.219 of one core in % a session (mean 0.206, 0.21%), the mod 0.406, 0.379 (mean 0.392), so the band 0.187 (0.19%) above the controls' mean; its share of the collector 0.068 (0.07%), started 2 times a minute; together 0.254 (0.25%); 2 clean sets with the mod; the host's load1 in those sets 13.3 to 18.3, the guest's steal 0.32% to 0.67%; Pss a session 46.5 MiB more (46 MiB); the oldest drawn number 30.4 s, 0 of 22 drawn sets past 35 s; the pane open in each at 160 columns 0.520, 0.528, so 0.132 more than the band's own (0.13%); a session with the pane open 0.524 (0.52%), the band alone 0.392 (0.39%) (sitting log sha256 668bb9fd3681c2fa); 2 sessions: the no-mod controls 0.213, 0.192, 0.163, 0.173 of one core in % a session (mean 0.185, 0.19%), the mod 0.405, 0.407, 0.440, 0.520 (mean 0.443), so the band 0.258 (0.26%) above the controls' mean; its share of the collector 0.398 (0.40%), started 4 times a minute; together 0.656 (0.66%); 4 clean sets with the mod; the host's load1 in those sets 14.6 to 27.1, the guest's steal 0.15% to 1.87%; the oldest drawn number 31.5 s, 0 of 88 drawn sets past 35 s (sitting log sha256 1c63a52dde3faf3f). The line of 2026-12-13 (the band's own is at most an idle session's, at forty and at five): met at forty, met at five.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "measured_on": {
+        "commit": "c7f84ef387731082ca109896facef9ac10e4b577",
+        "sum": "66f7c6cdb28f88ad42a6b729b45ddf546614bbb4aa860766df6ae64e3f29a533"
+      }
     },
     {
       "id": "D34",
@@ -604,7 +610,7 @@
         "test_G2_10_a_state_folder_that_is_not_the_persons_is_refused_and_nothing_is_written",
         "test_G2_10_a_lock_or_a_log_that_is_a_link_is_never_followed"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-14 on a Windows 10 laptop, a standard account, Python 3.13, at d46d381: a state folder whose owner could not be read (an access rule planted, STEERED) was refused by the collector (nothing was written) and by the uninstall (nothing was taken away), and held its two files after both (log sha256 26b9933c2308d345). A lock or a log that is a link is held by its tests.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -623,7 +629,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": "By the maintainer's word, 2026-11-28: waits for a real report. Built and tested; not seen by us on a real machine: its world needs a file system where taking a lock fails for another reason than another run."
+      "filed": "By the maintainer's word, 2026-11-28: waits for a real report. Built and tested; not seen by us on a real machine: its world needs a file system where taking a lock fails for another reason than another run. On 2026-12-23 a lock file that the account may not open was steered on a Linux guest and was said with its class; a lock call that itself fails was not met."
     },
     {
       "id": "D36",
@@ -634,7 +640,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G2_9_a_read_that_raises_is_its_own_rows_answer_and_the_rest_land",
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (an account file of 33 MiB, past the read limit): the plan and the first start were said as could not be read, and the rest of the machine was still read (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -672,7 +678,7 @@
         "test_G5_3_an_error_while_naming_is_said_by_its_class_only",
         "test_G5_3_ports_and_scopes_the_persons_own_named_and_another_accounts_counted"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: with no listening server of the person's own no process's open files were listed; with one, the links of the person's own processes only, none opened, and the server stood by its port and name; a second run inside the minute listed none (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -687,7 +693,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_its_age",
+        "test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_the_time_it_was_read",
         "test_G1_7_the_tool_holds_each_helpers_lists_and_every_call_names_one",
         "test_G1_7_any_other_list_starts_nothing",
         "test_G1_7_a_helper_is_started_with_its_list_and_its_input_closed",
@@ -702,7 +708,7 @@
     {
       "id": "D40",
       "seen": "2026-11-28: a link kept in page.json would outlive its program, and a tab or a band could show it after the program ended (the maintainer's ruling on the page's key).",
-      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at the band's and the pane's next look (looks are 10 seconds apart) after an ordered end, and within 25 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
+      "promise": "The band shows the page's link only while the page's program runs and renews its stamp: gone at the band's and the pane's next look (looks are 30 seconds apart) after an ordered end, and within 50 seconds after an end the program could not catch; a link too wide for the band is left out whole.",
       "codon": "G10.12",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -711,7 +717,7 @@
         "test_G10_12_the_page_renews_its_stamp_while_it_runs_and_drops_it_when_it_ends",
         "test_G10_12_the_band_shows_the_link_only_while_the_page_program_renews_it"
       ],
-      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12) at head f02cd83: the page's program running beside two unsigned Claude Code 2.1.332 sessions under the mod (one at 120 columns for the band, one at 160 with the pane placed), the link was gone from both screens 11 s after an ordered end (SIGTERM) and 20 s after a SIGKILL, the screens sampled each second (sitting log sha256 2401c6f85be92e4e).",
+      "proven": "Seen once, 2026-11-28, on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12) at head f02cd83: the page's program running beside two unsigned Claude Code 2.1.332 sessions under the mod (one at 120 columns for the band, one at 160 with the pane placed), the link was gone from both screens 11 s after an ordered end (SIGTERM) and 20 s after a SIGKILL, the screens sampled each second (sitting log sha256 2401c6f85be92e4e). That was with looks 10 seconds apart and a promise of 25 seconds. Seen again on 2026-12-13 (UTC) with looks 30 seconds apart, with row D137's cure, Claude Code 2.1.332, seven sessions at 80 to 160 columns, one with the pane open: gone from every screen 5 to 20 s after an ordered end and 20 to 35 s after a SIGKILL (sitting log sha256 1e66b590f2a98ded). The band was one line on 2026-11-28: at the default height it has had since, the link stood below what a person sees until row D137's cure, so the first sighting says when the link goes, not that a person saw it at that height.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -751,7 +757,7 @@
         "test_G6_5_the_views_say_the_sessions_and_who_answered",
         "test_G6_5_the_own_read_says_what_it_cannot_read"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-20 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), in Claude Code 2.1.353 with no account signed in (first-run choices preset, STEERED), the plugin installed by the README's two lines from its public repository, at 23fa65e (the walk's log: sha256 586bd7f441d612cc): the panel said 1 Claude Code session, by the dashboard's own read, and that a window and waiting on the person are not read without Windstorm Tardigrade: in the band and the pane (the log), and in the terminal's full view and the page (kept by the same walk: the terminal's full view, sha256 563feedb0d400985, and the page as the browser held it, sha256 8249dedc4e73b16c).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -850,7 +856,7 @@
     },
     {
       "id": "D46",
-      "seen": "2026-11-28: the maintainer's ruling on panel 5's words: the band says what is counted and both sides; the context is the last reply's figure, not now's; and a total of all days is shown. 2026-11-28: with many running sessions the context row named every one, a quiet running session could fall out of the answer unsaid, and a token figure drawn while history waited looked final (the maintainer's read of the code).",
+      "seen": "2026-11-28: the maintainer's ruling on panel 5's words: the band says what is counted and both sides; the context is the last reply's figure, not now's; and a total of all days is shown. 2026-11-28: with many running sessions the context row named every one, a quiet running session could fall out of the answer unsaid, and a token figure drawn while history waited looked final (the maintainer's read of the code). Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size, where the tokens come from (118 characters) went to the page at 127 columns or fewer, and the quota line (77) at 86 or fewer, each being one line.",
       "promise": "Panel 5 says today's tokens in and out, marked as still counting while earlier transcripts wait, the context at the last reply of the largest ten running sessions in tokens only with how many more, and in the full size every earlier day, the total since the first day counted, the running sessions with no figure, and what it cannot read.",
       "codon": "G7.5",
       "owner": "maintainer",
@@ -863,7 +869,9 @@
         "test_G7_5_full_says_what_waits_what_was_not_read_and_what_is_not_shown",
         "test_G7_5_no_transcripts_lays_out_nothing_and_could_not_be_read_is_said",
         "test_G7_5_a_hundred_running_sessions_the_largest_that_fit_then_how_many_more",
-        "test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size"
+        "test_G7_5_a_token_figure_while_history_waits_says_so_at_every_size",
+        "test_G7_5_at_80_and_160_columns_where_the_tokens_come_from_is_said_whole_under_fuel",
+        "test_G7_5_at_80_and_160_columns_the_quota_line_is_said_whole_under_fuel"
       ],
       "proven": "",
       "issue": null,
@@ -874,39 +882,44 @@
     {
       "id": "D47",
       "seen": "2026-11-28: with ten sessions and the band on, reading the whole snapshot at each tick and redrawing at each tick were most of a session's cost (about 2.6 and 2.2 points of one core over the ten; a sitting on a stock guest with the mod taken apart).",
-      "promise": "The collector writes the rows the band and the pane draw alone, in a small file that carries no full size, and a session reads that file, never the whole snapshot.",
+      "promise": "The collector writes the rows the band and the pane draw alone, in a small file that carries no panel and no other size, and a session reads that file, never the whole snapshot.",
       "codon": "G10.13",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
         "test_G10_13_the_collector_writes_the_rows_alone_in_a_small_file",
-        "test_G10_13_the_small_file_carries_no_full_size"
+        "test_G10_13_the_small_file_carries_the_rows_alone_and_no_panel"
       ],
-      "proven": "Seen once, 2026-11-29, the sitting of D48 (head f4cd867, sitting log sha256 a53549670940dbc6): with ten sessions at 120 columns, the whole mod cost 0.162 point of one core a session above the no-mod control (3.21% against 1.59%), where reading the whole snapshot at each tick had alone been about 2.6 points over ten (2026-11-28).",
+      "proven": "Seen at ten sessions, 90 s, 2026-12-06 (D96's function sitting on a stock guest, unsigned, head 9c2c91d, sitting log sha256 39d860493743ff30): the small file carried the full size's rows alone and no panel (6978 bytes against the snapshot's 21926); traced across every process where the kernel opens a file, the ten sessions opened views.json, page.json and starts.json in the state folder, 199 opens, and snapshot.json never, while the collector's own 214 opens there showed the trace sees. Seen at forty sessions, 90 s, 2026-12-06 (a stock guest, unsigned, Claude Code 2.1.337, head 8c08953, sessions at 120x45 with the band at half, sitting log sha256 58695e1fda0d6505): the small file carried the full size's rows alone and no panel (10029 bytes against the snapshot's 32330); traced across every process where the kernel opens a file, the forty sessions opened views.json 371 times, page.json 371 (tries: no pane was placed, and the file was not there), starts.json 47, and snapshot.json never, while the collector's own 288 opens there showed the trace sees; views.json's age at each session's open, 359 opens: median 3.5 s, at most 6.7 s, none over 60 s; in the 90 s the collector started 38 times and wrote views.json 18 times; the host's load1 24.04 at the start and 27.77 at the end, the guest's steal 8.09% of its CPU time. Proven for the earlier wording (the small file carries the line and compact sizes, no full size) at f4cd867: Seen once, 2026-11-29, the sitting of D48 (head f4cd867, sitting log sha256 a53549670940dbc6): with ten sessions at 120 columns, the whole mod cost 0.162 point of one core a session above the no-mod control (3.21% against 1.59%), where reading the whole snapshot at each tick had alone been about 2.6 points over ten (2026-11-28).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": null
     },
     {
       "id": "D48",
-      "seen": "2026-11-28: the same sitting: a band redrawn at each tick, because its numbers and its age changed at each tick.",
-      "promise": "A session redraws its band or its pane only when its text changes: their numbers are held 30 seconds by one rule, while a word, a colour class, a count or an item come or gone shows at once; the age is said only when the rows are older than four looks (40 seconds), in whole minutes, as \"last read under a minute ago\" or \"last read 3 min ago\"; the pane's rows are made only while it is placed.",
+      "seen": "2026-11-28: the same sitting: a band redrawn at each tick, because its numbers and its age changed at each tick. 2026-12-13, read in the code: the numbers were held 30 seconds from the run that read them, and each look drew what it had read before the run it started, so with few sessions open a drawn number could be about 50 seconds old (worked out with a model, not read on a screen), and no word on the band said so. With a look every 30 seconds and nothing else changed it would have been about 90.",
+      "promise": "A session redraws its band or its pane only when its text changes: no number is held from an earlier run, and a look that starts the collector draws once, when that run ends, never the numbers from before it; a first look, a key in the band, a changed terminal and an opened pane are drawn at once; the age is said at the third look with no newer rows, by the time they are about 90 seconds old, in whole minutes, as \"last read 1 min ago\" or \"last read 3 min ago\"; the pane's rows are made only while it is placed.",
       "codon": "G10.14",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": [
-        "test_G10_14_the_bands_numbers_are_held_30_seconds",
-        "test_G10_14_a_count_a_colour_class_or_a_new_item_shows_at_once",
-        "test_G10_14_a_kept_band_that_does_not_read_is_made_anew",
-        "test_G10_14_the_panes_numbers_are_held_and_a_count_or_a_word_shows_at_once",
-        "test_G10_14_one_shape_rule_holds_measures_and_shows_counts",
+        "test_G10_14_the_rows_are_the_newest_runs_own_and_no_number_is_held",
+        "test_G10_14_a_look_that_starts_a_run_draws_once_when_that_run_ends",
+        "test_G10_14_rows_that_are_fresh_are_drawn_at_once_and_nothing_is_started",
+        "test_G10_14_a_run_that_fails_or_brings_nothing_still_ends_the_look_drawn_once",
+        "test_G10_14_a_slow_run_leaves_what_stands_and_the_ages_words_come_on_time",
+        "test_G10_14_another_run_at_work_is_one_more_look_and_never_a_chain",
         "test_G10_14_the_age_words_say_the_numbers_are_not_current_and_from_when",
-        "test_G10_14_the_band_is_looked_at_every_10_s_and_the_pane_only_while_placed"
+        "test_G10_14_the_band_is_looked_at_every_30_s_and_the_pane_only_while_placed",
+        "test_G10_20_the_first_draw_a_key_and_a_resize_never_wait_for_the_next_look",
+        "test_G10_16_an_opened_pane_is_drawn_at_once_and_its_look_starts_nothing"
       ],
-      "proven": "Seen once, 2026-11-29, on a stock Ubuntu 24.04.5 guest (4 vCPU, 8 GB, kernel 6.8, Python 3.12) at head f4cd867, Claude Code 2.1.332 with no account signed in, steered: first-run choices and folder trust preset, each set over 300 s after 30 s, the session's own CPU apart from the collector's: forty sessions at 120 columns, the mod 11.73% and 12.22% of one core against no-mod controls 7.04% first and 6.51% last, 0.130 point a session above the controls' mean, the line at most 0.20; ten sessions 0.162 a session above the control; the placed pane's own figure 0.228 point a session (ten at 160 columns, the pane placed by its command in each, less the band's figure at ten, which was measured at 120 columns); one session's drawn text changed 2 times in 60 s with the band and 6 with the pane, 0 without the mod; with one session open, rows 29.7 s old after a 12 s hold said nothing of the age, and after an 80 s hold 'last read under a minute ago' was first drawn at 47 s, the rows then 50.8 s old (sitting log sha256 a53549670940dbc6). Seen again, 2026-12-02, at head 88a2440 (the same form of guest, Claude Code 2.1.332 with no account signed in, steered, each set over 300 s after 30 s, the load1 between 10.73 and 26.94 at every set's start and end): forty sessions at 120 columns, the head 0.123 and 0.152 point a session above the no-mod controls' mean of 0.235, the line at most 0.20; ten sessions 0.151 a session above the control; the placed pane's own figure 0.128 point a session (ten at 160 columns, placed in 10 of 10, less the band's figure at ten, at 120 columns); one session's drawn text changed 2 and 1 times in 60 s with the band at forty, 2 at ten and 5 with the pane, 0 without the mod (sitting logs sha256 7bfe47c76724f38b and 451cecfa956fedcb). The age words were not measured again: the sighting of 2026-11-29 at head f4cd867 stands for them.",
+      "proven": "Seen once, 2026-11-29, on a stock Ubuntu 24.04.5 guest (4 vCPU, 8 GB, kernel 6.8, Python 3.12) at head f4cd867, Claude Code 2.1.332 with no account signed in, steered: first-run choices and folder trust preset, each set over 300 s after 30 s, the session's own CPU apart from the collector's: forty sessions at 120 columns, the mod 11.73% and 12.22% of one core against no-mod controls 7.04% first and 6.51% last, 0.130 point a session above the controls' mean, the line at most 0.20; ten sessions 0.162 a session above the control; the placed pane's own figure 0.228 point a session (ten at 160 columns, the pane placed by its command in each, less the band's figure at ten, which was measured at 120 columns); one session's drawn text changed 2 times in 60 s with the band and 6 with the pane, 0 without the mod; with one session open, rows 29.7 s old after a 12 s hold said nothing of the age, and after an 80 s hold 'last read under a minute ago' was first drawn at 47 s, the rows then 50.8 s old (sitting log sha256 a53549670940dbc6). Seen again, 2026-12-02, at head 88a2440 (the same form of guest, Claude Code 2.1.332 with no account signed in, steered, each set over 300 s after 30 s, the load1 between 10.73 and 26.94 at every set's start and end): forty sessions at 120 columns, the head 0.123 and 0.152 point a session above the no-mod controls' mean of 0.235, the line at most 0.20; ten sessions 0.151 a session above the control; the placed pane's own figure 0.128 point a session (ten at 160 columns, placed in 10 of 10, less the band's figure at ten, at 120 columns); one session's drawn text changed 2 and 1 times in 60 s with the band at forty, 2 at ten and 5 with the pane, 0 without the mod (sitting logs sha256 7bfe47c76724f38b and 451cecfa956fedcb). The age words were not measured again: the sighting of 2026-11-29 at head f4cd867 stands for them. They were seen again on 2026-12-13 (UTC), at c7ea360, Claude Code 2.1.337, one session on the same form of guest, steered: with the collector held, \"last read under a minute ago\" was first drawn 44 s after the hold began, and the not-updating line took its place at 64 s (sitting log sha256 732422f3f55cdf03); the cost and the count of redraws were not measured again. All of this was with a look every 10 seconds, the numbers held 30 seconds and the age said from 40; since 2026-12-13 the promise is another. Seen in part on 2026-12-13 (UTC), at 3602c71, on a stock Ubuntu 24.04 guest (4 vCPU, 8 GB), Claude Code 2.1.332 never signed in, steered (preset first-run choices): with the collector's lock held, one session at 120 columns first drew \"last read 1 min ago\" 75 s after the hold began, \"last read 2 min ago\" at 136 s, and the not-updating line took their place at 165 s; before the hold and after it no age stood; the pane opened by its command showed its rows 0.2 s after Enter at 160 columns (sitting log sha256 4d59ff37fba0dda3). With a look every 30 seconds, at c7f84ef: the cost a session stands in row D33; in the recorded session of each set, 2.0 redraws a minute with forty sessions open and 2.2 with five (sitting logs sha256 828225531580f6a3 and 668bb9fd3681c2fa).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -936,12 +949,12 @@
         "test_G10_15_the_question_is_shown_whole_or_not_at_all",
         "test_G10_15_the_not_updating_words_are_whole_or_a_shorter_whole_form_at_every_width"
       ],
-      "proven": "Seen in part, on a stock Ubuntu 24.04.5 guest, Claude Code 2.1.332 with no account signed in. (1) Head f02cd83, ten sessions at 120 columns (sitting log sha256 2401c6f85be92e4e): with every start failing at once, starts per minute 30, 10, 0 in the first three minutes; with one collector hung holding the lock, 29, 11, 0; a start of the mod's own that hung was gone 60 s and 59 s after it was first seen, and the next was seen 10 s, then 20 s, after (looked at every 10 s). The decide block changed after f02cd83 (7f9801c: rows other than those counted clear a count), so these figures are of that head. (2) Head 7f9801c (sitting log sha256 e15bb672ae5e674f): with every start failing and no rows, the not-updating words whole at 80, 100 and 120 columns, no cut mark. The walker's sum was not yet logged in these sittings.",
+      "proven": "Seen in part, on a stock Ubuntu 24.04.5 guest, Claude Code 2.1.332 with no account signed in. (1) Head f02cd83, ten sessions at 120 columns (sitting log sha256 2401c6f85be92e4e): with every start failing at once, starts per minute 30, 10, 0 in the first three minutes; with one collector hung holding the lock, 29, 11, 0; a start of the mod's own that hung was gone 60 s and 59 s after it was first seen, and the next was seen 10 s, then 20 s, after (looked at every 10 s). The decide block changed after f02cd83 (7f9801c: rows other than those counted clear a count), so these figures are of that head. (2) Head 7f9801c (sitting log sha256 e15bb672ae5e674f): with every start failing and no rows, the not-updating words whole at 80, 100 and 120 columns, no cut mark. The walker's sum was not yet logged in these sittings. (3) Head 3602c71, 2026-12-13 (UTC), Claude Code 2.1.332, one session at 120 columns in each case, a look every 30 seconds: with every start refused from the session's start, the not-updating line stood whole 61 s after it; with the collector's lock held by another program, 165 s after the hold began, and it was gone 53 s after the hold ended (sitting log sha256 4d59ff37fba0dda3). The cold-start case (an agent that has not seen the machine types the question the band names, runs collect and pastes its word) was not seen; it moves to a later release (the maintainer's ruling of 2026-12-24).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "the cold-start case: on a machine the agent has not seen, given only the repository's address, with the collector failing, the question the band names is typed, and the agent runs collect and pastes its word, whole",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -964,7 +977,7 @@
     },
     {
       "id": "D51",
-      "seen": "the maintainer's ruling of 2026-11-28 on the cost line, after reading one real transcript's key names: every cache write there was the 1-hour kind, so the lower write rate would under-say most writes; model id forms read once in a real session record by the maintainer (2026-11-28, ids only): the bare ids claude-fable-5-2 and claude-opus-5-5, no date ending, no bracket mark, and <synthetic> with null counts",
+      "seen": "the maintainer's ruling of 2026-11-28 on the cost line, after reading one real transcript's key names: every cache write there was the 1-hour kind, so the lower write rate would under-say most writes; model id forms read once in a real session record by the maintainer (2026-11-28, ids only): the bare ids claude-fable-5-2 and claude-opus-5-5, no date ending, no bracket mark, and <synthetic> with null counts Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size each of these went to the page, being one line too long for the width: the not-a-bill sentence (135 characters) at 144 columns or fewer; the reasons of at least at 112 (cache writes), 135 (a dearer speed or place), 92 (a word with no price) and 102 (a model with no price) or fewer; the older-records sentence (118) at 127 or fewer.",
       "promise": "Cost at API rates is said from the tool's own dated price table, every rate and model id written out, never fetched; every figure says \"at API rates (list prices of DATE)\"; what the table has no rate for is said, never priced as if it were standard; a part that is a lower bound is said \"at least\"; \"since\" names the oldest record read; no money owed.",
       "codon": "G7.6",
       "owner": "maintainer",
@@ -986,14 +999,22 @@
         "test_G7_6_a_table_that_does_not_read_never_throws_the_index_away",
         "test_G7_6_while_history_waits_every_figure_says_still_counting_and_no_average_or_older_sentence",
         "test_G7_6_the_full_size_says_once_that_the_figures_are_not_a_bill",
-        "test_G7_6_a_reply_carrying_none_of_the_three_words_is_priced_as_standard"
+        "test_G7_6_a_reply_carrying_none_of_the_three_words_is_priced_as_standard",
+        "test_G7_6_every_cost_figure_says_at_least_and_the_full_size_says_once_why",
+        "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read",
+        "test_G7_6_at_80_and_160_columns_the_full_size_says_the_figures_are_not_a_bill_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_cache_writes_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_dearer_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_unpriced_word_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_unpriced_model_reason_of_at_least_is_said_whole_under_cost",
+        "test_G7_6_at_80_and_160_columns_the_older_records_sentence_is_said_whole_under_cost"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-24: today's cost at list prices beside a separate count of the same day's transcripts, written apart from the dashboard, with the prices of the maker's own page read that day. They agreed within 0.4 % on a workstation with 93 sessions (sha256 3c2135e67d74b12e), and to the ten cents on three Linux machines (sha256 261271d2b72f2499, 5b1b7880fbfadfbb and 4331b8383c296ebf) and an Intel iMac (sha256 dbabdf54d7fa32a6). In one more look on that workstation, under heavy load, the figure stood a tenth too low and said \"(still counting)\" (sha256 831b74e037d63a80). A sixth machine had no use that day, 0 in both (sha256 43f8352b50e1501d). Proven for what it promises, the cost at list prices (the maintainer's ruling of 2026-12-24). Not seen: beside Claude Code's own cost figure.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
-      "proof_owed": "a real sighting, in the signed-in sighting of row D19: today's cost figure beside the engine's own cost figure for the day's only session, in an account with no other record (the maintainer's to order; it rides D19, no sitting of its own)",
+      "proof_owed": "",
       "proof_due": "0.1.0"
     },
     {
@@ -1032,7 +1053,7 @@
         "test_G9_8_a_page_json_that_could_not_be_read_is_not_free_its_beat_and_stop_write_nothing",
         "test_G9_8_every_form_of_page_json_through_renew_and_stop"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: of two starts of the page's program the second held the link and the first said so once and still answered its own tab; after the second ended the first took the link back; after both had ended no key was left in page.json (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1069,7 +1090,7 @@
         "test_G2_12_an_older_page_beside_a_newer_at_work_starts_nothing_and_says_why",
         "test_G2_12_what_0_1_0_fixes_forever_is_pinned"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (a second copy of the same tree, its version number set to 9.0.0): the older copy's collector, page and uninstall each said that a newer version wrote there and changed no file, its terminal view drew the newer one's rows and then the reason, and it took over once those rows were made five minutes old. That the history is counted once per version was not shown there (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1095,7 +1116,8 @@
         "test_G13_2_taken_off_with_no_rows_of_this_tool_the_band_passes",
         "test_G13_2_an_error_is_never_an_absence_a_name_there_that_is_no_folder_is_refused",
         "test_G13_2_midway_a_file_in_the_folders_place_is_refused_not_off",
-        "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder"
+        "test_G13_2_gone_right_after_the_read_nothing_makes_the_folder",
+        "test_G13_2_taken_off_while_a_run_works_nothing_is_made_again"
       ],
       "proven": "Seen on a stock Ubuntu 24.04 guest, Claude Code 2.1.336 from its maker's installer, never signed in (steered: preset first-run choices), on the release walk of 2026-12-04 at f750942 (the release head then, 973edd1, with only its marketplace line naming the walk's branch); the walk's log: sha256 1d2037477b8663a7: a session open across the tool's own uninstall (the skill's own line); its band row went, with no blank row and no engine line; the state folder was there at 0 of 30 reads over 300 s, and at 0 of 12 over 120 s after a /clear.",
       "issue": null,
@@ -1181,7 +1203,7 @@
         "test_G3_11_a_mac_with_nothing_at_the_fixed_paths_says_not_present_row_by_row",
         "test_G3_11_a_fixed_place_that_cannot_be_read_is_could_not_be_read_never_absent"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-04 on a Mac mini M4 (macOS 27.2.1) at bc8c889: each program was started from its one fixed place with the argument list printed in the log, and lsof's refusal was said by its exit alone (log sha256 b64233029a7cbd2c). Seen 2026-12-20 on GitHub's own two Mac runners (macOS 15, one with Apple silicon and one with an Intel processor; not a person's Mac) at 00c1ea9 merged into main: twelve lists were asked by their fixed places, each printed with the kind of its answer, its bytes, its lines and its time; macmon, which is not there, was said to be not there (the jobs' logs: sha256 f48871a86b3359a4 and sha256 5b8ed0d74cd4e7d1).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1203,7 +1225,7 @@
         "test_G3_16_mac_power_from_pmset_and_a_desktop_has_no_row",
         "test_G3_14_the_view_names_a_mac_volume_by_its_type_and_draws_the_mac_rows"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-22 on a Mac mini M4 (macOS 27.2.1) at 81666db: this Mac's host name, computer's names, serial number, links' addresses and volumes' names were looked for in 9 texts, the dashboard's files, the terminal's full view and the page, and none was found; the same search found a name written there on purpose. Volumes other than the startup disk stood by their type, not measured. A battery is STEERED there (a made power answer, for this Mac has none): its charge was shown, its name and its id were in no text (the sitting's log: sha256 cc1a6455ba8f6fe4).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1228,7 +1250,7 @@
         "test_G6_4_on_a_mac_the_own_read_takes_claude_processes_from_the_one_ps_start",
         "test_G6_4_a_whole_run_on_a_mac_starts_ps_once_for_burning_and_agents"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-04 on a Mac mini M4 (macOS 27.2.1) at bc8c889: ps was asked for counts, times, memory and ucomm only, and the panel named programs by that short name (log sha256 b64233029a7cbd2c); seen again 2026-12-20 on an Intel iMac (macOS 13.7.8), where the crontab stood as not read on a Mac (log sha256 f0f5b1463bcc98e7). lsof ended with exit 1 on both, so no port was seen there. Seen 2026-12-20 on GitHub's own two Mac runners (macOS 15, one with Apple silicon and one with an Intel processor; not a person's Mac) at 00c1ea9 merged into main: every line of ps was read as a process; a word put in the name a program gives itself stood in ps's comm and not among the programs the dashboard named; a server the check opened on the loopback was listed with that scope, and lsof with no server ended with exit 1 and no word; of the images' own launchd files one with a schedule was counted (the jobs' logs: sha256 f48871a86b3359a4 and sha256 5b8ed0d74cd4e7d1). No launchd file of a person's own was there.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1249,7 +1271,7 @@
         "test_G4_8_a_form_macmon_does_not_give_by_its_page_is_could_not_be_read",
         "test_G4_8_an_intel_mac_draws_nothing_of_macmon"
       ],
-      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), at 973edd1, the release head then, 2026-12-04, macmon v0.12.1 installed for the sitting from its release, its digest checked: one JSON line of 3090 bytes, exit 0, in 1.55 s; the CPU average drawn (62 C); macmon gave no GPU average there (its value null) and the panel said it could not be read. A Mac whose macmon gives both averages has not been seen. The sitting's log: sha256 f0c00c0afd59d586.",
+      "proven": "Seen on a test account on a Mac of ours (Apple silicon M4, macOS 27), at 973edd1, the release head then, 2026-12-04, macmon v0.12.1 installed for the sitting from its release, its digest checked: one JSON line of 3090 bytes, exit 0, in 1.55 s; the CPU average drawn (62 C); macmon gave no GPU average there (its value null). Corrected 2026-12-22: this line said until then that the panel said the GPU average could not be read; that is withdrawn. The sitting's log shows the panel's line with the CPU average alone, and the code at that commit left a sensor that gave nothing out of every view (row D185). A Mac whose macmon gives both averages has not been seen. The sitting's log: sha256 f0c00c0afd59d586.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1270,7 +1292,7 @@
         "test_G5_11_a_system_file_and_lines_that_could_not_be_read_are_said",
         "test_G5_11_a_gpu_that_could_not_be_read_is_said_beside_the_ones_that_were"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-20 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), in Claude Code 2.1.353 with no account signed in (first-run choices preset, STEERED), the plugin installed by the README's two lines from its public repository, at 23fa65e (the walk's log: sha256 586bd7f441d612cc): on a new account, for which the walk made no crontab, the crontab stood as read, with the clock time, in the band (the log), and in the terminal's full view and the page (kept by the same walk: the terminal's full view, sha256 563feedb0d400985, and the page as the browser held it, sha256 8249dedc4e73b16c). The words for a machine with no crontab program and for one that could not be read are held by their tests.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1285,7 +1307,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G9_9_a_stored_figure_is_drawn_in_the_same_digits_in_the_terminal_and_on_the_page",
-      "proven": "",
+      "proven": "Seen 2026-12-20 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), in Claude Code 2.1.353 with no account signed in (first-run choices preset, STEERED), the plugin installed by the README's two lines from its public repository, at 23fa65e (the walk's log: sha256 586bd7f441d612cc): the terminal's full view and the page, drawn from one snapshot (a stand-in held the collector's lock, STEERED) (kept by the same walk: the terminal's full view, sha256 563feedb0d400985, and the page as the browser held it, sha256 8249dedc4e73b16c). The two files were compared afterwards, on 2026-12-22: the same digits for the CPU, the load, the memory, three disks, two drives, the network and all ten programs. The walk itself compared Agents, Fuel and Cost.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1324,7 +1346,7 @@
     {
       "id": "D66",
       "seen": "2026-12-01: the maintainer's order of 2026-11-28 names the limits and the time to the next 5-hour reset, the README says \"your plan, its limits and resets\", and no part of the tool, the mod or the page read them (seen in the code, before the first signed-in sitting).",
-      "promise": "Inside Claude Code the Fuel part shows each limit window the session reports, by name, part used and time to its reset, from the session's own usage call in the mod; a window the engine did not give is not drawn and never shown as 0, and where it gave none the pane says so in words; the mod makes no request and reads no login, token or Claude Code file for it.",
+      "promise": "Inside Claude Code the Fuel part shows each limit window the session reports, by name, part used and time to its reset, from the session's own usage call in the mod; a window the engine did not give is not drawn and never shown as 0, and where it gave none the pane says so in words and the band in a short form of them (D154); the mod makes no request and reads no login, token or Claude Code file for it.",
       "codon": "G7.7",
       "owner": "maintainer",
       "first_ship_in": "0.1.0",
@@ -1340,7 +1362,7 @@
       ],
       "proven": "",
       "issue": null,
-      "moved_why": "",
+      "moved_why": "changed on 2026-12-18 by the maintainer's ruling (D154): the band says it too",
       "moved_by_person": "",
       "filed": "",
       "stand_in": "the tests' limit windows are our idea of what $.session.usage() answers, read in the engine's type text (2.1.332), not seen in a live session"
@@ -1354,7 +1376,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G14_8_an_agent_of_another_kind_is_told_so_before_any_install_line",
-      "proven": "",
+      "proven": "Cured by words: the step stands before any install line of the README, with the one sentence as it is. No such agent was asked to install it by us.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1373,7 +1395,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: it is about this repository's own gate."
     },
     {
       "id": "D69",
@@ -1388,7 +1410,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: it is about the words of a tree that was never released."
     },
     {
       "id": "D70",
@@ -1399,7 +1421,7 @@
       "first_ship_in": "0.1.0",
       "ship_in": "0.1.0",
       "test": "test_G8_8_a_rate_left_out_is_drawn_as_its_name_alone_and_never_fails_the_drawing",
-      "proven": "",
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e: a network link added between two readings stood by its name with no figure in the terminal's full view, and the drawing stood (the sitting's log: sha256 fb2a1d02ecdfb240).",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1412,11 +1434,11 @@
       "codon": "G10.18",
       "owner": "maintainer",
       "first_ship_in": "0.1.1",
-      "ship_in": "0.1.1",
+      "ship_in": "0.2.0",
       "test": "",
       "proven": "",
       "issue": null,
-      "moved_why": "",
+      "moved_why": "By the maintainer's ruling of 2026-12-22, due in the first version after 0.1.0: no 0.1.1 is released, and 0.2.0 is that version.",
       "moved_by_person": "",
       "filed": ""
     },
@@ -1427,11 +1449,11 @@
       "codon": "G14.11",
       "owner": "maintainer",
       "first_ship_in": "0.1.1",
-      "ship_in": "0.1.1",
+      "ship_in": "0.3.0",
       "test": "",
       "proven": "",
       "issue": null,
-      "moved_why": "",
+      "moved_why": "By the maintainer's ruling of 2026-12-22: from 0.2.0 the version line says whether Claude Code updates this plugin by itself (row D188), the part that kept people on old versions.",
       "moved_by_person": "",
       "filed": ""
     },
@@ -1474,7 +1496,7 @@
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
-      "filed": ""
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: it is about the line ends of the files in a checkout."
     },
     {
       "id": "D75",
@@ -1628,7 +1650,7 @@
       "test": [
         "test_G14_14_the_readmes_first_20_lines_say_it_is_for_a_persons_own_claude_code_and_not_for_a_gateway"
       ],
-      "proven": "",
+      "proven": "Cured by words: the sentence stands within the README's first 20 lines, before the install. What the dashboard does in such an agent was not tried, and the sentence says so.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
@@ -1676,13 +1698,80 @@
         "test_G1_1_a_read_of_the_counters_that_failed_still_could_not_be_read_with_its_why",
         "test_G1_1_at_the_next_read_counts_as_not_known_and_nothing_is_shown_as_if_a_value_were_there"
       ],
-      "proven": "",
+      "proven": "Seen 2026-12-20 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), Claude Code 2.1.353 not signed in, at 23fa65e (the release's code but for two pieces that only a Mac runs): the first row drawn from a snapshot, about 1.1 s after the session began, said \"CPU busy: one reading so far, the next read has it\", the drive rates and the network rates the same, and each program \"CPU now not yet read\"; a later screen had CPU at 5%; \"could not be read\" stood nowhere in the walk (its log: sha256 586bd7f441d612cc). Throttling's first reading and the short sizes are held by tests.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.2.0",
+      "proof_owed": "on Windows (0.2.0): the same on a real Windows computer"
+    },
+    {
+      "id": "D96",
+      "seen": "2026-12-05 (a FALSE against the plan's own words, seen on a fresh Linux machine of the maintainer's, a pre-release copy installed from a local catalog): under the terminal the band was one line (uptime, the week's use, CPU, load, memory, the root disk, the hottest part, agents, tokens today), where the plan's want says everything that can be measured is listed and the person, not the tool, decides what matters. The one-to-three-line band was our own choice of what the person may want to see.",
+      "promise": "Under the terminal, by default, the dashboard shows every value this machine has: every panel's rows, in rows sized to the terminal, with the colours and bars of the plan, at most half the terminal's rows by default, every row past that reached from the band itself by the keys its first row names (ctrl+x tab, then n and p), and the person's own setting (band_rows: half, a number of rows, or all) decides the height; the pane and the page add detail, never replace it.",
+      "codon": "G10.19",
+      "owner": "person",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_19_the_bands_default_shows_every_panels_rows",
+        "test_G10_19_every_item_is_drawn_at_every_width_over_more_rows_and_none_is_dropped",
+        "test_G10_19_the_cut_is_said_in_the_first_row_and_no_row_is_left_out",
+        "test_G10_19_our_bands_are_the_plans_numbers_in_the_collector_and_the_mod",
+        "test_G10_19_a_share_has_its_bar_and_colour_and_an_unread_one_has_neither",
+        "test_G10_19_the_context_stands_beside_the_week_and_is_said_in_words_where_unread",
+        "test_G10_19_the_pane_never_shows_less_than_the_band_and_says_why_a_row_could_not_be_read",
+        "test_G10_19_the_plan_promises_every_value_under_the_terminal_and_no_band_of_a_few_lines",
+        "test_G10_20_half_by_default_and_the_first_row_says_the_cut_and_the_keys",
+        "test_G10_20_band_rows_takes_half_a_number_or_all_and_says_what_it_did_not_understand",
+        "test_G10_20_n_and_p_move_the_bands_own_window_and_stop_at_its_ends",
+        "test_G10_20_the_readme_names_the_setting_the_keys_and_the_limit_of_all",
+        "test_G10_20_the_persons_band_rows_setting_is_kept_at_uninstall_and_named_and_the_rest_goes"
+      ],
+      "proven": "Seen 2026-12-18 on a Mac mini M4 (macOS 27.2.1), in Claude Code not signed in: the band's first row named the keys, and ctrl+x tab and n reached every one of its 42 rows (log sha256 113829a89b6a4817). Seen 2026-12-22 on a stock Ubuntu 24.04.5 guest at ec251db: the band and the lines under the prompt took at most half of 24 and of 45 lines (log sha256 27d2422c43c8ccf7).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D97",
+      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with band_rows half, Claude Code 2.1.337): the rows past a cut of the person's could not be reached from the band. After ctrl+x tab, arrows, PageDown, End, Home and the wheel, on the main screen and in fullscreen, the band showed its first rows every time: on the main screen the engine scrolls only a tree taller than the terminal, and the cut fits. Nothing is lost: the person chose the cut, the first row says how many rows are not shown and that \"band_rows\": \"all\" shows them, and the pane and the page show every row.",
+      "promise": "Under a cut (band_rows half, the default, or a number of rows), every row past the cut is reached from the band itself: its first row names the keys, ctrl+x tab then n for the next rows and p for the previous ones, and holds them as two Buttons, seen to work on the main screen and in fullscreen.",
+      "codon": "G10.21",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_21_every_row_past_a_cut_is_reached_from_the_band"
+      ],
+      "proven": "Seen once, 2026-12-06 (a stock guest, unsigned, Claude Code 2.1.337, head c8213bb, sitting log sha256 7d1ca8e4ca09f610), at 80x24 with band_rows unset (half) on the guest's own 50 rows: on the main screen, after ctrl+x tab, n showed rows 1-11, 12-22, 23-33 and, pressed ten more times, stopped at 40-50 with the last row on screen; p went back to 29-39 and, twenty more times, stopped at 1-11; in fullscreen the window of 6 went 1-6, 7-12, 13-18, stopped at 45-50 with the last row on screen, and p came back to 1-6. Without ctrl+x tab, n went into the prompt; Escape gave the keys back to the prompt in both. No plugin installed in that account claimed n or p. A click, seen once 2026-12-06 at the head 8517c16 (sitting log sha256 de1fb4da43a9a21a), at 80x24: in fullscreen one click on \"n: next rows\" moved the window to 7-12, a second to 13-18, and one on \"p: previous rows\" back to 7-12; on the main screen, seen once, when three clicks at 80x24 landed on the same words (row 5, columns 38 and 51), the window did not move; one drive, not a fact about Claude Code, so the README names the click for fullscreen alone.",
+      "issue": null,
+      "moved_why": "Moved from 0.1.1 to 0.1.0 by the maintainer's ruling of 2026-12-06: with every row the band hid its own first rows and the conversation on the main screen (row D98), and with half it hid the rows past the cut, so the window of the band's own is built for 0.1.0.",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_due": "0.1.0",
+      "proof_owed": ""
+    },
+    {
+      "id": "D98",
+      "seen": "2026-12-06 (a MISS, seen on a stock guest at 80x24 with every row drawn, Claude Code 2.1.337): on the main screen the engine let the band take the terminal's whole height, and the prompt below it pushed the band's first six rows (the title, the cut's words, the context, the bars, the system and the machine) above the top of the screen in every shot, at the top of the engine's window and after every key; the conversation above was covered. Nothing is lost: the pane and the page show every row.",
+      "promise": "By default the band's first row is on screen on the main screen and in fullscreen, and the conversation keeps rows above the band: the band draws at most half the terminal's rows.",
+      "codon": "G10.22",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_22_by_default_the_bands_first_row_is_on_screen_and_the_conversation_keeps_rows"
+      ],
+      "proven": "Seen once, 2026-12-06 (a stock guest, unsigned, Claude Code 2.1.337, head c8213bb, sitting log sha256 7d1ca8e4ca09f610), at 80x24 with band_rows unset (half) on the guest's own 50 rows: the band's first row, which rows show and the keys, was on screen in every shot on the main screen (12 rows, a notice of the conversation above it) and in fullscreen (7 rows under the welcome), from before any key to the end of the window and back.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",
       "filed": "",
       "proof_due": "0.1.0",
-      "proof_owed": "the first run's line of the release walk on a stock guest, kept in the walk's log: CPU busy at the next read, never could not be read"
+      "proof_owed": ""
     },
     {
       "id": "D99",
@@ -1704,7 +1793,917 @@
         "test_G6_6_a_refused_status_is_counted_as_not_read_and_an_ended_one_is_not_counted",
         "test_G6_6_the_words_for_hidden_and_not_read_carry_no_zero_and_no_none"
       ],
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (/proc mounted with hidepid=2): Burning now and Agents both said that other accounts' processes are hidden on this computer, in place of a count (the sitting's log: sha256 fb2a1d02ecdfb240).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D100",
+      "seen": "2026-12-09: read in this tool's code before the release, for a machine about to mount /proc with hidepid=invisible: where other accounts' processes are hidden, or could not be read, Burning now printed its process total as \"312 processes\" in the terminal and \"312 running\" on the page. That figure counts only the processes this account sees; read alone, it says the machine runs that many, which is false (the maintainer's read of the code). Issue #10. Where the others block or its view is absent, the total reads as seen, and that happens only where nothing was hidden from the read: a Mac, whose ps -A lists every account's processes (scripts/dashboard.py:599, 2029-2030), or a snapshot written by a build from before world W1, never released. Every Linux read writes a view, and no failure is an absence: proc_view answers open, hidden or could not be read, never nothing (1463-1496; a mount table not read, one with no /proc line, and a hidepid not known are could not be read: 1472, 1482, 1492); read_processes puts that view in every answer (1578-1583); and a read that raises is the whole row's could not be read, with no total printed (2574-2575, 3808-3809).",
+      "promise": "On Linux, where other accounts' processes are hidden from this account or could not be read (G5.13), Burning now's process total says \"N you can see\" in every size under the terminal and on the page, never a bare \"N processes\" or \"N running\" that reads as the machine's count. Where /proc shows every process, the total stays as it was.",
+      "codon": "G5.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_14_where_other_accounts_are_not_seen_the_total_says_you_can_see"
+      ],
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (/proc mounted with hidepid=2): the total said how many the account can see, not a bare count, in the terminal's sizes (the sitting's log: sha256 fb2a1d02ecdfb240).",
+      "issue": 10,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D101",
+      "seen": "2026-12-09 (a FALSE, seen on a stock Ubuntu 24.04 guest with Claude Code 2.1.340, the run's log d8cebbfa660f6414): the page and the band, read within 3 ms of each other in three rounds 6 s apart: round 1 the same, \"4m 39s\"; round 2 the page \"read 4m 45s before this snapshot\", the band still \"your crontab read 4m 39s ago\"; round 3 the page 4m 51s, the band 4m 45s. At a moment when the crontab had been read 4m 45s before, the band said \"4m 39s ago\". Two earlier runs at 2.1.340 missed the match in all three rounds; the six earlier runs at 2.1.337 matched in every round. Read in the code, not compared in a run: the band draws three more ages the same way (the machine's uptime, a program's oldest process, a session's time up). Issue #11.",
+      "promise": "Every time figure the band draws stays true until the band is next drawn: a moment is shown as a clock time, never as an age measured at drawing (G10.23): \"up since 11:15 AM\" for the machine, \"since 3:17 PM\" or \"oldest since 3:17 PM\" for a program, \"up since 3:17 PM\" for a session, \"your crontab read at 3:17 PM\", in every size under the terminal and on the page. Not part of it, by name: \"the census answered T ago\" and the band's \"last read T ago\" for an old reading, because each states its own staleness.",
+      "codon": "G10.23",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_23_every_time_figure_the_band_draws_stays_true_after_it_is_drawn",
+        "test_G10_23_a_time_drawn_before_midnight_stays_true_after_it",
+        "test_G10_23_a_weekday_drawn_at_the_six_day_edge_stays_true_after_it"
+      ],
+      "proven": "Seen 2026-12-20 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), in Claude Code 2.1.353 with no account signed in (first-run choices preset, STEERED), the plugin installed by the README's two lines from its public repository, at 23fa65e (the walk's log: sha256 586bd7f441d612cc): the machine, each program, the session and the crontab stood with a clock time (\"up since 3:00 PM\", \"since 3:02 PM\"), in the band and the pane (the log), and in the terminal's full view and the page (kept by the same walk: the terminal's full view, sha256 563feedb0d400985, and the page as the browser held it, sha256 8249dedc4e73b16c). For a program with more than one process the full view said \"oldest since 3:04 PM\"; the walk's band had no such program.",
+      "issue": 11,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D110",
+      "seen": "2026-12-11 (a FALSE, seen in this tool's code with a stand-in machine root): a machine with an NVIDIA card whose driver did not load, nvidia-smi exiting 9 with its own line and the kernel naming no NVIDIA card. The GPU row could not be read, with that line as its reason; the compact size said \"GPUs could not be read\", and the full size at 80 and at 120 columns drew \"GPUs +1 more on the page\", the words \"could not be read\" on no line (the run's log 2176e055f024b0d3); at 200 columns the words and the reason. The full size kept the words and their reason as one item, and an item too wide for its line is dropped whole (G8.3). The same was then seen on Windows 11, an account refused the performance counters over ssh: \"Heat +1 more on the page\" twice at 80 columns. Issue #19.",
+      "promise": "In the full view at any width, a reading that could not be read says so on a line of its own; its reason goes under it, or to the page where it does not fit. A section's label heads one line.",
+      "codon": "G8.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G8_4_at_80_columns_a_reason_too_long_for_its_line_never_hides_could_not_be_read"
+      ],
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (the transcripts folder, then Claude Code's whole folder, closed to the account): at 80 columns the words stood on a line of their own in the full view (the sitting's log: sha256 fb2a1d02ecdfb240).",
+      "issue": 19,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D111",
+      "seen": "2026-12-11 (a FALSE, reached by an ordinary act): on Linux, this tool's own code in a folder of its own, a page started and then its terminal closed (a hang-up): the page's program ended without clearing its key, only a termination signal being handled. An uninstall asked at once said \"stopped: the page's program is running (it renewed its link 1 s ago) ... 1. End the page's program: Ctrl-C where it runs.\", exit 1; the program was not running and its window was gone; asked again 16 s later it took the files away, exit 0 (the run's log 9cf4a67fc5e7a508). The same on Windows 11, a page ended from outside its window (Stop-Process). The uninstall knows only when the page last renewed its link; within three of its 5 s beats it said running as a fact. Issue #21.",
+      "promise": "The uninstall says only what it knows of a page: \"stopped: the page renewed its link N s ago, so its program may still be running. Nothing was taken away and nothing was ended.\", then \"1. If the page's program is still running, end it: Ctrl-C where it runs.\" and \"2. Ask for the uninstall again in 15 s:\" with the command as the tool prints it; the 15 s is the code's own window (three of the page's beats), and the uninstall asked again after it takes the files away.",
+      "codon": "G13.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_3_a_page_ended_by_a_hang_up_is_said_may_still_be_running_and_the_next_ask_after_the_window_works",
+        "test_G13_3_the_wait_the_page_stop_names_is_the_codes_own_window",
+        "test_G13_3_a_running_page_stops_it_before_anything_and_ends_nothing"
+      ],
+      "proven": "Seen 2026-12-14 on a Windows 10 laptop, a standard account, Python 3.13, at d46d381: the page's program ended from outside, the uninstall asked at once said \"stopped: the page renewed its link 0 s ago\" with its two steps and took nothing; asked again after the 15 s it took the folder away (log sha256 26b9933c2308d345).",
+      "issue": 21,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D112",
+      "seen": "2026-12-11 (a FALSE, reached by an ordinary act): on a stock Windows 11 test laptop of ours, and on 2026-12-12 on four more (Windows 10 and 11, Pro and Home), a standard account in which git was not found by name; Git for Windows was installed in C:\\Program Files\\Git on each and was not on the PATH (read on the four legs read clean); the first seat, 12-11, was not read for it. The README's first install line, claude plugin marketplace add, failed: Claude Code adds the catalog with Git, and git was not found. The README said nothing of Git, so a person on Windows met the failure with no next step. Issue #22.",
+      "promise": "Before the install's two lines the README says, in one sentence: \"On Windows, the first line needs Git: Claude Code adds the catalog with it, and stops there where git is not found. Install Git for Windows yourself from https://git-scm.com first, then type the two lines.\"",
+      "codon": "G13.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G13_6_the_readme_says_before_the_two_lines_that_windows_needs_git_and_where_to_get_it",
+      "proven": "Seen on a real Windows 11 Pro laptop once, 2026-12-13 (UTC), a fresh standard account over ssh, Claude Code 2.1.346 from its maker's own line (as read 4 s before the steps), never signed in, at the walk branch's b10aae4: with Git installed and not found by name, the README's first line stopped and said that git was not found, as the sentence says (sitting log sha256 8040d2cd314a4405). Not seen: a Windows with no Git at all, and Git's own installer.",
+      "issue": 22,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D122",
+      "seen": "2026-12-12 (a RUNS, read in this version's text): the README's report line asked for the Python by python3 --version and named no system, so a Windows person could type it; and the skill's text said in its Windows words to run no python3 line there, while the four python3 lines themselves (show, page, collect, uninstall) did not say they are for Linux and a Mac, and an agent that lifts one line does not carry the words above it. Seen by another skill of this family, once, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, with Python's install manager 26.5, no runtime and no setting: python3 -I on a script path that does not exist installed Python 3.14.11 by itself in about 12 s, then said it could not open the file. Seen with this skill's own lines, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, with the install manager 26.5, no runtime before each line and no setting: python3 --version, python --version, py --version, and python3 -I and python -I on the tool's path where the file is not there, each installed Python 3.14.11 by itself in 5 to 12 s; the tool's own script where it is there, started by python3 or python, stopped with the manager's no-runtimes error and installed nothing. With the setting at 0 the same version lines, python3 -I on the missing file, and python -I and py -3 -I on the tool installed nothing. Not seen at a desktop logon, on Windows 11 Home or on Windows 10. The tool's own printed python3 line is not reached on Windows: every command but --version stops first.",
+      "promise": "Every python3 line the README and the skill's text hand on says in its own sentence that it is for Linux and a Mac only, and the Windows words of both say that where Python's own manager for Windows has no Python yet, a python3 line can put one in by itself, even a line whose file is not there. A test reads every such line of the README, the changelog and the skill's text and is red on one without it; the one other python line that passes is one whose own code span begins with the setting that keeps that manager from putting a Python in (row D123).",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G13_4_every_python_line_handed_on_says_itself_that_it_is_for_linux_and_a_mac_only",
       "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Held by its test; no walk of ours shows it: its promise is about the README's sentences, which no walk can add to."
+    },
+    {
+      "id": "D123",
+      "seen": "2026-12-12 (a FALSE, in this version's README): it said that on Windows `dashboard.py --version` answers as it does anywhere, and its report line asked for the version by the same bare words; this is the one thing this version's README says works on Windows. Seen 2026-12-12 in a Windows 11 Pro seat over ssh read clean first, with Python's install manager 26.5, no runtime and no setting, in the folder that holds the script: PowerShell answered that the term dashboard.py is not recognized, .\\dashboard.py in PowerShell and dashboard.py in cmd printed nothing, and nothing was installed; python -I on the script's path ended in the manager's no-runtimes error, nothing installed; py -3 -I on it installed Python 3.14.11 by itself and then answered. That PowerShell never runs a file of the current folder by its bare name holds on any Windows by how PowerShell finds commands: read, not seen. Not seen at a desktop logon, where a .py file opened by its file type may do something else, nor on Windows 11 Home or Windows 10.",
+      "promise": "Every place this version's README hands a Windows reader the dashboard's version gives a line that answers as typed or sends them to it: it says that a Python is needed on the machine, and hands one whole line for PowerShell and one for cmd, each in one code span that begins with the setting that keeps Python's own manager from putting a Python in by itself, in that shell's form, then py -3 -I on the script's full path with --version (row D162: the launcher python.org's default install answers to; the line was python -I until 2026-12-19). With no Python there the line ends in words that are not the dashboard's, and nothing is installed, also where the path was not filled in. The report line gives the bare form for Linux and a Mac and names that line for Windows. Seen with each span cut whole from the README and typed into its shell, 2026-12-12, in a Windows 11 Pro seat over ssh read clean first, the install manager 26.5 there: with no runtime, the span as it stands and the span with its path filled in (a folder with a space in its name) both ended in the manager's no-runtimes words, nothing installed, in both shells; with one runtime (3.14.11), the filled-in span answered with the version, in both. Words only: no code changes.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G13_4_the_version_line_the_readme_hands_a_windows_reader_answers_as_typed",
+      "proven": "Seen 2026-12-20 over ssh on a Windows 10 laptop, a standard account with no Python and no Git on its PATH, in Claude Code not signed in (0.1.0's code; STEERED: the catalog added from its walk branch, first-run choices, theme and trust preset; the seat's own log: sha256 502f51c0cfec3311): the README's PowerShell line, typed as written with the installed folder in place of FULL PATH, ended there in PowerShell's own words (py is not recognized), not the dashboard's, and no Python was put in. A machine where that line answers with the version is a walk of its own (row D163).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D127",
+      "seen": "2026-12-12 (a FALSE, in this version, found by reading its code; not seen on a person's machine): the mod looks at the newest reading every 10 seconds, and a look in which a call to Claude Code's engine fails ends there and draws nothing. Where it fails every time, the band keeps its last values with no age beside them. Reproduced the same day with the mod's own look function in Node against a stand-in for the engine: after a planted day the values still stood with no age. The band says its age only when its values are older than 40 seconds, so values with no age read as current.",
+      "promise": "What the band and the pane draw never stands without its age once it is older than the about 90 seconds G10.14 names (40 until 2026-12-13, when the looks went from 10 to 30 seconds apart), also when the mod's looks fail or do not come: then the words \"last read N ago\" are worked out again as the band is drawn. From 5 minutes those words also say that the values are stale, whether the looks fail or they work and no new reading comes; where the width does not take the longer words, the age stands alone. While the looks work and new readings come, the band and the pane are drawn as before, and no more often.",
+      "codon": "G10.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_14_where_the_looks_fail_or_do_not_come_the_values_drawn_say_their_own_age",
+        "test_G10_14_a_band_whose_looks_work_is_drawn_no_more_often_and_its_other_words_stay",
+        "test_G10_14_from_5_minutes_the_words_say_the_values_are_stale_and_a_narrow_width_keeps_the_age"
+      ],
+      "proven": "With the mod's own look run in Node on a stand-in for the engine, 2026-12-13 (UTC): before the cure, a look whose calls fail or never answer leaves the values with no age after a planted day; with it, the age is said from the first minute in each case, the staleness from 5 minutes, and an hour of working looks writes the band and the pane once each, as before. Seen on real screens once, 2026-12-13 (UTC), on a stock Ubuntu 24.04 guest, Claude Code 2.1.337 never signed in, at c7ea360 (steered: preset first-run choices; a line put into the mod made each look fail, or never answer, from 120 s after its load): with the looks failing, in the band at 60, 120 and 160 columns and in the pane, and with the looks never answering, in the band at 120 columns, \"last read 1 min ago\" about a minute after the last whole look, and from 5 minutes \"last read 5 min ago: these values are stale\"; beside them the mod before the cure (b9628ed), steered to fail, its band at 120 columns, kept its values with no age for the 6 minutes it was watched (sitting log sha256 732422f3f55cdf03). The stale words where the looks work and no new reading comes are from Node alone: in that sitting the not-updating line took their place 64 s after the collector was held. Not seen: a Claude Code session whose engine stopped answering by itself. Those screens were with a look every 10 seconds and the words from 40. Seen again at 3602c71 with a look every 30 seconds and the words from about 90, 2026-12-13 (UTC), on a stock Ubuntu 24.04 guest (4 vCPU, 8 GB), Claude Code 2.1.332 never signed in, steered (preset first-run choices), the same line put into the mod: with the looks failing, in the band at 60, 120 and 160 columns and in the open pane, and with the looks never answering, in the band at 120 columns, \"last read 1 min ago\" first, the minutes counted on, and \"last read 5 min ago: these values are stale\" from 5 minutes; beside them a session whose looks worked showed no age in the more than 7 minutes it was watched (sitting log sha256 4d59ff37fba0dda3).",
+      "issue": 27,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D132",
+      "seen": "2026-12-12 (a FALSE, in this version, found by the tests written for row D127; not seen on a person's machine): the mod writes the band or the pane only when their text has changed, and held a text as written before its write had ended. Where that one write failed, every later look found the text unchanged and wrote nothing: the old value stayed up although the looks worked again, until some other value changed.",
+      "promise": "A drawing counts as written only once its write has ended: after a write that failed, the next look that works draws the newest values, in the band and in the pane, also where nothing has changed since.",
+      "codon": "G10.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G10_14_after_a_write_that_failed_the_next_look_that_works_draws_the_newest_values",
+      "proven": "With the mod's own look run in Node on a stand-in for the engine, 2026-12-13 (UTC): one write fails, and at the next look that works, with the same values, the mod before the cure still shows the old value and the cured one the new. Not seen in a Claude Code session.",
+      "issue": 32,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D133",
+      "seen": "2026-12-13 (a FALSE, in this version, found by reading the README beside row D33): \"What it costs\" says its figures were measured on the code the README comes with. They were measured on 2026-12-02 at head 88a2440; since then the band has grown to show every value (row D96) and the mod's code changed again: hooks/register.tsx had 568 lines there and has 934 at 2bb508d. A sitting of 2026-12-06 on the grown band, cut before its second control, so a sighting and not a measure: at forty sessions, three tries, 0.653% of one core a session with the mod against 0.174% without it, where the README says about 0.14% more and the line of G10.11 is at most 0.20 (sitting log sha256 e884e3437bdde36d).",
+      "promise": "The mod's cost is measured again on the present code, in the form of row D33, and the README gives those figures with the commit they were measured on. It says they are of the code the README comes with only while the mod's code is the code measured, and a test holds it.",
+      "codon": "G10.11",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_11_the_readme_names_the_code_its_cost_figures_were_measured_on",
+        "test_G10_11_a_change_to_any_file_the_mod_loads_is_seen_by_the_cost_sum"
+      ],
+      "proven": "Seen 2026-12-14 (UTC): the README's cost figures name the commit they were measured at, c7f84ef, and row D33 keeps that commit and one sum over every file the mod loads and the collector's script; the two tests passed at the commit that brought the figures in; the first was red on the branch before it (row D33 then kept no commit measured), the second, a control on copies, passes either way. The second test plants each change in a copy of the plugin: a change to any of the four files the sum covers (the mod, the types it imports, the collector's script and the prices it reads), an import added or a second module, and each makes the first test's check say the README's words are of other code; the version number alone, changed in both files, and a file the mod does not load do not.",
+      "issue": 33,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D134",
+      "seen": "2026-12-12 (a REPORT, reached by an ordinary act), on four Windows test machines (Windows 10 and 11, Pro and Home, Claude Code 2.1.346 as read 5 to 8 s before each one's steps), and on 2026-12-13 again with another plugin's catalog: the README's first install line ended with \"Command 'git' not found or is in an unsafe location (current directory)\", with Git for Windows installed in C:\\Program Files\\Git and not on the PATH. The README names only a missing Git and says to install it, so a person whose Git is installed but not on the PATH has no next step. Tried on 2026-12-13 on a Windows 11 Home machine in that state, over ssh, Claude Code 2.1.346 (as read 4 s before the steps), both README lines from the walk's branch: in a new PowerShell process over ssh the line stopped the same way; after $env:Path += ';C:\\Program Files\\Git\\cmd' in the same process it worked, and the second line too; in a later process the plugin was still there and an update of the catalog stopped again (log sha256 c650c761d2d4bec6). Not seen: a desktop PowerShell window, the folder added to the PATH for good, and a machine where Git is in another folder.",
+      "promise": "After its Git sentence and before the install's two lines the README says: \"If Git is installed and the first line still says that 'git' was not found, Git is not on the PATH. In the same PowerShell window, type `$env:Path += ';C:\\Program Files\\Git\\cmd'`, then the two lines; if your Git is in another folder, type the folder that holds `git.exe`. That lasts for that window only, and a later update of the catalog needs Git too: to keep it, look in Windows' Environment Variables and add that folder to the PATH there.\" It names as a cure only the step seen to work; the rest says where to look.",
+      "codon": "G13.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": "test_G13_6_the_readme_says_what_to_type_where_git_is_installed_and_not_on_the_path",
+      "proven": "Seen on a real Windows 11 Pro laptop once, 2026-12-13 (UTC), a fresh standard account over ssh, Claude Code 2.1.346 from its maker's own line (as read 4 s before the steps), never signed in, at the walk branch's b10aae4: the first line stopped with \"Command 'git' not found\"; the README's PATH line was typed in the same PowerShell process, and then the first line and the second both ended with 0, the plugin was listed, and the tool it installed was the branch's own (sitting log sha256 8040d2cd314a4405). Not seen: a desktop PowerShell window, the folder added to the PATH for good, and Git in another folder.",
+      "issue": 34,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D135",
+      "seen": "2026-12-13 (UTC), at 2bb508d, on a stock Ubuntu 24.04 guest with forty sessions open, each looking every 10 seconds, for 300 seconds a set, the starts read from the kernel's own start and end events. Quiet: 77 starts of the collector, 20 of them while another still ran, the longest run 0.27 s. With the host busy: 134 starts, 83 of them while another still ran, 23 in one burst, the longest run 17.78 s (sitting log sha256 dd4e0df6233efd8d). Seen once, while the host's disk stalled: 1037 starts in 300 seconds, and those starts took 0.77% of one core a session, against about 0.1 in quiet sets (sitting log sha256 da683b6d19eee724). Why: only the holder of the lock reads, but every session that looks while a slow run is at work starts a run of its own, which finds the lock held and ends. So the dashboard adds work to a machine exactly while that machine is slow.",
+      "promise": "While one run of the collector is at work, the other open sessions do not each start another: the number of starts does not grow because a run is slow.",
+      "codon": "G2.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.3.0",
+      "test": "",
+      "proven": "",
+      "issue": 35,
+      "moved_why": "By the maintainer's ruling of 2026-12-22: it costs some work twice and shows no wrong figure; the release page names it, with no date.",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D136",
+      "seen": "2026-12-13 (UTC) (a RUNS: a question that acts, met by an ordinary act), at 95c7fae, in a made home: `dashboard.py uninstall --help` took away the dashboard's 13 files and its state folder and ended with exit 0; `collect --help` read the machine and wrote the folder, exit 0; by the code `page --help` would start the page (not run). An agent asks a tool for its help before it uses it. Why: the tool read the first word and passed over every other word it did not know. `show --width` with a figure Python calls a digit and cannot count ended in a traceback. After the cure one check was older than the tool: the one GitHub's Windows job runs beside the suite (tests/windows_real.py) still asked an unknown word for the older exit, 8 in place of 2, so that step was red at 0217974 with the tool right. The check now asks for the new answers, help's too: on a real Windows 11 laptop, Python 3.14.2, 11 commands, 0 with a fault (sitting log sha256 04b4cbd411d89167).",
+      "promise": "`--help` or `-h`, alone or after any command, prints the commands with their words and does nothing else, exit 0. Any word or option a command does not know stops it before its first read or write, names the word and the commands, exit 2; a value that is missing, or is no number, likewise. On Windows the same, before the Windows line.",
+      "codon": "G13.7",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_7_a_question_for_help_is_answered_and_does_nothing_else",
+        "test_G13_7_a_word_a_command_does_not_know_stops_it_before_it_reads_or_writes",
+        "test_G13_7_a_value_that_is_missing_or_no_number_stops_the_command_the_same_way",
+        "test_G13_7_a_word_with_an_escape_or_a_letter_no_terminal_has_is_named_in_plain_letters",
+        "test_G13_7_what_a_command_knows_still_runs_it",
+        "test_G13_7_every_line_the_mod_the_skill_and_the_readme_give_is_one_the_tool_knows",
+        "test_G13_7_no_words_to_a_person_point_at_the_plan",
+        "test_G13_7_on_windows_help_and_an_unknown_word_are_answered_before_the_windows_line"
+      ],
+      "proven": "Seen on a real Windows 11 Pro laptop once, 2026-12-13 (UTC), a fresh standard account over ssh, Claude Code 2.1.346 from its maker's own line (as read 4 s before the steps), never signed in, at the walk branch's b10aae4, each line typed by hand with Python 3.14.2 to the installed tool: --help, collect --help and uninstall --help printed the commands and the words that they do not run on Windows yet, exit 0; help, serve --help, nosuchword, uninstall /? and collect nosuchword were named, exit 2; collect and no command at all gave the Windows words, exit 8; after each no state folder stood and no python was left (sitting log sha256 8040d2cd314a4405). On Linux and a Mac: the tests.",
+      "issue": 36,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D137",
+      "seen": "2026-12-13 (UTC) (a FALSE, at 3602c71, on real screens): with the page's program running, two Claude Code sessions on a stock Ubuntu 24.04 guest (120 and 160 columns, 45 lines, the pane open in one) showed no link to it, each watched for 40 seconds, nor did seven at 80 to 160 columns and 24 or 45 lines half an hour later, while the plan (G10.12) and row D40 say that the band shows the page's link. Why: the link was the last row of the band and of the pane, and at the default height the band shows the first rows only (rows 1-21 of 32 there). D40's sighting of 2026-11-28 was made when the band was one line; each row added since stood above the link, and no screen was read for it again.",
+      "promise": "While the page's program runs, its link stands whole in the band and in the open pane, in a row of its own right under the first row's, at the default height, with nothing pressed; a band narrower than the link leaves it out whole. With no page running, the rows are drawn as before.",
+      "codon": "G10.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_12_while_the_page_runs_its_link_stands_under_the_first_row_at_every_height_that_has_room",
+        "test_G10_12_with_no_page_every_row_is_drawn_as_before_the_link_moved"
+      ],
+      "proven": "Seen on real screens once, 2026-12-13 (UTC), on a stock Ubuntu 24.04 guest (4 vCPU, 8 GB), Claude Code 2.1.332 never signed in, steered (preset first-run choices), the cure beside the code before it (3602c71) in one guest, the page's program running, the default height, nothing pressed, each screen read once a second: with the cure the link stood whole in the band at 80, 120 and 160 columns, at 24 and at 45 lines each, on line 3 or 4 of what the band draws (at 80 and 120 columns the first row takes two), and in the open pane at 160 columns, from 0 to 26 s after the watch began; before the cure it stood on none of those screens in 42 s, nor in the open pane. At 60 columns, narrower than the link, it was left out whole by both. It was gone from every one of the cure's screens 5 to 20 s after an ordered end (SIGTERM) and 20 to 35 s after a SIGKILL (sitting log sha256 1e66b590f2a98ded).",
+      "issue": 37,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D146",
+      "seen": "2026-12-14 (UTC) (a FALSE, in every version so far, for every system): an interactive Claude Code session makes requests it does not save in its record, and the tokens and the cost here come from those records alone. Seen on a Windows 11 Pro machine, Claude Code 2.1.346 as read just before the session; whether it updated while the session ran was not read; one short question in a new session: today's tokens here went up by about half of the tokens in, and two thirds of the tokens out, that Claude Code's own /usage gave for that session. The cost stood there with no \"at least\", against row D51's promise that a part that is a lower bound is said so. The cause, seen the same night on Linux with Claude Code 2.1.346, no account and no model, the API a stand-in that numbers each request: two short questions made three requests, and two of them were saved. Found 2026-12-18 in a release-walk dress: at 160 columns or fewer the why went to the page, because the sentence was one line of 151 characters.",
+      "promise": "Every cost figure says \"at least\", today's, since the oldest record, a day and a month alike; the full size says once why, for the tokens and the cost together, and says it too where the cost could not be read. What is counted, and how, stays as it was.",
+      "codon": "G7.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_6_every_cost_figure_says_at_least_and_the_full_size_says_once_why",
+        "test_G7_6_the_reason_stays_beside_the_tokens_when_the_cost_could_not_be_read",
+        "test_G7_6_at_80_and_160_columns_the_full_size_says_why_every_cost_is_at_least_whole_under_fuel",
+        "test_G7_6_a_word_wider_than_the_room_goes_on_and_nothing_of_it_is_lost"
+      ],
+      "proven": "Seen once, 2026-12-14 (UTC), on a real Linux machine, in a namespace with loopback alone, Claude Code 2.1.346 never signed in, the API a stand-in, steered (preset first-run choices, a home of the run's own): after two short questions the full view said 5.0 k tokens in and 50 out, the two saved replies exactly; /usage in the same session said 6.0 k in and 60 out, and the difference was the one request that stood in no record. The full view gave the reason once, above the cost, and said \"today at least\" and \"since 2026-12-13 ... at least\" (log sha256 1510ea572053acca). Not seen there: the averages a day and a month (its one cut line said they were on the page), a reply from a real model, and a figure of more than a cent: row D51's signed-in sighting reads those.",
+      "issue": 46,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D149",
+      "seen": "2026-12-15 (UTC), on a Windows 11 Pro box whose setup of 2026-12-13 named Claude Code 2.1.346; the version of the run itself was not read: the repository's default branch (main, no version released yet, at the code of 2026-12-07) ran on Windows' own Python and ended in Python's own error words (os has no getuid, in the state folder's owner check), after it had made the state folder under the person's home: an empty folder was left. Row D73 cured this in the code of 0.1.0 on 2026-12-03; the default branch has not held that code yet, so whoever installs from it on Windows still meets the fault D73 was written for.",
+      "promise": "The repository's default branch holds a released version, so on Windows outside WSL a person who installs from it is told in the tool's own words what it does there (row D73) and nothing is made: no folder, no file, no process.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_on_windows_every_command_says_so_in_our_words_and_makes_nothing"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "the default branch holds 0.1.0, and a run on Windows outside WSL from it says the words and makes nothing, the state folder's place under the home read as well (no folder there). Taken in this order, between the merge and the tag (the tag goes on the release's merge commit into the default branch): (1) a trial merge of the release into the default branch on a fresh clone, its tree id noted; (2) a Windows run from that trial merge's tree: the words, nothing made, the folder's place read; that is the proof, and its line names the tree id; (3) after the real merge, the merge commit's tree id read equal to (2)'s; then the proven line is written and the tag goes on. If the two tree ids differ, the proof is taken again on the merge commit before the tag.",
+      "proof_due": "0.1.0"
+    },
+    {
+      "id": "D150",
+      "seen": "2026-12-15 and 2026-12-16, read in the code by the maintainer at 4291041 (the reads of 0.1.0) and confirmed by the owner's own read of two of them: six reads of the person's own folders took an error for an absence. The transcripts folder by isdir (\"no Claude Code transcripts here\"), a project folder's listing, a transcript's stat and its open (passed over with no word, so the usage figures looked whole), Tardigrade's copy by isfile (\"Tardigrade's setup has not run here\"), and the band's config.json by the engine's exists (the default, with no word). On Linux and macOS a mode or a loop of links gives that error; on Windows 11 a link the account made gives error 448 (an ssh logon, 2026-12-15). For config.json: seen on Claude Code 2.1.341, steered (planted modes and links), not signed in: $.fs.exists answered false, with no refusal, for a folder it may not enter and for a loop of links, while $.fs.read refused with EACCES or ELOOP (log sha256 8953c92ee0017aea). A display that says none of what it could not read is false (the family's rule of three answers, 2026-11-22). Found 2026-12-18 in the sweep after a release-walk dress (D146's cause): in the full size, what could not be read (84 characters for one transcript, longer for more) went to the page at 93 columns or fewer, being one line.",
+      "promise": "A folder or file of the person's that could not be looked at or read is said as could not be read, with the error's kind, in every view that hangs on it; it is never shown as no transcripts, Tardigrade not set up, the default height, or a figure that looks whole. Only a name that is not there is not present.",
+      "codon": "G1.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G1_9_a_transcripts_folder_that_cannot_be_looked_at_is_could_not_be_read_never_none",
+        "test_G1_9_a_project_folder_that_cannot_be_listed_is_counted_and_said_not_read",
+        "test_G1_9_a_transcript_that_cannot_be_looked_at_is_counted_and_said_not_read",
+        "test_G1_9_a_transcript_that_cannot_be_opened_is_counted_and_said_not_read",
+        "test_G1_9_a_tardigrade_copy_that_cannot_be_looked_at_is_could_not_be_read_never_not_set_up",
+        "test_G1_9_a_config_json_the_engine_cannot_read_is_said_with_its_code_and_an_unknown_refusal_too",
+        "test_G1_9_at_80_and_160_columns_what_could_not_be_read_is_said_whole_under_fuel"
+      ],
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (the transcripts folder, then Claude Code's whole folder, closed to the account): each was said as could not be read, the folder's with the error's kind (the sitting's log: sha256 fb2a1d02ecdfb240).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D153",
+      "seen": "2026-12-17, read in the code by the maintainer at 069d844 and confirmed by the owner's own read: the mod took the rows' age as the clock's time less the rows' own, so rows whose time is ahead of the clock had an age below zero. No run was started (a start was wanted only for an age above the interval or an older version), and the age words came only above 85 s, so the band and the pane drew the values as current, with no words, until the clock reached the rows' time: up to a day after a clock moved forward by a day, a run, and the clock put back. The collector already took such a snapshot as not fresh; the terminal view and the page, which run the collector first, said \"last read 0 s ago\" for it where that run could not write. A display that shows old values as current, unsaid, is false (rule of three answers, 2026-11-22).",
+      "promise": "Rows read at a time more than the collector's interval (5 s) ahead of this machine's clock are never drawn as current: the band starts a run at once and, until its rows come, the band, the pane, the terminal view and the page say \"read at a time ahead of the clock here\" in place of the age words.",
+      "codon": "G10.26",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_26_rows_from_ahead_of_the_clock_are_said_and_read_again_never_drawn_as_current",
+        "test_G10_26_the_terminal_view_and_the_page_say_rows_from_ahead_of_the_clock",
+        "test_G10_26_rows_from_ahead_that_no_run_replaces_wait_as_failed_starts_never_each_look"
+      ],
+      "proven": "Seen 2026-12-23 on a stock Ubuntu 24.04.5 guest (kernel 6.8, Python 3.12), accounts made for the run, nobody signed in, Claude Code 2.1.356 from a kept copy (its installer's own download was not run), at 030134e, STEERED (the clock set back ten minutes, a run held off by the lock): the terminal said that the rows were read at a time ahead of the clock, and the next run read again at once and the words were gone (the sitting's log: sha256 fb2a1d02ecdfb240).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D154",
+      "seen": "2026-12-06 and every signed-in dress since, last 2026-12-18 (a made-up token, a stock guest): the pane said \"Claude Code gave no limit window in this session\" and the band drew nothing for it, against the skill's owner's ruling of 2026-12-06 that 0.1.0 waits until everything it measures shows under the terminal. The maintainer ruled on 2026-12-18 that \"none given\" is a measured answer, so a blank in the band is what that ruling said no to.",
+      "promise": "Where the session gave no limit window, the band says so in a short form of the pane's words, \"limits: none given this session\", where the windows would stand (after its first item); the pane keeps its own words, and a window the engine did not give is still never drawn and never shown as 0.",
+      "codon": "G7.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_8_none_given_is_said_in_the_band_in_short_words_where_the_windows_would_stand"
+      ],
+      "proven": "Seen 2026-12-18 on a clean Mac test account (macOS 27.2.1 arm64, Claude Code 2.1.341), installed by the README's two lines from walk-0.1.0 at 140d1cb, the session given a made-up token (steered): the band's first row read \"Machine Dashboard · limits: none given this session\", the limit words right after the name, where the windows would stand (result file result-d155-d154-20261218.txt, sha256 9b4866452f824730).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D155",
+      "seen": "2026-12-06 and every signed-in dress since, last 2026-12-18 (a stock guest): the page showed each Linux file system's type (ext4, vfat) and the band and the pane did not, against the skill's owner's ruling of 2026-12-06 that 0.1.0 waits until everything it measures shows under the terminal; seen on a Mac on 2026-12-06 too, where the band drew \"/ 88% of 228 GiB\" alone and the page draws the type of every measured mount.",
+      "promise": "Under the terminal, each measured file system's item carries its type, as the page shows it, on Linux and on a Mac: the band and the pane say the type after the mount's fullness and size (\"/ 60% of 1000 GiB, ext4\"); what is not measured keeps its own words.",
+      "codon": "G3.18",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_18_each_measured_file_system_in_the_band_carries_its_type_as_the_page_does"
+      ],
+      "proven": "Seen 2026-12-18 on a clean Mac test account (macOS 27.2.1 arm64, Claude Code 2.1.341), installed by the README's two lines from walk-0.1.0 at 140d1cb, the session given a made-up token (steered): the band's Disks row read \"/ 91% of 228 GiB, apfs\" and the open pane's Disks line the same (result file result-d155-d154-20261218.txt, sha256 9b4866452f824730).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D158",
+      "seen": "2026-12-18 (read of the mod's code while answering a status line elsewhere that showed a week-old figure as current): where a limit window's reset time had passed, the band and the pane said \"resets now\" beside it, also hours later, while the session's usage call gave no new reading: words that were FALSE, since the window had reset at a time already gone.",
+      "promise": "A limit window whose reset time has passed is said with the clock time it reset, \"reset at 3:17 PM\", \"reset Tue 3:17 PM\" or \"reset Dec 2\", as the collector's clock words say a moment (G10.23), and \"resets now\" is never said; before its reset the window counts down in the same words as before. The figure and the band's age words stay as built.",
+      "codon": "G7.7",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_7_a_reset_passed_is_said_as_its_clock_time_never_resets_now",
+        "test_G7_7_before_its_reset_a_window_counts_down_as_before",
+        "test_G7_7_a_passed_reset_takes_the_clock_words_at_the_edges_of_the_day_week_and_year",
+        "test_G7_7_a_passed_reset_takes_this_machines_own_clock_by_default"
+      ],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": "By the maintainer's word, 2026-12-22: waits for a real report. Planted in a test; not seen by us on a real machine: it needs a limit window whose reset time has passed on a signed-in account."
+    },
+    {
+      "id": "D159",
+      "seen": "2026-12-19, read before the 0.1.0 tag (the skill's owner's question for the second leg of a Windows walk, after a person's own steps from the README): the README's Windows words said the dashboard \"needs a Python on the machine\" and what a line with none prints, and named no step for a person with no Python.",
+      "promise": "The README's Windows words say what a person with no Python does: with Python or without it, the dashboard makes nothing on Windows to take away (in Claude Code its band and pane read no file, write none and start nothing, read in the mod's code), so no Python is needed to take it off; no install of Python is asked for a version that only answers its version there.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_the_readme_says_what_a_windows_reader_does_with_no_python_and_the_two_lines_that_take_it_off"
+      ],
+      "proven": "Seen 2026-12-20 over ssh on a Windows 10 laptop, a standard account with no Python and no Git on its PATH, in Claude Code not signed in (0.1.0's code; STEERED: the catalog added from its walk branch, first-run choices, theme and trust preset; the seat's own log: sha256 502f51c0cfec3311): with no Python, the band stood in a session (the sitting's log: sha256 f275982e6304139d); after it there was no state folder and no Python left running, and the plugin was taken off without one.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D160",
+      "seen": "2026-12-19, read in the code for row D159: on Windows no road named the line that takes the plugin off. The README had no such line; the skill's take-off ran the tool's uninstall on Linux and on a Mac only and named the plugin's line only from what that printed; so a Windows person who asked was told how by nothing of ours.",
+      "promise": "On Windows the README's words and the skill's take-off name the two lines that take it off, in the order the install made them, each on its own line as typed: `claude plugin uninstall windstorm-machine-dashboard` (the tool's own plugin line), then `claude plugin marketplace remove windstorm-machine-dashboard` (the catalog's own name); the skill runs nothing there and tells the person to type them in a terminal of their own.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_the_readme_says_what_a_windows_reader_does_with_no_python_and_the_two_lines_that_take_it_off",
+        "test_G13_4_on_windows_the_skill_runs_nothing_and_names_the_two_lines_that_take_it_off"
+      ],
+      "proven": "Seen 2026-12-20 over ssh on a Windows 10 laptop, a standard account with no Python and no Git on its PATH, in Claude Code not signed in (0.1.0's code; STEERED: the catalog added from its walk branch, first-run choices, theme and trust preset; the seat's own log: sha256 502f51c0cfec3311): the README's two lines, typed as written and in their order, each ended with exit 0, and the list of plugins no longer named the dashboard.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D161",
+      "seen": "2026-12-19, read with row D160: on Windows the tool's own uninstall ends \"Next: nothing to do now; reading Windows comes in v0.2.0.\" (exit 8), also when the person asked to take the dashboard off, while the plugin and its band are still there: a next step that is FALSE for that person.",
+      "promise": "On Windows the tool's own uninstall names the plugin's line (and its catalog's) as its next step, never \"nothing to do now\".",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D162",
+      "seen": "2026-12-19, read for the second leg of a Windows walk from the 0.2.0 pair walk of 2026-12-12 (a Windows 11 seat read clean first, python.org's classic installer 3.14.11, Install Now with every default: its first screen left \"Add python.exe to PATH\" unticked): after it, python and python3 were not found and only py answered. The README's Windows lines began python -I, so a person who has Python by python.org's own default road got the same error as one with none, while the README said the line needs a Python on the machine: FALSE (the skill's owner's sort, 2026-12-18 11:23 PM ET).",
+      "promise": "The README's Windows lines start the tool with the launcher, py -3 -I on the script's full path, the setting that keeps Python's own manager from putting a Python in by itself first in the same code span, in that shell's form: the form python.org's default install answers to. One line for each shell, never two forms.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_the_version_line_the_readme_hands_a_windows_reader_answers_as_typed"
+      ],
+      "proven": "Seen 2026-12-20 over ssh on a Windows 10 laptop, a standard account with no Python and no Git on its PATH, in Claude Code not signed in (0.1.0's code; STEERED: the catalog added from its walk branch, first-run choices, theme and trust preset; the seat's own log: sha256 502f51c0cfec3311): the README handed one PowerShell line, py -3 -I on the script's full path, with the manager's setting first. That python.org's install answers to it is row D163's walk.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D163",
+      "seen": "2026-12-12, on the first screen of python.org's classic Windows installer (3.14.11): \"This installer is being retired and will no longer be available after Python 3.15\". Python's install manager (an MSIX, python.org's first offer for 3.14) is the road that stays; on a test laptop two accounts on it at once gave \"Access is denied\" (seen 2026-12-14). 0.1.0 walks only the classic installer.",
+      "promise": "The Windows road of 0.2.0 is walked on Python's install manager as well as on the classic installer, every screen named, on Windows 11 and Windows 10, and the README's Windows words hold on both.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D164",
+      "seen": "2026-12-20, read in the code after a Mac with an M6 answered three core levels (Super 2, Performance 4, Efficiency 6): where a Mac listed two levels the tool called the first \"performance\" and the second \"efficiency\" by their place and never asked their names. Read in public dumps, not seen by us (other people's sysctl output, April 2026): Super 6 and Performance 12 on an M5 Max and on an M5 Pro with 18 cores, Super 5 and Performance 10 on an M5 Pro with 15, Super 4 and Efficiency 6 on an M5. There the line would have been FALSE. On an M4 of the maintainer's the two names are the ones the line says.",
+      "promise": "On a Mac the count of performance and of efficiency cores is shown only where the system lists exactly two kinds and names the first Performance and the second Efficiency; with any other name, a name missing or another number of kinds, the count of cores stands without the kinds.",
+      "codon": "G3.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_12_a_mac_core_kinds_are_said_only_where_the_system_names_those_two"
+      ],
+      "proven": "Seen 2026-12-04 on a Mac mini M4 (macOS 27.2.1): \"10 logical · 4 performance, 6 efficiency\" (log sha256 b64233029a7cbd2c); and 2026-12-20 on an Intel iMac (macOS 13.7.8): \"4 logical\", with no kinds (log sha256 f0f5b1463bcc98e7). Macs with other names or three kinds are held by their tests.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D165",
+      "seen": "2026-12-20, the same read as D164: 0.1.0 leaves the kinds out on a Mac whose kinds are not performance and efficiency, so a person with an M5 or an M6 sees only the count.",
+      "promise": "On a Mac the count of cores of each kind is shown in the system's own name for each kind, with two kinds or three; a kind the system does not name is given without a name, never guessed.",
+      "codon": "G3.12",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "By the maintainer's ruling of 2026-12-22: no 0.1.1 is released, and 0.2.0 is the first version after 0.1.0.",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D184",
+      "seen": "FALSE, 2026-12-22, every sentence of the 0.1.0 README held to the code before the first tag: nine sentences said what the code does not do. Among them: four of the page program's own messages and the README said that `dashboard.py show` shows the same as the page (it is the short form); a map of every core on the page; which program uses the GPU; terminals nobody is looking at; every agent session on the machine; every temperature against its part's own limit; and that nothing the dashboard reads leaves the machine, where an agent that runs `show` for its person puts the output into its conversation.",
+      "promise": "What the README and the tool's own messages say the dashboard does is what its code does: the page's messages send a person to `dashboard.py show --full` and say that it needs no page, and the README says what is not shown, not looked for and not tried.",
+      "codon": "G9.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G9_5_no_printed_text_says_that_the_short_show_shows_the_same_as_the_page"
+      ],
+      "proven": "Cured by words: the README's sentences that the code does not bear out were mended, and the page program's four messages send a person to dashboard.py show --full and say that it needs no page. The messages are held by a test; no walk of ours brought one up.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D185",
+      "seen": "2026-12-22, every sentence of the 0.1.0 README held to the code before the first tag: a temperature sensor that could not be read is kept in the snapshot and then left out of the band, the pane, the terminal and the page, without a word.",
+      "promise": "A temperature sensor that could not be read is named as could not be read, under the terminal and on the page, also where other sensors gave a value; a GPU average that macmon does not give is one of them.",
+      "codon": "G1.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "By the maintainer's ruling of 2026-12-22, due in the first version after 0.1.0: no 0.1.1 is released, and 0.2.0 is that version.",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D186",
+      "seen": "2026-12-22, every sentence of the 0.1.0 README held to the code before the first tag: the page never says that a battery is charging; it reads a field that no reader writes. The band and the terminal say it.",
+      "promise": "The page says that a battery is charging where the system says so, from the same field as the terminal.",
+      "codon": "G3.8",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "By the maintainer's ruling of 2026-12-22, due in the first version after 0.1.0: no 0.1.1 is released, and 0.2.0 is that version.",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D187",
+      "seen": "2026-12-22, every sentence of the 0.1.0 README held to the code before the first tag: on a Mac the page leaves out the memory pressure word, the types of the volumes that are not measured and the system's thermal state; the band and the terminal show them.",
+      "promise": "On a Mac the page shows the memory pressure word, the other volumes by type and the thermal state, as the terminal does.",
+      "codon": "G3.11",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "By the maintainer's ruling of 2026-12-22, due in the first version after 0.1.0: no 0.1.1 is released, and 0.2.0 is that version.",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D188",
+      "seen": "2026-12-22, read by the maintainer in Claude Code's own pages and on real machines: Claude Code leaves automatic update off for a catalog a person adds, so a person who only installs keeps the version of that day.",
+      "promise": "The version line says one of three about automatic update for this catalog: on, off, or could not be read; and it names a setting that switches updates off for every catalog where one is set. The dashboard never turns it on itself: it has no setup and writes no setting, so the README's install steps say how a person does.",
+      "codon": "G14.11",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D189",
+      "seen": "FALSE, 2026-12-22, read on three Windows test machines of ours (two Windows 11, one Windows 10): there is no `py` there, while `python` is a real Python 3.13. The README's Windows lines both start with `py -3` and said nothing for that machine.",
+      "promise": "Where `py` is not recognized, the README sends a Windows reader to `python -I -V`, with the setting that keeps Python's own manager from installing one, then to the same line with `python`; only where neither gives a Python this version can use does it say that there is none.",
+      "codon": "G13.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G13_4_where_py_is_not_there_the_readme_sends_a_windows_reader_to_python_before_it_says_there_is_none"
+      ],
+      "proven": "Seen 2026-12-22, Eastern time, read over ssh on two laptops of ours where `py` is not recognized, with the README's two lines as they stand there. On a Windows 10 laptop, in an account that has a Python: `python -I -V` said Python 3.13.17 in PowerShell and in cmd, exit 0, so the README's way finds a Python there that its `py` lines miss (the cmd line ran from a small .cmd file; log sha256 83a4b3f5419c6e33). On a Windows 11 laptop where `python` is only Windows' own stand-in for it: both lines ended with exit 9009 and gave no Python, the README's last case (log sha256 483b98a5afff877f). Not seen: the README's next step on such a machine, the --version line with `python` in place of `py`.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D206",
+      "seen": "2026-12-22, by reading the README's first screen (a miss): it told a Windows reader that the install needs Git, and only far below, under the limits, that this version reads nothing on Windows.",
+      "promise": "Inside the README's first 25 lines and above the install part, one line that begins \"On Windows:\" says what works on Windows in this version, what does not and what it needs, only as seen; and the catalog's one line says \"Not on Windows yet\" where nothing is read there.",
+      "codon": "G14.23",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_23_the_readmes_first_25_lines_say_what_works_on_windows_today_and_what_it_needs"
+      ],
+      "proven": "Cured by words: the line held against the logs of the walks of 2026-12-19 in new accounts with Git and no Python on Windows 11 and Windows 10 (sha256 c472d0716ff25a85 and f92411d257f0eadc).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D83",
+      "seen": "2026-12-04: on a test account on a Mac of ours (Apple silicon, macOS 27) at the 0.1.0 release head, lsof gave exit 1, nothing on its standard output and only such warnings, and the panel said could not be read (the maintainer's ruling of 2026-12-04: a MISS, the cure for 0.1.1).",
+      "promise": "On a Mac whose lsof warns that it could not look at some drives, and says nothing else, the listening servers read as none listed, not as could not be read; any other warning, or any other failure, still reads could not be read, and nothing of those warnings is kept or shown.",
+      "codon": "G5.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.1",
+      "ship_in": "0.2.0",
+      "test": [],
+      "proven": "",
+      "issue": 3,
+      "moved_why": "By the maintainer's ruling of 2026-12-22, due in the first version after 0.1.0: no 0.1.1 is released, and 0.2.0 is that version.",
+      "moved_by_person": "",
+      "filed": "",
+      "proof_owed": "a Mac whose lsof warns of drives it could not look at: the Listening line seen as none listed, or as its rows"
+    },
+    {
+      "id": "D166",
+      "seen": "2026-12-20, on an Intel iMac (macOS 13.7.8): the page was read in Google Chrome without a window; no one has seen it in Safari, the browser a Mac opens first.",
+      "promise": "The page is seen in Safari on a Mac, drawn and renewing itself, and the README and the release page say so; until then they say that it was not seen there.",
+      "codon": "G9.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_20_the_readme_says_of_the_page_on_a_mac_only_what_was_seen"
+      ],
+      "proven": "Seen 2026-12-23 in Safari 27.2, in a window on a throwaway virtual Mac (macOS 27.2, Apple M4), driven by Safari's own remote control, which was switched on there for it (STEERED), at 00c1ea9 (0.1.0) and at 172deeb (0.2.0), 13 checks each, none failed: the page drew its title and every heading due, in order; the system, the chip, the memory and the disk stood in it as in the terminal's full size of the same tree; with nothing pressed its words changed by themselves inside 30 s; at 960, 1366 and 1440 wide it held nothing wider than itself; with a wrong key it showed no dashboard. Safari's remote control gives no script errors and no list of requests, so neither was read. (The sitting's log sha256 3ef4cff3371ea534.)",
+      "issue": null,
+      "moved_why": "Seen earlier than planned: on 2026-12-23, before the first release.",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D169",
+      "seen": "2026-12-20, by reading the README against our logs (a FALSE in words): it said that the band and the page drew on a Mac of ours with Apple silicon. There the band and the pane were drawn; of the page only its program was started and ended.",
+      "promise": "The README says of each sighting only what was seen, on which machine, and whether it was before the release.",
+      "codon": "G14.20",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G14_20_the_readme_says_of_the_page_on_a_mac_only_what_was_seen"
+      ],
+      "proven": "Cured by words: the README's sentence held against the logs of the sittings on that Mac of 2026-12-04 (sha256 b6423302, its step 4i) and 2026-12-18 (sha256 113829a8), and of the Intel iMac of 2026-12-20 (sha256 f0f5b1463bcc98e7).",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D170",
+      "seen": "2026-12-20, read on an M4 Mac mini of ours and an Intel iMac of ours (macOS 27.2.1 and 13.7.8), by the system's own public programs: on a Mac the tool shows CPU busy as one total from iostat; the public Mach call host_processor_info answered for each core on both (10 cores and 4), at 1.4 ms and 0.15 ms a read.",
+      "promise": "On a Mac each core's busy share is shown, from two readings of the system's own count of each core's time (host_processor_info), as on Linux; a core count that changes between the two readings is \"could not be read\", never a guess; on a Mac with two or three kinds of core each core keeps its own kind, matched by the kind's name and count and never by its place in a list.",
+      "codon": "G3.17",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D171",
+      "seen": "2026-12-20, read on an M4 Mac mini of ours and an Intel iMac of ours (macOS 27.2.1 and 13.7.8), by the system's own public programs: the tool shows memory used and free only; vm_stat, which it starts already, names the pages of apps, wired, compressed and cached.",
+      "promise": "On a Mac memory is split as Activity Monitor splits it, into apps, wired, compressed and cached, from vm_stat's own named counts at its own page size; a count vm_stat does not give leaves that part \"could not be read\" and the total stands.",
+      "codon": "G3.13",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D172",
+      "seen": "2026-12-20, read on an M4 Mac mini of ours and an Intel iMac of ours (macOS 27.2.1 and 13.7.8), by the system's own public programs: the tool shows no drive rates on a Mac. ioreg's block storage drivers keep bytes read and written for each device: on the M4 five devices, three whole physical drives (PCI-Express, Apple Fabric, USB) and two disk images (Virtual Interface, at a File). A disk image's bytes also pass through the drive it sits on.",
+      "promise": "On a Mac the drive rates are bytes read and written per second, apart, added up over the whole physical drives only, chosen by ioreg's named keys (Physical Interconnect and its Location): never a disk image (its Location is a File) or a partition; a counter that goes back between two readings is \"could not be read\", never a negative rate. Only those named keys are kept from ioreg's answer.",
+      "codon": "G3.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D173",
+      "seen": "2026-12-20, read on an M4 Mac mini of ours and an Intel iMac of ours (macOS 27.2.1 and 13.7.8), by the system's own public programs: the tool shows no GPU on a Mac. ioreg's accelerator statistics give \"Device Utilization %\" on the M4 and the GPU's own figures on the Intel iMac, under key names that differ by maker and are not documented; on the M4 its memory figure and macmon's, seconds apart, did not agree.",
+      "promise": "On a Mac the GPU's busy share is shown from ioreg's accelerator statistics, by named keys only; a key that is missing is \"could not be read\", never 0. Its memory is not shown until the two figures that disagreed are explained.",
+      "codon": "G3.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D174",
+      "seen": "2026-12-20, read on an M4 Mac mini of ours and an Intel iMac of ours (macOS 27.2.1 and 13.7.8), by the system's own public programs: macmon, where the person already has it, gives the whole machine's watts, and the CPU's and the GPU's apart; the tool shows no watts on a Mac.",
+      "promise": "On a Mac where macmon is already there, the machine's watts are shown from macmon's own answer, the whole machine's and the CPU's and GPU's apart; with no macmon the row says so; with macmon and no figure it says \"macmon gave no figure\".",
+      "codon": "G3.16",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D175",
+      "seen": "2026-12-20, read on an M4 Mac mini of ours and an Intel iMac of ours (macOS 27.2.1 and 13.7.8), by the system's own public programs: the tool lists a volume other than the startup disk without its free space and never names it (row D59); one statvfs a mount cost 0.03 ms for all nine mounts of the Intel iMac, where one mount refused this account.",
+      "promise": "On a Mac the size and free space of each volume other than the startup disk, a disk image the person mounted among them, are shown under a label made new at each look (\"volume 1\", \"volume 2\", in the order the system lists them), never its name; a mount the system will not measure is \"could not be read\", never 0 free; a network share that does not answer never holds up the look.",
+      "codon": "G3.14",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D176",
+      "seen": "2026-12-20, read in the types of Claude Code 2.1.333 (a mod's own calls), seen in no session: the session's model, its start, its cost so far and the folder's branch are given to a mod; the band does not show them.",
+      "promise": "The band and the pane show the session's own model, when it started, its cost so far and the branch of its folder, from the mod's own calls; a value the session does not give is left out, never guessed, and no account's email is ever drawn.",
+      "codon": "G7.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D177",
+      "seen": "2026-12-20, read on an M4 Mac mini of ours and an Intel iMac of ours (macOS 27.2.1 and 13.7.8), by the system's own public programs: macmon, where the person already has it, lists each fan with its speed and its highest; on the M4 one fan, standing still at 0 rpm, highest 4900. The tool shows no fan on a Mac.",
+      "promise": "On a Mac where macmon is already there, each fan is shown in rpm with its own highest; a fan standing still is \"0 rpm\", a Mac with no fan says \"no fans\", apart from \"macmon gave no figure\"; with no macmon the row says so.",
+      "codon": "G4.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.3.0",
+      "ship_in": "0.3.0",
+      "test": [],
+      "proven": "",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D226",
+      "seen": "2026-12-24, on machines of ours really used: every reply of the day was of a model a month newer than the price list, and the Cost row said \"today at least $0.00\" beside a day's worth of tokens (a FALSE).",
+      "promise": "A model with no price is never $0.00: it is named with its tokens, and where nothing of the day has a price no amount is drawn. The price list holds the maker's newest models on the day of the release, carries the day it was read, and past 45 days says how old it is.",
+      "codon": "G7.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_6_a_model_with_no_price_is_never_zero_dollars",
+        "test_G7_6_a_price_list_from_long_ago_says_how_old_it_is"
+      ],
+      "proven": "The day's cost beside a count of its own, with prices typed from the maker's page: within 0.5 % of each other on an Ubuntu 24.04 workstation with 93 sessions (the count ended minutes later and had no price for one small model); equal to the 10 cents it was printed in on three other Linux machines and an Intel iMac, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D227",
+      "seen": "2026-12-24, on machines of ours really used: on one with 93 sessions and weeks of transcripts the day's tokens stood, hours into the day, at about a hundredth of what they were. The oldest waiting parts were read in the order of the files, not today's first (a FALSE).",
+      "promise": "Today's part of every transcript is read before anything older, so the day's tokens and cost are whole within a minute of the first look, also on a machine with a hundred sessions; until then they say \"(still counting)\".",
+      "codon": "G7.4",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G7_4_today_is_whole_at_the_first_look_while_weeks_before_it_still_wait",
+        "test_G7_4_today_first_counts_what_one_look_over_all_counts_whatever_the_limits"
+      ],
+      "proven": "The first look of a state never used, on that workstation at load 84: today whole after 14.7 s. The day's tokens in, read beside a plain count of their own: within 0.5 % of each other, the count ending some minutes later, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D228",
+      "seen": "2026-12-24, on machines of ours really used: the graphics part of the processor, of which the kernel gives no figure, stood beside an RTX 5090, in the order the machine named them.",
+      "promise": "The card with the most memory stands first, one with no figure last.",
+      "codon": "G3.9",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_9_the_strongest_card_stands_first_and_one_with_no_figure_last"
+      ],
+      "proven": "The RTX 5090 first on that workstation, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D229",
+      "seen": "2026-12-24, on machines of ours really used: the first command drew \"CPU busy at the next read\", and on a Mac \"CPU now not yet read\" beside every program.",
+      "promise": "The first look takes its second reading itself, a second later, so a person who looks once sees every share.",
+      "codon": "G8.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G8_1_the_first_look_takes_its_second_reading_itself"
+      ],
+      "proven": "First looks of 3.7 to 4.9 s with every share drawn on four Linux machines and an Intel iMac, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D230",
+      "seen": "2026-12-24, on machines of ours really used: the short form took 48 lines, and 512 of the full size's 913 lines were jobs.",
+      "promise": "The short form is made for one screen: a long list gives its first three and a count that says what it counts. The full size gives the first 40 jobs and listening servers and how many more the page has.",
+      "codon": "G8.2",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G5_7_the_full_size_gives_the_first_of_a_long_list_and_counts_the_rest"
+      ],
+      "proven": "41 lines at 80 columns on that workstation, 28 to 33 on five others, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D231",
+      "seen": "2026-12-24, on machines of ours really used: at 80 columns the terminal view drew \"GPUs +2 more on the page\" and \"Cost ... +2 more on the page\": the strongest card, the hottest sensor and the money were on no line.",
+      "promise": "From 40 columns the terminal view drops nothing for width: a row goes on over more lines. On a terminal lower than the drawing, what is left out is named, and it is never the cost, the heat, the graphics cards, the processor or the memory.",
+      "codon": "G8.3",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G8_3_at_80_columns_a_busy_machine_keeps_its_card_its_heat_and_its_cost_and_drops_nothing",
+        "test_G8_3_a_low_screen_leaves_whole_rows_out_and_names_them_never_the_cost_the_heat_the_card"
+      ],
+      "proven": "Drawn at 80 columns on that workstation, four other Linux machines and an Intel iMac, and on the workstation in a terminal of 24 rows, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D232",
+      "seen": "2026-12-24, on machines of ours really used: two disks read 72% and 85% where df says 71% and 84%, and on a Mac the memory in use read 14.3 GiB where Activity Monitor's sum gives 12.6.",
+      "promise": "How full a disk is, is what df says; a Mac's memory in use is Activity Monitor's Memory Used.",
+      "codon": "G3.6",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G3_5_a_file_systems_share_is_the_one_df_gives"
+      ],
+      "proven": "Every disk equal to df on five Linux machines, and memory and disk equal to vm_stat's sum and diskutil on an Intel iMac, 2026-12-24.",
+      "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D233",
+      "seen": "2026-12-24, the first signed-in session on a machine of ours really used: 19 of the band's 217 rows stood under the prompt and ended in the heat of 38 sensors; no program, session, token or cost was on the screen. On the page the money stood below the first screen, and Claude Code's own processes stood there as a program named \"2.1.358\".",
+      "promise": "Under the prompt and at the top of the page stand the values that matter: processor, memory, graphics card, heat, cost, tokens, agents, programs; every other value follows, and none is left out. A process named by a version is said by its program's name.",
+      "codon": "G10.19",
+      "owner": "maintainer",
+      "first_ship_in": "0.1.0",
+      "ship_in": "0.1.0",
+      "test": [
+        "test_G10_19_the_first_rows_are_the_ones_that_matter_and_every_value_follows"
+      ],
+      "proven": "The same machine and account, Claude Code 2.1.358 signed in, 160 columns and 50 rows, no prompt sent, 2026-12-24: all of them in the first 19 rows; the page in Chromium at 1920 by 1080 with all of them on the first screen, its values changing over a minute.",
       "issue": null,
       "moved_why": "",
       "moved_by_person": "",

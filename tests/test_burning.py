@@ -81,6 +81,12 @@ class Programs(Planted):
         self.proc(11, "gnome-shell-cal", ME, exe="gnome-shell-calendar-server")  # cut at 15 bytes: the file's name
         self.proc(12, "verylongprogram", ME, exe="2.1.332")  # cut, but the file's name is not its name lengthened
         a, _ = self.read()
+        # Seen on 2026-12-24: "2.1.358 x11" among the programs of a person who runs Claude Code, whose own it is
+        self.assertEqual([d._program_name(self.root, n, "2.1.358") for n in (13, 14, 15)], ["2.1.358"] * 3)
+        for n, exe in ((13, "/home/me/.local/share/claude/versions/2.1.358"), (14, "/opt/x/2.1.358")):
+            os.makedirs(os.path.join(self.root, f"proc/{n}"))
+            os.symlink(exe, os.path.join(self.root, f"proc/{n}/exe"))
+        self.assertEqual([d._program_name(self.root, n, "2.1.358") for n in (13, 14)], ["claude", "2.1.358"])
         self.assertEqual(sorted(g["program"] for g in a.value["mine"]),
                          ["claude", "gnome-shell-calendar-server", "verylongprogram"])
 

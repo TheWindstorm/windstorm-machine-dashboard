@@ -20,7 +20,7 @@ PINNED = {
     "crontab": {("-l",)},
     "nvidia-smi": {("--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,"
                     "fan.speed,clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits"),
-                   ("-q", "-d", "TEMPERATURE")},
+                   ("-q", "-d", "TEMPERATURE"), ("-q", "-d", "UTILIZATION")},
     "tardigrade": {("census", "--json")},  # G6.1: run as python3 -I <its installed copy> census --json
 }
 
@@ -50,7 +50,7 @@ class Helpers(unittest.TestCase):
             tree = ast.parse(f.read())
         named = {n.targets[0].id for n in tree.body if isinstance(n, ast.Assign) and isinstance(n.targets[0], ast.Name)}
         calls = [n for n in ast.walk(tree) if isinstance(n, ast.Call) and getattr(n.func, "id", None) == "helper"]
-        self.assertEqual(len(calls), 4)
+        self.assertEqual(len(calls), 5)
         for c in calls:
             self.assertIsInstance(c.args[0], ast.Constant, ast.dump(c))
             self.assertIn(c.args[0].value, PINNED)

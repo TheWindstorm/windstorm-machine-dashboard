@@ -172,9 +172,9 @@ class Listening(unittest.TestCase):
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             listening = json.load(f)["panels"]["burning"]["listening"]
         self.assertEqual(listening["value"]["mine"][0], {"port": 8080, "scope": "loopback", "program": "node"})
-        self.assertEqual(sorted(os.listdir(state)), ["band.json", "collector.lock", "collector.log", "counters.json",
+        self.assertEqual(sorted(os.listdir(state)), ["collector.lock", "collector.log", "counters.json",
                                                      "drive-temperatures.json", "jobs.json", "listening-names.json",
-                                                     "pane.json", "snapshot.json", "views.json"])
+                                                     "snapshot.json", "views.json"])
         for n in os.listdir(state):
             with open(os.path.join(state, n), encoding="utf-8") as f:
                 self.assertNotIn(MARK, f.read(), n)

@@ -114,6 +114,18 @@ def read_text(root, path, empty_ok=False, cap=None):
     return Answer(VALUE, text)
 
 
+def look_at(path):
+    """G1.9 (row D150): what stands at a name of the person's, followed as isdir and isfile follow it: (its stat, None),
+    (None, None) where nothing is there, or (None, the error's kind) where it could not be looked at. Python's isdir,
+    isfile and exists answer False for both of the last two; an error is never an absence."""
+    try:
+        return os.stat(path), None
+    except (FileNotFoundError, NotADirectoryError):
+        return None, None
+    except OSError as e:
+        return None, type(e).__name__
+
+
 def write_whole(path, data):
     """Write a file whole: a temporary name beside it, then a rename (G2.1). A cut run leaves the old file or the new
     one, and a temporary file that `clear_litter` removes on the next run."""
@@ -387,7 +399,8 @@ def read_filesystems(root):
         else:
             if not s.f_blocks:
                 continue
-            row.update(answer=VALUE, size=s.f_blocks * s.f_frsize, free=s.f_bavail * s.f_frsize)
+            row.update(answer=VALUE, size=s.f_blocks * s.f_frsize, free=s.f_bavail * s.f_frsize,
+                       used=(s.f_blocks - s.f_bfree) * s.f_frsize)
         out.append(row)
     if not out:
         return Answer(NOT_PRESENT, why="no file system that holds files")
@@ -544,8 +557,9 @@ CRONTAB_ASK = ("-l",)  # the listing of the person's own table, and nothing else
 NVIDIA_QUERY = ("--query-gpu=index,name,utilization.gpu,memory.used,memory.total,temperature.gpu,power.draw,fan.speed,"
                 "clocks.sm,clocks.max.sm", "--format=csv,noheader,nounits")
 NVIDIA_LIMITS_ASK = ("-q", "-d", "TEMPERATURE")
+NVIDIA_BUSY_ASK = ("-q", "-d", "UTILIZATION")  # the driver's own average of the last seconds, not one instant
 CENSUS_ASK = ("census", "--json")  # G6.1: Tardigrade's census, nothing else (never --save, never another command)
-HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK),
+HELPER_LISTS = {"crontab": (CRONTAB_ASK,), "nvidia-smi": (NVIDIA_QUERY, NVIDIA_LIMITS_ASK, NVIDIA_BUSY_ASK),
                 "tardigrade": (CENSUS_ASK,)}
 
 
@@ -557,7 +571,10 @@ def helper(name, args, path=None, timeout=HELPER_TIMEOUT_S, copy=None):
     if tuple(args) not in HELPER_LISTS.get(name, ()):
         return Answer(UNREADABLE, why=f"{name}: not one of the lists this tool asks; nothing was started")
     if name == "tardigrade":  # G6.1: the copy Tardigrade's own setup installed, run by this same Python, isolated
-        if not copy or not os.path.isfile(copy):
+        st, err = look_at(copy) if copy else (None, None)
+        if err:
+            return Answer(UNREADABLE, why=f"Tardigrade's copy could not be looked at ({err})")
+        if st is None or not os.path.isfile(copy):
             return Answer(NOT_PRESENT, why="Tardigrade's setup has not run here")
         cmd = [sys.executable, "-I", copy]
     else:
@@ -588,7 +605,8 @@ MAC_ASKS = {
     "sysctl": ("/usr/sbin/sysctl", ("hw.model", "hw.memsize", "hw.logicalcpu", "machdep.cpu.brand_string",
                                     "kern.osrelease", "kern.boottime", "kern.hv_vmm_present", "vm.loadavg",
                                     "vm.swapusage", "kern.memorystatus_vm_pressure_level")),
-    "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu")),
+    "perflevels": ("/usr/sbin/sysctl", ("hw.nperflevels", "hw.perflevel0.logicalcpu", "hw.perflevel1.logicalcpu",
+                                        "hw.perflevel0.name", "hw.perflevel1.name")),
     "sw_vers": ("/usr/bin/sw_vers", ()),
     "vm_stat": ("/usr/bin/vm_stat", ()),
     "mount": ("/sbin/mount", ()),
@@ -735,10 +753,11 @@ def mac_machine_rows(root, now):
             return Answer(UNREADABLE, why="sysctl: no hw.logicalcpu")
         split = None
         p = mac_ask(root, "perflevels")
-        if p.kind == VALUE:  # G3.1: only where the system lists both levels; never guessed from the count
+        if p.kind == VALUE:  # G3.1, D164: only where the system names these two; never by place or count
             pk = _mac_keys(p.value)
             perf, eff = _mac_int(pk.get("hw.perflevel0.logicalcpu")), _mac_int(pk.get("hw.perflevel1.logicalcpu"))
-            if pk.get("hw.nperflevels") == "2" and perf and eff:
+            names = (pk.get("hw.perflevel0.name"), pk.get("hw.perflevel1.name"))
+            if pk.get("hw.nperflevels") == "2" and names == ("Performance", "Efficiency") and perf and eff:
                 split = {"performance": perf, "efficiency": eff}
         brand = k.get("machdep.cpu.brand_string")
         return Answer(VALUE, {"models": [brand] if brand else [], "logical": logical, "split": split})
@@ -769,8 +788,13 @@ def mac_machine_rows(root, now):
                 pages[n.strip()] = int(x)
         if not all(w in pages for w in ("Pages free", "Pages inactive", "Pages speculative")):
             return Answer(UNREADABLE, why="vm_stat: no free, inactive or speculative line")
-        avail = (pages["Pages free"] + pages["Pages inactive"] + pages["Pages speculative"]) * int(m.group(1))
-        out = {"total": total, "used": max(0, total - avail)}
+        page = int(m.group(1))
+        parts = [pages.get(w) for w in ("Anonymous pages", "Pages wired down", "Pages occupied by compressor", "Pages purgeable")]
+        if None not in parts:  # "Memory Used" as Activity Monitor counts it: apps, wired and compressed
+            used = (parts[0] + parts[1] + parts[2] - parts[3]) * page
+        else:
+            used = total - (pages["Pages free"] + pages["Pages inactive"] + pages["Pages speculative"]) * page
+        out = {"total": total, "used": min(total, max(0, used))}
         sw = dict(re.findall(r"(total|used) = ([\d.]+[KMG])", k.get("vm.swapusage", "")))
         st, su = _mac_bytes(sw.get("total")), _mac_bytes(sw.get("used"))
         if st is not None and su is not None:
@@ -1078,6 +1102,26 @@ def nvidia_limits(text):
     return gpus
 
 
+def nvidia_busy(text):
+    """[(the average busy share, over how many seconds)] a GPU, from `nvidia-smi -q -d UTILIZATION`: the driver keeps
+    samples of the last seconds itself. utilization.gpu is under one second long: a card at work reads 0% now and
+    then. (None, None) where the driver gives no average."""
+    out, part, seconds = [], "", None
+    for line in text.split("\n"):
+        if line.startswith("GPU "):
+            out.append((None, None))
+        name, sep, x = line.partition(":")
+        if not sep:
+            part = line.strip()
+        elif part == "GPU Utilization Samples" and out:
+            word = x.split()
+            if name.strip() == "Duration":
+                seconds = float(word[0]) if word and word[0].replace(".", "", 1).isdigit() else None
+            elif name.strip() == "Avg" and seconds and word and word[0].isdigit():
+                out[-1] = (float(word[0]), seconds)
+    return out
+
+
 def read_gpus(root, state=None, now=None, path=None):
     """G3.9: each GPU's busy share, memory, temperature with its own limits, power, fan and clock. NVIDIA's from
     nvidia-smi, the driver's own tool, when it is on the PATH; AMD's and Intel's from the kernel's own files. The
@@ -1099,6 +1143,8 @@ def read_gpus(root, state=None, now=None, path=None):
             limits = nvidia_limits(q.value) if q.kind == VALUE else []
             if cache and q.kind == VALUE and now is not None:
                 write_whole(cache, json.dumps({"at": now, "gpus": limits}))
+        q = helper("nvidia-smi", NVIDIA_BUSY_ASK, path)
+        average = nvidia_busy(q.value) if q.kind == VALUE else []
         for line in smi.value.strip().split("\n"):
             f = [x.strip() for x in line.split(",")]
             if len(f) != len(NVIDIA_FIELDS):
@@ -1113,6 +1159,8 @@ def read_gpus(root, state=None, now=None, path=None):
                  "temp_c": v["temperature.gpu"], "power_w": v["power.draw"], "fan": v["fan.speed"],
                  "clock_mhz": v["clocks.sm"], "clock_max_mhz": v["clocks.max.sm"]}
             g.update(limits[i] if i < len(limits) else {})
+            if i < len(average) and average[i][0] is not None:
+                g["busy"], g["busy_s"] = average[i]
             gpus.append(g)
     cards = list_dir(root, "/sys/class/drm") or []
     for c in cards:
@@ -1139,6 +1187,7 @@ def read_gpus(root, state=None, now=None, path=None):
         gpus.append({"source": "kernel", "vendor": vendor, "card": c, "busy": busy[1], "vram_used": used[1],
                      "vram_total": total[1]})
     if gpus:
+        gpus.sort(key=lambda g: (bool(g.get("nothing")), -(g.get("vram_total") or 0)))  # the strongest first, one with no figure last
         return Answer(VALUE, gpus, why="; ".join(dict.fromkeys(kinds)))  # drawn beside the GPUs (G5.11)
     if why:
         return Answer(UNREADABLE, why="; ".join(why))
@@ -1166,6 +1215,10 @@ DRIVE_CHIPS = ("nvme", "drivetemp")   # reading these is a command to the drive 
 DRIVE_CACHE_S = 120.0
 # Our own bands, used only where a part reports no limit of its own, and then named as ours (G4.3).
 OUR_BANDS_C = (70.0, 85.0)
+# G10.19: our own bands for a share (CPU, GPU, memory, swap; the mod's week, 5-hour window and context): green under
+# 70%, yellow from 70%, red from 90%. Ours, and said as ours (G8.7); the maintainer's ruling of 2026-12-05.
+OUR_PCT_BANDS = (70.0, 90.0)
+HEAT_COLOUR = {"ok": "green", "warm": "yellow", "hot": "red", "critical": "red"}
 
 
 def _num_file(root, path, scale=1.0):
@@ -1494,7 +1547,15 @@ def proc_view(root):
 
 def _program_name(root, pid, comm):
     """G5.1: the short name; the program file's name only where the short name was cut at 15 bytes and the file's
-    name begins with it (a program file named by its version, such as "2.1.332", never replaces its name)."""
+    name begins with it (a program file named by its version, such as "2.1.332", never replaces its name). A process
+    whose short name IS a version (Claude Code starts some of its own so) is named by the folder its versions are in:
+    ".../claude/versions/2.1.358" is claude."""
+    if comm.replace(".", "").isdigit() and "." in comm:
+        try:
+            parts = os.readlink(os.path.join(root, f"proc/{pid}/exe")).split("/")
+        except OSError:
+            return comm
+        return parts[-3] if len(parts) > 3 and parts[-2] == "versions" and parts[-3] else comm
     if len(comm.encode()) < COMM_LIMIT:
         return comm
     try:
@@ -2336,7 +2397,6 @@ def collect_machine(root, saved, now, state=None, path=None, platform=None):
     return rows, keep, win
 
 
-BAND_HOLD_S = 30.0         # G10.14: the band's numbers are held this long; a change of words or of a count shows at once
 BUSY_EXIT = 4                # another run holds the lock; the mod counts it only when no newer rows follow
 REFUSED_EXIT = 3             # G10.15: `collect` refused the state folder; the mod then writes nothing there
 OFF_EXIT = 5                 # G13.2: collect --if-made found no state folder: taken off here; nothing made
@@ -2415,31 +2475,32 @@ def collect_said(word, folder):
     }.get(str(word), f"{word}: a word this tool does not know; next: report it as a fault of the dashboard")
 
 
-def view_shape(text):
-    """G10.14: what of an item shows at once. A measure (a number with a decimal point, or one followed by a unit: %,
-    k M G T, C, d h m s, B and its kinds) is held; every word and every count (a whole number with no unit) shows at
-    once."""
-    import re
-    return re.sub(r"\d+\.\d+|\d+(?=\s?(?:%|[kMGT]\b|C\b|[dhms]\b|[KMGT]i?B\b|B\b))", "#", text)
+class Marked(str):
+    """G10.19: an item of the band and the pane with its share (for a bar of 10 cells) and its colour, green, yellow
+    or red. It is a string everywhere else: the terminal view and the page draw its words alone."""
+
+    def __new__(cls, text, pct=None, colour=None):
+        made = super().__new__(cls, text)
+        made.pct, made.colour = pct, colour
+        return made
 
 
-def _band_shape(items):
-    return [view_shape(i) for i in items]
+def pct_colour(pct):
+    """G10.19: a share in our bands: green under 70%, yellow from 70%, red from 90%."""
+    yellow, red = OUR_PCT_BANDS
+    return "red" if pct >= red else "yellow" if pct >= yellow else "green"
 
 
-def settle_rows(folder, name, rows, now):
-    """G10.14: the pane's rows held as the band's items are: the kept rows stand while their shape (heads, words,
-    counts, how many more) is the same and they are younger than BAND_HOLD_S."""
-    path = os.path.join(folder, f"{name}.json")
-    clear_litter(path)
-    shape = [[r["head"], [view_shape(i[0]) for i in r["items"]], r["age"], r.get("more", 0)] for r in rows]
-    kept = read_json(path)
-    if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
-            and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("rows"), list) \
-            and len(kept["rows"]) == len(rows) and all(isinstance(r, dict) for r in kept["rows"]):
-        return kept["rows"]
-    write_whole(path, json.dumps({"made_at": now, "shape": shape, "rows": rows}, ensure_ascii=False))
-    return rows
+def marked(text, pct=None, colour=None):
+    """An item with its share and colour; a share with no colour given takes our bands."""
+    if pct is not None and colour is None:
+        colour = pct_colour(pct)
+    return Marked(text, None if pct is None else round(float(pct), 1), colour)
+
+
+def _worse(a, b):
+    order = (None, "green", "yellow", "red")
+    return a if order.index(a) >= order.index(b) else b
 
 
 def _lock_holder_name(root, pid):
@@ -2467,22 +2528,6 @@ def _lock_holder(root, text):
     except OSError:
         return "held; its holder could not be read"
     return f"held by process {pid} ({clean(name)})" if name is not None else f"held by process {pid}, not one of yours"
-
-
-def settle_line(folder, items, now):
-    """G10.14: the band's items as drawn. The kept items stand while their shape is the same and they are younger
-    than BAND_HOLD_S, so a session redraws its band only when it changes: at most every 30 s for numbers, at once for
-    a word, a colour class, a count of agents or an item come or gone. Anything else (no kept band, one that does not
-    read, a clock moved back) makes the band anew."""
-    path = os.path.join(folder, "band.json")
-    clear_litter(path)
-    shape, kept = _band_shape(items), read_json(path)
-    if isinstance(kept, dict) and kept.get("shape") == shape and isinstance(kept.get("made_at"), (int, float)) \
-            and 0 <= now - kept["made_at"] < BAND_HOLD_S and isinstance(kept.get("items"), list) \
-            and len(kept["items"]) == len(items) and all(isinstance(i, str) for i in kept["items"]):
-        return kept["items"]
-    write_whole(path, json.dumps({"made_at": now, "shape": shape, "items": items}, ensure_ascii=False))
-    return items
 
 
 def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, path=None, if_made=False, platform=None):
@@ -2585,38 +2630,29 @@ def collect(root="/", folder=None, interval=INTERVAL, now=None, force=False, pat
                                     "account": fenced(read_account, root, os.getuid(), folder, now).as_dict()}}}
         for k in ("cpu_busy", "disk_rates", "net_rates"):
             snap["panels"]["machine"][k]["window_s"] = None if window is None else round(window, 3)
+        band = None
         try:
-            snap["views"] = views(snap, now)
+            snap["views"], band = views(snap, now), _carried(band_rows(snap, now))
         except Exception as e:  # a drawing that fails costs the band its rows, never the snapshot (G2.9)
             snap["views"] = None
             log(folder, f"the views could not be drawn ({type(e).__name__})")
+        try:
+            snap["clock"] = clock_said(snap, now)  # G10.23: the moments' words, for the page
+        except Exception as e:  # noqa: BLE001  the same: the page's moments go unsaid, never the snapshot
+            snap["clock"] = None
+            log(folder, f"the moments' words could not be made ({type(e).__name__})")
         try:
             snap["page"] = page_rows(snap, now)  # G9.7: panels 4 and 5 for the page, apart from the mod's views
         except Exception as e:  # noqa: BLE001  the same: the page loses two panels, never the snapshot
             snap["page"] = None
             log(folder, f"the page's rows could not be drawn ({type(e).__name__})")
-        line = (snap["views"] or {}).get("line")
-        if line:
-            try:
-                texts = [i[0] for i in line[0]["items"]]
-                held = settle_line(folder, texts, now)
-                if held != texts:
-                    line[0]["items"] = [[i, cells(i)] for i in held]
-            except Exception as e:  # noqa: BLE001  a hold that fails costs the band its hold, never the run (G2.9)
-                log(folder, f"the band could not be held ({type(e).__name__}); it is drawn as read")
-        compact = (snap["views"] or {}).get("compact")
-        if compact:
-            try:
-                snap["views"]["compact"] = settle_rows(folder, "pane", compact, now)
-            except Exception as e:  # noqa: BLE001  as the band's
-                log(folder, f"the pane could not be held ({type(e).__name__}); it is drawn as read")
         snap["took_s"] = round(time.monotonic() - started, 3)
         write_whole(counters_path, json.dumps(keep))
         write_whole(snap_path, json.dumps(snap, ensure_ascii=False, separators=(",", ":")))
-        # G10.13: the rows alone, small, for the mod: a session reads this file, never the whole snapshot
+        # G10.13: the band's rows alone (G10.19), small, for the mod: a session reads this file, never the whole snapshot
         views_path = os.path.join(folder, "views.json")
         clear_litter(views_path)
-        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {k: v for k, v in (snap["views"] or {}).items() if k != "full"} if snap["views"] else None},
+        write_whole(views_path, json.dumps({"tool": NAME, "version": VERSION, "format": FORMAT, "at": now, "views": {"full": band} if band else None},
                                            ensure_ascii=False, separators=(",", ":")))
         try:
             os.unlink(os.path.join(folder, STARTS_FILE))  # G10.15: a good run clears the mark of failed starts
@@ -2782,7 +2818,10 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     why, fresh = "", False
     version = _tardigrade_version(root, home)
     copy = os.path.join(root, home.lstrip("/"), TARDIGRADE_COPY)
-    if not os.path.isfile(copy):
+    st, err = look_at(copy)
+    if err:
+        why, good = f"Tardigrade's census could not be read: its copy could not be looked at ({err})", None
+    elif st is None or not os.path.isfile(copy):
         why, good = NO_TARDIGRADE, None  # a plugin's cache folder is never called: only the copy its setup made
     elif version is None:
         why, good = "Tardigrade's census could not be read: its version could not be read", None
@@ -2823,6 +2862,8 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
 
 USAGE_SECONDS_PER_LOOK = 0.25   # G7.4: the time one look spends reading transcripts at most; the rest waits
 USAGE_BYTES_PER_RUN = 64 << 20  # and the bytes it reads at most
+USAGE_TODAY_SECONDS = 4.0       # while a part of TODAY is unread, a look spends up to this on today's part alone, first
+USAGE_TODAY_JUMP = 4 << 20      # more than this unread before today's part: today's part is read first, the rest after it
 USAGE_FOLDERS_PER_LOOK = 100    # and the project folders whose ids it loads and writes at most
 USAGE_LINE_CAP = 8 << 20        # a line longer than this is passed over unread, and counted
 USAGE_SESSIONS_SHOWN = 50       # sessions in the answer, the latest first; how many more there are is said
@@ -2907,15 +2948,20 @@ def _usage_extra(u, nums):
     return {"w5m": w5, "w1h": w1, "wu": wu, "web_search": web, "words": "|".join(words)}
 
 
-def _transcripts(projects):
+def _transcripts(projects, unread=None):
     """(name under projects/, full path) of every transcript: <project>/<session>.jsonl, and the subagents' files one
-    or two folders below it. Only folders are listed and only .jsonl files are named; nothing else is opened."""
+    or two folders below it. Only folders are listed and only .jsonl files are named; nothing else is opened. A folder
+    or an entry that could not be looked at goes in `unread` by its error's kind, never passed over in silence (G1.9)."""
     out = []
+    unread = [] if unread is None else unread
 
     def walk(folder, rel, depth):
         try:
             entries = list(os.scandir(folder))
-        except OSError:
+        except FileNotFoundError:
+            return  # gone between its listing and this one
+        except OSError as e:
+            unread.append(type(e).__name__)
             return
         for e in entries:
             name = f"{rel}/{e.name}" if rel else e.name
@@ -2925,10 +2971,56 @@ def _transcripts(projects):
                         walk(e.path, name, depth + 1)
                 elif e.name.endswith(".jsonl") and depth >= 1 and e.is_file(follow_symlinks=False):
                     out.append((name, e.path))
-            except OSError:
+            except FileNotFoundError:
                 continue
+            except OSError as e_:
+                unread.append(type(e_).__name__)
     walk(projects, "", 0)
     return out
+
+
+def _usage_lines(body):
+    """The lines of a chunk that can hold a reply's usage, found by the word itself, so the rest is never split up."""
+    i = body.find(b'"usage"')
+    while i >= 0:
+        a, e = body.rfind(b"\n", 0, i) + 1, body.find(b"\n", i)
+        e = len(body) if e < 0 else e
+        if body.find(b'"assistant"', a, e) >= 0:
+            yield body[a:e]
+        i = body.find(b'"usage"', e)
+
+
+def _start_of_day(fh, low, size, day):
+    """Where the lines of `day` (its first moment, as the transcripts write a time) begin, at or after `low`: by halves,
+    for a transcript grows in the order of time. A line out of that order is only read later, with the rest."""
+    import re
+    stamp = re.compile(rb'"timestamp": ?"(\d{4}-\d\d-\d\dT[0-9:.]{8,14}Z)"')
+
+    def first_at(p, whole):  # the first line with a time at or after p: (its offset, its time)
+        fh.seek(p)
+        if not whole:
+            fh.readline(USAGE_LINE_CAP)
+        while fh.tell() < min(size, p + 2 * USAGE_LINE_CAP):
+            a = fh.tell()
+            m = stamp.search(fh.readline(USAGE_LINE_CAP))
+            if m:
+                return a, m.group(1)
+        return None, None
+    lo, hi = low, size
+    while hi - lo > 1 << 18:
+        mid = (lo + hi) // 2
+        a, t = first_at(mid, False)
+        if t is None or t >= day or a >= hi:
+            hi = mid
+        else:
+            lo = a
+    fh.seek(lo)
+    while fh.tell() < size:
+        a = fh.tell()
+        m = stamp.search(fh.readline(USAGE_LINE_CAP))
+        if m and m.group(1) >= day:
+            return a
+    return size
 
 
 def _add(into, day, model, nums):
@@ -3070,13 +3162,14 @@ def _words_kind(table, words):
 
 def cost_of(table, priced, oldest, first_at):
     """G7.6: the cost at API rates per local day (the days shown), since the oldest record read, and the averages.
-    "At least" wherever a part is a lower bound, and why; models with counted tokens and no price are named."""
+    Every figure is "at least": an interactive session makes requests it saves in no record ("not saved", D146); any
+    further reason beside it. Models with counted tokens and no price are named."""
     if table.kind != VALUE:
         return table
     t = table.value
-    days, total, no_price, web = {}, {"usd": 0.0, "at_least": False, "why": []}, set(), 0
+    days, total, no_price, web = {}, {"usd": 0.0, "at_least": True, "why": ["not saved"], "priced": 0, "unpriced": {}}, set(), 0
     for day in sorted(priced):
-        out = {"usd": 0.0, "at_least": False, "why": []}
+        out = {"usd": 0.0, "at_least": True, "why": ["not saved"], "priced": 0, "unpriced": {}}
         for model, variants in priced[day].items():
             e = price_of(t, model)
             for words, bins in variants.items():
@@ -3089,9 +3182,11 @@ def cost_of(table, priced, oldest, first_at):
                 if e is None:
                     no_price.add(model)
                     why.add("no price")
+                    out["unpriced"][model] = out["unpriced"].get(model, 0) + tokens
                 elif kind == "no word":
                     why.add("no word")
                 else:
+                    out["priced"] += tokens
                     if kind == "dearer":
                         why.add("dearer")
                     for p, r in (("", e), ("over_", e.get("over"))):
@@ -3103,12 +3198,12 @@ def cost_of(table, priced, oldest, first_at):
                         if bins.get(p + "wu"):
                             why.add("unsplit")
                 out["why"] = sorted(set(out["why"]) | why)
-        out["at_least"] = bool(out["why"])
         total["usd"] += out["usd"]
+        total["priced"] += out["priced"]
+        _merge(total["unpriced"], out["unpriced"])
         total["why"] = sorted(set(total["why"]) | set(out["why"]))
         if day >= oldest:
             days[day] = out
-    total["at_least"] = bool(total["why"])
     since = time.strftime("%Y-%m-%d", time.localtime(first_at)) if isinstance(first_at, (int, float)) else None
     return Answer(VALUE, {"read_on": t["read_on"], "source": t["source"], "days": days, "all": total,
                           "since": since, "since_at": first_at, "no_price": sorted(no_price), "web_searches": web})
@@ -3193,7 +3288,7 @@ def _account_answer(root, rel):
 def read_usage(root, uid, state, now, running=(), prices=None):
     """G7.2, G7.4: the person's Claude Code transcripts as numbers. Between looks the last answer stands, from a small
     file, so the index is read only when a look is due. A look reads only what was added since the last, whole lines
-    only, within USAGE_SECONDS_PER_LOOK and USAGE_BYTES_PER_RUN, the newest transcripts first; only a line that names
+    only, within USAGE_SECONDS_PER_LOOK and USAGE_BYTES_PER_RUN, today's part of each first, then the newest; only a line that names
     a reply's usage is parsed. A half-written last line waits. A transcript shorter than what was read, or another
     file under its name, is read again from its start with the rest of its folder, the folder's old numbers taken out. Per transcript the index keeps how
     far it was read, its numbers per local day and model, its last session record; per project folder, the hashes
@@ -3202,7 +3297,10 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     if not home:
         return Answer(UNREADABLE, why="the person's home could not be found")
     projects = os.path.join(root, home.lstrip("/"), ".claude", "projects")
-    if not os.path.isdir(projects):
+    st, err = look_at(projects)
+    if err:  # G1.9: a transcripts folder that could not be looked at is never "no transcripts"
+        return Answer(UNREADABLE, why=f"the transcripts folder could not be looked at ({err})")
+    if st is None or not os.path.isdir(projects):
         return Answer(NOT_PRESENT, why="no Claude Code transcripts here")
     answer_path, index_path = os.path.join(state, USAGE_ANSWER), os.path.join(state, USAGE_INDEX)
     clear_litter(answer_path)
@@ -3263,15 +3361,18 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     not_read = saved.get("not_read_lines", 0)
     not_read = not_read if isinstance(not_read, int) and not isinstance(not_read, bool) else 0
     next_n = max([f.get("n", 0) for f in files.values() if isinstance(f, dict) and isinstance(f.get("n"), int)] + [0]) + 1
-    found = []
-    for rel, full in _transcripts(projects):
+    found, unread = [], []  # G1.9: what could not be looked at or read in this look, by its error's kind
+    for rel, full in _transcripts(projects, unread):
         try:
             st = os.stat(full)
-        except OSError:
+        except FileNotFoundError:
+            continue
+        except OSError as e:
+            unread.append(type(e).__name__)
             continue
         found.append((st.st_mtime, rel, full, st))
     found.sort(key=lambda x: (-x[0], x[1]))
-    budget, behind, until = USAGE_BYTES_PER_RUN, 0, time.monotonic() + USAGE_SECONDS_PER_LOOK
+    budget, behind, until = USAGE_BYTES_PER_RUN, 0, 0.0
     ids_of, changed = {}, set()
     # A transcript is known by its name and its first bytes, not by its file number alone: the same bytes under a
     # new number (a home restored or moved) are the same file. A transcript shorter than what was read, or whose
@@ -3281,9 +3382,12 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     redo, moved = set(), False
     for _, rel, full, st in found:
         f = files.get(rel)
-        if not isinstance(f, dict) or f.get("offset") == 0:
+        if not isinstance(f, dict) or (f.get("offset") == 0 and not f.get("tail")):
             continue
-        if not isinstance(f.get("offset"), int) or st.st_size < f["offset"]:
+        tail = f.get("tail")
+        if tail is not None and not (isinstance(tail, list) and len(tail) == 2 and all(isinstance(x, int) for x in tail)):
+            redo.add(rel.split("/", 1)[0])
+        elif not isinstance(f.get("offset"), int) or st.st_size < max([f["offset"]] + (tail or [])):
             redo.add(rel.split("/", 1)[0])
         elif f.get("ino") != st.st_ino or st.st_size != f["offset"]:
             head = f.get("head")
@@ -3301,65 +3405,10 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     # a folder's ids are loaded, those of the old numbers are dropped (in this look, or in a later one when a look
     # ended before its ids were written), so a recount goes on over as many looks as it needs; gone files' ids stay.
     live = {f.get("n") for f in files.values() if isinstance(f, dict)}
-    for _, rel, full, st in found:
-        project = rel.split("/", 1)[0]
-        f = files.get(rel)
-        if not isinstance(f, dict):
-            f = files[rel] = {"n": next_n, "ino": st.st_ino, "offset": 0, "days": {}, "session": None}
-            next_n += 1
-            dirty = True
-        if f.get("ino") is None:
-            f["ino"] = st.st_ino
-        if st.st_size == f["offset"]:
-            continue
-        dirty = True  # an offset or a skip may move even when no reply is counted
-        left = st.st_size - f["offset"]
-        if budget <= 0 or time.monotonic() >= until or (project not in ids_of and len(ids_of) >= USAGE_FOLDERS_PER_LOOK):
-            behind += left
-            continue
-        whole_budget = budget == USAGE_BYTES_PER_RUN
-        try:
-            with open(full, "rb") as fh:
-                if f["offset"] == 0:
-                    first = fh.read(USAGE_HEAD_BYTES)
-                    f["head"] = [len(first), hashlib.sha256(first).hexdigest()[:16]]
-                fh.seek(f["offset"])
-                chunk = fh.read(min(budget, left))
-                if f.get("skipping"):  # the rest of a line past the cap: passed over to its end, already counted
-                    nl = chunk.find(b"\n")
-                    gone = len(chunk) if nl < 0 else nl + 1
-                    f["offset"], budget, left, chunk = f["offset"] + gone, budget - gone, left - gone, chunk[gone:]
-                    if nl < 0:
-                        if left:
-                            budget, behind = 0, behind + left
-                        continue
-                    f["skipping"] = False
-                end = chunk.rfind(b"\n")
-                if end < 0 and len(chunk) < left:  # one line longer than what is left of this look's reading
-                    if not whole_budget:
-                        budget, behind = 0, behind + left  # the next look starts with it
-                        continue
-                    more = fh.read(USAGE_LINE_CAP)
-                    nl = more.find(b"\n")
-                    if nl < 0 and len(more) < USAGE_LINE_CAP:
-                        continue  # still being written
-                    if nl < 0 or len(chunk) + nl + 1 > USAGE_LINE_CAP:
-                        skip = len(chunk) + (nl + 1 if nl >= 0 else len(more))
-                        f["offset"] += skip
-                        budget, not_read, f["skipping"] = 0, not_read + 1, nl < 0
-                        behind += st.st_size - f["offset"]
-                        continue
-                    chunk += more[:nl + 1]
-                    end = len(chunk) - 1
-        except OSError:
-            continue
-        if end < 0:
-            continue  # a half-written line: it waits
-        body = chunk[:end + 1]
-        f["offset"] += len(body)
-        budget = max(0, budget - len(body))
-        if f["offset"] < st.st_size and len(chunk) < left:  # cut by this look's limit: the rest waits for the next
-            budget, behind = 0, behind + st.st_size - f["offset"]
+
+    def count(f, rel, project, body):
+        """The replies of whole lines, each once in its folder, into this transcript's numbers."""
+        nonlocal not_read
         if project not in ids_of:
             path, ids = _project_ids(state, project)
             kept = {h: n for h, n in ids.items() if n in live}
@@ -3368,9 +3417,7 @@ def read_usage(root, uid, state, now, running=(), prices=None):
             ids_of[project] = (path, kept)
         ids = ids_of[project][1]
         top = rel.count("/") == 1  # a session's own file; a subagent's numbers count in the days, not its context
-        for line in body.split(b"\n"):
-            if b'"usage"' not in line or b'"assistant"' not in line:
-                continue  # not a reply's usage: passed over unparsed
+        for line in _usage_lines(body):  # a line that is not a reply's usage: passed over unparsed
             try:
                 rec = _usage_record(line.decode("utf-8"))
             except (ValueError, UnicodeDecodeError):
@@ -3392,6 +3439,117 @@ def read_usage(root, uid, state, now, running=(), prices=None):
             _add(f["days"], when, model, nums)
             _add_priced(f.setdefault("priced", {}), when, model, nums, extra, thresholds.get(model))
             f["first_at"] = at if not isinstance(f.get("first_at"), (int, float)) else min(f["first_at"], at)
+
+    def part(f, rel, full, at, put, skip, stop):
+        """One chunk of a transcript from `at` up to `stop`, whole lines only: how much of that stretch still waits. How
+        far it came goes to `put`; `skip` names the mark of a line past the cap that is being passed over."""
+        nonlocal budget, not_read
+        left = stop - at
+        whole_budget = budget == USAGE_BYTES_PER_RUN
+        try:
+            with open(full, "rb") as fh:
+                if not f.get("head"):
+                    first = fh.read(USAGE_HEAD_BYTES)
+                    f["head"] = [len(first), hashlib.sha256(first).hexdigest()[:16]]
+                fh.seek(at)
+                chunk = fh.read(min(budget, left))
+                if f.get(skip):  # the rest of a line past the cap: passed over to its end, already counted
+                    nl = chunk.find(b"\n")
+                    gone = len(chunk) if nl < 0 else nl + 1
+                    at, budget, left, chunk = at + gone, budget - gone, left - gone, chunk[gone:]
+                    put(at)
+                    if nl < 0:
+                        if left:
+                            budget = 0
+                        return left
+                    f[skip] = False
+                end = chunk.rfind(b"\n")
+                if end < 0 and len(chunk) < left:  # one line longer than what is left of this look's reading
+                    if not whole_budget:
+                        budget = 0  # the next look starts with it
+                        return left
+                    more = fh.read(USAGE_LINE_CAP)
+                    nl = more.find(b"\n")
+                    if nl < 0 and len(more) < USAGE_LINE_CAP:
+                        return 0  # still being written
+                    if nl < 0 or len(chunk) + nl + 1 > USAGE_LINE_CAP:
+                        gone = len(chunk) + (nl + 1 if nl >= 0 else len(more))
+                        put(at + gone)
+                        budget, not_read, f[skip] = 0, not_read + 1, nl < 0
+                        return max(0, left - gone)
+                    chunk += more[:nl + 1]
+                    end = len(chunk) - 1
+        except FileNotFoundError:
+            return 0
+        except OSError as e:
+            unread.append(type(e).__name__)
+            return 0
+        if end < 0:
+            return 0  # a half-written line: it waits
+        body = chunk[:end + 1]
+        put(at + len(body))
+        budget = max(0, budget - len(body))
+        cut = at + len(body) < stop and len(chunk) < left  # cut by this look's limit: the rest waits for the next
+        if cut:
+            budget = 0
+        count(f, rel, rel.split("/", 1)[0], body)
+        return stop - at - len(body) if cut else 0
+
+    # Today first: in every transcript written to since midnight, today's part is found and read before anything older,
+    # so today's figures are whole after a few looks also where weeks of history wait. What stands before it is read
+    # after, up to where today's part began; `tail` is that stretch, [its start, how far it was read].
+    midnight = time.mktime(time.localtime(now)[:3] + (0, 0, 0, 0, 0, -1))
+    day = time.strftime("%Y-%m-%dT%H:%M:%S", time.gmtime(midnight)).encode()
+    today_waits, today_until = 0, time.monotonic() + USAGE_TODAY_SECONDS
+    for mtime, rel, full, st in found:
+        project = rel.split("/", 1)[0]
+        f = files.get(rel)
+        if not isinstance(f, dict):
+            f = files[rel] = {"n": next_n, "ino": st.st_ino, "offset": 0, "days": {}, "session": None}
+            live.add(next_n)
+            next_n += 1
+            dirty = True
+        if f.get("ino") is None:
+            f["ino"] = st.st_ino
+        if mtime < midnight or st.st_size == (f["tail"][1] if f.get("tail") else f["offset"]):
+            continue
+        dirty = True
+        if time.monotonic() >= today_until or (project not in ids_of and len(ids_of) >= USAGE_FOLDERS_PER_LOOK):
+            today_waits += 1
+            continue
+        budget = USAGE_BYTES_PER_RUN  # today's parts are bounded by the time, each by one chunk
+        if not f.get("tail") and st.st_size - f["offset"] > USAGE_TODAY_JUMP and not f.get("skipping"):
+            try:
+                with open(full, "rb") as fh:
+                    start = _start_of_day(fh, f["offset"], st.st_size, day)
+            except OSError as e:
+                unread.append(type(e).__name__)
+                continue
+            if start - f["offset"] > USAGE_TODAY_JUMP:
+                f["tail"] = [start, start]
+        if f.get("tail"):
+            t = f["tail"]
+            if part(f, rel, full, t[1], lambda x: t.__setitem__(1, x), "tail_skipping", st.st_size):
+                today_waits += 1
+        elif part(f, rel, full, f["offset"], lambda x: f.__setitem__("offset", x), "skipping", st.st_size):
+            today_waits += 1
+    budget, until = USAGE_BYTES_PER_RUN, time.monotonic() + (0 if today_waits else USAGE_SECONDS_PER_LOOK)
+    for _, rel, full, st in found:
+        project = rel.split("/", 1)[0]
+        f = files[rel]
+        stop = f["tail"][0] if f.get("tail") else st.st_size
+        if stop > f["offset"]:
+            dirty = True  # an offset or a skip may move even when no reply is counted
+            if budget <= 0 or time.monotonic() >= until or (project not in ids_of and len(ids_of) >= USAGE_FOLDERS_PER_LOOK):
+                behind += stop - f["offset"]
+            else:
+                behind += part(f, rel, full, f["offset"], lambda x: f.__setitem__("offset", x), "skipping", stop)
+        if f.get("tail"):
+            if f["offset"] >= f["tail"][0]:  # what stood before today's part is read: the two are one again
+                f["offset"], f["skipping"] = f["tail"][1], bool(f.pop("tail_skipping", False))
+                del f["tail"]
+            elif st.st_size > f["tail"][1] and today_waits:
+                behind += st.st_size - f["tail"][1]
     days, sessions, firsts, every, priced = {}, {}, [], {}, {}
     oldest = time.strftime("%Y-%m-%d", time.localtime(now - (USAGE_DAYS_SHOWN - 1) * 86400))
     for f in files.values():
@@ -3411,7 +3569,8 @@ def read_usage(root, uid, state, now, running=(), prices=None):
     latest += sorted({k for k in running if k in sessions} - set(latest))
     value = {"sessions": {k: sessions[k] for k in latest}, "sessions_more": len(sessions) - len(latest), "days": days,
              "all": every.get("all", {}),
-             "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "not_read_lines": not_read}
+             "first_at": min(firsts) if firsts else None, "behind_bytes": behind, "today_waits": today_waits, "not_read_lines": not_read,
+             "not_read_paths": len(unread), "not_read_why": sorted(set(unread))}
     value["cost"] = cost_of(table, priced, oldest, min(firsts) if firsts else None).as_dict()
     # The index first, then the folders' ids, then the answer: a look ended between them can count a reply twice
     # (one cut at an offset, or a copy in another file), never lose one.
@@ -3435,6 +3594,11 @@ def read_usage(root, uid, state, now, running=(), prices=None):
 SEP = " · "
 _MORE = ("+{n} more on the page", "+{n} more", "+{n}")
 _BAND_WHOSE = {"its own": "its own limit", "ours": "our bands"}
+
+
+def _band_said(band, whose, full):
+    """The band with whose limit it is; in the compact size the usual case, the sensor's own limit, goes unsaid."""
+    return f"{band} ({_BAND_WHOSE[whose]})" if full or whose != "its own" else band
 
 
 def clean(text):
@@ -3486,6 +3650,67 @@ def fit(head, items, width, tail="", more=0):
     return _words_fit(head.strip(), width)
 
 
+class Sentence(str):
+    """G8.3 (row D146): fixed words of the full size a person must read whole. Where its row cannot hold it on one
+    line, the full size carries it on over more lines under the label column, by whole words, never to the page."""
+
+
+def _wrapped(head, text, width):
+    """A Sentence's lines at a width: whole words, the first line after its head, the rest under the label column;
+    [] where one word is wider than the room, so the row is dropped as before and a word is never cut."""
+    room = width - cells(head)
+    out, line = [], ""
+    for w in text.split(" "):
+        if cells(w) > room:
+            return []
+        cand = f"{line} {w}" if line else w
+        if line and cells(cand) > room:
+            out.append(line)
+            cand = w
+        line = cand
+    out.append(line)
+    return [(head if k == 0 else " " * cells(head)) + x for k, x in enumerate(out)]
+
+
+WRAP_FROM = 40  # columns: from here a row goes on over more lines; narrower, it is fitted to one (G8.3)
+
+
+def _laid(head, items, width, tail=""):
+    """G8.3 (order of 2026-12-24): a row at a width: its items one after another, going on under the label column where
+    the line ends, so no graphics card and no amount is ever dropped for width. An item wider than the room goes on by
+    its words; a word wider than the room (a folder, a link) is cut into the room's widths, as the band does."""
+    items = [i for i in items if i] + ([tail] if tail else [])
+    room, out, line = width - 10, [], ""
+    head = head if head.strip() else " " * 10 if head else ""
+    first = width - cells(head)
+    for item in items:
+        free = room if out else first
+        cand = f"{line}{SEP}{item}" if line else item
+        if cells(cand) <= free:
+            line = cand
+            continue
+        if line:
+            out.append(line)
+            line = ""
+        if cells(item) <= room:
+            line = item
+            continue
+        for w in item.split(" "):
+            cand = f"{line} {w}" if line else w
+            if line and cells(cand) > (room if out else first):
+                out.append(line)
+                line, cand = "", w
+            while cells(cand) > (room if out else first):
+                k = len(cand)
+                while cells(cand[:k]) > (room if out else first):
+                    k -= 1
+                out.append(cand[:k])
+                cand = cand[k:]
+            line = cand
+    out.append(line)
+    return [((head if k == 0 else " " * 10) + x).rstrip() for k, x in enumerate(out)]
+
+
 def _fixed(v, digits=0):
     """G9.9: a figure in fixed digits as the page's toFixed draws it: the float's exact value, a tie away from zero."""
     if v != v or v in (float("inf"), float("-inf")):
@@ -3520,8 +3745,64 @@ def human_time(s):
     return f"{s} s"
 
 
+WEEKDAYS = ("Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun")
+MONTHS = ("Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec")
+
+
+def clock_words(t, now):
+    """G10.23: a moment as this machine's clock shows it, hours and minutes, formatted by hand (no locale, no %-I, which
+    Windows refuses): "3:17 PM" today; "Tue 3:17 PM" within the last six days, so the weekday is never today's and stays
+    the latest one of that name for days; "Dec 2" before that, with ", 2025" in another year. Words that stay true
+    however long after they are drawn, where an age ("4m 39s ago") is true only at the moment it is measured."""
+    lt, ln = time.localtime(t), time.localtime(now)
+    hm = f"{lt.tm_hour % 12 or 12}:{lt.tm_min:02d} {'AM' if lt.tm_hour < 12 else 'PM'}"
+    if (lt.tm_year, lt.tm_yday) == (ln.tm_year, ln.tm_yday):
+        return hm
+    if 0 < now - t < 6 * 86400:
+        return f"{WEEKDAYS[lt.tm_wday]} {hm}"
+    day = f"{MONTHS[lt.tm_mon - 1]} {lt.tm_mday}"
+    return day if lt.tm_year == ln.tm_year else f"{day}, {lt.tm_year}"
+
+
+def _read_at(words):
+    """G10.23: "at 3:17 PM" for a time of today, "Tue 3:17 PM" or "Dec 2" as they are."""
+    return f"at {words}" if words[:1].isdigit() else words
+
+
+def _moments(snap):
+    """G10.23: the moments the band and the page show as clock times, each a whole second: the machine's start, each
+    program's oldest process (yours), and the crontab's read. Read from the rows the snapshot carries, each from its
+    own read's time, never from the drawing's."""
+    panels = snap.get("panels", {})
+    out = []
+    up = _row(panels.get("machine", {}), "uptime")
+    if up and up["answer"] == VALUE:
+        out.append(up["at"] - up["value"])
+    burning = panels.get("burning", {})
+    procs = _row(burning, "processes")
+    if procs and procs["answer"] == VALUE:
+        out += [procs["at"] - g.get("oldest_s", 0) for g in procs["value"].get("mine", [])]
+    jobs = _row(burning, "jobs")
+    if jobs and jobs["answer"] == VALUE and isinstance(jobs["value"].get("crontab_at"), (int, float)):
+        out.append(jobs["value"]["crontab_at"])
+    return out
+
+
+def clock_said(snap, now):
+    """G10.23: for the page, each moment's words as the band draws them, keyed by the whole second (the page's script
+    floors the same sum: a moment is a positive count of seconds, so int() is the floor), so the page says the same
+    words in this machine's time, not the browser's."""
+    return {str(int(t)): clock_words(t, now) for t in _moments(snap)}
+
+
 def _num(v, digits=0):
     return _fixed(v, digits) if isinstance(v, (int, float)) else "?"
+
+
+def _shown(v):
+    """G10.19: a share as the words say it (13% for 12.5), so its bar and colour agree with its number; None where
+    it is no number."""
+    return float(_num(v)) if isinstance(v, (int, float)) and v == v and v not in (float("inf"), float("-inf")) else None
 
 
 def _row(panel, name):
@@ -3529,9 +3810,21 @@ def _row(panel, name):
     return r if isinstance(r, dict) and r.get("answer") in KINDS else None
 
 
+class Said(str):
+    """G8.4: the words "X could not be read" in the full size, carrying their reason. The drawing puts them on a line
+    of their own and the reason, in brackets, on the line under them, so a reason too long for the width is dropped
+    alone ("+1 more on the page") and never takes the words with it (D110)."""
+    why = ""
+
+
 def _said(r, full, label):
     """G8.4: a row that could not be read, in words, with its reason in the full size."""
-    return f"{label} could not be read" + (f" ({clean(r.get('why') or 'no reason given')})" if full and r.get("why") else "")
+    words = f"{label} could not be read".strip()
+    if not (full and r.get("why")):
+        return words
+    said = Said(words)
+    said.why = f"({clean(r.get('why') or 'no reason given')})"
+    return said
 
 
 def _next(r, full, label):
@@ -3545,18 +3838,35 @@ class _Drawing:
     into the snapshot for the band and the pane (G10.6), which fit them to their own width."""
 
     def __init__(self, width, full):
-        self.width, self.full, self.rows = width, full, []
+        self.width, self.full, self.rows, self.one = width, full, [], False
 
-    def add(self, label, items, tail="", more=0):
+    def add(self, label, items):
+        said = [i for i in items if isinstance(i, Said) and i.why]
+        items = [i for i in items if i and not any(i is x for x in said)]
         head = f"{label:<10}" if label else " " * 10
-        row = {"head": head, "items": [i for i in items if i], "age": False}
-        if more:
-            row["more"] = more  # items the row does not carry, counted in its "+N more"
-        self.rows.append(row)
+        if items or not said:
+            self.rows.append({"head": head, "items": items, "age": False})
+            head = " " * 10
+        for s in said:  # D110: the words on a line of their own, the reason under them
+            self.rows += [{"head": head, "items": [str(s)], "age": False},
+                          {"head": " " * 10, "items": [s.why], "age": False}]
+            head = " " * 10
 
     def lines(self, snap, now, interval):
         age = _age(snap, now, interval)
-        out = [fit(r["head"], r["items"], self.width, age if r["age"] else "", r.get("more", 0)) for r in self.rows]
+        out = []
+        for r in self.rows:
+            its = [i for i in r["items"] if i]
+            if (self.full and len(its) == 1 and isinstance(its[0], Sentence) and not r["age"]
+                    and cells(r["head"] + its[0]) > self.width):  # D146: a fixed sentence goes on, never to the page
+                wrapped = _wrapped(r["head"], its[0], self.width)
+                if wrapped:
+                    out += wrapped
+                    continue
+            if self.width >= WRAP_FROM and not self.one:
+                out += _laid(r["head"], r["items"], self.width, age if r["age"] else "")
+            else:
+                out.append(fit(r["head"], r["items"], self.width, age if r["age"] else ""))
         return [ln for ln in out if ln.strip()]
 
     def each(self, label, items, none=""):
@@ -3568,7 +3878,7 @@ class _Drawing:
             self.add(label if i == 0 else "", [item])
 
 
-def _machine(m, dr, size):
+def _machine(m, dr, size, now):
     full = size == "full"
     ident = _row(m, "identity")
     up = _row(m, "uptime")
@@ -3580,8 +3890,8 @@ def _machine(m, dr, size):
                   " ".join(x for x in (clean(v.get("kind") or ""), "(virtual)" if v.get("virtual") else "") if x)]
     elif ident and ident["answer"] == UNREADABLE:
         items.append(_said(ident, full, "identity"))
-    if up and up["answer"] == VALUE:
-        items.insert(0, f"up {human_time(up['value'])}")
+    if up and up["answer"] == VALUE:  # G10.23: since a clock time, true until the next drawing
+        items.insert(0, f"up since {clock_words(up['at'] - up['value'], now)}")
     items = [x for x in items if x]
     if items:  # G1.3: a row with nothing to say is not laid out, not even its head
         dr.add("Machine", items)
@@ -3594,7 +3904,7 @@ def _machine(m, dr, size):
         if isinstance(sp, dict) and sp.get("performance") and sp.get("efficiency"):
             items.append(f"{sp['performance']} performance, {sp['efficiency']} efficiency")
     if busy and busy["answer"] == VALUE:
-        items.insert(0, f"{_num(busy['value']['total'])}% busy")
+        items.insert(0, marked(f"{_num(busy['value']['total'])}% busy", _shown(busy["value"]["total"])))
     elif busy and busy["answer"] == UNREADABLE:
         items.insert(0, _said(busy, full, "CPU busy"))
     elif busy and busy["answer"] == NEXT_READ:
@@ -3611,19 +3921,20 @@ def _machine(m, dr, size):
     mem = _row(m, "memory")
     if mem and mem["answer"] == VALUE:
         v = mem["value"]
-        items = [f"{human_bytes(v['used'])} of {human_bytes(v['total'])} ({_num(100 * v['used'] / v['total'])}%)"
-                 if v.get("total") else "?"]
+        items = [marked(f"{human_bytes(v['used'])} of {human_bytes(v['total'])} ({_num(100 * v['used'] / v['total'])}%)",
+                        _shown(100 * v['used'] / v['total'])) if v.get("total") else "?"]
         if v.get("swap_total"):
-            items.append(f"swap {human_bytes(v['swap_used'])} of {human_bytes(v['swap_total'])}")
+            items.append(marked(f"swap {human_bytes(v['swap_used'])} of {human_bytes(v['swap_total'])}",
+                                100 * (v['swap_used'] or 0) / v['swap_total']))
         if pres and pres["answer"] == VALUE and pres["value"].get("level"):  # G3.13: a Mac's own pressure word
             items.append(f"pressure {clean(pres['value']['level'])}")
         dr.add("Memory", items)
     elif mem and mem["answer"] == UNREADABLE:
-        dr.add("Memory", [_said(mem, full, "").strip()])
+        dr.add("Memory", [_said(mem, full, "")])
 
     fs = _row(m, "filesystems")
     if fs and fs["answer"] == VALUE:
-        items = []
+        items, unread = [], 0
         for f in fs["value"]:
             if f.get("mount") is None:  # G3.14: a Mac's other volume, by its type only, never its name
                 kind = clean(f.get("type") or "unknown")
@@ -3632,11 +3943,19 @@ def _machine(m, dr, size):
             where = clean(f.get("mount", "?"))
             if f.get("network"):
                 items.append(f"{where} network share, not measured")
+            elif f.get("answer") != VALUE and not full and cells(where) > 30:
+                unread += 1
             elif f.get("answer") != VALUE:
                 items.append(f"{where} could not be read")
             elif f.get("size"):
-                used = f["size"] - f.get("free", 0)
-                items.append(f"{where} {_num(100 * used / f['size'])}% of {human_bytes(f['size'])}")
+                kind = f", {clean(f['type'])}" if f.get("type") else ""  # G3.18 (row D155): its type, as the page shows it
+                items.append(f"{where} {disk_pct(f)}% of {human_bytes(f['size'])}{kind}")
+        if unread:
+            items.append(f"{unread} more could not be read")
+        if not full:  # volumes only their type is known of (a Mac's others) say the same words: once, with their number
+            same = {i: items.count(i) for i in items}
+            items = [i.replace("a volume ", f"{n} volumes ", 1).replace("a network share ", f"{n} network shares ", 1)
+                     if n > 1 else i for i, n in same.items()]
         (dr.each if full else dr.add)("Disks", items)
     elif fs and fs["answer"] == UNREADABLE:
         dr.add("Disks", [_said(fs, full, "file systems")])
@@ -3685,19 +4004,21 @@ def _machine(m, dr, size):
         for g in gpus["value"]:
             t = clean(g.get("name") or g.get("vendor") or "GPU")
             if g.get("busy") is not None:
-                t += f" {_num(g['busy'])}%"
+                t += f" {_num(g['busy'])}%" + (f" busy over {_num(g['busy_s'])} s" if full and g.get("busy_s") else "")
             if g.get("vram_total"):
                 t += f" {human_bytes(g.get('vram_used'))} of {human_bytes(g['vram_total'])}"
             if g.get("temp_c") is not None:
                 band, whose = gpu_band(g)
-                t += f" {_num(g['temp_c'])} C" + (f" {band} ({_BAND_WHOSE[whose]})" if band else "")
+                t += f" {_num(g['temp_c'])} C" + (f" {_band_said(band, whose, full)}" if band else "")
             if full and g.get("power_w") is not None:
                 t += f" {_num(g['power_w'])} W"
             if full and g.get("fan") is not None:
                 t += f" fan {_num(g['fan'])}%"
             if g.get("source") == "kernel" and g.get("nothing"):
                 t += " (no figure from the kernel)"  # a card the kernel names and gives no figure of: said, never blank
-            items.append(t)
+            pct = _shown(g.get("busy"))  # G10.19: the share as said; the colour the worse of it and its heat
+            heat = HEAT_COLOUR.get(gpu_band(g)[0]) if g.get("temp_c") is not None else None
+            items.append(marked(t, pct, _worse(pct_colour(pct) if pct is not None else None, heat)))
         parts = [x for x in (gpus.get("why") or "").split("; ") if x]
         if parts and not full:
             items.append("part could not be read")
@@ -3709,20 +4030,35 @@ def _machine(m, dr, size):
         dr.add("GPUs", [_said(gpus, full, "GPUs")])
 
 
+def _job_item(j, whose):
+    """One job in the full size. A job whose file could not be read (a Mac's, G5.10) says so on a line of its own in
+    words of a fixed length, and the file's name with the reason under it (D110): "a job file of launch daemons could
+    not be read (the system's)", then "(x.plist: the reason)"; a reason that names the file already is not doubled."""
+    why, src = clean(j.get("why", "")), clean(j.get("from", ""))
+    head, sep, reason = why.partition(" could not be read (")
+    if not j.get("program") and sep and reason.endswith(")"):
+        said = Said(f"a job file of {src} could not be read ({whose})")
+        said.why = f"({reason}" if head in reason else f"({head}: {reason}"
+        return said
+    return f"{clean(j.get('schedule') or 'schedule not read')} {clean(j.get('program') or why)} ({src}, {whose})"
+
+
 def _heat(h, dr, size):
     full = size == "full"
-    temps = []
+    temps, headed = [], False
     for k in ("temperatures", "drives"):
         r = _row(h, k)
         if r and r["answer"] == VALUE:
             temps += [t for t in r["value"] if t.get("answer") == VALUE and t.get("c") is not None]
         elif r and r["answer"] == UNREADABLE:
-            dr.add("Heat", [_said(r, full, k)])
+            dr.add("" if headed else "Heat", [_said(r, full, k)])  # D110: the label heads one line
+            headed = True
     temps.sort(key=lambda t: -t["c"])
     items = []
-    for t in temps if full else temps[:3]:
+    for t in temps if full else temps[:2]:
         band, whose = heat_band(t["c"], t.get("max"), t.get("crit"))
-        items.append(f"{clean(t.get('name') or t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C {band} ({_BAND_WHOSE[whose]})")
+        items.append(marked(f"{clean(t.get('name') or t.get('label') or t.get('chip') or '?')} {_num(t['c'])} C "
+                            f"{_band_said(band, whose, full)}", None, HEAT_COLOUR.get(band)))
     thr = _row(h, "throttling")
     tail = []
     th = _row(h, "thermal")  # G4.5: a Mac's own thermal state
@@ -3743,8 +4079,10 @@ def _heat(h, dr, size):
     if fans and fans["answer"] == VALUE and fans["value"]:
         spin = [f for f in fans["value"] if f.get("rpm")]
         tail.append(f"{len(spin)} of {len(fans['value'])} fans turning")
+    if not full and len(temps) > 2:
+        items.append(f"+{len(temps) - 2} cooler sensors")
     if full:
-        dr.each("Heat", items)
+        dr.each("" if headed else "Heat", items)
         if fans and fans["answer"] == VALUE:
             dr.each("Fans", [f"{clean(f.get('label', '?'))} {_num(f.get('rpm'))} rpm"
                              + (f" ({_num(f['share'])}% of its range)" if f.get("share") is not None else "")
@@ -3755,12 +4093,21 @@ def _heat(h, dr, size):
                 f" {clean(t.get('type', '?'))} at {_num(t.get('c'))} C" for t in z.get("trips", []))
                 for z in zones["value"] if z.get("answer") == VALUE])
         if tail:
-            dr.add("" if items else "Heat", tail)
+            dr.add("" if items or headed else "Heat", tail)
         mm = _row(h, "macmon")
         if mm and mm["answer"] == VALUE and mm["value"].get("here") is False:
             dr.add("", list(MACMON_ITEMS))
     elif items or tail:
-        dr.add("Heat", items + tail)
+        dr.add("" if headed else "Heat", items + tail)
+
+
+SCREEN_LIST = 3   # names a long list gives in the compact size, the first screen; the rest are counted by what they are
+FULL_LIST = 40    # jobs and listening servers the full size gives; the page has them all
+
+
+def _listed(items, what):
+    """A long list as the full size gives it: its first FULL_LIST, then how many more the page has."""
+    return items[:FULL_LIST] + ([f"+{len(items) - FULL_LIST} more {what} on the page"] if len(items) > FULL_LIST else [])
 
 
 def _burning(b, dr, size, now):
@@ -3769,33 +4116,41 @@ def _burning(b, dr, size, now):
     if procs and procs["answer"] == VALUE:
         v = procs["value"]
         oth = v.get("others") or {}
-        items = [f"{v.get('total')} processes"]
+        # G5.14: where other accounts are not seen, the total is only what this account sees, and says so
+        seen = oth.get("view", OPEN) == OPEN
+        items = [f"{v.get('total')} processes" if seen else f"{v.get('total')} you can see"]
         if v.get("zombies"):
             items.append(f"{v['zombies']} defunct")
         items += _others_words(oth, "processes",
                                lambda: f"{sum(oth.get('by_program', {}).values())} processes of {oth['accounts']} other accounts")
         dr.add("Burning", items)
         groups = v.get("mine", [])
-        for g in groups if full else groups[:5]:
+        for g in groups if full else groups[:SCREEN_LIST]:
             facts = [f"{clean(g['program'])} ×{g['count']}",
                      f"{_num(g['cpu_now'])}% CPU" if g.get("cpu_now") is not None else "CPU now not yet read",
-                     human_bytes(g.get("memory")), f"oldest {human_time(g.get('oldest_s', 0))}"]
-            if g.get("long_with_no_terminal"):
+                     human_bytes(g.get("memory")),  # G10.23: the oldest one's start, as a clock time
+                     ("since " if g["count"] == 1 else "oldest since ") + clock_words(procs["at"] - g.get("oldest_s", 0), now)]
+            if g.get("long_with_no_terminal") and full:
                 facts.append(f"{g['long_with_no_terminal']} running a day or more with no terminal")
-            if g.get("left_by_starter"):
+            if g.get("left_by_starter") and full:
                 facts.append(f"{g['left_by_starter']} left running by what started them")
             dr.add("", facts)
-        if not full and len(groups) > 5:
-            dr.add("", [f"+{len(groups) - 5 + v.get('mine_more', 0)} more programs of yours on the page"])
+        if not full and groups:
+            rest = len(groups) - SCREEN_LIST + v.get("mine_more", 0)
+            some = "at least " if v.get("mine_more") else ""  # the groups the snapshot does not carry are not in the sums
+            long, left = (sum(g.get(k) or 0 for g in groups) for k in ("long_with_no_terminal", "left_by_starter"))
+            dr.add("", [f"+{rest} more program{'' if rest == 1 else 's'} of yours" if rest > 0 else "",
+                        f"{some}{long} running a day or more with no terminal" if long else "",
+                        f"{some}{left} left running by what started them" if left else ""])
     elif procs and procs["answer"] == UNREADABLE:
         dr.add("Burning", [_said(procs, full, "processes")])
     lis = _row(b, "listening")
     if lis and lis["answer"] == VALUE:
         mine = lis["value"].get("mine", [])
         if full:
-            dr.each("Listening", [f"{r['port']} {r['scope']} " + (clean(r["program"]) if r.get("program")
-                                                                   else clean(r.get("why", "")))
-                                  for r in mine], none="none of yours")
+            dr.each("Listening", _listed([f"{r['port']} {r['scope']} " + (clean(r["program"]) if r.get("program")
+                                                                           else clean(r.get("why", "")))
+                                          for r in mine], "of yours"), none="none of yours")
             if lis["value"].get("others"):
                 dr.add("", [f"{lis['value']['others']} of other accounts"])
         else:
@@ -3815,12 +4170,8 @@ def _burning(b, dr, size, now):
         failed = said.startswith("your crontab could not be read")
         part = bool(v.get("unread") or v.get("lines_not_read"))  # G5.11: a part of the count could not be read
         if full:
-            dr.each("Jobs", [f"{clean(j.get('schedule') or 'schedule not read')} "
-                             f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, yours)"
-                             for j in v.get("mine", [])] +
-                    [f"{clean(j.get('schedule') or 'schedule not read')} "
-                     f"{clean(j.get('program') or j.get('why', ''))} ({clean(j.get('from', ''))}, the system's)"
-                     for j in v.get("system", [])],
+            dr.each("Jobs", _listed([_job_item(j, "yours") for j in v.get("mine", [])], "jobs of yours") +
+                    _listed([_job_item(j, "the system's") for j in v.get("system", [])], "of the system's jobs"),
                     none="none that could be read" if failed or part else "none of yours or the system's")
             if v.get("others"):
                 dr.add("", [f"{v['others']} of other accounts"])
@@ -3830,7 +4181,7 @@ def _burning(b, dr, size, now):
                 n = v["lines_not_read"]
                 dr.add("", [f"{n} cron line{'' if n == 1 else 's'} could not be read"])
             if isinstance(v.get("crontab_at"), (int, float)):
-                dr.add("", [f"your crontab read {human_time(now - v['crontab_at'])} ago"])
+                dr.add("", [f"your crontab read {_read_at(clock_words(v['crontab_at'], now))}"])  # G10.23
             if said:
                 dr.add("", [clean(said)])
             if "crontab" in v and v["crontab"] is None:  # G5.10: a Mac's
@@ -3843,10 +4194,19 @@ def _burning(b, dr, size, now):
             if part:
                 items.append("part could not be read")
             if isinstance(v.get("crontab_at"), (int, float)):
-                items.append(f"your crontab read {human_time(now - v['crontab_at'])} ago")
+                items.append(f"your crontab read {_read_at(clock_words(v['crontab_at'], now))}")  # G10.23
             dr.add("Jobs", items)
     elif jobs and jobs["answer"] == UNREADABLE:
         dr.add("Jobs", [_said(jobs, full, "jobs")])
+
+
+def disk_pct(f):
+    """How full a file system is, as `df` says it: the used part of what a person's files can take, the part kept
+    for the system left out, rounded up. A Mac's row has no `used` (its volumes share one space): what is not free."""
+    if not isinstance(f.get("used"), (int, float)):
+        return int(_num(100 * (f["size"] - f.get("free", 0)) / f["size"]))
+    room = f["used"] + f.get("free", 0)
+    return -(-100 * f["used"] // room) if room else 0
 
 
 def _others_words(o, what, counted):
@@ -3889,19 +4249,28 @@ def _agents(a, dr, size, now):
     if c.get("no_session_file"):
         items.append(f"{c['no_session_file']} with no session file")
     dr.add("Agents", items)
-    dr.add("", [f"by {clean(v.get('answered_by', '?'))}"])
-    sessions = v.get("sessions", [])
-    for sn in sessions if full else sessions[:5]:
+    sessions, by = v.get("sessions", []), f"by {clean(v.get('answered_by', '?'))}"
+    if full or len(sessions) <= SCREEN_LIST:
+        dr.add("", [by])
+    else:
+        states = {}
+        for sn in sessions:
+            said = clean(sn.get("status") or "status not said")
+            states[said] = states.get(said, 0) + 1
+        dr.add("", [f"{k} {said}" for said, k in sorted(states.items(), key=lambda x: -x[1])] + [by])
+        sessions = sorted(sessions, key=lambda sn: {"waiting": 0, "busy": 1}.get(sn.get("status"), 2))
+    for sn in sessions if full else sessions[:SCREEN_LIST]:
         facts = [clean(sn.get("name") or "no name"), clean(sn.get("status") or "status not said")]
         if sn.get("window") is False:
             facts.append("no window")
         if isinstance(sn.get("started_at"), (int, float)):
-            facts.append(f"up {human_time(now - sn['started_at'])}")
+            facts.append(f"up since {clock_words(sn['started_at'], now)}")  # G10.23
         if full and sn.get("folder"):
             facts.append(clean(sn["folder"]))
         dr.add("", facts)
-    if not full and len(sessions) > 5:
-        dr.add("", [f"+{len(sessions) - 5} more sessions on the page"])
+    if not full and len(sessions) > SCREEN_LIST:
+        k = len(sessions) - SCREEN_LIST
+        dr.add("", [f"+{k} more session{'' if k == 1 else 's'}"])
     if full:
         for dn in v.get("down", []):
             dr.add("", [f"down: {clean(dn.get('name') or 'no name')}", clean(dn.get("folder") or "")])
@@ -3909,7 +4278,7 @@ def _agents(a, dr, size, now):
             dr.add("", ["window or not: not read without Windstorm Tardigrade"])
             dr.add("", ["waiting on you: not read without Windstorm Tardigrade"])
         if v.get("census_why"):
-            dr.add("", [clean(v["census_why"])])
+            dr.add("", [Sentence(clean(v["census_why"]))])
         if isinstance(v.get("census_at"), (int, float)) and now - v["census_at"] > 2 * CENSUS_EVERY_S:
             dr.add("", [f"the census answered {human_time(now - v['census_at'])} ago"])
 
@@ -3927,6 +4296,8 @@ def human_count(n):
 
 FUEL_SAID = ("Tokens as Claude Code wrote them in its transcripts on this machine; use on another machine or on the web "
              "is not here.")
+UNSAVED_SAID = ("not in these tokens or in the cost: requests an interactive Claude Code session makes and does not save "
+                "in its record, so every cost here says at least")  # D146: once, for both
 QUOTA_SAID = "quota left: not readable without your login token; this tool does not read it"
 
 
@@ -3948,6 +4319,22 @@ def _fuel_today(r, now):
 
 CONTEXT_SHOWN = 10  # running sessions named in the context row, the largest first; the rest are counted
 STILL_COUNTING = " (still counting)"  # after a token figure while earlier transcripts wait to be read (G7.5)
+PART_UNREAD = " (a part could not be read)"  # G1.9: after a figure while a transcript or its folder could not be read
+
+
+def _today_waits(v):
+    """Whether a part of today's transcripts is still unread: only then is today's own figure still counting."""
+    return v.get("today_waits", v.get("behind_bytes"))
+
+
+def _unread_said(v):
+    """G1.9 (row D150): the transcripts and folders this look could not read, by count and error kind, or ''."""
+    n = v.get("not_read_paths") or 0
+    if not n:
+        return ""
+    return (f"{n} transcript{'' if n == 1 else 's'} or folder{'' if n == 1 else 's'} could not be read "
+            f"({', '.join(clean(str(k)) for k in v.get('not_read_why') or []) or 'no kind said'}); the figures leave "
+            f"{'it' if n == 1 else 'them'} out")
 
 
 def _fuel(panels, dr, size, now):
@@ -3961,7 +4348,8 @@ def _fuel(panels, dr, size, now):
         return
     v, today = r["value"], _fuel_today(r, now)
     i, o, c = _sum_in(today)
-    items = [f"today {human_count(i)} tokens in", f"{human_count(o)} out" + (STILL_COUNTING if v.get("behind_bytes") else "")]
+    items = [f"today {human_count(i)} tokens in", f"{human_count(o)} out" + (STILL_COUNTING if _today_waits(v) else "")
+             + (PART_UNREAD if v.get("not_read_paths") else "")]
     if i:
         items.append(f"{_num(100 * c / i)}% of the input read from cache")
         most = max(today, key=lambda m: sum(today[m].values()))
@@ -3976,8 +4364,10 @@ def _fuel(panels, dr, size, now):
             ctx.append((u["context_tokens"], clean(sn.get("name") or "no name")))
     if ctx:
         ctx.sort(key=lambda x: -x[0])
-        parts = [f"{name} {human_count(n)}" for n, name in ctx[:CONTEXT_SHOWN]]
-        dr.add("", [f"context at last reply: {parts[0]}"] + parts[1:], more=len(ctx) - len(parts))
+        parts = [f"{name} {human_count(n)}" for n, name in ctx[:CONTEXT_SHOWN if full else SCREEN_LIST]]
+        rest = len(ctx) - len(parts)
+        dr.add("", [f"context at last reply: {parts[0]}"] + parts[1:]
+               + ([f"+{rest} more session{'' if rest == 1 else 's'}"] if rest else []))
     if full and len(running) > len(ctx):
         k = len(running) - len(ctx)
         dr.add("", [f"{k} running session{'' if k == 1 else 's'} with no context figure yet"])
@@ -4003,8 +4393,11 @@ def _fuel(panels, dr, size, now):
         dr.add("", [f"+{v['sessions_more']} more sessions in the transcripts not shown"])
     if v.get("not_read_lines"):
         dr.add("", [f"{v['not_read_lines']} lines not read"])
-    dr.add("", [FUEL_SAID])
-    dr.add("", [QUOTA_SAID])
+    if _unread_said(v):
+        dr.add("", [Sentence(_unread_said(v))])
+    dr.add("", [Sentence(FUEL_SAID)])
+    dr.add("", [Sentence(UNSAVED_SAID)])
+    dr.add("", [Sentence(QUOTA_SAID)])
 
 
 def money(v):
@@ -4015,11 +4408,15 @@ COST_WHY = {"unsplit": "some cache writes do not say how long they were kept, so
             "dearer": "some replies ran at a speed or a place the page prices above the standard rate; they are priced "
                       "at the standard rate",
             "no word": "some replies carry a word the table has no price for; they are not priced",
-            "no price": "some models have no price in the table; their tokens are counted, their cost is not"}
+            "no price": "some models have no price known yet; their tokens are counted, their cost is not"}
 
 
 COST_NOT_A_BILL = ("These figures are list prices times the tokens counted on this machine. They are not a bill; "
                    "a subscription plan is billed differently.")
+
+
+OLDER_WAIT = "older days are still being read; their sum comes when it is whole"
+PRICES_OLD_DAYS = 45  # from here on the cost says how old its price list is, not its date alone
 
 
 def _cost(panels, dr, size, now):
@@ -4037,29 +4434,42 @@ def _cost(panels, dr, size, now):
     # while earlier transcripts wait to be read, every figure says so and no average is drawn (an average over a
     # history half read is no average)
     waiting = bool(r["value"].get("behind_bytes"))
-    more = STILL_COUNTING if waiting else ""
+    part = bool(r["value"].get("not_read_paths"))  # G1.9: a part could not be read, so no figure stands as whole
+    more = PART_UNREAD if part else ""
     at_least = lambda x: "at least " if x["at_least"] else ""  # noqa: E731
-    items = [f"at API rates (list prices of {v['read_on']})"]
-    today = time.strftime("%Y-%m-%d", time.localtime(now))
+    today, facts = time.strftime("%Y-%m-%d", time.localtime(now)), []
+    old = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["read_on"])).days
+    said = (f"at API rates (list prices of {v['read_on']}"
+            + (f", {old} days old: newer prices are not in it" if old > PRICES_OLD_DAYS else "") + ")")
+
+    def amount(x, words):  # never a $0.00 for tokens whose price is not known (order of 2026-12-24)
+        return f"{at_least(x)}{money(x['usd'])}{words}" if x["usd"] or not (x.get("unpriced") or x.get("priced") == 0) else ""
     if today in v["days"]:
-        items.append(f"today {at_least(v['days'][today])}{money(v['days'][today]['usd'])}{more}")
-    if v.get("since"):
+        day = v["days"][today]
+        words = (STILL_COUNTING if _today_waits(r["value"]) else "") + (PART_UNREAD if part else "")
+        if amount(day, words):
+            facts.append(f"today {amount(day, words)}")
+        for m, n in sorted((day.get("unpriced") or {}).items(), key=lambda x: -x[1]):
+            facts.append(f"no price known for {clean(m)} yet: its {human_count(n)} tokens of today are in no amount here")
+    if v.get("since") and waiting:  # the owner's word of 2026-12-24: weeks half read beside a day are a false sum
+        facts.append(OLDER_WAIT)
+    elif v.get("since") and amount(v["all"], more):
         a = v["all"]
-        items.append(f"since {v['since']}, the oldest record this dashboard has read: {at_least(a)}{money(a['usd'])}"
-                     f"{more}")
+        facts.append(f"since {v['since']}, the oldest record this dashboard has read: {amount(a, more)}")
         span = (datetime.date.fromisoformat(today) - datetime.date.fromisoformat(v["since"])).days + 1
-        if span > 0 and not waiting:
+        if span > 0 and not part:
             per = a["usd"] / span
-            items.append(f"{at_least(a)}{money(per)} a day, {money(per * MONTH_DAYS)} a month on average")
+            facts.append(f"{at_least(a)}{money(per)} a day, {at_least(a)}{money(per * MONTH_DAYS)} a month on average")
+    items = facts[:1] + [said] + facts[1:]  # today's amount stands first, beside the words that say what it is
     dr.add("Cost", items)
     if not full:
         return
-    dr.add("", [COST_NOT_A_BILL])
+    dr.add("", [Sentence(COST_NOT_A_BILL)])
     for m in v.get("no_price", []):
-        dr.add("", [f"no price for {clean(m)} in the table of {v['read_on']}"])
+        dr.add("", [f"no price known for {clean(m)} yet: not in the price list of {v['read_on']}"])
     for w in v["all"]["why"]:
         if w in COST_WHY:
-            dr.add("", [f"at least: {COST_WHY[w]}"])
+            dr.add("", [Sentence(f"at least: {COST_WHY[w]}")])
     if v.get("web_searches"):
         n = v["web_searches"]
         dr.add("", [f"{n} web search{'' if n == 1 else 'es'}, charged apart"])
@@ -4075,13 +4485,18 @@ def _cost(panels, dr, size, now):
         if facts:
             dr.add("", facts)
         # said only once nothing waits, and of what was read, never of what happened to older records
-        if first_day and v.get("since") and first_day < v["since"] and not waiting:
-            dr.add("", [f"Claude Code was first started here on {first_day}; this dashboard found no record older "
-                        f"than {v['since']} on this machine"])
+        if first_day and v.get("since") and first_day < v["since"] and not waiting and not part:
+            dr.add("", [Sentence(f"Claude Code was first started here on {first_day}; this dashboard found no record "
+                                 f"older than {v['since']} on this machine")])
+
+
+AHEAD_SAID = "read at a time ahead of the clock here"  # G10.26 (row D153), as the band's own words
 
 
 def _age(snap, now, interval):
     age = now - snap.get("at", now)
+    if age < -interval:  # G10.26: rows read at a time ahead of the clock are never drawn as current
+        return AHEAD_SAID
     return f"last read {human_time(age)} ago"  # G10.14: the same words fresh or old; the time says which
 
 
@@ -4089,8 +4504,8 @@ def _one_line(snap, width, now, interval):
     m, h, b = (snap.get("panels", {}).get(k, {}) for k in ("machine", "heat", "burning"))
     items = []
     up, busy, load, mem, fs = (_row(m, k) for k in ("uptime", "cpu_busy", "load", "memory", "filesystems"))
-    if up and up["answer"] == VALUE:
-        items.append(f"up {human_time(up['value'])}")
+    if up and up["answer"] == VALUE:  # G10.23
+        items.append(f"up since {clock_words(up['at'] - up['value'], now)}")
     if busy and busy["answer"] == VALUE:
         items.append(f"CPU {_num(busy['value']['total'])}%")
     elif busy and busy["answer"] == UNREADABLE:
@@ -4106,7 +4521,7 @@ def _one_line(snap, width, now, interval):
     if fs and fs["answer"] == VALUE:
         root = [f for f in fs["value"] if f.get("mount") == "/" and f.get("size")]
         if root:
-            items.append(f"/ {_num(100 * (root[0]['size'] - root[0].get('free', 0)) / root[0]['size'])}%")
+            items.append(f"/ {disk_pct(root[0])}%")
     t = _row(h, "temperatures")
     if t and t["answer"] == VALUE:
         temps = sorted((x for x in t["value"] if x.get("c") is not None), key=lambda x: -x["c"])
@@ -4120,8 +4535,9 @@ def _one_line(snap, width, now, interval):
     today = _fuel_today(_row(snap.get("panels", {}).get("fuel", {}), "claude_code"), now)
     if today:
         i, o, _ = _sum_in(today)
-        behind = (_row(snap.get("panels", {}).get("fuel", {}), "claude_code") or {}).get("value", {}).get("behind_bytes")
-        items.append(f"tokens today {human_count(i)} in · {human_count(o)} out" + (STILL_COUNTING if behind else ""))
+        fv = (_row(snap.get("panels", {}).get("fuel", {}), "claude_code") or {}).get("value", {})
+        items.append(f"tokens today {human_count(i)} in · {human_count(o)} out" + (STILL_COUNTING if _today_waits(fv) else "")
+                     + (PART_UNREAD if fv.get("not_read_paths") else ""))
     p = _row(b, "processes")
     if p and p["answer"] == VALUE and p["value"].get("mine"):
         top = p["value"]["mine"][0]
@@ -4136,12 +4552,12 @@ def _rows(snap, size, now):
     dr = _Drawing(80, size == "full")
     panels = snap.get("panels", {})
     dr.rows.append({"head": "", "items": ["Machine Dashboard"], "age": True})
-    _machine(panels.get("machine", {}), dr, size)
+    _machine(panels.get("machine", {}), dr, size, now)
     _heat(panels.get("heat", {}), dr, size)
     _burning(panels.get("burning", {}), dr, size, now)
     _agents(panels.get("agents", {}), dr, size, now)
-    _fuel(panels, dr, size, now)
-    _cost(panels, dr, size, now)
+    for part in (_cost, _fuel) if size == "full" else (_fuel, _cost):  # the money first where the rows are many
+        part(panels, dr, size, now)
     return dr.rows
 
 
@@ -4149,19 +4565,75 @@ def draw(snap, size="compact", width=80, now=None, interval=INTERVAL):
     """G8: the snapshot as lines of text, in one of three sizes, none wider than width. Reads nothing but `snap`."""
     now = time.time() if now is None else now
     dr = _Drawing(max(10, int(width)), size == "full")
+    dr.one = size == "line"  # one line is one line: what does not fit it is counted
     dr.rows = _rows(snap, size, now)
     return dr.lines(snap, now, interval)
+
+
+# What a low screen leaves out, in this order: the lists under a row, then whole rows. Never the cost, the heat, the
+# graphics cards, the processor, the memory (order of 2026-12-24)
+LOW_SCREEN = (("Agents", True), ("Burning", True), ("Fuel", True), ("Listening", False), ("Jobs", False),
+              ("Drives", False), ("Network", False), ("Machine", False), ("Disks", False))
+
+
+def fitted(rows_of, height):
+    """The compact drawing no higher than `height` lines, as far as LOW_SCREEN goes: `rows_of(left out)` gives its
+    lines. The last line names what is not there and how to see it, so nothing goes unsaid."""
+    left = []
+    lines = rows_of(left)
+    for name, under in LOW_SCREEN:
+        if len(lines) <= height:
+            break
+        left = left + [(name, under)]
+        lines = rows_of(left)
+    return lines
+
+
+def _low(snap, width, now, interval, left):
+    dr, rows, head = _Drawing(max(10, int(width)), False), [], ""
+    for r in _rows(snap, "compact", now):
+        under = not r["head"].strip()
+        head = head if under else r["head"].strip()
+        if not any(name == head and (under or not only_under) for name, only_under in left):
+            rows.append(r)
+    names = [f"the lists under {n}" if u else n for n, u in left]
+    if names:
+        rows.append({"head": "", "items": ["not on this low screen (show --full has it): " + ", ".join(names)], "age": False})
+    dr.rows = rows
+    return dr.lines(snap, now, interval)
+
+
+# Under the prompt the first rows are the ones a person sees without a key: the short form, the most important first
+# (2026-12-24: on a machine with 38 sensors the first 19 of 217 rows ended in the heat; no program, agent or cost showed)
+BAND_ORDER = ("CPU", "Memory", "GPUs", "Heat", "Cost", "Fuel", "Agents", "Burning", "Disks", "Network", "Power", "Listening",
+              "Jobs", "Drives", "Machine")
+BAND_ALL = ["every value this machine gave, panel by panel"]
+
+
+def band_rows(snap, now):
+    """G10.19: the band's and the pane's rows: the short form's panels in BAND_ORDER, then every row of the full size."""
+    first, parts, head = [], {}, None
+    for r in _rows(snap, "compact", now):
+        head = r["head"].strip() or head
+        (first if head is None else parts.setdefault(head, [])).append(r)
+    full = _rows(snap, "full", now)[1:]
+    ordered = [n for n in BAND_ORDER if n in parts] + [n for n in parts if n not in BAND_ORDER]
+    return (first + [r for n in ordered for r in parts[n]]
+            + ([{"head": f"{'All':<10}", "items": list(BAND_ALL), "age": False}] + full if full else []))
 
 
 def views(snap, now):
     """G10.6: the rows of the three sizes as the snapshot carries them for the band and the pane, each item with the
     columns it takes in a terminal, so the mod fits a row to its width with no reading and no table of characters."""
-    out = {"line": None, "compact": None, "full": None}
-    for size in out:
-        out[size] = [dict({"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]},
-                          **({"more": r["more"]} if r.get("more") else {}))
-                     for r in _rows(snap, size, now) if r["head"].strip() or r["items"]]
-    return out
+    return {size: _carried(_rows(snap, size, now)) for size in ("line", "compact", "full")}
+
+
+def _carried(rows):
+    """Rows as a file carries them for the mod: each item with its columns, and its share and colour where it has one."""
+    return [dict({"head": r["head"], "items": [[i, cells(i)] for i in r["items"]], "age": r["age"]},
+                 **({"marks": [[i.pct, i.colour] if isinstance(i, Marked) else None for i in r["items"]]}
+                    if any(isinstance(i, Marked) for i in r["items"]) else {}))
+            for r in rows if r["head"].strip() or r["items"]]
 
 
 def page_rows(snap, now):
@@ -4169,7 +4641,7 @@ def page_rows(snap, now):
     its items as text; the page draws them and the panels' values never reach it (served_snapshot)."""
     panels, out = snap.get("panels", {}), {}
     for name, draw_into in (("agents", lambda dr: _agents(panels.get("agents", {}), dr, "full", now)),
-                            ("fuel", lambda dr: (_fuel(panels, dr, "full", now), _cost(panels, dr, "full", now)))):
+                            ("fuel", lambda dr: (_cost(panels, dr, "full", now), _fuel(panels, dr, "full", now)))):
         dr = _Drawing(80, True)
         draw_into(dr)
         out[name] = [{"head": r["head"].strip(), "items": r["items"]} for r in dr.rows if r["head"].strip() or r["items"]]
@@ -4186,12 +4658,34 @@ def served_snapshot(snap):
     return dict(snap, panels={k: v for k, v in snap["panels"].items() if k not in PAGE_LEAVES_OUT})
 
 
-def show(root="/", folder=None, size="compact", width=None, now=None, path=None, interval=INTERVAL):
+SHOW_WAITS_S = 45.0  # the longest `show` goes on reading before it draws what it has
+
+
+def _needs_more(snap):
+    """Whether one more read would complete this look: a share that needs two readings and has one, or a part of today's
+    transcripts still unread. A row that could not be read is no reason: it would say the same again."""
+    if not isinstance(snap, dict) or snap.get("format") != FORMAT:
+        return False
+    panels = snap.get("panels", {})
+    fuel, procs = _row(panels.get("fuel", {}), "claude_code"), _row(panels.get("burning", {}), "processes")
+    twice = [_row(panels.get("machine", {}), k) for k in ("cpu_busy", "net_rates", "disk_rates")]
+    mine = procs["value"].get("mine") if procs and procs["answer"] == VALUE else None
+    return bool(any(r and r["answer"] == NEXT_READ for r in twice)
+                or (mine and all(g.get("cpu_now") is None for g in mine))  # a Mac: CPU busy at once, each program's not
+                or (fuel and fuel["answer"] == VALUE and fuel["value"].get("today_waits")))
+
+
+def show(root="/", folder=None, size="compact", width=None, now=None, path=None, interval=INTERVAL, height=None):
     """G8.1: one collector run (fresh or busy leaves the snapshot as it is), then the drawing. (exit code, lines)."""
     import shutil as _sh
     folder = folder or state_folder()
     word = collect(root, folder, interval=interval, now=now, path=path)
     snap = read_json(os.path.join(folder, "snapshot.json"))
+    until = time.monotonic() + (SHOW_WAITS_S if now is None else 0)
+    while now is None and word in ("written", "fresh") and _needs_more(snap) and time.monotonic() < until:
+        time.sleep(1.0)  # two readings a second apart; and today's part of the transcripts, read to its end
+        word = collect(root, folder, interval=0, path=path)
+        snap = read_json(os.path.join(folder, "snapshot.json"))
     if word == "newer" and not (isinstance(snap, dict) and snap.get("format") == FORMAT):
         return NEWER_EXIT, collect_said(word, folder).split("\n")  # G2.12: the block, the last thing printed
     if not isinstance(snap, dict):
@@ -4202,7 +4696,11 @@ def show(root="/", folder=None, size="compact", width=None, now=None, path=None,
         width = _sh.get_terminal_size((80, 24)).columns
     # G2.12: a newer version's snapshot of a format this copy knows is drawn as it is, and the block that says why the
     # exit is 6 follows it, the last thing printed
-    drawn = draw(snap, size, width, now, interval)
+    if size == "compact" and height and height >= 10:
+        at = time.time() if now is None else now
+        drawn = fitted(lambda left: _low(snap, width, at, interval, left), height - 1)  # one line for the prompt
+    else:
+        drawn = draw(snap, size, width, now, interval)
     return (NEWER_EXIT, drawn + collect_said(word, folder).split("\n")) if word == "newer" else (0, drawn)
 
 
@@ -4269,19 +4767,19 @@ TABLE_READ_CAP = 32 << 20  # bytes: a table is about 150 bytes a row, so past RE
 PEER_OWN, PEER_OTHER, PEER_UNREAD = "own", "other", "unread"
 SAID_OTHER = ("The page answered nothing to a connection from another account on this machine, with its key or without "
               "it. If that was your own browser reaching the page through another account's program (a proxy, a "
-              "forward), it gets nothing here; the terminal view shows the same: dashboard.py show.")
+              "forward), it gets nothing here; the terminal view needs no page: dashboard.py show --full.")
 SAID_UNREAD = ("The page answered nothing to a connection whose account could not be read from the system's table of "
-               "connections. The terminal view shows the same: dashboard.py show.")
+               "connections. The terminal view needs no page: dashboard.py show --full.")
 SAID_COUNTS = ("Answered nothing this run: {other} connection(s) from another account, {unread} whose account could "
                "not be read.")
 SAID_NOT_STARTED = ("The page did not start: the page's program could not read its own connection as yours, so the "
-                    "page cannot be kept for you only. Nothing is listening. The terminal view shows the same: "
-                    "dashboard.py show.")
+                    "page cannot be kept for you only. Nothing is listening. The terminal view needs no page: "
+                    "dashboard.py show --full.")
 SAID_PAGE_TAKEN = ("Another start of the page's program now holds the link the band shows; this one keeps answering the tab "
                    "it opened and renews that link again only once no other start holds it. End it with Ctrl-C when that "
                    "tab is closed.")
 SAID_MAC = ("On a Mac that other people also log in to, the page is not promised to be for you only; the terminal view "
-            "(dashboard.py show) shows the same.")
+            "(dashboard.py show --full) needs no page.")
 
 
 class PageNotForYou(Exception):
@@ -4591,11 +5089,14 @@ class PageServer:
 
 # ---------------------------------------------------------------- G13 Uninstall
 # G13.3: every name this tool makes in its state folder. A name of another version that this one does not know is
-# kept and named: an older uninstall beside a newer version at work removes nothing at all.
+# kept and named: an older uninstall beside a newer version at work removes nothing at all. band.json and pane.json: an
+# earlier build's kept rows; nothing writes them now (G10.14)
 OWN_FILES = frozenset((
     "snapshot.json", "views.json", "page.json", STARTS_FILE, "counters.json", "collector.log", "band.json", "pane.json",
     "account-answer.json", "agents.json", "drive-temperatures.json", "gpu-limits.json", "jobs.json",
     "listening-names.json", "jobs-mac.json", "listening-mac.json", "macmon.json"))
+# G10.20: config.json (the person's band_rows) is not on it: nothing of the tool writes it, so it is the person's, and
+# the uninstall keeps it and names it (the family's rule: a foreign file does not stop a leave)
 LOCK_NAME = "collector.lock"
 UNINSTALL_WAIT_S = 15.0   # a collector's run holding the lock is waited for this long, then the uninstall says busy
 UNINSTALL_PASSES = 3      # a collector that starts between the lock's removal and the folder's: a pass again, bounded
@@ -4709,10 +5210,12 @@ def uninstall(folder=None, now=None, wait_s=UNINSTALL_WAIT_S, script=None):
             page = read_json(os.path.join(folder, "page.json"))
             alive = page.get("alive_at") if isinstance(page, dict) and isinstance(page.get("key"), str) else None
             if isinstance(alive, (int, float)) and not isinstance(alive, bool) and 0 <= now - alive <= 3 * PAGE_BEAT_S:
-                return 1, [f"stopped: the page's program is running (it renewed its link {human_time(now - alive)} "
-                           "ago), so nothing was taken away and nothing was ended.",
-                           "1. End the page's program: Ctrl-C where it runs.",
-                           f"2. Then ask for the uninstall again: {again}"]
+                # D111: only what is known: a page ended from outside (its terminal closed, a crash) keeps its key,
+                # so a link renewed within the window may be a program that has ended
+                return 1, [f"stopped: the page renewed its link {human_time(now - alive)} ago, so its program may still "
+                           "be running. Nothing was taken away and nothing was ended.",
+                           "1. If the page's program is still running, end it: Ctrl-C where it runs.",
+                           f"2. Ask for the uninstall again in {human_time(3 * PAGE_BEAT_S)}: {again}"]
             try:
                 entries = sorted(os.listdir(folder))
             except OSError as e:
@@ -4890,7 +5393,64 @@ def main(argv):
         sys.stdout = before
 
 
+# G13.7: the commands, each with the words it knows and what it does, as a question for help prints them. A word that is
+# not here stops the command before its first read or write.
+COMMANDS = (
+    ("--version", (), "--version", ("the name and the version",)),
+    ("collect", ("--now", "--if-made"), "collect [--now] [--if-made]",
+     ("reads this machine and writes what it read in the dashboard's own folder;", "--now: also where the last read is fresh;",
+      "--if-made: only where that folder is there already")),
+    ("show", ("--line", "--full", "--width"), "show [--line | --full] [--width N]",
+     ("draws this machine here in the terminal, N columns wide, after a collect", "where the last read is not fresh")),
+    ("page", (), "page", ("starts the page, for this machine alone, and prints its link; Ctrl-C ends it",)),
+    ("uninstall", (), "uninstall", ("takes away the dashboard's own files in its folder, and says what is left",)),
+)
+HELP_WORDS = ("--help", "-h")
+WIDTH_MOST = 5  # digits: no terminal is wider, and Python stops at a number of thousands of digits
+
+
+def commands_said():
+    lines = ["The commands:"]
+    for _, _, form, words in COMMANDS:
+        lines += [f"  {form}"] + [f"      {w}" for w in words]
+    return "\n".join(lines + ["  --help or -h", "      prints this and does nothing else, alone or after a command"])
+
+
+def named(word):
+    """A typed word as it can be said on any terminal: its control characters out, plain letters, not endless."""
+    word = clean(word).encode("ascii", "backslashreplace").decode("ascii")
+    return f'"{word[:60]}..."' if len(word) > 60 else f'"{word}"'
+
+
+def not_run(argv):
+    """G13.7: the answer to a question for help and to a line the tool does not know whole, as (code, words), before
+    anything is read or made; None where the command is to run. No command at all is asked for by its list too."""
+    known = {c: options for c, options, _, _ in COMMANDS}
+    stop, command, rest = "", argv[1] if len(argv) > 1 else None, argv[2:]
+    if command in HELP_WORDS or (command in known and any(w in HELP_WORDS for w in rest)):
+        return 0, f"{NAME} {VERSION}: see what your machine has, what is running on it, and what it costs you\n{commands_said()}"
+    if command is None:
+        stop = "no command was given"
+    elif command not in known:
+        stop = f"{named(command)} is not a command of this version"
+    while not stop and rest:
+        word, rest = rest[0], rest[1:]
+        if word not in known[command]:
+            stop = f"{command} does not know {named(word)}"
+        elif word == "--width":
+            n, rest = rest[0] if rest else None, rest[1:]
+            if n is None or not (n.isascii() and n.isdigit() and len(n) <= WIDTH_MOST):
+                stop = "show: --width takes a number of columns, " + ("and none follows it" if n is None else f"not {named(n)}")
+    return (2, f"{stop}; nothing was read or changed.\n{commands_said()}") if stop else None
+
+
 def run_command(argv):
+    answer = not_run(argv) if len(argv) > 1 or not on_windows() else None
+    if answer:
+        print(answer[1])
+        if answer[0] == 0 and on_windows():  # the commands above do not run there yet, and the answer says so
+            print(WINDOWS_SAID.format(v=VERSION))
+        return answer[0]
     if argv[1:2] == ["--version"]:
         print(f"{NAME} {VERSION}")
         return 0
@@ -4936,19 +5496,14 @@ def run_command(argv):
     if argv[1:2] == ["show"]:
         args = argv[2:]
         size = "line" if "--line" in args else "full" if "--full" in args else "compact"
-        width = None
-        if "--width" in args:
-            i = args.index("--width")
-            if i + 1 >= len(args) or not args[i + 1].isdigit():
-                print("show: --width takes a number of columns")
-                return 2
-            width = int(args[i + 1])
-        code, lines = show(size=size, width=width)
+        width = int(args[args.index("--width") + 1]) if "--width" in args else None
+        height = None
+        if sys.stdout.isatty():  # a terminal has a height; a pipe, a file and an agent's command have none
+            import shutil as _sh
+            height = _sh.get_terminal_size((80, 24)).lines
+        code, lines = show(size=size, width=width, height=height)
         print("\n".join(lines))
         return code
-    print(f"{NAME}: the commands are --version, collect, show [--line | --full] [--width N], page and uninstall; the rest is not built "
-          "yet (see DNA-STRAND-MASTER-PLAN.md)")
-    return 2
 
 
 if __name__ == "__main__":

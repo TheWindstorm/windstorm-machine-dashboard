@@ -157,7 +157,7 @@ class Jobs(unittest.TestCase):
         a = d.read_jobs(self.root, ME, self.state, T0 + 60, path=self.bin)
         self.assertIn("later", [r["program"] for r in a.value["system"]])
 
-    def test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_its_age(self):
+    def test_G5_2_your_crontab_is_asked_at_most_hourly_and_shown_with_the_time_it_was_read(self):
         self.plant_all()
         for t in (T0, T0 + 60, T0 + 120, T0 + 3540, T0 + 3599):  # the jobs are read again each minute; the table not
             a = d.read_jobs(self.root, ME, self.state, t, path=self.bin)
@@ -166,7 +166,8 @@ class Jobs(unittest.TestCase):
         with open(self.calls, encoding="utf-8") as f:
             self.assertEqual(f.read().split("\n"), ["-l", ""])  # one listing in the hour, with the fixed argument only
         snap = {"format": d.FORMAT, "at": T0 + 3599, "panels": {"burning": {"jobs": a.as_dict()}}}
-        self.assertIn("your crontab read 59m 59s ago", "\n".join(d.draw(snap, "compact", 200, now=T0 + 3599)))
+        self.assertIn(f"your crontab read {d._read_at(d.clock_words(T0, T0 + 3599))}",  # G10.23: a clock time, not an age
+                      "\n".join(d.draw(snap, "compact", 200, now=T0 + 3599)))
         b = d.read_jobs(self.root, ME, self.state, T0 + 3600, path=self.bin)
         self.assertEqual(b.value["crontab_at"], T0 + 3600)
         with open(self.calls, encoding="utf-8") as f:
@@ -273,7 +274,7 @@ class NeverReadWhereNotRead(unittest.TestCase):
                 self.assertIn("1 cron line could not be read", seen[where], where)
         jobs = next(x for x in seen["compact"].split("\n") if x.startswith("Jobs"))
         self.assertIn("part could not be read", jobs)
-        self.assertIn("your crontab read 12 s ago", seen["compact"])  # a crontab that answered "none" was read
+        self.assertIn(f"your crontab read {d._read_at(d.clock_words(T0, T0 + 12))}", seen["compact"])  # "none" was read
 
 
 def tearDownModule():

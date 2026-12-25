@@ -210,6 +210,21 @@ class Server(unittest.TestCase):
             s.stop()
             del self.said[:]
 
+    def test_G9_5_no_printed_text_says_that_the_short_show_shows_the_same_as_the_page(self):
+        """Plain show is the short form; show --full is the one that holds the page's panels (row D184)."""
+        texts = {k: v for k, v in vars(d).items() if k.startswith("SAID_") and isinstance(v, str)}
+        with open(os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "README.md"), encoding="utf-8") as f:
+            texts["README.md"] = f.read()
+        naming = 0
+        for name, text in texts.items():
+            flat = " ".join(text.split())
+            self.assertNotIn("shows the same.", flat, name)
+            self.assertNotIn("shows the same: dashboard.py show", flat, name)
+            if name.startswith("SAID_") and "terminal view" in flat:
+                naming += 1
+                self.assertIn("dashboard.py show --full", flat, name)
+        self.assertEqual(naming, 4)  # the four that send a person from the page to the terminal
+
     def test_G9_5_the_stop_sentence_says_only_what_happened(self):
         self.assertIn("could not read its own connection as yours", d.SAID_NOT_STARTED)
         self.assertNotIn("does not show", d.SAID_NOT_STARTED)
