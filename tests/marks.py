@@ -106,13 +106,18 @@ def needs_node(what):
 
 
 def browser(what):
-    """The Chrome or Chromium a test starts to read what the page's own style makes (row D167), the one place that asks
+    """The Chrome, Chromium or Edge a test starts to read what the page's own style makes (row D167), the one place that asks
     whether it is there: where none is, the test is not run here, in words that name it."""
     import shutil
     for name in ("google-chrome", "chromium", "chromium-browser"):
         if shutil.which(name):
             return name
-    raise unittest.SkipTest(f"no Chrome or Chromium program here to run {what}")
+    if os.name == "nt":  # their installers put neither on the PATH; Edge is built on Chromium and comes with Windows
+        for top in filter(os.path.isabs, (os.environ.get(k, "") for k in ("ProgramFiles", "ProgramFiles(x86)"))):
+            for rest in (("Google", "Chrome", "Application", "chrome.exe"), ("Microsoft", "Edge", "Application", "msedge.exe")):
+                if os.path.isfile(os.path.join(top, *rest)):
+                    return os.path.join(top, *rest)
+    raise unittest.SkipTest(f"no Chrome, Chromium or, on Windows, Edge program here to run {what}")
 
 
 def tests_in(path):

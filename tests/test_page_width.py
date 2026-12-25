@@ -3,10 +3,13 @@ index.html draws made program names in one start of a headless Chrome or Chromiu
 each frame reads the boxes. No server and no run of the tool; the browser's own folder is the test's own."""
 import json
 import os
+import pathlib
 import re
+import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
@@ -15,6 +18,10 @@ import marks  # noqa: E402
 
 PAGE = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "page", "index.html")
 WIDTHS = (700, 1024, 1280, 1366, 1400, 1440, 1536, 1680, 1920, 2560)
+# A new profile fetches the browser's own parts, 50 to 70 MB seen on Windows: none of it is asked for, and what still asks
+# goes to a proxy that is not there. The page is a file, so it needs no network.
+STAYS_IN = ("--disable-component-update", "--disable-background-networking", "--disable-sync", "--disable-default-apps", "--disable-extensions",
+            "--disable-domain-reliability", "--disable-client-side-phishing-detection", "--proxy-server=http://127.0.0.1:9")
 NAMES = {"one long name with no break": ["chrome_crashpad_handler", "claude"],
          "a long name with spaces": ["A Program With A Rather Long Name Helper (Renderer)", "claude"],
          "two long names in one table": ["chrome_crashpad_handler", "package-data-downloader-x", "claude"],
@@ -62,10 +69,16 @@ class Width(unittest.TestCase):
             # The browser makes a socket in its temporary folder and does not start where that name passes the system's 107
             # bytes, as under a deep TMPDIR: it is given a short folder of this test's own, gone with it.
             with tempfile.TemporaryDirectory(prefix="w", dir="/tmp" if os.path.isdir("/tmp") else None) as short:
-                r = subprocess.run([browser, "--headless", "--no-first-run", "--user-data-dir=" + os.path.join(top, "u"), "--window-size=2600,1400",
-                                    "--virtual-time-budget=4000", "--dump-dom", "file://" + os.path.join(top, "all.html")],
+                r = subprocess.run([browser, "--headless", "--no-first-run", *STAYS_IN, "--user-data-dir=" + os.path.join(top, "u"), "--window-size=2600,1400",
+                                    "--virtual-time-budget=4000", "--dump-dom", pathlib.Path(top, "all.html").as_uri()],
                                    stdin=subprocess.DEVNULL, stdout=subprocess.PIPE, stderr=subprocess.PIPE, timeout=60,
                                    env={**os.environ, "HOME": top, "TMPDIR": short})
+        for _ in range(100):  # on Windows a file the ended browser still held a moment ago is refused: asked again, 10 s at most
+            if not os.path.exists(top):
+                break
+            shutil.rmtree(top, ignore_errors=True)
+            time.sleep(0.1)
+        self.assertFalse(os.path.exists(top), "the browser's own folder is still there")
         said = r.stderr.decode("utf-8", "replace").strip().split("\n")[-1][:300]
         self.assertTrue(r.returncode == 0 and r.stdout, f"the browser did not draw (exit {r.returncode}); its last words: {said}")
         m = re.search(r'<pre id="probe">(.*?)</pre>', r.stdout.decode("utf-8", "replace"), re.S)
