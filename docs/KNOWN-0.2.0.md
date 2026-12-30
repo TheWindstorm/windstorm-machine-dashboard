@@ -28,6 +28,7 @@ What can cost a person something stands on the release page too. A fix's release
 - Not read on a Mac: a map of every core, the GPU, how memory is split (app, wired, compressed, cached), drive rates, fans, watts,
   throttling and your crontab; the panels name them. Any drive but the startup disk is listed by its type only, never measured.
 - On a Mac where you already have a fuller status line, keep it: the dashboard stands beside it and does not replace it.
+- On a Mac the count of processes leaves out those of the system account "nobody" (2 of 749 on the Mac we looked at).
 
 ## Limits of your plan
 

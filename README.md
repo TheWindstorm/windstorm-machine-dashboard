@@ -281,7 +281,7 @@ to your agent's model with the rest of it.
   (Claude Code 2.1.356): the band, the lines under the prompt, the page in Edge without a window, and the uninstall.
   Not seen yet: a whole run on a freshly installed Windows, the pane on Windows 10, and any run under WSL.
   On Windows 10, python.org's classic installer was walked on 2026-12-20 with 0.1.0's lines; 0.2.0's lines were not typed
-  after it. Python's install manager was installed on Windows 10 without a desktop, so its screens were not seen there.
+  after it. Python's install manager was installed on Windows 10 without a desktop, so its screens were not seen there. There, run by a script over ssh, the lines of 0.2.0 for the version, the full view, the page and the uninstall did what they say (27 and 30 December 2026).
 - **A junction in place of its own folder.** On Windows the dashboard does not work where its own folder is a junction
   to another place: it refuses, and nothing is written or taken. Its words then say that the folder is not yours or
   could not be read; what it means is the junction.
