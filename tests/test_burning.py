@@ -4,19 +4,20 @@ import os
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
-import marks  # noqa: E402  G14.12: a test that cannot run on Windows says so
-marks.whole_file(marks.not_on_windows_yet("D75",
-                                          'processes are read from /proc and planted by the user number (os.getuid); '
-                                          'Windows reads its processes its own way'))
+import marks  # noqa: E402  G14.12: a test that cannot run here says so
 
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "scripts"))
 import dashboard as d  # noqa: E402
 
-ME = os.getuid()
+# G15.1: a planted Linux machine is read its own way on any system, Windows too: the platform named and its user
+# number planted (the maintainer's ruling of 2026-12-04). It proves the Linux reading, never Windows'.
+ME = 4242
 OTHER = ME + 1
+PLANTED = {"platform": "linux", "uid": ME}
 MARK = "PLANTED-SECRET-4Z9"
 HZ = 100
 UPTIME = 100000.0
@@ -31,6 +32,13 @@ def _hook(event, args):
 
 
 sys.addaudithook(_hook)
+
+
+def planted_units():
+    """The planted Linux machine's clock tick and page size. The collector asks os.sysconf for them, which
+    Windows' Python does not have (seen on GitHub's Windows runner: the processes read "could not be read");
+    here they are the planted machine's own, on every system."""
+    return mock.patch.object(os, "sysconf", {"SC_CLK_TCK": HZ, "SC_PAGE_SIZE": 4096}.__getitem__, create=True)
 
 
 class Planted(unittest.TestCase):
@@ -50,7 +58,7 @@ class Planted(unittest.TestCase):
     def put(self, path, text):
         full = os.path.join(self.root, path.lstrip("/"))
         os.makedirs(os.path.dirname(full), exist_ok=True)
-        with open(full, "w", encoding="utf-8") as f:
+        with open(full, "w", encoding="utf-8", newline="\n") as f:  # as a kernel writes it, on Windows too
             f.write(text)
 
     def proc(self, pid, comm, uid, state="S", ppid=50, tty=0, utime=0, stime=0, age=1000.0, rss_pages=256,
@@ -64,13 +72,13 @@ class Planted(unittest.TestCase):
         self.put(f"/proc/{pid}/environ", f"SECRET={MARK}\0")
         os.makedirs(os.path.join(self.root, f"proc/{pid}/fd"), exist_ok=True)
         if exe:
-            os.symlink(f"/opt/{exe}", os.path.join(self.root, f"proc/{pid}/exe"))
+            marks.link(f"/opt/{exe}", os.path.join(self.root, f"proc/{pid}/exe"))
         return f"{pid}:{start}"
 
-    def read(self, before=None, seconds=None):
+    def read(self, before=None, seconds=None, home=None):
         WATCH[0] = True
         try:
-            return d.read_processes(self.root, ME, before, seconds, hz=HZ, page=4096)
+            return d.read_processes(self.root, ME, before, seconds, hz=HZ, page=4096, home=home)
         finally:
             WATCH[0] = False
 
@@ -81,14 +89,41 @@ class Programs(Planted):
         self.proc(11, "gnome-shell-cal", ME, exe="gnome-shell-calendar-server")  # cut at 15 bytes: the file's name
         self.proc(12, "verylongprogram", ME, exe="2.1.332")  # cut, but the file's name is not its name lengthened
         a, _ = self.read()
-        # Seen on 2026-12-24: "2.1.358 x11" among the programs of a person who runs Claude Code, whose own it is
-        self.assertEqual([d._program_name(self.root, n, "2.1.358") for n in (13, 14, 15)], ["2.1.358"] * 3)
-        for n, exe in ((13, "/home/me/.local/share/claude/versions/2.1.358"), (14, "/opt/x/2.1.358")):
-            os.makedirs(os.path.join(self.root, f"proc/{n}"))
-            os.symlink(exe, os.path.join(self.root, f"proc/{n}/exe"))
-        self.assertEqual([d._program_name(self.root, n, "2.1.358") for n in (13, 14)], ["claude", "2.1.358"])
         self.assertEqual(sorted(g["program"] for g in a.value["mine"]),
                          ["claude", "gnome-shell-calendar-server", "verylongprogram"])
+
+    def test_G5_1_claude_codes_own_program_started_by_its_file_is_shown_by_its_name_and_no_other_is(self):
+        """D197: started by its file's path, the system's short name on Linux is the file's, which is a version number."""
+        home = "/home/" + MARK
+        own = f"{home}/.local/share/claude/versions/"
+        for pid, comm, uid, at in ((20, "claude", ME, own + "2.1.356"), (21, "2.1.356", ME, own + "2.1.356"),
+                                   (22, "2.1.340", ME, own + "2.1.340 (deleted)"), (23, "1.2.3", ME, "/opt/other/1.2.3"),
+                                   (24, "4.5.6", ME, None), (25, "7.8.9", ME, own + "2.1.356"),
+                                   (26, "worker", ME, own + "worker"), (27, "2.1.356", OTHER, own + "2.1.356")):
+            self.proc(pid, comm, uid)
+            if at:
+                marks.link(at, os.path.join(self.root, f"proc/{pid}/exe"))
+        a, ticks = self.read(home=home)
+        # under one name: started either way, and a version its updater has taken away since; as they are: another
+        # program of that form, one whose link was not read, and one whose file is another version's
+        self.assertEqual({g["program"]: g["count"] for g in a.value["mine"]},
+                         {"claude": 3, "1.2.3": 1, "4.5.6": 1, "7.8.9": 1, "worker": 1})
+        self.assertEqual(a.value["others"]["by_program"], {"2.1.356": 1})  # another account's is not looked at
+        self.assertNotIn(MARK, repr(a.value) + repr(ticks))  # no path kept
+        a, _ = self.read()
+        self.assertEqual({g["program"]: g["count"] for g in a.value["mine"]}["claude"], 1)  # no home: nothing claimed
+
+    @marks.unix_only("a program's path is looked at on Linux and on a Mac alone, and Windows may refuse to follow a made link",
+                     "a process named by a version number; on Windows Claude Code's own program is claude.exe")
+    def test_G5_1_claude_codes_own_program_is_known_where_its_folder_is_a_link_to_another(self):
+        """D197: the system gives the file's real path; a ~/.local kept on another disk is a link."""
+        base = os.path.realpath(tempfile.mkdtemp())
+        home, disk = os.path.join(base, "home"), os.path.join(base, "disk")
+        os.makedirs(home), os.makedirs(os.path.join(disk, "share", "claude", "versions"))
+        marks.link(disk, os.path.join(home, ".local"))
+        real = os.path.join(disk, "share", "claude", "versions", "2.1.356")
+        self.assertEqual(d._shown_name("2.1.356", 5, home, lambda pid: real), "claude")
+        self.assertEqual(d._shown_name("2.1.356", 5, home, lambda pid: real + "0"), "2.1.356")
 
     def test_G5_4_programs_grouped_with_their_cpu_memory_age_and_terminal(self):
         k1 = self.proc(100, "python3", ME, tty=34816, utime=600, stime=100, age=1000.0, rss_pages=1000)
@@ -151,7 +186,7 @@ class NeverRead(Planted):
         self.assertEqual([g["program"] for g in a.value["mine"]], ["python3"])
         self.assertEqual([k.split(":")[0] for k in ticks], ["100"])
         for pid in ("900", "901", "902"):
-            opened = [p for p in OPENED if f"/proc/{pid}/" in p]
+            opened = [p for p in OPENED if f"/proc/{pid}/" in p.replace(os.sep, "/")]  # in this comparison alone
             self.assertEqual([os.path.basename(p) for p in opened], ["status"], pid)
 
     def test_G5_7_no_command_line_environment_or_open_file_is_ever_opened(self):
@@ -171,7 +206,7 @@ class _Refusing:
 
     def __call__(self, path, mode="r", *a, **k):
         for end, err in self.errors.items():
-            if str(path).endswith(end):
+            if str(path).replace(os.sep, "/").endswith(end):
                 raise err
         if mode == "rb":
             return open(path, "rb", *a, **k)
@@ -196,7 +231,7 @@ class HiddenWorlds(Planted):
         self.proc(900, "sshd", OTHER)
         for opts, view in (("rw", "open"), ("rw,hidepid=0", "open"), ("rw,hidepid=off", "open"),
                            ("rw,hidepid=1", "hidden"), ("rw,hidepid=noaccess", "hidden"),
-                           ("rw,hidepid=2", "hidden"), ("rw,hidepid=invisible,gid=4242", "hidden"),
+                           ("rw,hidepid=2", "hidden"), ("rw,hidepid=invisible,gid=4444", "hidden"),
                            ("rw,hidepid=4", "hidden"), ("rw,hidepid=ptraceable", "hidden"),
                            ("rw,hidepid=7", "could not be read"), ("rw,hidepid=", "could not be read")):
             with self.subTest(opts=opts):
@@ -211,8 +246,8 @@ class HiddenWorlds(Planted):
 
     def test_G5_13_a_member_of_the_gid_group_and_root_see_every_process(self):
         self.proc(900, "sshd", OTHER)
-        self.mount("rw,hidepid=invisible,gid=4242")
-        self.assertEqual(self.others((ME, {ME, 4242}))["others"]["view"], "open")
+        self.mount("rw,hidepid=invisible,gid=4444")
+        self.assertEqual(self.others((ME, {ME, 4444}))["others"]["view"], "open")
         self.assertEqual(self.others((0, {0}))["others"]["view"], "open")
         self.assertEqual(self.others((ME, {ME}))["others"]["view"], "hidden")
 
@@ -261,13 +296,16 @@ class Collector(Planted):
     def test_G5_4_the_collector_keeps_ticks_and_says_cpu_now_on_the_next_run(self):
         state = tempfile.mkdtemp()
         self.proc(os.getpid(), "python3", ME)  # a pid number only: the planted root is what is read
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path=""), "written")
+        with planted_units():
+            self.assertEqual(d.collect(self.root, state, now=1_800_000_000.0, path="", **PLANTED), "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             burning = json.load(f)["panels"]["burning"]
         self.assertEqual(burning["processes"]["value"]["mine"][0]["program"], "python3")
         with open(os.path.join(state, "counters.json"), encoding="utf-8") as f:
             self.assertEqual(len(json.load(f)["procs"]), 1)
-        self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True), "written")
+        with planted_units():
+            self.assertEqual(d.collect(self.root, state, now=1_800_000_004.0, path="", force=True, **PLANTED),
+                             "written")
         with open(os.path.join(state, "snapshot.json"), encoding="utf-8") as f:
             self.assertEqual(json.load(f)["panels"]["burning"]["processes"]["value"]["mine"][0]["cpu_now"], 0.0)
 

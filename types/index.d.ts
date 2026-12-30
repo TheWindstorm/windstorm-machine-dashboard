@@ -1,4 +1,5 @@
-// The mod's two values in the session's state: what the band and what the pane draw (G10.6, G10.10, G10.14).
+// The mod's two values in the session's state: what the band (and the rows below the prompt) and what the pane draw
+// (G10.6, G10.10, G10.14, G10.18).
 export type Item = [string, number] // an item's text and the terminal columns it takes, both from the collector
 export type Share = [number | null, string | null] // G10.19: an item's share (for its bar) and its colour, or neither
 export type Row = { head: string; items: Item[]; age: boolean; more?: number; marks?: (Share | null)[] } // more: items not carried, counted
@@ -14,7 +15,8 @@ export type CapRows = 'half' | 'all' | number
 export type Cap = { rows: CapRows; bad: boolean; unread?: string }
 export type Win = { offset: number; total: number; body: number }
 export type Windowed = { rows: Seg[][]; win: Win }
-export type Shown = { rows: Row[] | null; said: string; old: string; link: string; cap?: Cap; at?: number }
+// short: one short line for each panel (G10.24), null where the rows file holds none
+export type Shown = { rows: Row[] | null; short?: Row[] | null; said: string; old: string; link: string; cap?: Cap; at?: number }
 
 declare module 'claude-code' {
   interface PluginState {

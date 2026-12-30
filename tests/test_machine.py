@@ -115,9 +115,10 @@ class Memory(Planted):
 
 
 class Disks(Planted):
-    @marks.not_on_windows_yet("D75",
-                              "drives are measured by os.statvfs, which Windows' Python does not have; Windows' "
-                              "drives are read their own way")
+    @marks.unix_only("drives are measured by os.statvfs, which Windows' Python does not have; Windows' drives are "
+                     "read their own way",
+                     "os.statvfs and /proc/mounts",
+                     windows_twin="test_G15_1_fixed_drives_are_measured_a_network_drive_is_listed_never_measured")
     def test_G3_6_each_real_file_system_once_with_its_own_name(self):
         self.folder("/")
         self.folder("/media/My Disk")
@@ -134,9 +135,10 @@ class Disks(Planted):
         self.put("/proc/mounts", "proc /proc proc rw 0 0\n")
         self.assertEqual(d.read_filesystems(self.root).kind, d.NOT_PRESENT)
 
-    @marks.not_on_windows_yet("D75",
-                              "drives are measured by os.statvfs, which Windows' Python does not have; Windows' "
-                              "drives are read their own way")
+    @marks.unix_only("drives are measured by os.statvfs, which Windows' Python does not have; Windows' drives are "
+                     "read their own way",
+                     "os.statvfs and /proc/mounts",
+                     windows_twin="test_G15_1_fixed_drives_are_measured_a_network_drive_is_listed_never_measured")
     def test_G3_10_a_network_share_is_listed_and_never_measured(self):
         self.folder("/")
         self.put("/proc/mounts", "/dev/sda1 / ext4 rw 0 0\nserver:/home /mnt/home nfs4 rw 0 0\n"

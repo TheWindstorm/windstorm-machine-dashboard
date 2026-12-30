@@ -27,11 +27,11 @@ const REFUSED_EXIT = 3 // as the collector's own: it refused the state folder, s
 const BUSY_EXIT = 4 // as the collector's own: another run holds the lock
 const NEWER_EXIT = 6 // as the collector's own: a newer version of the tool is at work in the folder (G2.12)
 const OFF_EXIT = 5 // as the collector's own: collect --if-made found no state folder, so it was taken off (G13.2)
-const VERSION = '0.1.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
+const VERSION = '0.2.0' // the tool's own version, as scripts/dashboard.py says it (a test holds the two the same)
 const STUCK_AFTER = 3 // and after three failed starts in a row the band says it is not updating
 const STUCK_SAID = 'not updating: ask here "why is the machine dashboard not updating?"' // the skill's text answers it
 // shorter whole forms, for a band too narrow for the whole words: the question whole, then the words alone
-const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating']
+const STUCK_FORMS = [STUCK_SAID, 'not updating: ask "why is the machine dashboard not updating?"', 'not updating: ask "why is the dashboard not updating?"', 'not updating']
 // G10.26 (row D153): rows whose time is more than this ahead of the clock (a clock moved forward, a run, the clock put
 // back) are read again at once and said so, never drawn as current; within it they are as fresh rows
 const AHEAD_S = INTERVAL_S
@@ -39,11 +39,7 @@ const AHEAD_SAID = 'read at a time ahead of the clock here'
 const AHEAD_FORMS = [AHEAD_SAID, 'ahead of the clock here', 'ahead of the clock']
 // G10.17: on a Mac whose first python3 cannot be started here, the band names a question the skill's text answers
 const MAC_HELD_SAID = 'waiting for Python: ask here "why is the machine dashboard waiting for Python?"'
-const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python']
-// G13.4: on Windows outside WSL this version reads nothing and starts nothing: the band and the pane say so, and the
-// skill's text answers the question
-const WINDOWS_SAID = 'not on Windows yet: ask here "what does the machine dashboard do on Windows?"'
-const WINDOWS_FORMS = [WINDOWS_SAID, 'not on Windows yet: ask "what does the machine dashboard do on Windows?"', 'not on Windows yet']
+const MAC_HELD_FORMS = [MAC_HELD_SAID, 'waiting for Python: ask "why is the machine dashboard waiting for Python?"', 'waiting for Python: ask "why waiting for Python?"', 'waiting for Python']
 const FIT_MARGIN = 1 // cells kept free inside what the engine gives: its marks are the engine's and may change
 const COMMAND = 'machine-dashboard' // D: the one command the mod registers: it opens and closes the pane
 // the command's own answer where its handler fails: one fixed line, display only, in the handler's own kind
@@ -68,6 +64,7 @@ function collectorFile($: EngineInterface): string {
 async function stateFolder($: EngineInterface): Promise<string> {
   const home = (await $.env.get('HOME')) ?? ''
   const { platform } = await $.session.info()
+  if (platform === 'windows') return winFolder((await $.env.get('LOCALAPPDATA')) ?? null)
   if (platform === 'macos') return `${home}/Library/Application Support/${NAME}`
   const data = await $.env.get('XDG_DATA_HOME')
   const base = data ? data : home + '/.local/share'
@@ -115,6 +112,42 @@ function fit(head: string, items: Item[], width: number, tail: string, more: num
     if (line.length <= width) return line
   }
   return wordsFit(head.trim(), width)
+}
+
+// G8.3 (D109): lines dropped whole next to each other are one line, saying how many and where they are, as the
+// terminal command's merge_dropped: a line that is only its head and "+N more on the page", and the unlabelled lines
+// after it that are only that, become the first one's head and the sum, in the longest form that fits.
+const PURE = /^(.{10})\+(\d+) more on the page$/
+
+function mergeDropped(lines: string[], width: number): string[] {
+  const out: string[] = []
+  let head = ''
+  let n = 0
+  let run: string[] = []
+  const close = () => {
+    if (run.length === 1) out.push(...run)
+    else if (run.length > 1) {
+      const said = MORE.map(m => head + m.replace('{n}', String(n)))
+      out.push(said.find(x => x.length <= width) ?? head.trimEnd())
+    }
+    run = []
+  }
+  for (const ln of lines) {
+    const m = PURE.exec(ln)
+    if (m && run.length && m[1] === ' '.repeat(10)) {
+      n += Number(m[2])
+      run.push(ln)
+      continue
+    }
+    close()
+    if (m) {
+      head = m[1] ?? ''
+      n = Number(m[2])
+      run = [ln]
+    } else out.push(ln)
+  }
+  close()
+  return out
 }
 
 // G10.15: words that must arrive whole (the not-updating question): the longest form that fits whole, the items
@@ -182,6 +215,13 @@ function token(segs: Seg[], sep: string): Token {
   return { segs, cells: segs.reduce((n, x) => n + x.cells, 0), sep }
 }
 
+// G10.12 (row D143): the page's link whole, or, where no row holds it (a pane or a band beside the chat), whole words
+// that say where it is; never a part of it, and never nothing while the page is on
+const LINK_ELSEWHERE = ['page: on; its link is in the terminal you started it in', 'page: on; its link is where you started it', 'page: on']
+function linkFor(link: string, width: number): string {
+  return [link, ...LINK_ELSEWHERE].find(f => f.length <= width) ?? 'page: on'
+}
+
 // the rows as tokens. A row of the full size is one token where it fits the width, so a program's figures stay
 // together; a row wider than that gives one token an item. A head is never left alone at a row's end: it goes with
 // its panel's first item. `note` (the cut, said) comes second in the first row; the legend and `tail` (the age or
@@ -204,7 +244,7 @@ function tokens(rows: Row[], width: number, tail: string, note: string, link: st
     if (ri !== 0 && all.cells <= width) { out.push(all); return }
     its.forEach((x, k) => out.push(token(k === 0 ? [...lead, ...x] : x, k === 0 ? first : SEP)))
     if (!its.length && head) out.push(token(lead.slice(0, 1), first))
-    if (ri === 0 && link && link.length <= width) out.push(token([seg(link)], ALONE)) // whole or not at all
+    if (ri === 0 && link) out.push(token([seg(linkFor(link, width))], ALONE))
   })
   return out
 }
@@ -316,22 +356,27 @@ function withLimits(rows: Row[], lim: Limits, pane: boolean): Row[] {
     marks: [...marks.slice(0, 1), ...its, ...marks.slice(1)] }, ...rows.slice(1)]
 }
 // withlimits:end
-// G10.19: each window's share and its colour in our bands, one for each item limitItems makes, in its order
-function limitMarks(raw: unknown): Share[] {
-  const out: Share[] = []
+// G10.19: each window's share and its colour in our bands, one for each item limitItems makes, in its order; none for a
+// window that has reset (row D202)
+function limitMarks(raw: unknown, nowS: number): (Share | null)[] {
+  const out: (Share | null)[] = []
   for (const w of Array.isArray(raw) ? raw : []) {
     if (!w || typeof w.kind !== 'string' || typeof w.percentUsed !== 'number' || !Number.isFinite(w.percentUsed)) continue
-    out.push([w.percentUsed, pctColour(w.percentUsed)])
+    out.push(hasReset(w.resetsAt, nowS) ? null : [w.percentUsed, pctColour(w.percentUsed)])
   }
   return out
 }
 
-// G10.19: the live context window as the engine hands it, beside the week; where it gave no figure, the words say
-// so, and nothing is drawn as 0
+// G10.19: the live context, beside the week: the share Claude Code's own /context gives (compactShare). Where only the
+// share of the model's whole window is known the words say so, with no bar and no colour: Claude Code can compact long
+// before that window is full, so our bands would stay green to the end. Where it gave no figure, the words say so
 const CONTEXT_UNREAD = 'context not read yet: Claude Code gave no figure'
 function contextItem(raw: any): Context {
-  const p = raw && typeof raw.percent === 'number' && Number.isFinite(raw.percent) ? Math.round(raw.percent) : null
-  if (p === null) return { item: [CONTEXT_UNREAD, CONTEXT_UNREAD.length], mark: null }
+  if (!raw || !Number.isFinite(raw.share)) { // Number.isFinite: no string and no null passes
+    const said = raw && Number.isFinite(raw.percent) ? `context ${Math.round(raw.percent)}% of the model's window` : CONTEXT_UNREAD
+    return { item: [said, said.length], mark: null }
+  }
+  const p = Math.round(raw.share)
   const text = `context ${p}% used`
   return { item: [text, text.length], mark: [p, pctColour(p)] }
 }
@@ -373,9 +418,10 @@ function capSaid(cap: Cap): string {
   if (cap.unread) return `config.json could not be read (${cap.unread}): half the terminal used`
   return cap.bad ? CAP_BAD : ''
 }
-function capLimit(cap: CapRows, termRows: number, maxRows: number): number | null { // null: no cap of ours
+// `under`: the rows drawn below the prompt (G10.18), which stand in the default half too
+function capLimit(cap: CapRows, termRows: number, maxRows: number, under: number = 0): number | null { // null: no cap of ours
   if (cap === 'all') return null
-  const want = cap === 'half' ? Math.floor(termRows / 2) : cap
+  const want = cap === 'half' ? Math.floor(termRows / 2) - under : cap
   return Math.max(2, Math.min(want, maxRows))
 }
 // the first row under a cut: which rows show, of how many, the keys, and the two Buttons that move the window
@@ -400,6 +446,105 @@ function bandPage(win: Win, dir: number): Win | null {
   if (!win.body) return null
   const to = Math.max(0, Math.min(win.offset + dir * win.body, win.total - win.body))
   return to === win.offset ? null : { ...win, offset: to }
+}
+
+// G10.24, G10.18 (rows D90, D71): one short line for each panel, as the collector made them, below the prompt and first
+// in a pane too short for every row. A line gives up its last items to the width and counts them; no panel is left out:
+// where Claude Code leaves fewer rows than there are panels, the last rows hold two or more, each with its share.
+const UNDER_MOST = 5 // Claude Code's own limit for the place below the prompt
+const SHORT_MORE = ['+{n} more', '+{n}']
+const SHORT_HEAD = 10 // a head's columns, as in the terminal view
+// the session's windows, and its context where a figure was given, stand first in the Fuel and money line, with their
+// colours and no bar; nothing given adds nothing (no line there says nothing)
+function withShortLimits(rows: Row[], lim: Limits): Row[] {
+  const items: Item[] = []
+  const colours: Share[] = []
+  lim.items.forEach((it, k) => {
+    if (it[0] === CONTEXT_UNREAD) return
+    items.push(it)
+    colours.push([null, lim.marks[k]?.[1] ?? null])
+  })
+  if (!rows.length || !items.length) return rows
+  const at = rows.findIndex(r => r.head.trim() === 'Fuel')
+  if (at < 0) return [...rows, { head: 'Fuel      ', items, age: false, marks: colours }]
+  return rows.map((r, k) => k !== at ? r
+    : { ...r, items: [...items, ...r.items], marks: [...colours, ...(r.marks ?? r.items.map(() => null))] })
+}
+function shortLine(r: Row, width: number, tail: string, pad: number): Seg[] {
+  const its = r.items.map((it, k) => itemSegs(it, r.marks?.[k])).filter((_, k) => (r.items[k]?.[0] ?? '') !== '')
+  const head = r.head.trim()
+  const lead = head ? [seg(head, null, true), seg(' '.repeat(Math.max(1, pad - head.length)))] : []
+  for (const end of tail ? [tail, ''] : ['']) {
+    for (let k = its.length; k > 0; k--) {
+      const left = its.length - k + (r.more ?? 0)
+      for (const more of left ? SHORT_MORE.map(m => m.replace('{n}', String(left))) : ['']) {
+        const row = [...lead]
+        const parts = [...its.slice(0, k), ...[more, end].filter(x => x !== '').map(x => [seg(x)])]
+        parts.forEach((x, i) => { if (i) row.push(seg(SEP)); row.push(...x) })
+        if (row.reduce((n, x) => n + x.cells, 0) <= width) return joined(row)
+      }
+    }
+  }
+  return [seg(wordsFit(`${head} +${its.length + (r.more ?? 0)}`, width), null, true)] // too narrow for one figure
+}
+function shortLines(rows: Row[], room: number, width: number, tail: string): Seg[][] {
+  const out: Seg[][] = []
+  for (let at = 0, left = room; at < rows.length && left > 0; left--) {
+    const n = Math.max(1, Math.floor((rows.length - at) / left)) // the first rows hold one panel, the last ones the rest
+    const share = Math.floor((width - (n - 1) * GAP.length) / n)
+    const row: Seg[] = []
+    rows.slice(at, at + n).forEach((r, k) => {
+      if (k) row.push(seg(GAP))
+      row.push(...shortLine(r, share, r.age ? tail : '', n > 1 ? 0 : SHORT_HEAD))
+    })
+    out.push(joined(row))
+    at += n
+  }
+  return out
+}
+// the rows of what stands at the place already, as next(e) answered it: the engine's own drawing shows the command's
+// text; another plugin's own tree is counted by its boxes and lines, and there the engine may give no text at all
+function treeRows(n: any, text: any, width: number): number {
+  const linesOf = (t: any): number => typeof t === 'string' && t !== '' ? t.split('\n').length : 0
+  if (typeof n === 'string') return linesOf(n)
+  if (n === null || typeof n !== 'object') return 0
+  if (n.type === 'engine') return linesOf(text)
+  const p = n.props ?? {}
+  if (p.display === 'none') return 0
+  const kids = Array.isArray(n.children) ? n.children : []
+  if (n.type === 'Text') {
+    const words = (x: any): string => typeof x === 'string' ? x : (Array.isArray(x?.children) ? x.children : []).map(words).join('')
+    const said = words(n)
+    if (said === '') return 0
+    if (String(p.wrap ?? '').startsWith('truncate')) return linesOf(said)
+    return said.split('\n').reduce((k, l) => k + Math.max(1, Math.ceil(cellsOf(l) / width)), 0)
+  }
+  if (n.type !== 'Box') return 1
+  const rows = kids.map((k: any) => treeRows(k, text, width))
+  const inside = p.flexDirection === 'column' ? rows.reduce((a: number, b: number) => a + b, 0) : Math.max(0, ...rows)
+  const side = (name: string, end: string): number => Number(p[name + end] ?? p[name + 'Y'] ?? p[name] ?? 0) || 0
+  const around = side('padding', 'Top') + side('padding', 'Bottom') + (p.borderStyle ? 2 : 0)
+  return (typeof p.height === 'number' ? p.height : inside + around) + side('margin', 'Top') + side('margin', 'Bottom')
+}
+// the rows left below the prompt: the engine's limit less the rows already there, which are kept
+function underRoom(theirs: number, maxRows: number): number {
+  return Math.max(0, Math.min(UNDER_MOST, maxRows) - theirs)
+}
+// and never more than the band leaves of half the terminal: the conversation comes first. A band of the default height
+// makes room down to two rows; one of the person's own height does not, so the rows below take what it leaves, or none.
+// bandRows: the rows the band drew last, null before its first drawing; termRows null: the height is not known
+function underHalf(cap: CapRows, termRows: number | null, bandRows: number | null): number {
+  if (termRows === null) return UNDER_MOST
+  const half = Math.floor(termRows / 2)
+  const its = cap === 'half' ? 2 : bandRows ?? (cap === 'all' ? half : cap)
+  return Math.max(0, half - its)
+}
+// the rows the band leaves for the place below the prompt: every line there is, as far as the room last seen there goes
+// (never what was last drawn there: before the first reading that is nothing); before any drawing there, every line
+// there is, for two whole looks, and then none: a Claude Code or a screen may never draw that place
+const UNDER_LOOKS = 2
+function underTakes(roomThere: number | null, looksDone: number, linesThere: number): number {
+  return Math.min(roomThere ?? (looksDone >= UNDER_LOOKS ? 0 : UNDER_MOST), linesThere)
 }
 // pack:end
 
@@ -429,6 +574,13 @@ function clockWords(t: number, now: number, offsetAt = localOffset): string {
   return year === ln.getUTCFullYear() ? day : `${day}, ${year}`
 }
 
+// row D202: true once the window's reset is past; a window that carries no time for it keeps its figure, for the engine
+// does not say how old a reading is
+function hasReset(iso: unknown, nowS: number): boolean {
+  const at = typeof iso === 'string' ? Date.parse(iso) / 1000 : NaN
+  return Number.isFinite(at) && at <= nowS
+}
+
 function untilReset(iso: unknown, nowS: number, offsetAt = localOffset): string {
   const at = typeof iso === 'string' ? Date.parse(iso) / 1000 : NaN
   if (!Number.isFinite(at)) return ''
@@ -450,13 +602,15 @@ function limitItems(raw: unknown, nowS: number, offsetAt = localOffset): Item[] 
     const name = WINDOW_NAMES[w.kind] ?? (/^[a-z0-9_ -]{1,24}$/i.test(w.kind) ? w.kind : 'a limit window')
     const used = Math.round(w.percentUsed * 10) / 10
     const until = untilReset(w.resetsAt, nowS, offsetAt)
-    const text = `${name} ${used}% used` + (until ? `, ${until}` : '')
+    // a window that has reset: the percent was the ended window's, so it is not drawn (row D202)
+    const text = hasReset(w.resetsAt, nowS) ? `${name} ${until}, not read since` : `${name} ${used}% used` + (until ? `, ${until}` : '')
     out.push([text, text.length])
   }
   return out
 }
 // what the pane's Limits row says when the engine gave none: the words, and nothing is drawn as 0
-const NO_WINDOWS: Item[] = [['Claude Code gave no limit window in this session', 48]]
+// and why (row D203), in the engine's own terms: its list is empty off a subscription or before the first reading
+const NO_WINDOWS: Item[] = [['No limit window given. Claude Code gives them on a subscription plan, after its first answer.', 93]]
 // G7.8 (row D154): the band's short form of the same words, where the windows would stand
 const NO_WINDOWS_BAND: Item[] = [['limits: none given this session', 31]]
 // limits:end
@@ -476,6 +630,16 @@ async function readJson($: EngineInterface, path: string): Promise<any> {
   }
 }
 
+// beside:start  G2.12 (row D128): a session started before an update keeps the version it started with, and draws the
+// newer one's rows. After a day of that it says so, in the newer line's own words, where its age would stand.
+const BESIDE_S = 86400
+let newerSince = 0 // when rows a newer version wrote were first read here; its own rows, written while no newer one is at work, do not put it back
+function newerRows(version: unknown): boolean {
+  const theirs = versionParts(version), mine = versionParts(VERSION)
+  return theirs !== null && mine !== null && compareVersions(theirs, mine) > 0
+}
+// beside:end
+
 // G2.12: what was read, never where the newer one runs: this session's dashboard is version A, a version B is in
 // use here; whole forms, the longest that fits
 function newerForms(b: string): string[] {
@@ -489,15 +653,15 @@ function forms(said: string): string[] {
   if (said === STUCK_SAID) return STUCK_FORMS
   if (said === AHEAD_SAID) return AHEAD_FORMS
   if (said === MAC_HELD_SAID) return MAC_HELD_FORMS
-  if (said === WINDOWS_SAID) return WINDOWS_FORMS
   return newerNow !== null && said === newerNow[0] ? newerNow : [said]
 }
 
 function lines(v: Shown, width: number): string[] {
   if (v.rows === null) return [fitNamed(['Machine Dashboard', 17], width, forms(v.said))]
-  const out = v.rows.map(r => fitWhole(r.head, r.items, width, r.age ? forms(v.old) : [''], r.more ?? 0))
+  const fitted = v.rows.map(r => fitWhole(r.head, r.items, width, r.age ? forms(v.old) : [''], r.more ?? 0))
     .filter(l => l.trim() !== '')
-  if (v.link && v.link.length <= width) out.push(v.link) // a link is shown whole or not at all
+  const out = mergeDropped(fitted, width)
+  if (v.link) out.push(linkFor(v.link, width))
   return out
 }
 
@@ -612,6 +776,46 @@ function stuck(own: Own, mark: Mark, now: number): boolean {
 }
 // decide:end
 
+// winpython:start  G15.5: on Windows, which Python the start names. Each name in turn, python then py -3, is
+// started once by a fixed line that prints the file of the Python it runs; the first that ends 0 with one absolute
+// .exe line is the one started, by that full path. No name is ever started bare: the Microsoft Store's stand-in opens
+// the Store only when started with no arguments; with arguments it says Python was not found and ends 9009 (seen
+// 2026-12-03), so it is passed over, as is any other answer. A Python installed from the Store prints its own file
+// and is kept. None: the band waits for Python and names its question, as on a Mac; asked again only while held, at
+// most every 5 minutes. G15.2: the state folder is the collector's, LOCALAPPDATA's own; not set: '' (no folder, so
+// nothing is read or started there).
+const WIN_NAMES: readonly (readonly string[])[] = [['python'], ['py', '-3']]
+const WIN_PROBE: readonly string[] = ['-I', '-c', 'import sys; print(sys.executable)']
+const WIN_PROBE_LIMIT_MS = 15000
+// Python's install manager (its python, py and python3) installs a runtime by itself when a launch finds none; "0" is
+// false to it. Set for the probe alone, over the session's environment: the dashboard never starts an install.
+const WIN_PROBE_ENV: Readonly<Record<string, string>> = { PYTHON_MANAGER_AUTOMATIC_INSTALL: '0' }
+type ProbeAnswer = { exitCode: number; stdout: string }
+
+function winExe(r: ProbeAnswer | null): string | null {
+  if (r === null || r.exitCode !== 0) return null
+  const lines = r.stdout.split(/\r?\n/).filter(l => l.trim() !== '')
+  if (lines.length !== 1) return null
+  const file = (lines[0] ?? '').trim()
+  return /^([A-Za-z]:\\|\\\\)/.test(file) && /\.exe$/i.test(file) ? file : null
+}
+
+async function winPython($: EngineInterface): Promise<string | null> {
+  for (const name of WIN_NAMES) {
+    const r = await $.process.run([...name, ...WIN_PROBE], { cwd: $.plugin.root, timeoutMs: WIN_PROBE_LIMIT_MS,
+                                                          env: { ...WIN_PROBE_ENV } })
+      .catch(() => null) // it could not be started (not on the PATH), or it did not answer in time
+    const exe = winExe(r)
+    if (exe !== null) return exe
+  }
+  return null
+}
+
+function winFolder(local: string | null): string {
+  return local ? `${local.replace(/\\+$/, '')}\\${NAME}` : ''
+}
+// winpython:end
+
 // macfence:start  G10.17: on a Mac, which python3 the start names, found by file reads alone (nothing is started for
 // it). Each read is the engine's $.fs.stat(path, { resolve: true }), and what it answers is the engine's claim (the
 // types of 2.1.332): a stat with realPath is there; a rejection ending " failed: ENOENT" is absent; any other
@@ -670,6 +874,7 @@ let pyKept: string | null | undefined // the start's first element; undefined: n
 let pyReadAt = -Infinity
 let pyFound: Found | null | undefined // the walk's answer, kept while a start is named; walked again only while held
 let pyMac: boolean | undefined
+let pyWin: boolean | undefined
 function look($: EngineInterface, path: string): Promise<Look> {
   return $.fs.stat(path, { resolve: true }).then(
     st => ({ kind: st.kind, realPath: st.realPath ?? null, error: null }),
@@ -678,6 +883,11 @@ function look($: EngineInterface, path: string): Promise<Look> {
 
 async function pythonHere($: EngineInterface, now: number): Promise<string | null> {
   if (pyKept === null && !readAgain(pyReadAt, now)) return null
+  if (pyWin === undefined) pyWin = (await $.session.info()).platform === 'windows'
+  if (pyWin) { // G15.5: asked once a session, and again only while held
+    if (pyKept === undefined || pyKept === null) { pyReadAt = now; pyKept = await winPython($) }
+    return pyKept
+  }
   if (pyMac === undefined) pyMac = (await $.session.info()).platform === 'macos'
   if (!pyMac) return (pyKept = 'python3') // Linux: the line as it is
   if (pyFound === undefined || pyKept === null) { // the walk: at the first start, and again only while held
@@ -736,15 +946,9 @@ function lookAfter($: EngineInterface, code: number): void {
   else void tick($, true).catch(missed)
 }
 
-// windows:start  G13.4: Windows outside WSL ('wsl' is Linux to the tool): no file is read or written and nothing is
-// started; the band, and the pane where it is placed, draw the one line. Read once a session.
-let winKept: boolean | undefined
-async function onWindows($: EngineInterface): Promise<boolean> {
-  if (winKept === undefined) winKept = (await $.session.info()).platform === 'windows'
-  return winKept
-}
-const WINDOWS_SHOWN: Shown = { rows: null, said: WINDOWS_SAID, old: '', link: '' }
-// windows:end
+// G15.2: a Windows session with no LOCALAPPDATA has no state folder: nothing is read or started, and the band says it
+// is not updating, whose question the skill's text answers (the collector's own words then name the cause)
+const NO_FOLDER_SHOWN: Shown = { rows: null, said: STUCK_SAID, old: STUCK_SAID, link: '' }
 
 let folderKept: string | null = null // the state folder, worked out once a session: three engine calls fewer a tick
 // G10.20: the person's "band_rows", read at every look so a change shows within one; no config.json is the default,
@@ -761,13 +965,15 @@ async function readCap($: EngineInterface, folder: string): Promise<Cap> {
 }
 // one look. `after`: the end of a look whose own run has ended: it starts nothing and counts nothing (G10.15)
 async function tick($: EngineInterface, after: boolean = false): Promise<void> {
-  if (await onWindows($)) { // G13.4: before the state folder is worked out or anything is read
-    return draw($, WINDOWS_SHOWN, (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced), () => WINDOWS_SHOWN)
-  }
   const folder = folderKept ?? (folderKept = await stateFolder($))
+  if (folder === '') { // G15.2: before anything is read or started
+    return draw($, NO_FOLDER_SHOWN, (await $.ui.panes()).some(p => p.id === PANE && p.isPlaced), () => NO_FOLDER_SHOWN)
+  }
   const rows = await readJson($, `${folder}/views.json`)
   const now = Date.now() / 1000
   const ours = rows !== null && rows.tool === NAME && rows.format === 1 && typeof rows.at === 'number'
+  // G2.14: there and not read (or not this tool's rows) is never said as not there; a refusal to answer is no absence
+  const there = !ours && (rows !== null || await $.fs.exists(`${folder}/views.json`).catch(() => true))
   const rowsAt = ours ? rows.at : -1
   const age = ours ? now - rows.at : Infinity
   const want = wanted(age, ours ? rows.version : null)
@@ -785,25 +991,31 @@ async function tick($: EngineInterface, after: boolean = false): Promise<void> {
   const page = await readJson($, `${folder}/page.json`)
   const alive = page !== null && typeof page.key === 'string' && typeof page.port === 'number' &&
     typeof page.alive_at === 'number' && now - page.alive_at <= 3 * PAGE_BEAT_S
-  const views = ours && rows.views ? rows.views : null
+  const views = !ours || !rows.views ? null
+    : stuckNow || heldNow ? { ...rows.views, full: withMoment(rows.views.full, rows.at_said) } : rows.views // D130
   // G2.12: beside rows of a known format, whoever wrote them, they are drawn with the usual age words; the newer line
-  // only where the format is unknown and a newer version said it holds the folder
-  newerNow = !ours && own.newer > 0 ? newerForms(typeof rows?.version === 'string' ? rows.version : '') : null
+  // only where the format is unknown and a newer version said it holds the folder, or beside the rows after a day (D128)
+  const beside = ours && newerRows(rows.version)
+  if (beside && newerSince === 0) newerSince = now
+  const late = beside && now - newerSince >= BESIDE_S
+  newerNow = !ours && own.newer > 0 ? newerForms(typeof rows?.version === 'string' ? rows.version : '') : late ? newerForms(rows.version) : null
   // G13.2: taken off, and no rows of this tool read: the band passes (no row, no blank row: seen with the engine)
   const offNow = own.off > 0 && !ours
   const common = {
-    said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : newerNow !== null ? newerNow[0] ?? '' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
-    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age < -AHEAD_S ? AHEAD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : '',
+    said: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : offNow ? 'taken off here' : !ours && newerNow !== null ? newerNow[0] ?? '' : there ? 'the snapshot could not be read' : !ours ? 'no snapshot yet' : rows.views ? '' : 'the rows could not be drawn',
+    old: stuckNow ? STUCK_SAID : heldNow ? MAC_HELD_SAID : ours && age < -AHEAD_S ? AHEAD_SAID : ours && age > OLD_AFTER_S ? lastRead(age) : late && newerNow !== null ? newerNow[0] ?? '' : '',
     link: alive ? `page: http://127.0.0.1:${page.port}/${page.key}/` : '',
   }
   const usage: any = await sessionWindows($, now)
   const windows = limitItems(usage?.rateLimits, now)
   const ctx = contextItem(usage?.contextShare)
   const cap = await readCap($, folder)
-  const lim = { items: [...windows, ctx.item], marks: [...limitMarks(usage?.rateLimits), ctx.mark] }
+  const lim = { items: [...windows, ctx.item], marks: [...limitMarks(usage?.rateLimits, now), ctx.mark] }
   // G10.19: the band and the pane both draw the full size; the pane never less than the band
-  const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.full as Row[], lim, false) : null, ...common, cap }
-  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.full as Row[], lim, true) : null, ...common }), ours ? rows.at : 0)
+  // G10.24: the short lines, for below the prompt; rows an older version wrote have none, and nothing is drawn there
+  const short = views && Array.isArray(views.short) ? withShortLimits(views.short as Row[], lim) : null
+  const nextBand: Shown | null = offNow ? null : { rows: views ? withLimits(views.full as Row[], lim, false) : null, short, ...common, cap }
+  await draw($, nextBand, placed, () => ({ rows: views ? withLimits(views.full as Row[], lim, true) : null, short, ...common }), ours ? rows.at : 0)
 }
 
 // the one place the band and the pane are written: the pane's rows are made only while it is placed (G10.14)
@@ -825,6 +1037,19 @@ async function draw($: EngineInterface, nextBand: Shown | null, placed: boolean,
     paneAt = at
   }
   wholeAt = Date.now() / 1000
+  wholeLooks++
+  // G10.18: lines are there and their place was never drawn: from now on the band has its whole half
+  if (wholeLooks === UNDER_LOOKS && nextBand?.short?.length && underPlace === null) {
+    try { $.ui.invalidate('ui.render') } catch {} // the next drawing says it
+  }
+}
+
+// G10.15 (row D130): beside the not-updating and the waiting words, which take the age's place, when the last reading was
+// made, in the collector's own words: a date and a time, so they stay true with no redraw
+function withMoment(rows: any, said: any): any {
+  if (typeof said !== 'string' || !/^[A-Z][a-z][a-z] [0-9]{1,2}, [0-9]{1,2}:[0-9][0-9] [AP]M$/.test(said)) return rows
+  const item = [`last reading ${said}`, 13 + said.length]
+  return rows.map((r: any) => r.age ? { ...r, items: [...r.items, item] } : r)
 }
 
 // aged:start  G10.14 (row D127): a look that fails ends before it draws, so what its last whole look drew stays, with
@@ -834,6 +1059,7 @@ const STALE_AFTER_S = 300 // from 5 minutes the words also say that the values a
 const STALE = ': these values are stale'
 let loadedAt = Date.now() / 1000 // a load keeps the state and starts these variables over
 let wholeAt = loadedAt // when a look last ended whole
+let wholeLooks = 0 // the whole looks of this load
 let bandAt = 0 // when the values the band draws were read, by the last whole look; 0: none in this load yet
 let paneAt = 0 // and the pane's, at the last whole look that found it placed
 let lateSaid = ''
@@ -870,7 +1096,18 @@ function overdue($: EngineInterface): void {
 }
 // aged:end
 
-// usage:start  G7.7: the session's own windows, free in its plain form (no breakdown: no request is made) but not in
+let begun = false // G10.25: once a session, however many screens join it
+
+function begin($: EngineInterface): void {
+  if (begun) return
+  begun = true
+  void tick($).catch(missed)
+  $.clock.every(EVERY_MS, async () => { overdue($); await tick($).catch(missed) })
+  void $.command.register({ name: COMMAND, description: 'Open or close the Machine Dashboard pane' })
+    .catch(() => undefined)
+}
+
+// usage:start  G7.7: the session's own windows, free in the plain form (no breakdown: no request is made) but not in
 // CPU: asked at most once in 60 s, the last answer kept between, so a look costs a session no call. A countdown is made
 // anew in every look from the kept answer. An answer that does not come is no window, never a 0, and never ends the look
 const USAGE_EVERY_S = 60
@@ -879,10 +1116,22 @@ let usageKept: Promise<unknown> | null = null
 async function askUsage($: EngineInterface): Promise<unknown> {
   try {
     const u = await $.session.usage()
-    return { rateLimits: u.rateLimits, contextShare: u.context }
+    return { rateLimits: u.rateLimits, contextShare: await compactShare($, u.context) }
   } catch {
     return { rateLimits: [], contextShare: null }
   }
+}
+// D145, G10.19: the plain figure is the share of the model's whole window; /context counts against the window Claude
+// Code compacts at, which the engine gives with a breakdown alone. "summary" is estimated here and sends no request
+// ("full" would). That window can move as the session grows or by the person's own setting, so nothing of it is kept:
+// it is asked with each plain ask that gave a figure
+async function compactShare($: EngineInterface, c: any): Promise<unknown> {
+  if (typeof c?.tokens !== 'number') return c // no reply yet, or just compacted
+  try {
+    const b: any = (await $.session.usage({ breakdown: 'summary' })).context.breakdown
+    if (typeof b?.percentage === 'number') return { ...c, share: b.percentage }
+  } catch { /* the model's share alone, said as that */ }
+  return c
 }
 function sessionWindows($: EngineInterface, now: number): Promise<unknown> {
   if (!usageKept || now < usageAt || now - usageAt >= USAGE_EVERY_S) { // a clock moved back asks again
@@ -932,16 +1181,24 @@ const COLOURS: Record<string, string> = { green: 'success', yellow: 'warning', r
 // G10.19: the rows packed, each a run of coloured pieces; the words alone where there are no rows (G10.15). G10.20:
 // the band's rows under the person's cap (maxRows given), in a window from `offset`; the pane's (maxRows null) all
 const NO_WIN: Win = { offset: 0, total: 0, body: 0 }
-function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null, offset: number): Windowed {
+function rowsOf(v: Shown, width: number, maxRows: number | null, termRows: number | null, offset: number, under: number = 0): Windowed {
   if (v.rows === null) return { rows: lines(v, width).map(l => [seg(l)]), win: NO_WIN }
   const ageRow = v.rows.find(r => r.age)
   const tail = ageRow ? tailFor(ageForms(v.old), width) : ''
   const cap = v.cap ?? HALF
-  const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows)
+  const limit = maxRows === null ? null : capLimit(cap.rows, termRows ?? maxRows, maxRows, under)
   if (limit === null) return { rows: packed(v.rows, width, tail, maxRows, v.link), win: NO_WIN }
   return windowed(pack(v.rows, width, tail, capSaid(cap), v.link), limit, offset, width)
 }
 
+// the age's words in the short lines' first: the longest whole form that leaves half the line to its figures
+function shortTail(v: Shown, width: number): string {
+  return v.old ? tailFor(ageForms(v.old), Math.floor(width / 2)) : ''
+}
+
+let underPlace: number | null = null // G10.18: the room last seen below the prompt; null before the first drawing there
+let bandNow: number | null = null // and the band's own, 0 while the person has collapsed it
+let termNow: number | null = null // the terminal's rows as the band last saw them
 let bandWin: Win = NO_WIN // G10.20: where the band's own window stands, kept between draws; moved by n and p
 
 
@@ -965,11 +1222,15 @@ function drawn(Box: any, Text: any, Button: any, rows: Seg[][], move: ((dir: num
 }
 
 export const register: Register = on => {
+  begun = false
+  // G10.25: nothing starts where nobody is there to read it. Claude Code's own word on that decides; where it gives
+  // none, that nothing draws does. An app that joins the session later brings a person, so it starts then
   on('session.start', async ($, e, next) => {
-    void tick($).catch(missed)
-    $.clock.every(EVERY_MS, async () => { overdue($); await tick($).catch(missed) })
-    void $.command.register({ name: COMMAND, description: 'Open or close the Machine Dashboard pane' })
-      .catch(() => undefined)
+    if (typeof e.isInteractive === 'boolean' ? e.isInteractive : e.surface !== null) begin($)
+    return next(e)
+  })
+  on('session.attach', async ($, e, next) => {
+    begin($)
     return next(e)
   })
 
@@ -986,14 +1247,41 @@ export const register: Register = on => {
       : (e.viewport?.columns ?? 80) - 5 - FIT_MARGIN)
     const maxRows = typeof e.props?.maxRows === 'number' ? e.props.maxRows : null
     const termRows = typeof e.viewport?.rows === 'number' ? e.viewport.rows : null
-    const out = rowsOf(v, width, maxRows, termRows, bandWin.offset)
+    const out = rowsOf(v, width, maxRows, termRows, bandWin.offset, underTakes(underPlace, wholeLooks, v.short?.length ?? 0))
     bandWin = out.win
+    termNow = termRows
+    bandNow = e.props?.isCollapsed ? 0 : out.rows.length
     return drawn(Box, Text, Button, out.rows, dir => {
       const to = bandPage(bandWin, dir)
       if (to === null) return
       bandWin = to
       $.ui.invalidate('ui.render')
     })
+  })
+
+  // G10.18: below the prompt, under whatever line stands there (the person's own command's, another plugin's), which is
+  // kept as the engine draws it; ours take only the rows left of the engine's limit. No setting is read or written
+  on('ui.render', { component: 'StatusLine' }, async ($, e, next) => {
+    const held = await read($, band)
+    const v = held && aged(held, bandAt, Date.now() / 1000) // D127
+    const width = Math.max(10, e.props.columns - FIT_MARGIN)
+    const under = await next(e) // a plain tree: what stands there already, another plugin's own drawing too
+    const was = underPlace
+    underPlace = underRoom(treeRows(under, e.props.text, width), e.props.maxRows)
+    if (underPlace !== was && v?.short?.length) {
+      try { $.ui.invalidate('ui.render') } catch {} // the band was drawn for another room: once more, for this one
+    }
+    const room = v && Math.min(underPlace,
+      underHalf((v.cap ?? HALF).rows, e.viewport?.rows ?? termNow, bandNow))
+    const rows = v && room ? shortLines(v.short ?? [], room, width, shortTail(v, width)) : []
+    if (!rows.length) return under
+    const { Box, Text, Button } = $.ui.resolve(e)
+    return (
+      <Box flexDirection="column">
+        {under}
+        {drawn(Box, Text, Button, rows, null)}
+      </Box>
+    )
   })
 
   on('ui.render', { component: 'Pane', requestId: PANE }, async ($, e) => {
@@ -1008,6 +1296,10 @@ export const register: Register = on => {
         </Box>
       )
     }
-    return drawn(Box, Text, Button, rowsOf(v, width, null, null, 0).rows, null) // the pane scrolls as its body is taller: nothing is cut there
+    const all = rowsOf(v, width, null, null, 0).rows // the pane scrolls as its body is taller: nothing is cut there
+    // G10.24: where the pane shows fewer rows than there are, the short lines come first, so it shows every panel
+    const isShort = v.rows !== null && all.length > (e.props.scroll?.bodyRows ?? Infinity)
+    const first = isShort ? shortLines(v.short ?? [], UNDER_MOST, width, shortTail(v, width)) : []
+    return drawn(Box, Text, Button, [...first, ...all], null)
   })
 }

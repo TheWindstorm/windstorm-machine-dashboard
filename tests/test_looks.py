@@ -12,6 +12,7 @@ import unittest
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import machine_guard  # noqa: E402,F401  first, so no test here reaches this machine
+import marks  # noqa: E402
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 MOD = os.path.join(ROOT, "hooks", "register.tsx")
@@ -37,10 +38,10 @@ async function go(seconds) {                     // the planted clock, timer by 
   }
   clock = end
 }
-let views = null, page = null, mark = null, plan = [], starts = [], reads = 0, draws = [], off = false, columns = 120, last = null, placed = false, opens = true, panes = []
+let views = null, page = null, mark = null, plan = [], starts = [], reads = 0, draws = [], off = false, columns = 120, last = null, placed = false, opens = true, panes = [], shut = false
 const readJson = async (_, p) => { reads++; return p.endsWith('views.json') ? views : p.endsWith('page.json') ? page : mark }
 const written = (value, when) => { views = { tool: NAME, format: 1, version: VERSION, at: when, views: { full: [{ head: '', items: [[String(value), 1]], age: true }] } } }
-const hooks = {}
+const hooks = {}; let registered = 0
 const on = (event, matcher, hook) => { hooks[typeof matcher === 'function' ? event : event + ':' + (matcher.component || matcher.command)] = hook || matcher; return { catch: () => undefined } }
 const atom = k => ({ key: k.key, v: null })
 const band = { v: null }, pane = { v: null }
@@ -51,8 +52,8 @@ const collectorFile = () => 'x'
 const $ = {
   plugin: { root: '/p' },
   clock: { every: (ms, fn) => at(ms / 1000, fn, ms / 1000), after: (ms, fn) => at(ms / 1000, fn) },
-  command: { register: async () => undefined },
-  fs: { exists: async () => true, write: async (_, s) => { const m = JSON.parse(s); mark = m } },
+  command: { register: async () => { registered++ } },
+  fs: { exists: async p => { if (shut === 'error') throw new Error('refused'); return p.endsWith('views.json') ? views !== null || shut : true }, write: async (_, s) => { const m = JSON.parse(s); mark = m } },
   ui: { panes: async () => [{ id: PANE, isPlaced: placed }], open: async () => { placed = opens; return { isPlaced: opens } }, close: async () => { placed = false }, resolve: () => ({}), invalidate: () => { void render() } },
   process: { run: (line) => {                    // one planted run: { s: how long, code, wrote: whether it wrote rows }
     const r = plan.length ? plan.shift() : { s: 0.2, code: 0, wrote: true }
@@ -65,12 +66,18 @@ const $ = {
     }))
   } },
 }
-const onWindows = async () => false, stateFolder = async () => '/planted', pythonHere = async () => 'python3'
+const stateFolder = async () => '/planted', pythonHere = async () => 'python3'
 let pyKept = 'python3', newerNow = null, folderKept = null
 const newerForms = () => [''], sessionWindows = async () => null, limitItems = () => [], contextItem = () => ({ item: ['', 0], mark: null })
 const limitMarks = () => [], forms = s => [s], readCap = async () => ({ rows: 'half' }), withLimits = r => r
-const settledAge = s => Math.floor(s) + ' s', WINDOWS_SHOWN = null
-const rowsOf = (v, width, maxRows, termRows, offset) => ({ rows: { v, width, offset }, win: { offset, total: 60, body: 10 } })
+const settledAge = s => Math.floor(s) + ' s', NO_FOLDER_SHOWN = null
+let newerSince = 0; const newerRows = () => false
+const tailFor = f => f[0], withShortLimits = r => r
+const shortLines = (rows, room) => rows.slice(0, room), HALF = { rows: 'half' }, cellsOf = t => t.length
+const below = async (text, maxRows, tree = { type: 'engine', ref: 1 }, rows = 50) => {   // tree: what stands there already, as next(e) answers it
+  const got = await hooks['ui.render:StatusLine']($, { props: { text, maxRows, columns }, viewport: { rows, columns } }, async () => tree)
+  return got === tree ? 'PASSED' : got }
+const rowsOf = (v, width, maxRows, termRows, offset, under) => ({ rows: { v, width, offset, under }, win: { offset, total: 60, body: 10 } })
 const drawn = (_b, _t, _u, rows, move) => ({ ...rows, move })
 async function render() {                        // the engine draws the band again: the mod's own hook, then what it answered
   last = await hooks['ui.render:AbovePrompt']($, { props: { bodyColumns: columns, maxRows: 50 }, viewport: { rows: 50, columns } }, async () => 'PASSED')
@@ -90,6 +97,9 @@ const out = {}, see = () => { const d = draws, s = starts; draws = []; starts = 
 DRIVES = {
     "usual": "await born(400); out.first = see(); await go(29); out.run = see(); await go(91.5); out.looks = see()",
     "none": "await born(null); out.first = see(); await go(5); out.run = see()",
+    "unread": "shut = true; await born(null); out.there = see()",
+    "refused": "shut = 'error'; await born(null); out.there = see()",
+    "foreign": "views = { tool: 'another', format: 1 }; await born(null); out.first = see()",
     "fresh": "await born(2); out.first = see(); await go(29); out.run = see()",
     "fails": "await born(2); see(); plan = [{ s: 0.2, code: 1 }]; await go(40); out.fails = see()",
     "nothing": "await born(2); see(); plan = [{ s: 0.2, code: 0 }]; await go(40); out.nothing = see()",
@@ -105,6 +115,25 @@ DRIVES = {
     "ahead": "await born(-86400); out.first = see(); await go(1); out.run = see()",
     "nearly": "await born(-3); out.first = see(); await go(1); out.run = see()",
     "aheadfails": "plan = Array(20).fill({ s: 0.2, code: 1 }); await born(-86400); await go(400); out.fails = see(); out.mark = mark",
+    "below": "await born(2); views.views.short = [1, 2, 3].map(() => ({ head: 'x', items: [['x', 1]], age: false })); await tick($, true); const r = reads;"
+             " const u = async () => { await render(); return last.under }; out.under = [await u()];"
+             " for (const [t, m] of [['mine', 3], [null, 5], ['mine', 1], [null, 0]]) out.under.push([await below(t, m), await u()]);"
+             " const mine = { type: 'Text', props: {}, children: ['another plugin'] };"  # its own drawing: Claude Code gives no text
+             " for (const [n, m, h] of [[mine, 3, 50], [mine, 1, 50], [{ type: 'engine', ref: 1 }, 5, 7]]) out.under.push([await below(null, m, n, h), await u()]);"
+             " views.views = { full: views.views.full }; await tick($, true); out.older = [await below(null, 5), last.under]; see(); out.reads = reads - r; out.starts = see().starts",
+    "late": "await born(2); const u = async () => { await render(); return last.under }; out.before = [await below(null, 5), await u()];"  # drawn, with no line yet
+            " views.views.short = [1, 2, 3].map(() => ({ head: 'x', items: [['x', 1]], age: false })); for (let k = 0; k < 3; k++) await tick($, true); out.first = await u();"
+            " see(); out.lines = await below(null, 5); out.asked = see().draws.length; await below(null, 5); out.again = see().draws.length;"
+            " await below(null, 2); out.changed = see().draws.length; out.less = await u(); see(); await below(null, 2); out.settled = see().draws.length",
+    "never": "await born(2); views.views.short = [1, 2, 3].map(() => ({ head: 'x', items: [['x', 1]], age: false })); wholeLooks = 0; await tick($, true); see(); await render(); out.first = last.under;"
+             " out.takes = []; for (let k = 0; k < 4; k++) { await tick($, true); await render(); out.takes.push(last.under) }",
+    "nobody": "out.of = {}; for (const [name, e] of Object.entries({ person: { isInteractive: true, surface: 'terminal' }, print: { isInteractive: false, surface: null }, sdk: { isInteractive: false, surface: 'desktop' },"
+              " older: { surface: null }, unseen: { isInteractive: true, surface: null }, plain: {} })) {"
+              " timers.length = 0; reads = 0; registered = 0; see(); let passed = 0; register(on);"
+              " const got = await hooks['session.start']($, e, async x => { passed++; return x }); await rest(); await go(120);"
+              " const w = see(); out.of[name] = [timers.length, w.starts.length, w.draws.length, reads, registered, passed, got === e];"
+              " const a = { surface: 'mobile', clientId: 'c' }, back = []; for (let k = 0; k < 2; k++) back.push(await hooks['session.attach']($, a, async x => x) === a);"
+              " await rest(); await go(120); out.of[name].push([timers.filter(t => t[2]).length, registered, back]) }",
     "key": "await born(2); see(); const r = reads; last.move(1); await rest(); out.key = see(); last.move(-1); await rest(); out.back = see();"
            " columns = 70; await render(); out.resize = see(); out.reads = reads - r; out.clock = clock - T0",
 }
@@ -116,7 +145,7 @@ def piece(text, a, b):
 
 def plain(ts):
     """The mod's own lines as plain JavaScript: their type marks taken out."""
-    kinds = r"Promise<[\w\[\]| ]+>|\(\) => Shown|EngineInterface|Register|Own|Mark|Step|Win|Shown|Item\[\]|string\[\]|readonly string\[\]|unknown|string|number|boolean|any|void|null"
+    kinds = r"CapRows|Promise<[\w\[\]| ]+>|\(\) => Shown|EngineInterface|Register|Own|Mark|Step|Win|Shown|Item\[\]|string\[\]|readonly string\[\]|unknown|string|number|boolean|any|void|null"
     return re.sub(rf"(?<=[\w)?$])\??:\s*(?:{kinds})(?:\s*\|\s*(?:{kinds}))*(?=\s*(?:[,)={{;]|$))", "", ts, flags=re.M).replace(" as Row[]", "").replace(" as number", "")
 
 
@@ -127,12 +156,13 @@ def mod():
                                   text[:text.index("// decide:start")], re.M))
     page = re.search(r"^function bandPage\(.*?^}\n", text, re.M | re.S).group(0)
     page += re.search(r"^function count\(.*?^}\n", text, re.M | re.S).group(0)
-    own = piece(text, "let heldBand", "// windows:start")
+    own = piece(text, "let heldBand", "// G15.2: a Windows session with no")
     look = piece(text, "async function tick(", "// usage:start")
-    reg = piece(text, "async function paneCommand(", "\nconst COLOURS") + "\n" + piece(text, "let bandWin: Win", "\n\nfunction drawn") + "\n" + text[text.index("export const register"):].replace("export const", "const")
+    reg = piece(text, "async function paneCommand(", "\nconst COLOURS") + "\n" + piece(text, "// the age's words in the short lines'", "\n\nfunction drawn") + "\n" + text[text.index("export const register"):].replace("export const", "const")
     reg = re.sub(r"return \(\s*<Box.*?</Box>\s*\)", "return null", reg, flags=re.S)
     win = re.search(r"^const NO_WIN\b.*$", text, re.M).group(0)
-    js = plain("\n".join((piece(text, "// decide:start", "// decide:end"), win, page, own, look, reg)))
+    under = piece(text, "// the rows of what stands at the place", "// pack:end").replace("const UNDER_LOOKS = 2\n", "")
+    js = plain("\n".join((piece(text, "// decide:start", "// decide:end"), win, page, own, look, under, reg)))
     for was, now in (("function missed() {", "function missed(e) { lacking(e);"), (".catch(() => undefined)", ".catch(lacking)")):
         assert was in js, was  # a name this stand-in lacks stops the run: it is never taken for a look that failed
         js = js.replace(was, now)
@@ -150,7 +180,7 @@ class Looks(unittest.TestCase):
             path = os.path.join(where, f"{name}.js")
             with open(path, "w", encoding="utf-8") as f:
                 f.write(consts + ENGINE + js + "\n;(async () => { " + drive + "; process.stdout.write(JSON.stringify(out)) })()\n")
-            run = subprocess.run(["node", path], capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
+            run = subprocess.run([marks.node("the mod's look"), path], capture_output=True, text=True, encoding="utf-8", timeout=60, stdin=subprocess.DEVNULL)
             assert run.returncode == 0, name + ": " + run.stderr
             cls.out[name] = json.loads(run.stdout)
 
@@ -177,6 +207,46 @@ class Looks(unittest.TestCase):
         self.assertEqual([[x[0], x[4]] for x in k["back"]["draws"]], [[0, 0]])  # p: back
         self.assertEqual([[x[0], x[3]] for x in k["resize"]["draws"]], [[0, 69]])
         self.assertEqual((k["reads"], k["clock"]), (0, 0))  # from what is held: no file read, no look waited for
+
+    def test_G10_18_the_band_gives_the_rows_below_the_prompt_their_place_and_older_rows_draw_none(self):
+        o = self.out["below"]
+        # not drawn there for two looks: none; then the lines there are, as far as the room there goes, a line kept or not
+        self.assertEqual(o["under"], [0, [None, 2], [None, 3], ["PASSED", 0], ["PASSED", 0],
+                                      [None, 2], ["PASSED", 0], [None, 3]])  # another plugin's line; a terminal of 7 lines,
+        # where one line is drawn there and the band is at its least, two rows, with one or with three
+        self.assertEqual(o["older"][0], "PASSED")  # rows with no short lines: the place as it was
+        self.assertEqual((o["reads"], o["starts"]), (2, []))  # the one later look's two files: the drawings read none
+
+    def test_G10_18_lines_that_come_after_the_place_was_drawn_empty_have_their_rows_from_the_first_drawing(self):
+        """Seen on a real Mac: the place was drawn before the first reading, with nothing; the reading came, and the band
+        held the whole half until the next look, with the lines under it."""
+        o = self.out["late"]
+        self.assertEqual(o["before"], ["PASSED", 0])  # no line there: the band's whole half
+        self.assertEqual((o["first"], o["lines"]), (3, None))  # the band's first drawing with lines leaves their three rows
+        self.assertEqual((o["asked"], o["again"]), (0, 0))  # the room is as it was: no second drawing asked for
+        self.assertEqual((o["changed"], o["less"], o["settled"]), (1, 2, 0))  # less room there: once more, for that room, and then still
+
+    def test_G10_25_in_a_session_with_no_person_the_mod_starts_nothing_and_the_session_goes_on(self):
+        of = self.out["nobody"]["of"]
+        for name in ("print", "sdk", "older"):  # no timer, no collector, no drawing, no file read, no command; passed on once, as it was
+            self.assertEqual(of[name][:7], [0, 0, 0, 0, 0, 1, True], name)
+        for name in ("person", "unseen", "plain"):  # a person, a person whose screen is not named yet, and a Claude Code that says neither
+            timers, starts, draws, reads, registered, passed, same = of[name][:7]
+            self.assertTrue(timers and reads and registered == 1 and passed == 1 and same, (name, of[name]))
+        self.assertTrue(of["person"][1])  # and the collector ran for the first of them
+        for name, w in of.items():  # an app that joins a session begun with nobody in it starts it then, once; elsewhere it adds nothing
+            self.assertEqual(w[7], [1, 1, [True, True]], name)
+
+    def test_G10_18_where_the_place_is_never_drawn_the_band_has_its_whole_half_from_the_second_look(self):
+        self.assertEqual(self.out["never"]["takes"], [0, 0, 0, 0])  # the second look, and every one after it
+        self.assertEqual(self.out["never"]["first"], 3)  # one look: a place not drawn yet is held
+
+    def test_G2_14_rows_that_are_there_and_not_read_are_never_said_as_not_there(self):
+        said = "the snapshot could not be read"
+        self.assertEqual(self.words(self.out["none"]["first"]), [[0, "no snapshot yet"]])  # not there: as before
+        for name in ("unread", "refused"):  # there; and where even that was refused: an error is never an absence
+            self.assertEqual(self.words(self.out[name]["there"]), [[0, said]], name)
+        self.assertEqual(self.words(self.out["foreign"]["first"]), [[0, said]])  # read, and not rows of this tool
 
     def test_G10_16_an_opened_pane_is_drawn_at_once_and_its_look_starts_nothing(self):
         o = self.out["pane"]

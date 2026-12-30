@@ -96,9 +96,6 @@ class Transcripts(tu.Planted):
 
 
 class TardigradeCopy(ta.Planted):
-    @marks.not_on_windows_yet("D75",
-                              "the agents' processes are read from /proc on Linux; Windows reads its processes its "
-                              "own way")
     def test_G1_9_a_tardigrade_copy_that_cannot_be_looked_at_is_could_not_be_read_never_not_set_up(self):
         folder = self.copy()
         self.proc(20, "claude", ta.ME)
