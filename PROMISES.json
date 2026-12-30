@@ -2757,7 +2757,7 @@
         "test_G15_10_a_program_the_tool_starts_is_told_the_same_on_windows"
       ],
       "proven": "Seen once, 2026-12-14 (UTC), on a Windows 11 Pro laptop, a standard account, a folder that held nvidia-smi.cmd and python.cmd: every command of the tool typed there, the setting off, and show, page, collect and uninstall again with it off and on and one NVIDIA card planted (steered), on Python 3.9.13, 3.13.17 and 3.14.2: 23 steps on each, none of the folder's programs ran; the same check on the code before it named 13 faults on 3.9 and 7 on 3.13 and on 3.14 (log sha256 03b17ebfcb7006d3). The band's side, Claude Code 2.1.346 not signed in, a python.exe in the session's folder, in the plugin's, in both and in neither, with one on the PATH and with none: the PATH's ran, and with none there Claude Code refused (log sha256 96afbdc28684aead). Not seen: a machine with a real NVIDIA card on Windows, and any other version of Claude Code.",
-      "issue": null,
+      "issue": 52,
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""
@@ -3931,6 +3931,93 @@
       ],
       "proven": "",
       "issue": null,
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D236",
+      "seen": "2026-12-27, by the maintainers' coordinator on a picture of the page in Edge on a stock Windows 11 (taken 2026-12-25, about 1,360 pixels wide), and measured the same day on the page drawn in a browser on Linux from a snapshot of a signed-in Windows 11 laptop: Burning now was 2,083 pixels long, the next longest panel, Machine, 574, and Heat 98, so three of four columns stood empty most of the way down; at 1,920 pixels 1,347 against 513. Program names broke in the middle of a word (\"CrossDeviceResu\" / \"me.exe\"). Nothing was lost and nothing was false.",
+      "promise": "On the page a long list shows its first few lines and folds the rest behind one line with their count, \"show them all\", and it stays as the person left it when the page reads again. On a Windows snapshot like that one, at 1,360 pixels, no panel is more than about twice as long as the next longest. The name of a program, in the table and in the list of jobs, breaks only between words, or ends in an ellipsis with the whole name shown when the pointer rests on it; no column runs past its card (G9.10). Short panels stand under each other in one column: at 1,360 and at 1,920 pixels no column of the first screen is blank for more than half its height while another panel goes on below the screen.",
+      "codon": "G9.15",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.1",
+      "ship_in": "0.2.1",
+      "test": "",
+      "proven": "",
+      "issue": "",
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D237",
+      "seen": "2026-12-27, on the page drawn from a Windows 11 laptop's snapshot and in the code (a FALSE, before any release that said it): on every Windows computer, also one with no copy of it, the Agents panel said \"Windstorm Tardigrade does not run on Windows yet\". The sentence turns false the day Tardigrade's own 0.1.12, the first for Windows, is out.",
+      "promise": "On Windows the panel says what is true whatever Tardigrade releases: with no copy, that it is not set up on this machine; with a copy older than 0.1.12, or one whose version could not be read, that and that 0.1.12 is the first for Windows. That the two rows above are read with it is said there only once it was seen on Windows; until then, that it is not yet seen.",
+      "codon": "G15.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G15_1_tardigrade_is_asked_on_windows_only_from_the_version_that_brings_windows",
+        "test_G15_1_what_is_said_of_tardigrade_on_windows_stays_true_when_it_comes_there",
+        "test_G15_1_at_80_and_160_columns_each_word_on_tardigrade_is_said_whole_under_agents"
+      ],
+      "proven": "",
+      "issue": "",
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D238",
+      "seen": "2026-12-27, read in the code beside Tardigrade's own 0.1.12 (a FALSE by silence, before any release that said it): its census on Windows gives every session a window, one that a task or a service started too, and its README says that it does not tell them apart. The Agents panel took the answer as it stood and dropped its own line \"window or not: not read\", so a session without a window was shown like one with a window.",
+      "promise": "Where Tardigrade's census answers on Windows and calls no session hidden, the panel takes no window as known, gives no number of hidden sessions, and the full size says \"window or not: Windstorm Tardigrade cannot tell on Windows\". A session it does call hidden is said, and those words go. The limit: a later Tardigrade that can tell there, on a machine with no session hidden, still gets those words.",
+      "codon": "G15.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G15_1_where_tardigrade_calls_no_session_hidden_on_windows_a_window_is_not_known_and_said_so",
+        "test_G15_1_a_session_tardigrade_does_call_hidden_on_windows_is_said_and_the_words_go",
+        "test_G15_1_at_80_and_160_columns_what_is_said_beside_the_census_on_windows_is_said_whole"
+      ],
+      "proven": "",
+      "issue": "",
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D239",
+      "seen": "2026-12-27, read in the code beside Tardigrade's own 0.1.12 (a FALSE, before any release that said it): its census on Windows lists the sessions that run as claude.exe alone. One that runs under node.exe, from an older npm install, which the dashboard's own read names, went out of the panel and its count once the census answered. A claude.exe that Windows does not let this account open counts there as another account's, where the dashboard says that its account could not be read (seen the same day on a Windows 11 laptop: a first cure said the same ten under both).",
+      "promise": "Where Tardigrade's census answers on Windows, the dashboard's own read adds the sessions it does not list there: one under a name other than claude.exe is named and counted, and the full size says which read found it. Whose each claude.exe is comes from that read alone, so that none is counted twice. Where that look fails, the full size says so.",
+      "codon": "G15.1",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.0",
+      "ship_in": "0.2.0",
+      "test": [
+        "test_G15_1_a_session_under_node_exe_and_an_account_not_read_are_said_beside_tardigrades_census",
+        "test_G15_1_where_the_look_beside_the_census_fails_on_windows_that_is_said_never_none",
+        "test_G15_1_at_80_and_160_columns_what_is_said_beside_the_census_on_windows_is_said_whole"
+      ],
+      "proven": "",
+      "issue": "",
+      "moved_why": "",
+      "moved_by_person": "",
+      "filed": ""
+    },
+    {
+      "id": "D240",
+      "seen": "2026-12-27, read in the code beside Tardigrade's own 0.1.12 (a FALSE, after a setting made by hand): with skip_cwd_prefix in its settings, Tardigrade's census leaves sessions alone, on Windows every one, and counts them in a field of its own (left_alone) that the dashboard does not read. The panel then says \"0 Claude Code sessions\" while some run. Nobody was seen with it.",
+      "promise": "Where Tardigrade's census says that it left sessions alone, the panel says so and how many, on every system, and never gives the smaller number as all that run.",
+      "codon": "G6.5",
+      "owner": "maintainer",
+      "first_ship_in": "0.2.1",
+      "ship_in": "0.2.1",
+      "test": "",
+      "proven": "",
+      "issue": "",
       "moved_why": "",
       "moved_by_person": "",
       "filed": ""

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.2.0 (not yet released)
+## 0.2.0 (2026-12-31)
 
 - **It comes from the family's catalog now.** `claude plugin marketplace add TheWindstorm/windstorm-pit-stop`, then
   `claude plugin install windstorm-machine-dashboard@thewindstorm`. If you have 0.1.0 from this repository's own catalog,

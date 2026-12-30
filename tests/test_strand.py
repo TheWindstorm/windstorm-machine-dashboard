@@ -132,6 +132,30 @@ def gate_of(root, rows, passed) -> list:
     return problems if problems else gate_findings(rows, ver, passed)
 
 
+def release_places(root) -> list:
+    """G14.9: the places that name the release, each against the version the tree states: the CHANGELOG's heading
+    (with its day), the README's status line, the repository's own catalog and the typed lines' tag. Empty is a pass."""
+    number_read, problems = version_in(root)
+    if problems:
+        return problems
+    out, ver = [], ".".join(map(str, number_read))
+    heads = re.findall(r"^## ([0-9]+\.[0-9]+\.[0-9]+)(?: \(([^)\n]*)\))?$", fread(os.path.join(root, "CHANGELOG.md")), re.M)
+    mine = [day for number, day in heads if number == ver]
+    if len(mine) != 1 or not re.fullmatch(r"[0-9]{4}-[0-9]{2}-[0-9]{2}", mine[0]):
+        out.append(f"CHANGELOG.md has no one heading '## {ver} (its day)'")
+    elif any(v(number) > number_read and day != "not yet released" for number, day in heads):
+        out.append(f"CHANGELOG.md dates a version above {ver}")
+    if re.findall(r"^\*\*Status: ([0-9]+\.[0-9]+\.[0-9]+)[.,]", fread(os.path.join(root, "README.md")), re.M) != [ver]:
+        out.append(f"README.md's status line does not say {ver}")
+    refs = [p["source"]["ref"] for p in jload(os.path.join(root, ".claude-plugin", "marketplace.json"))["plugins"]]
+    if refs not in ([f"v{ver}"], [f"walk-{ver}"]):
+        out.append(f"the repository's own catalog (.claude-plugin/marketplace.json) does not pin v{ver}")
+    tag = re.search(r'^TAG = "([^"]*)"', fread(os.path.join(root, "tests", "typed_lines.py")), re.M)
+    if not tag or tag.group(1) != f"v{ver}":
+        out.append(f"tests/typed_lines.py's TAG is not v{ver}")
+    return out
+
+
 def tree_at(versions, readme, drop=(), raw=None):
     """A made tree: the three places with these versions (plugin.json, dashboard.py, register.tsx), a README unless None."""
     import tempfile
@@ -654,6 +678,37 @@ class Promises(unittest.TestCase):
         for name, r, ver, refused in cases:
             got = gate_findings([r], ver, {"test_here", "test_also"})
             self.assertEqual(bool(got), refused, f"{name}: {got}")
+
+
+class OneVersion(unittest.TestCase):
+    """G14.9, the places a release is named in: each says the version the tree states, so that a release can never
+    offer the release before it."""
+
+    def test_G14_9_every_place_that_names_the_release_says_the_trees_version(self):
+        self.assertEqual(release_places(ROOT), [])
+        # the same question to made trees: right in all places it passes, wrong in any one it names that place
+        def made(log="## 0.2.0 (2026-01-02)\n", status="0.2.0", ref="v0.2.0", tag="v0.2.0", three=("0.2.0",) * 3):
+            root = tree_at(three, f"# x\n\n**Status: {status}.** more\n")
+            os.mkdir(os.path.join(root, "tests"))
+            for path, text in (("CHANGELOG.md", "# Changes\n\n" + log),
+                               (".claude-plugin/marketplace.json", json.dumps({"plugins": [{"source": {"ref": ref}}]})),
+                               ("tests/typed_lines.py", f'TAG = "{tag}"\n')):
+                with open(os.path.join(root, *path.split("/")), "w", encoding="utf-8") as f:
+                    f.write(text)
+            return release_places(root)
+
+        self.assertEqual(made(), [])
+        self.assertEqual(made(ref="walk-0.2.0"), [], "the walk branch's catalog is pinned to that branch")
+        self.assertEqual(made(log="## 0.2.1 (not yet released)\n\n## 0.2.0 (2026-01-02)\n"), [], "notes of the next version may stand above")
+        for name, got in (("CHANGELOG.md", made(log="## 0.2.0 (not yet released)\n")),
+                          ("CHANGELOG.md", made(log="## 0.1.0\n")),
+                          ("CHANGELOG.md", made(log="## 0.3.0 (2026-01-03)\n\n## 0.2.0 (2026-01-02)\n")),
+                          ("README.md", made(status="0.1.0")),
+                          ("marketplace.json", made(ref="v0.1.0")),
+                          ("typed_lines.py", made(tag="v0.1.0")),
+                          ("differ", made(three=("0.2.0", "0.1.0", "0.2.0")))):
+            self.assertEqual(len(got), 1, f"{name}: {got}")
+            self.assertIn(name, got[0])
 
 
 class SeenOnce(unittest.TestCase):
@@ -1408,7 +1463,8 @@ class Strand(unittest.TestCase):
         lines = [x for x in out.getvalue().splitlines() if x.startswith("alone: ")]
         self.assertEqual([x.split(": ")[1] for x in lines], [f"{f} {c}.{t}" for f, c, t in own])
         if os.name == "nt":
-            self.assertEqual((code, [x.split(": ", 2)[2] for x in lines]), (0, ["PASSED"] * len(own)))
+            red = [x for x in lines if x.split(": ", 2)[2] != "PASSED"]
+            self.assertEqual((code, len(red)), (0, 0), "each that did not pass, uncut:\n" + "\n".join(red))
         else:
             self.assertEqual(code, 1)
             for (f, c, t), line in zip(own, lines):

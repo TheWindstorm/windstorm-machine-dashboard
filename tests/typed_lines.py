@@ -29,7 +29,7 @@ REPO_URL = f"https://github.com/{REPO}.git"
 FAMILY_REPO, FAMILY = "TheWindstorm/windstorm-pit-stop", "thewindstorm"  # the family's catalog, the README's from 0.2.0; its
 # entry names a release of this repository by tag and commit, and is raised after that release's tag
 WALK = "walk-0.1.0"  # the walk form's branch: the release with its catalog's ref and the README's first line on it
-TAG = "v0.1.0"  # the release's catalog pins this ref: the README's lines can pass as typed only once it exists
+TAG = "v0.2.0"  # the release's catalog pins this ref: the README's lines can pass as typed only once it exists
 WALK_ADD = f"claude plugin marketplace add {REPO}#{WALK}"
 ADD_FORM_DOCS = "https://code.claude.com/docs/en/plugins/host-marketplace.md"  # "append #<ref>" for a branch
 

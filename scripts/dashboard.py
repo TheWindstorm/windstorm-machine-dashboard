@@ -4615,7 +4615,15 @@ COUNT_FIELDS = ("running", "with_window", "hidden", "down", "waiting", "other_us
 BY_CENSUS, BY_OWN = "Windstorm Tardigrade", "the dashboard's own read"
 NO_TARDIGRADE = "Windstorm Tardigrade is not set up on this machine; with it set up, the two rows above are read"
 TARDIGRADE_WINDOWS = (0, 1, 12)  # G15.1: the version of Tardigrade that brings Windows; before it, never asked there
-TARDIGRADE_NOT_ON_WINDOWS = "Windstorm Tardigrade does not run on Windows yet; the dashboard's own read answers"
+# G15.1 (row D237): what is said on Windows where it is not asked; the two rows are not promised before they were seen there
+NO_TARDIGRADE_WINDOWS = ("Windstorm Tardigrade is not set up on this machine; reading the two rows above with it is not "
+                         "yet seen on Windows")
+_FIRST = ".".join(map(str, TARDIGRADE_WINDOWS))  # one place for the number: the words and the asking go by the same
+TARDIGRADE_BEFORE_WINDOWS = (f"Windstorm Tardigrade's copy here is older than {_FIRST}, the first for Windows; the "
+                             "dashboard's own read answers")
+TARDIGRADE_UNKNOWN_WINDOWS = (f"Windstorm Tardigrade's version could not be read; {_FIRST} is the first for Windows; the "
+                              "dashboard's own read answers")
+WINDOW_UNTOLD = "window or not: Windstorm Tardigrade cannot tell on Windows"  # row D238
 NOT_SIGNED_IN = "a session not yet signed in has no record of it, and is seen only if it runs as claude.exe"
 
 
@@ -4768,7 +4776,7 @@ def _own_sessions_win(home):
     started before the record was last written; a number a later process took is not that session. Beside them each
     claude.exe by its name: one of this account's with no record is counted as with no session file; another
     account's counted; one whose account could not be read counted apart. The key file beside a record is never
-    opened: only names ending in .json are read."""
+    opened: only names ending in .json are read. Beside the answer, its sessions under a name other than claude.exe."""
     me = _win().token()[0]
     procs = {p["pid"]: p for p in _win().process_list() if p.get("pid")}
     folder = os.path.join(home, ".claude", "sessions")
@@ -4796,7 +4804,7 @@ def _own_sessions_win(home):
             continue  # the number now names a process started after the record: not that session
         records[pid] = os.path.join(folder, n)
     named = {pid for pid, p in procs.items() if (p.get("name") or "").lower() == "claude.exe"}
-    sessions, others, missing, unread, lost = [], 0, 0, 0, 0
+    sessions, others, missing, unread, lost, elsewhere = [], 0, 0, 0, 0, []
     for pid in sorted(set(records) | named):
         try:
             owner = _win().account(pid)
@@ -4815,10 +4823,38 @@ def _own_sessions_win(home):
         row = _session_row(sj)
         if row:
             sessions.append(row)
+            if pid not in named:
+                elsewhere.append(row)
     counts = {"running": len(sessions), "with_window": None, "hidden": None, "down": None, "waiting": None,
               "other_accounts": others, "no_session_file": missing, "account_unread": unread,
               "session_file_unread": lost}
-    return {"sessions": sessions, "down": [], "counts": counts, "note": NOT_SIGNED_IN}
+    return {"sessions": sessions, "down": [], "counts": counts, "note": NOT_SIGNED_IN}, elsewhere
+
+
+def _beside_census_win(v, home):
+    """G15.1: what Tardigrade's census leaves unsaid on Windows is said beside it. Row D238: it gives every session a
+    window there, one that a task or a service started too; so unless it calls one hidden, a window is not known. Row
+    D239: it lists claude.exe alone: the dashboard's own read adds a session under another name. Whose a claude.exe is
+    comes from that read too: one that Windows does not let this account open counts in the census as another account's
+    and here as not read, and the two counts together would say it twice."""
+    v["counts"] = c = dict(v["counts"])
+    if not c["hidden"]:
+        c.update(with_window=None, hidden=None)
+        v["sessions"] = [dict(s, window=None) for s in v["sessions"]]
+        v["window_untold"] = True
+    try:
+        own, node = _own_sessions_win(home)
+    except (Shape, OSError) as e:
+        v["note"] = f"sessions under a name other than claude.exe could not be read ({e if isinstance(e, Shape) else type(e).__name__})"
+        return
+    have = {s["session_id"] for s in v["sessions"]}
+    node = [s for s in node if s["session_id"] not in have]
+    v["sessions"] = v["sessions"] + node
+    c.update({k: own["counts"][k] for k in ("other_accounts", "account_unread")}, running=c["running"] + len(node),
+             waiting=c["waiting"] + sum(s["status"] == "waiting" for s in node))
+    if node:
+        v["note"] = (f"{len(node)} of these found by the dashboard's own read; Windstorm Tardigrade looks for claude.exe "
+                     "alone on Windows")
 
 
 def read_agents(root, uid, state=None, now=None, path=None, ps=None):
@@ -4839,11 +4875,12 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
     st, err = look_at(copy)
     if err:
         why, good = f"Tardigrade's census could not be read: its copy could not be looked at ({err})", None
-    elif win and not (st is not None and os.path.isfile(copy) and version and
-                      tuple(int(x) for x in version.split(".")) >= TARDIGRADE_WINDOWS):
-        why, good = TARDIGRADE_NOT_ON_WINDOWS, None  # G15.1: never asked before the version that brings Windows
-    elif st is None or not os.path.isfile(copy):
-        why, good = NO_TARDIGRADE, None  # a plugin's cache folder is never called: only the copy its setup made
+    elif st is None or not os.path.isfile(copy):  # a plugin's cache folder is never called: only the copy its setup made
+        why, good = NO_TARDIGRADE_WINDOWS if win else NO_TARDIGRADE, None
+    elif win and version is None:
+        why, good = TARDIGRADE_UNKNOWN_WINDOWS, None
+    elif win and tuple(int(x) for x in version.split(".")) < TARDIGRADE_WINDOWS:
+        why, good = TARDIGRADE_BEFORE_WINDOWS, None  # G15.1: never asked before the version that brings Windows
     elif version is None:
         why, good = "Tardigrade's census could not be read: its version could not be read", None
     elif now is not None and isinstance(saved.get("asked_at"), (int, float)) and 0 <= now - saved["asked_at"] < CENSUS_EVERY_S:
@@ -4864,9 +4901,11 @@ def read_agents(root, uid, state=None, now=None, path=None, ps=None):
         v = {k: good[k] for k in ("sessions", "down", "counts")}
         v.update(answered_by=f"{BY_CENSUS} {good['version']}", census_at=good["at"], census_why=why,
                  others_view={"unread": None})
+        if win:
+            _beside_census_win(v, home)
     else:
         try:
-            v = _own_sessions_win(home) if win else _own_sessions(root, uid, home, ps)
+            v = _own_sessions_win(home)[0] if win else _own_sessions(root, uid, home, ps)
         except Shape as e:
             return Answer(UNREADABLE, why=str(e))
         v.update(answered_by=BY_OWN, census_at=None, census_why=why)
@@ -6464,6 +6503,8 @@ def _agents(a, dr, size, now):
         if v.get("answered_by") == BY_OWN:
             dr.add("", ["window or not: not read without Windstorm Tardigrade"])
             dr.add("", ["waiting on you: not read without Windstorm Tardigrade"])
+        if v.get("window_untold"):
+            dr.add("", [WINDOW_UNTOLD])
         if v.get("census_why"):
             dr.add("", [Sentence(clean(v["census_why"]))])
         if v.get("note"):

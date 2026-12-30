@@ -2,7 +2,7 @@
 
 **See what your machine has, what is running on it, and what it costs you.**
 
-**Status: 0.1.0, the first release.** What was seen on a real machine, and what was not, is said under Limits below.
+**Status: 0.2.0.** What was seen on a real machine, and what was not, is said under Limits below.
 
 **On Windows:** all five panels are read there: under the terminal, on the page, and in Claude Code's band and
 pane. Not read there: fans, drive temperatures, a load average and pressure figures. It needs Python 3.9 or newer, and
@@ -121,7 +121,8 @@ it stood beside the chat at 120 and 160 columns and in a box under the prompt at
   process started, and other accounts' programs as a count; and what can run without your seeing it: your programs that
   have run a day or more with no terminal, servers listening, jobs on a timer. It does not say which program uses the GPU.
 - **Agents**: your Claude Code sessions, since when each has run and what it is doing; which of them have no window
-  is said only where Windstorm Tardigrade, another skill of ours, is set up. Other kinds of agent are not looked for.
+  is said only where Windstorm Tardigrade, another skill of ours, is set up, and not on Windows, where Tardigrade
+  cannot tell. Other kinds of agent are not looked for.
 - **Fuel and money**: your plan, and what your use would cost at API rates, at least (see Limits); inside Claude
   Code, also the limits and resets your session reports (seen before this version's release, on one Windows laptop: the
   week's share and its reset agreed with Claude Code's own `/usage`; the page and the terminal command show none).

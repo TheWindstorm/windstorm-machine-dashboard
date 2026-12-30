@@ -85,7 +85,8 @@ When the person asks what a word, a colour or a row means, answer from this list
   number, then who can reach it, then the program.
 - **"Windstorm Tardigrade is not set up on this machine"**: not a fault, and nothing to do. Tardigrade is another plugin;
   with it set up, the dashboard can also say which sessions run with no window open, which wait on the person and
-  which are down.
+  which are down. On Windows Tardigrade cannot tell which have no window, and the rest was not yet seen there; the
+  dashboard's own words say so.
 - **"could not be read"**: the dashboard looked and got no answer. It never means none, and never zero.
 
 ## Why is the machine dashboard not updating?
